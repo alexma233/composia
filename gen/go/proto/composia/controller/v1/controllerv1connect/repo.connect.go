@@ -5,20 +5,11 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// RepoQueryServiceName is the fully-qualified name of the RepoQueryService service.
@@ -27,412 +18,472 @@ const (
 	RepoCommandServiceName = "composia.controller.v1.RepoCommandService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// RepoQueryServiceGetRepoHeadProcedure is the fully-qualified name of the RepoQueryService's
-	// GetRepoHead RPC.
+	// RepoQueryServiceGetRepoHeadProcedure is the procedure name of the RepoQueryService's GetRepoHead
+	// RPC.
 	RepoQueryServiceGetRepoHeadProcedure = "/composia.controller.v1.RepoQueryService/GetRepoHead"
-	// RepoQueryServiceListRepoFilesProcedure is the fully-qualified name of the RepoQueryService's
+	// RepoQueryServiceListRepoFilesProcedure is the procedure name of the RepoQueryService's
 	// ListRepoFiles RPC.
 	RepoQueryServiceListRepoFilesProcedure = "/composia.controller.v1.RepoQueryService/ListRepoFiles"
-	// RepoQueryServiceGetRepoFileProcedure is the fully-qualified name of the RepoQueryService's
-	// GetRepoFile RPC.
+	// RepoQueryServiceGetRepoFileProcedure is the procedure name of the RepoQueryService's GetRepoFile
+	// RPC.
 	RepoQueryServiceGetRepoFileProcedure = "/composia.controller.v1.RepoQueryService/GetRepoFile"
-	// RepoQueryServiceListRepoCommitsProcedure is the fully-qualified name of the RepoQueryService's
+	// RepoQueryServiceListRepoCommitsProcedure is the procedure name of the RepoQueryService's
 	// ListRepoCommits RPC.
 	RepoQueryServiceListRepoCommitsProcedure = "/composia.controller.v1.RepoQueryService/ListRepoCommits"
-	// RepoQueryServiceValidateRepoProcedure is the fully-qualified name of the RepoQueryService's
+	// RepoQueryServiceValidateRepoProcedure is the procedure name of the RepoQueryService's
 	// ValidateRepo RPC.
 	RepoQueryServiceValidateRepoProcedure = "/composia.controller.v1.RepoQueryService/ValidateRepo"
-	// RepoCommandServiceUpdateRepoFileProcedure is the fully-qualified name of the RepoCommandService's
+	// RepoCommandServiceUpdateRepoFileProcedure is the procedure name of the RepoCommandService's
 	// UpdateRepoFile RPC.
 	RepoCommandServiceUpdateRepoFileProcedure = "/composia.controller.v1.RepoCommandService/UpdateRepoFile"
-	// RepoCommandServiceCreateRepoDirectoryProcedure is the fully-qualified name of the
-	// RepoCommandService's CreateRepoDirectory RPC.
+	// RepoCommandServiceCreateRepoDirectoryProcedure is the procedure name of the RepoCommandService's
+	// CreateRepoDirectory RPC.
 	RepoCommandServiceCreateRepoDirectoryProcedure = "/composia.controller.v1.RepoCommandService/CreateRepoDirectory"
-	// RepoCommandServiceMoveRepoPathProcedure is the fully-qualified name of the RepoCommandService's
+	// RepoCommandServiceMoveRepoPathProcedure is the procedure name of the RepoCommandService's
 	// MoveRepoPath RPC.
 	RepoCommandServiceMoveRepoPathProcedure = "/composia.controller.v1.RepoCommandService/MoveRepoPath"
-	// RepoCommandServiceDeleteRepoPathProcedure is the fully-qualified name of the RepoCommandService's
+	// RepoCommandServiceDeleteRepoPathProcedure is the procedure name of the RepoCommandService's
 	// DeleteRepoPath RPC.
 	RepoCommandServiceDeleteRepoPathProcedure = "/composia.controller.v1.RepoCommandService/DeleteRepoPath"
-	// RepoCommandServiceSyncRepoProcedure is the fully-qualified name of the RepoCommandService's
-	// SyncRepo RPC.
+	// RepoCommandServiceSyncRepoProcedure is the procedure name of the RepoCommandService's SyncRepo
+	// RPC.
 	RepoCommandServiceSyncRepoProcedure = "/composia.controller.v1.RepoCommandService/SyncRepo"
+)
+
+var (
+	repoQueryServiceGetRepoHeadSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods().ByName("GetRepoHead"),
+			Procedure:  RepoQueryServiceGetRepoHeadProcedure,
+		}
+	})
+	repoQueryServiceListRepoFilesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods().ByName("ListRepoFiles"),
+			Procedure:  RepoQueryServiceListRepoFilesProcedure,
+		}
+	})
+	repoQueryServiceGetRepoFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods().ByName("GetRepoFile"),
+			Procedure:  RepoQueryServiceGetRepoFileProcedure,
+		}
+	})
+	repoQueryServiceListRepoCommitsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods().ByName("ListRepoCommits"),
+			Procedure:  RepoQueryServiceListRepoCommitsProcedure,
+		}
+	})
+	repoQueryServiceValidateRepoSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods().ByName("ValidateRepo"),
+			Procedure:  RepoQueryServiceValidateRepoProcedure,
+		}
+	})
 )
 
 // RepoQueryServiceClient is a client for the composia.controller.v1.RepoQueryService service.
 type RepoQueryServiceClient interface {
 	// GetRepoHead returns current HEAD and sync metadata.
-	GetRepoHead(context.Context, *connect.Request[v1.GetRepoHeadRequest]) (*connect.Response[v1.GetRepoHeadResponse], error)
+	GetRepoHead(context.Context, *v1.GetRepoHeadRequest) (*v1.GetRepoHeadResponse, error)
 	// ListRepoFiles lists direct children for one repo path.
-	ListRepoFiles(context.Context, *connect.Request[v1.ListRepoFilesRequest]) (*connect.Response[v1.ListRepoFilesResponse], error)
+	ListRepoFiles(context.Context, *v1.ListRepoFilesRequest) (*v1.ListRepoFilesResponse, error)
 	// GetRepoFile returns plaintext for .enc files and stored content for other files.
-	GetRepoFile(context.Context, *connect.Request[v1.GetRepoFileRequest]) (*connect.Response[v1.GetRepoFileResponse], error)
+	GetRepoFile(context.Context, *v1.GetRepoFileRequest) (*v1.GetRepoFileResponse, error)
 	// ListRepoCommits returns commit history using cursor pagination.
-	ListRepoCommits(context.Context, *connect.Request[v1.ListRepoCommitsRequest]) (*connect.Response[v1.ListRepoCommitsResponse], error)
+	ListRepoCommits(context.Context, *v1.ListRepoCommitsRequest) (*v1.ListRepoCommitsResponse, error)
 	// ValidateRepo runs repo validation and returns structured errors.
-	ValidateRepo(context.Context, *connect.Request[v1.ValidateRepoRequest]) (*connect.Response[v1.ValidateRepoResponse], error)
+	ValidateRepo(context.Context, *v1.ValidateRepoRequest) (*v1.ValidateRepoResponse, error)
 }
 
 // NewRepoQueryServiceClient constructs a client for the composia.controller.v1.RepoQueryService
-// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
-// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
-// the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewRepoQueryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) RepoQueryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	repoQueryServiceMethods := v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods()
-	return &repoQueryServiceClient{
-		getRepoHead: connect.NewClient[v1.GetRepoHeadRequest, v1.GetRepoHeadResponse](
-			httpClient,
-			baseURL+RepoQueryServiceGetRepoHeadProcedure,
-			connect.WithSchema(repoQueryServiceMethods.ByName("GetRepoHead")),
-			connect.WithClientOptions(opts...),
-		),
-		listRepoFiles: connect.NewClient[v1.ListRepoFilesRequest, v1.ListRepoFilesResponse](
-			httpClient,
-			baseURL+RepoQueryServiceListRepoFilesProcedure,
-			connect.WithSchema(repoQueryServiceMethods.ByName("ListRepoFiles")),
-			connect.WithClientOptions(opts...),
-		),
-		getRepoFile: connect.NewClient[v1.GetRepoFileRequest, v1.GetRepoFileResponse](
-			httpClient,
-			baseURL+RepoQueryServiceGetRepoFileProcedure,
-			connect.WithSchema(repoQueryServiceMethods.ByName("GetRepoFile")),
-			connect.WithClientOptions(opts...),
-		),
-		listRepoCommits: connect.NewClient[v1.ListRepoCommitsRequest, v1.ListRepoCommitsResponse](
-			httpClient,
-			baseURL+RepoQueryServiceListRepoCommitsProcedure,
-			connect.WithSchema(repoQueryServiceMethods.ByName("ListRepoCommits")),
-			connect.WithClientOptions(opts...),
-		),
-		validateRepo: connect.NewClient[v1.ValidateRepoRequest, v1.ValidateRepoResponse](
-			httpClient,
-			baseURL+RepoQueryServiceValidateRepoProcedure,
-			connect.WithSchema(repoQueryServiceMethods.ByName("ValidateRepo")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// repoQueryServiceClient implements RepoQueryServiceClient.
-type repoQueryServiceClient struct {
-	getRepoHead     *connect.Client[v1.GetRepoHeadRequest, v1.GetRepoHeadResponse]
-	listRepoFiles   *connect.Client[v1.ListRepoFilesRequest, v1.ListRepoFilesResponse]
-	getRepoFile     *connect.Client[v1.GetRepoFileRequest, v1.GetRepoFileResponse]
-	listRepoCommits *connect.Client[v1.ListRepoCommitsRequest, v1.ListRepoCommitsResponse]
-	validateRepo    *connect.Client[v1.ValidateRepoRequest, v1.ValidateRepoResponse]
-}
-
-// GetRepoHead calls composia.controller.v1.RepoQueryService.GetRepoHead.
-func (c *repoQueryServiceClient) GetRepoHead(ctx context.Context, req *connect.Request[v1.GetRepoHeadRequest]) (*connect.Response[v1.GetRepoHeadResponse], error) {
-	return c.getRepoHead.CallUnary(ctx, req)
-}
-
-// ListRepoFiles calls composia.controller.v1.RepoQueryService.ListRepoFiles.
-func (c *repoQueryServiceClient) ListRepoFiles(ctx context.Context, req *connect.Request[v1.ListRepoFilesRequest]) (*connect.Response[v1.ListRepoFilesResponse], error) {
-	return c.listRepoFiles.CallUnary(ctx, req)
-}
-
-// GetRepoFile calls composia.controller.v1.RepoQueryService.GetRepoFile.
-func (c *repoQueryServiceClient) GetRepoFile(ctx context.Context, req *connect.Request[v1.GetRepoFileRequest]) (*connect.Response[v1.GetRepoFileResponse], error) {
-	return c.getRepoFile.CallUnary(ctx, req)
-}
-
-// ListRepoCommits calls composia.controller.v1.RepoQueryService.ListRepoCommits.
-func (c *repoQueryServiceClient) ListRepoCommits(ctx context.Context, req *connect.Request[v1.ListRepoCommitsRequest]) (*connect.Response[v1.ListRepoCommitsResponse], error) {
-	return c.listRepoCommits.CallUnary(ctx, req)
-}
-
-// ValidateRepo calls composia.controller.v1.RepoQueryService.ValidateRepo.
-func (c *repoQueryServiceClient) ValidateRepo(ctx context.Context, req *connect.Request[v1.ValidateRepoRequest]) (*connect.Response[v1.ValidateRepoResponse], error) {
-	return c.validateRepo.CallUnary(ctx, req)
+// service. Multiple service clients may share a single connect.Client.
+func NewRepoQueryServiceClient(client *connect.Client) RepoQueryServiceClient {
+	return &repoQueryServiceClient{client: client}
 }
 
 // RepoQueryServiceHandler is an implementation of the composia.controller.v1.RepoQueryService
 // service.
 type RepoQueryServiceHandler interface {
 	// GetRepoHead returns current HEAD and sync metadata.
-	GetRepoHead(context.Context, *connect.Request[v1.GetRepoHeadRequest]) (*connect.Response[v1.GetRepoHeadResponse], error)
+	GetRepoHead(context.Context, *v1.GetRepoHeadRequest) (*v1.GetRepoHeadResponse, error)
 	// ListRepoFiles lists direct children for one repo path.
-	ListRepoFiles(context.Context, *connect.Request[v1.ListRepoFilesRequest]) (*connect.Response[v1.ListRepoFilesResponse], error)
+	ListRepoFiles(context.Context, *v1.ListRepoFilesRequest) (*v1.ListRepoFilesResponse, error)
 	// GetRepoFile returns plaintext for .enc files and stored content for other files.
-	GetRepoFile(context.Context, *connect.Request[v1.GetRepoFileRequest]) (*connect.Response[v1.GetRepoFileResponse], error)
+	GetRepoFile(context.Context, *v1.GetRepoFileRequest) (*v1.GetRepoFileResponse, error)
 	// ListRepoCommits returns commit history using cursor pagination.
-	ListRepoCommits(context.Context, *connect.Request[v1.ListRepoCommitsRequest]) (*connect.Response[v1.ListRepoCommitsResponse], error)
+	ListRepoCommits(context.Context, *v1.ListRepoCommitsRequest) (*v1.ListRepoCommitsResponse, error)
 	// ValidateRepo runs repo validation and returns structured errors.
-	ValidateRepo(context.Context, *connect.Request[v1.ValidateRepoRequest]) (*connect.Response[v1.ValidateRepoResponse], error)
+	ValidateRepo(context.Context, *v1.ValidateRepoRequest) (*v1.ValidateRepoResponse, error)
 }
 
-// NewRepoQueryServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewRepoQueryServiceHandler(svc RepoQueryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	repoQueryServiceMethods := v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoQueryService").Methods()
-	repoQueryServiceGetRepoHeadHandler := connect.NewUnaryHandler(
-		RepoQueryServiceGetRepoHeadProcedure,
-		svc.GetRepoHead,
-		connect.WithSchema(repoQueryServiceMethods.ByName("GetRepoHead")),
-		connect.WithHandlerOptions(opts...),
+// RegisterRepoQueryServiceHandler registers svc as the composia.controller.v1.RepoQueryService
+// implementation on server.
+func RegisterRepoQueryServiceHandler(server *connect.Server, svc RepoQueryServiceHandler) {
+	adapter := repoQueryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: repoQueryServiceGetRepoHeadSpec(), Handler: adapter.getRepoHead},
+		connect.Method{Spec: repoQueryServiceListRepoFilesSpec(), Handler: adapter.listRepoFiles},
+		connect.Method{Spec: repoQueryServiceGetRepoFileSpec(), Handler: adapter.getRepoFile},
+		connect.Method{Spec: repoQueryServiceListRepoCommitsSpec(), Handler: adapter.listRepoCommits},
+		connect.Method{Spec: repoQueryServiceValidateRepoSpec(), Handler: adapter.validateRepo},
 	)
-	repoQueryServiceListRepoFilesHandler := connect.NewUnaryHandler(
-		RepoQueryServiceListRepoFilesProcedure,
-		svc.ListRepoFiles,
-		connect.WithSchema(repoQueryServiceMethods.ByName("ListRepoFiles")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoQueryServiceGetRepoFileHandler := connect.NewUnaryHandler(
-		RepoQueryServiceGetRepoFileProcedure,
-		svc.GetRepoFile,
-		connect.WithSchema(repoQueryServiceMethods.ByName("GetRepoFile")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoQueryServiceListRepoCommitsHandler := connect.NewUnaryHandler(
-		RepoQueryServiceListRepoCommitsProcedure,
-		svc.ListRepoCommits,
-		connect.WithSchema(repoQueryServiceMethods.ByName("ListRepoCommits")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoQueryServiceValidateRepoHandler := connect.NewUnaryHandler(
-		RepoQueryServiceValidateRepoProcedure,
-		svc.ValidateRepo,
-		connect.WithSchema(repoQueryServiceMethods.ByName("ValidateRepo")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.RepoQueryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case RepoQueryServiceGetRepoHeadProcedure:
-			repoQueryServiceGetRepoHeadHandler.ServeHTTP(w, r)
-		case RepoQueryServiceListRepoFilesProcedure:
-			repoQueryServiceListRepoFilesHandler.ServeHTTP(w, r)
-		case RepoQueryServiceGetRepoFileProcedure:
-			repoQueryServiceGetRepoFileHandler.ServeHTTP(w, r)
-		case RepoQueryServiceListRepoCommitsProcedure:
-			repoQueryServiceListRepoCommitsHandler.ServeHTTP(w, r)
-		case RepoQueryServiceValidateRepoProcedure:
-			repoQueryServiceValidateRepoHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedRepoQueryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedRepoQueryServiceHandler struct{}
 
-func (UnimplementedRepoQueryServiceHandler) GetRepoHead(context.Context, *connect.Request[v1.GetRepoHeadRequest]) (*connect.Response[v1.GetRepoHeadResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoQueryService.GetRepoHead is not implemented"))
+func (UnimplementedRepoQueryServiceHandler) GetRepoHead(context.Context, *v1.GetRepoHeadRequest) (*v1.GetRepoHeadResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoQueryService.GetRepoHead is not implemented")
 }
 
-func (UnimplementedRepoQueryServiceHandler) ListRepoFiles(context.Context, *connect.Request[v1.ListRepoFilesRequest]) (*connect.Response[v1.ListRepoFilesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoQueryService.ListRepoFiles is not implemented"))
+func (UnimplementedRepoQueryServiceHandler) ListRepoFiles(context.Context, *v1.ListRepoFilesRequest) (*v1.ListRepoFilesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoQueryService.ListRepoFiles is not implemented")
 }
 
-func (UnimplementedRepoQueryServiceHandler) GetRepoFile(context.Context, *connect.Request[v1.GetRepoFileRequest]) (*connect.Response[v1.GetRepoFileResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoQueryService.GetRepoFile is not implemented"))
+func (UnimplementedRepoQueryServiceHandler) GetRepoFile(context.Context, *v1.GetRepoFileRequest) (*v1.GetRepoFileResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoQueryService.GetRepoFile is not implemented")
 }
 
-func (UnimplementedRepoQueryServiceHandler) ListRepoCommits(context.Context, *connect.Request[v1.ListRepoCommitsRequest]) (*connect.Response[v1.ListRepoCommitsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoQueryService.ListRepoCommits is not implemented"))
+func (UnimplementedRepoQueryServiceHandler) ListRepoCommits(context.Context, *v1.ListRepoCommitsRequest) (*v1.ListRepoCommitsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoQueryService.ListRepoCommits is not implemented")
 }
 
-func (UnimplementedRepoQueryServiceHandler) ValidateRepo(context.Context, *connect.Request[v1.ValidateRepoRequest]) (*connect.Response[v1.ValidateRepoResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoQueryService.ValidateRepo is not implemented"))
+func (UnimplementedRepoQueryServiceHandler) ValidateRepo(context.Context, *v1.ValidateRepoRequest) (*v1.ValidateRepoResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoQueryService.ValidateRepo is not implemented")
 }
+
+type repoQueryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *repoQueryServiceClient) GetRepoHead(ctx context.Context, req *v1.GetRepoHeadRequest) (*v1.GetRepoHeadResponse, error) {
+	var res v1.GetRepoHeadResponse
+	if err := c.client.CallUnary(ctx, repoQueryServiceGetRepoHeadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoQueryServiceClient) ListRepoFiles(ctx context.Context, req *v1.ListRepoFilesRequest) (*v1.ListRepoFilesResponse, error) {
+	var res v1.ListRepoFilesResponse
+	if err := c.client.CallUnary(ctx, repoQueryServiceListRepoFilesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoQueryServiceClient) GetRepoFile(ctx context.Context, req *v1.GetRepoFileRequest) (*v1.GetRepoFileResponse, error) {
+	var res v1.GetRepoFileResponse
+	if err := c.client.CallUnary(ctx, repoQueryServiceGetRepoFileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoQueryServiceClient) ListRepoCommits(ctx context.Context, req *v1.ListRepoCommitsRequest) (*v1.ListRepoCommitsResponse, error) {
+	var res v1.ListRepoCommitsResponse
+	if err := c.client.CallUnary(ctx, repoQueryServiceListRepoCommitsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoQueryServiceClient) ValidateRepo(ctx context.Context, req *v1.ValidateRepoRequest) (*v1.ValidateRepoResponse, error) {
+	var res v1.ValidateRepoResponse
+	if err := c.client.CallUnary(ctx, repoQueryServiceValidateRepoSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type repoQueryServiceHandler struct{ svc RepoQueryServiceHandler }
+
+func (h repoQueryServiceHandler) getRepoHead(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetRepoHeadRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetRepoHead(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoQueryServiceHandler) listRepoFiles(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRepoFilesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListRepoFiles(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoQueryServiceHandler) getRepoFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetRepoFileRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetRepoFile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoQueryServiceHandler) listRepoCommits(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRepoCommitsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListRepoCommits(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoQueryServiceHandler) validateRepo(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ValidateRepoRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ValidateRepo(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	repoCommandServiceUpdateRepoFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("UpdateRepoFile"),
+			Procedure:  RepoCommandServiceUpdateRepoFileProcedure,
+		}
+	})
+	repoCommandServiceCreateRepoDirectorySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("CreateRepoDirectory"),
+			Procedure:  RepoCommandServiceCreateRepoDirectoryProcedure,
+		}
+	})
+	repoCommandServiceMoveRepoPathSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("MoveRepoPath"),
+			Procedure:  RepoCommandServiceMoveRepoPathProcedure,
+		}
+	})
+	repoCommandServiceDeleteRepoPathSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("DeleteRepoPath"),
+			Procedure:  RepoCommandServiceDeleteRepoPathProcedure,
+		}
+	})
+	repoCommandServiceSyncRepoSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("SyncRepo"),
+			Procedure:  RepoCommandServiceSyncRepoProcedure,
+		}
+	})
+)
 
 // RepoCommandServiceClient is a client for the composia.controller.v1.RepoCommandService service.
 type RepoCommandServiceClient interface {
 	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
-	UpdateRepoFile(context.Context, *connect.Request[v1.UpdateRepoFileRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoDirectory creates one directory, creates a commit, and reports sync state.
-	CreateRepoDirectory(context.Context, *connect.Request[v1.CreateRepoDirectoryRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error)
 	// MoveRepoPath moves or renames one repo path.
-	MoveRepoPath(context.Context, *connect.Request[v1.MoveRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	MoveRepoPath(context.Context, *v1.MoveRepoPathRequest) (*v1.RepoWriteResult, error)
 	// DeleteRepoPath deletes one repo path.
-	DeleteRepoPath(context.Context, *connect.Request[v1.DeleteRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	DeleteRepoPath(context.Context, *v1.DeleteRepoPathRequest) (*v1.RepoWriteResult, error)
 	// SyncRepo pulls or syncs the repo and returns the resulting state snapshot.
-	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
+	SyncRepo(context.Context, *v1.SyncRepoRequest) (*v1.SyncRepoResponse, error)
 }
 
 // NewRepoCommandServiceClient constructs a client for the composia.controller.v1.RepoCommandService
-// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
-// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
-// the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewRepoCommandServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) RepoCommandServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	repoCommandServiceMethods := v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods()
-	return &repoCommandServiceClient{
-		updateRepoFile: connect.NewClient[v1.UpdateRepoFileRequest, v1.RepoWriteResult](
-			httpClient,
-			baseURL+RepoCommandServiceUpdateRepoFileProcedure,
-			connect.WithSchema(repoCommandServiceMethods.ByName("UpdateRepoFile")),
-			connect.WithClientOptions(opts...),
-		),
-		createRepoDirectory: connect.NewClient[v1.CreateRepoDirectoryRequest, v1.RepoWriteResult](
-			httpClient,
-			baseURL+RepoCommandServiceCreateRepoDirectoryProcedure,
-			connect.WithSchema(repoCommandServiceMethods.ByName("CreateRepoDirectory")),
-			connect.WithClientOptions(opts...),
-		),
-		moveRepoPath: connect.NewClient[v1.MoveRepoPathRequest, v1.RepoWriteResult](
-			httpClient,
-			baseURL+RepoCommandServiceMoveRepoPathProcedure,
-			connect.WithSchema(repoCommandServiceMethods.ByName("MoveRepoPath")),
-			connect.WithClientOptions(opts...),
-		),
-		deleteRepoPath: connect.NewClient[v1.DeleteRepoPathRequest, v1.RepoWriteResult](
-			httpClient,
-			baseURL+RepoCommandServiceDeleteRepoPathProcedure,
-			connect.WithSchema(repoCommandServiceMethods.ByName("DeleteRepoPath")),
-			connect.WithClientOptions(opts...),
-		),
-		syncRepo: connect.NewClient[v1.SyncRepoRequest, v1.SyncRepoResponse](
-			httpClient,
-			baseURL+RepoCommandServiceSyncRepoProcedure,
-			connect.WithSchema(repoCommandServiceMethods.ByName("SyncRepo")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// repoCommandServiceClient implements RepoCommandServiceClient.
-type repoCommandServiceClient struct {
-	updateRepoFile      *connect.Client[v1.UpdateRepoFileRequest, v1.RepoWriteResult]
-	createRepoDirectory *connect.Client[v1.CreateRepoDirectoryRequest, v1.RepoWriteResult]
-	moveRepoPath        *connect.Client[v1.MoveRepoPathRequest, v1.RepoWriteResult]
-	deleteRepoPath      *connect.Client[v1.DeleteRepoPathRequest, v1.RepoWriteResult]
-	syncRepo            *connect.Client[v1.SyncRepoRequest, v1.SyncRepoResponse]
-}
-
-// UpdateRepoFile calls composia.controller.v1.RepoCommandService.UpdateRepoFile.
-func (c *repoCommandServiceClient) UpdateRepoFile(ctx context.Context, req *connect.Request[v1.UpdateRepoFileRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return c.updateRepoFile.CallUnary(ctx, req)
-}
-
-// CreateRepoDirectory calls composia.controller.v1.RepoCommandService.CreateRepoDirectory.
-func (c *repoCommandServiceClient) CreateRepoDirectory(ctx context.Context, req *connect.Request[v1.CreateRepoDirectoryRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return c.createRepoDirectory.CallUnary(ctx, req)
-}
-
-// MoveRepoPath calls composia.controller.v1.RepoCommandService.MoveRepoPath.
-func (c *repoCommandServiceClient) MoveRepoPath(ctx context.Context, req *connect.Request[v1.MoveRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return c.moveRepoPath.CallUnary(ctx, req)
-}
-
-// DeleteRepoPath calls composia.controller.v1.RepoCommandService.DeleteRepoPath.
-func (c *repoCommandServiceClient) DeleteRepoPath(ctx context.Context, req *connect.Request[v1.DeleteRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return c.deleteRepoPath.CallUnary(ctx, req)
-}
-
-// SyncRepo calls composia.controller.v1.RepoCommandService.SyncRepo.
-func (c *repoCommandServiceClient) SyncRepo(ctx context.Context, req *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error) {
-	return c.syncRepo.CallUnary(ctx, req)
+// service. Multiple service clients may share a single connect.Client.
+func NewRepoCommandServiceClient(client *connect.Client) RepoCommandServiceClient {
+	return &repoCommandServiceClient{client: client}
 }
 
 // RepoCommandServiceHandler is an implementation of the composia.controller.v1.RepoCommandService
 // service.
 type RepoCommandServiceHandler interface {
 	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
-	UpdateRepoFile(context.Context, *connect.Request[v1.UpdateRepoFileRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoDirectory creates one directory, creates a commit, and reports sync state.
-	CreateRepoDirectory(context.Context, *connect.Request[v1.CreateRepoDirectoryRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error)
 	// MoveRepoPath moves or renames one repo path.
-	MoveRepoPath(context.Context, *connect.Request[v1.MoveRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	MoveRepoPath(context.Context, *v1.MoveRepoPathRequest) (*v1.RepoWriteResult, error)
 	// DeleteRepoPath deletes one repo path.
-	DeleteRepoPath(context.Context, *connect.Request[v1.DeleteRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error)
+	DeleteRepoPath(context.Context, *v1.DeleteRepoPathRequest) (*v1.RepoWriteResult, error)
 	// SyncRepo pulls or syncs the repo and returns the resulting state snapshot.
-	SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error)
+	SyncRepo(context.Context, *v1.SyncRepoRequest) (*v1.SyncRepoResponse, error)
 }
 
-// NewRepoCommandServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewRepoCommandServiceHandler(svc RepoCommandServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	repoCommandServiceMethods := v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods()
-	repoCommandServiceUpdateRepoFileHandler := connect.NewUnaryHandler(
-		RepoCommandServiceUpdateRepoFileProcedure,
-		svc.UpdateRepoFile,
-		connect.WithSchema(repoCommandServiceMethods.ByName("UpdateRepoFile")),
-		connect.WithHandlerOptions(opts...),
+// RegisterRepoCommandServiceHandler registers svc as the composia.controller.v1.RepoCommandService
+// implementation on server.
+func RegisterRepoCommandServiceHandler(server *connect.Server, svc RepoCommandServiceHandler) {
+	adapter := repoCommandServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: repoCommandServiceUpdateRepoFileSpec(), Handler: adapter.updateRepoFile},
+		connect.Method{Spec: repoCommandServiceCreateRepoDirectorySpec(), Handler: adapter.createRepoDirectory},
+		connect.Method{Spec: repoCommandServiceMoveRepoPathSpec(), Handler: adapter.moveRepoPath},
+		connect.Method{Spec: repoCommandServiceDeleteRepoPathSpec(), Handler: adapter.deleteRepoPath},
+		connect.Method{Spec: repoCommandServiceSyncRepoSpec(), Handler: adapter.syncRepo},
 	)
-	repoCommandServiceCreateRepoDirectoryHandler := connect.NewUnaryHandler(
-		RepoCommandServiceCreateRepoDirectoryProcedure,
-		svc.CreateRepoDirectory,
-		connect.WithSchema(repoCommandServiceMethods.ByName("CreateRepoDirectory")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoCommandServiceMoveRepoPathHandler := connect.NewUnaryHandler(
-		RepoCommandServiceMoveRepoPathProcedure,
-		svc.MoveRepoPath,
-		connect.WithSchema(repoCommandServiceMethods.ByName("MoveRepoPath")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoCommandServiceDeleteRepoPathHandler := connect.NewUnaryHandler(
-		RepoCommandServiceDeleteRepoPathProcedure,
-		svc.DeleteRepoPath,
-		connect.WithSchema(repoCommandServiceMethods.ByName("DeleteRepoPath")),
-		connect.WithHandlerOptions(opts...),
-	)
-	repoCommandServiceSyncRepoHandler := connect.NewUnaryHandler(
-		RepoCommandServiceSyncRepoProcedure,
-		svc.SyncRepo,
-		connect.WithSchema(repoCommandServiceMethods.ByName("SyncRepo")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.RepoCommandService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case RepoCommandServiceUpdateRepoFileProcedure:
-			repoCommandServiceUpdateRepoFileHandler.ServeHTTP(w, r)
-		case RepoCommandServiceCreateRepoDirectoryProcedure:
-			repoCommandServiceCreateRepoDirectoryHandler.ServeHTTP(w, r)
-		case RepoCommandServiceMoveRepoPathProcedure:
-			repoCommandServiceMoveRepoPathHandler.ServeHTTP(w, r)
-		case RepoCommandServiceDeleteRepoPathProcedure:
-			repoCommandServiceDeleteRepoPathHandler.ServeHTTP(w, r)
-		case RepoCommandServiceSyncRepoProcedure:
-			repoCommandServiceSyncRepoHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedRepoCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedRepoCommandServiceHandler struct{}
 
-func (UnimplementedRepoCommandServiceHandler) UpdateRepoFile(context.Context, *connect.Request[v1.UpdateRepoFileRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoCommandService.UpdateRepoFile is not implemented"))
+func (UnimplementedRepoCommandServiceHandler) UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.UpdateRepoFile is not implemented")
 }
 
-func (UnimplementedRepoCommandServiceHandler) CreateRepoDirectory(context.Context, *connect.Request[v1.CreateRepoDirectoryRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoCommandService.CreateRepoDirectory is not implemented"))
+func (UnimplementedRepoCommandServiceHandler) CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.CreateRepoDirectory is not implemented")
 }
 
-func (UnimplementedRepoCommandServiceHandler) MoveRepoPath(context.Context, *connect.Request[v1.MoveRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoCommandService.MoveRepoPath is not implemented"))
+func (UnimplementedRepoCommandServiceHandler) MoveRepoPath(context.Context, *v1.MoveRepoPathRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.MoveRepoPath is not implemented")
 }
 
-func (UnimplementedRepoCommandServiceHandler) DeleteRepoPath(context.Context, *connect.Request[v1.DeleteRepoPathRequest]) (*connect.Response[v1.RepoWriteResult], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoCommandService.DeleteRepoPath is not implemented"))
+func (UnimplementedRepoCommandServiceHandler) DeleteRepoPath(context.Context, *v1.DeleteRepoPathRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.DeleteRepoPath is not implemented")
 }
 
-func (UnimplementedRepoCommandServiceHandler) SyncRepo(context.Context, *connect.Request[v1.SyncRepoRequest]) (*connect.Response[v1.SyncRepoResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.RepoCommandService.SyncRepo is not implemented"))
+func (UnimplementedRepoCommandServiceHandler) SyncRepo(context.Context, *v1.SyncRepoRequest) (*v1.SyncRepoResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.SyncRepo is not implemented")
+}
+
+type repoCommandServiceClient struct {
+	client *connect.Client
+}
+
+func (c *repoCommandServiceClient) UpdateRepoFile(ctx context.Context, req *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceUpdateRepoFileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) CreateRepoDirectory(ctx context.Context, req *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceCreateRepoDirectorySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) MoveRepoPath(ctx context.Context, req *v1.MoveRepoPathRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceMoveRepoPathSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) DeleteRepoPath(ctx context.Context, req *v1.DeleteRepoPathRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceDeleteRepoPathSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) SyncRepo(ctx context.Context, req *v1.SyncRepoRequest) (*v1.SyncRepoResponse, error) {
+	var res v1.SyncRepoResponse
+	if err := c.client.CallUnary(ctx, repoCommandServiceSyncRepoSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type repoCommandServiceHandler struct{ svc RepoCommandServiceHandler }
+
+func (h repoCommandServiceHandler) updateRepoFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateRepoFileRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.UpdateRepoFile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) createRepoDirectory(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateRepoDirectoryRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateRepoDirectory(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) moveRepoPath(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.MoveRepoPathRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.MoveRepoPath(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) deleteRepoPath(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteRepoPathRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteRepoPath(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) syncRepo(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SyncRepoRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SyncRepo(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

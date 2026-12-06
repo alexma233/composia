@@ -5,200 +5,213 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// SystemServiceName is the fully-qualified name of the SystemService service.
 	SystemServiceName = "composia.controller.v1.SystemService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// SystemServiceGetSystemStatusProcedure is the fully-qualified name of the SystemService's
+	// SystemServiceGetSystemStatusProcedure is the procedure name of the SystemService's
 	// GetSystemStatus RPC.
 	SystemServiceGetSystemStatusProcedure = "/composia.controller.v1.SystemService/GetSystemStatus"
-	// SystemServiceReloadControllerConfigProcedure is the fully-qualified name of the SystemService's
+	// SystemServiceReloadControllerConfigProcedure is the procedure name of the SystemService's
 	// ReloadControllerConfig RPC.
 	SystemServiceReloadControllerConfigProcedure = "/composia.controller.v1.SystemService/ReloadControllerConfig"
-	// SystemServiceGetCurrentConfigProcedure is the fully-qualified name of the SystemService's
+	// SystemServiceGetCurrentConfigProcedure is the procedure name of the SystemService's
 	// GetCurrentConfig RPC.
 	SystemServiceGetCurrentConfigProcedure = "/composia.controller.v1.SystemService/GetCurrentConfig"
-	// SystemServiceGetCapabilitiesProcedure is the fully-qualified name of the SystemService's
+	// SystemServiceGetCapabilitiesProcedure is the procedure name of the SystemService's
 	// GetCapabilities RPC.
 	SystemServiceGetCapabilitiesProcedure = "/composia.controller.v1.SystemService/GetCapabilities"
+)
+
+var (
+	systemServiceGetSystemStatusSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods().ByName("GetSystemStatus"),
+			Procedure:  SystemServiceGetSystemStatusProcedure,
+		}
+	})
+	systemServiceReloadControllerConfigSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods().ByName("ReloadControllerConfig"),
+			Procedure:  SystemServiceReloadControllerConfigProcedure,
+		}
+	})
+	systemServiceGetCurrentConfigSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods().ByName("GetCurrentConfig"),
+			Procedure:  SystemServiceGetCurrentConfigProcedure,
+		}
+	})
+	systemServiceGetCapabilitiesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods().ByName("GetCapabilities"),
+			Procedure:  SystemServiceGetCapabilitiesProcedure,
+		}
+	})
 )
 
 // SystemServiceClient is a client for the composia.controller.v1.SystemService service.
 type SystemServiceClient interface {
 	// GetSystemStatus returns the current controller status and node counts.
-	GetSystemStatus(context.Context, *connect.Request[v1.GetSystemStatusRequest]) (*connect.Response[v1.GetSystemStatusResponse], error)
+	GetSystemStatus(context.Context, *v1.GetSystemStatusRequest) (*v1.GetSystemStatusResponse, error)
 	// ReloadControllerConfig validates and applies the controller config without replacing the process.
-	ReloadControllerConfig(context.Context, *connect.Request[v1.ReloadControllerConfigRequest]) (*connect.Response[v1.ReloadControllerConfigResponse], error)
+	ReloadControllerConfig(context.Context, *v1.ReloadControllerConfigRequest) (*v1.ReloadControllerConfigResponse, error)
 	// GetCurrentConfig returns the active controller config as a redacted summary.
-	GetCurrentConfig(context.Context, *connect.Request[v1.GetCurrentConfigRequest]) (*connect.Response[v1.GetCurrentConfigResponse], error)
+	GetCurrentConfig(context.Context, *v1.GetCurrentConfigRequest) (*v1.GetCurrentConfigResponse, error)
 	// GetCapabilities returns global feature availability for the current controller state.
-	GetCapabilities(context.Context, *connect.Request[v1.GetCapabilitiesRequest]) (*connect.Response[v1.GetCapabilitiesResponse], error)
+	GetCapabilities(context.Context, *v1.GetCapabilitiesRequest) (*v1.GetCapabilitiesResponse, error)
 }
 
 // NewSystemServiceClient constructs a client for the composia.controller.v1.SystemService service.
-// By default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped
-// responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
-// connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SystemServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	systemServiceMethods := v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods()
-	return &systemServiceClient{
-		getSystemStatus: connect.NewClient[v1.GetSystemStatusRequest, v1.GetSystemStatusResponse](
-			httpClient,
-			baseURL+SystemServiceGetSystemStatusProcedure,
-			connect.WithSchema(systemServiceMethods.ByName("GetSystemStatus")),
-			connect.WithClientOptions(opts...),
-		),
-		reloadControllerConfig: connect.NewClient[v1.ReloadControllerConfigRequest, v1.ReloadControllerConfigResponse](
-			httpClient,
-			baseURL+SystemServiceReloadControllerConfigProcedure,
-			connect.WithSchema(systemServiceMethods.ByName("ReloadControllerConfig")),
-			connect.WithClientOptions(opts...),
-		),
-		getCurrentConfig: connect.NewClient[v1.GetCurrentConfigRequest, v1.GetCurrentConfigResponse](
-			httpClient,
-			baseURL+SystemServiceGetCurrentConfigProcedure,
-			connect.WithSchema(systemServiceMethods.ByName("GetCurrentConfig")),
-			connect.WithClientOptions(opts...),
-		),
-		getCapabilities: connect.NewClient[v1.GetCapabilitiesRequest, v1.GetCapabilitiesResponse](
-			httpClient,
-			baseURL+SystemServiceGetCapabilitiesProcedure,
-			connect.WithSchema(systemServiceMethods.ByName("GetCapabilities")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// systemServiceClient implements SystemServiceClient.
-type systemServiceClient struct {
-	getSystemStatus        *connect.Client[v1.GetSystemStatusRequest, v1.GetSystemStatusResponse]
-	reloadControllerConfig *connect.Client[v1.ReloadControllerConfigRequest, v1.ReloadControllerConfigResponse]
-	getCurrentConfig       *connect.Client[v1.GetCurrentConfigRequest, v1.GetCurrentConfigResponse]
-	getCapabilities        *connect.Client[v1.GetCapabilitiesRequest, v1.GetCapabilitiesResponse]
-}
-
-// GetSystemStatus calls composia.controller.v1.SystemService.GetSystemStatus.
-func (c *systemServiceClient) GetSystemStatus(ctx context.Context, req *connect.Request[v1.GetSystemStatusRequest]) (*connect.Response[v1.GetSystemStatusResponse], error) {
-	return c.getSystemStatus.CallUnary(ctx, req)
-}
-
-// ReloadControllerConfig calls composia.controller.v1.SystemService.ReloadControllerConfig.
-func (c *systemServiceClient) ReloadControllerConfig(ctx context.Context, req *connect.Request[v1.ReloadControllerConfigRequest]) (*connect.Response[v1.ReloadControllerConfigResponse], error) {
-	return c.reloadControllerConfig.CallUnary(ctx, req)
-}
-
-// GetCurrentConfig calls composia.controller.v1.SystemService.GetCurrentConfig.
-func (c *systemServiceClient) GetCurrentConfig(ctx context.Context, req *connect.Request[v1.GetCurrentConfigRequest]) (*connect.Response[v1.GetCurrentConfigResponse], error) {
-	return c.getCurrentConfig.CallUnary(ctx, req)
-}
-
-// GetCapabilities calls composia.controller.v1.SystemService.GetCapabilities.
-func (c *systemServiceClient) GetCapabilities(ctx context.Context, req *connect.Request[v1.GetCapabilitiesRequest]) (*connect.Response[v1.GetCapabilitiesResponse], error) {
-	return c.getCapabilities.CallUnary(ctx, req)
+// Multiple service clients may share a single connect.Client.
+func NewSystemServiceClient(client *connect.Client) SystemServiceClient {
+	return &systemServiceClient{client: client}
 }
 
 // SystemServiceHandler is an implementation of the composia.controller.v1.SystemService service.
 type SystemServiceHandler interface {
 	// GetSystemStatus returns the current controller status and node counts.
-	GetSystemStatus(context.Context, *connect.Request[v1.GetSystemStatusRequest]) (*connect.Response[v1.GetSystemStatusResponse], error)
+	GetSystemStatus(context.Context, *v1.GetSystemStatusRequest) (*v1.GetSystemStatusResponse, error)
 	// ReloadControllerConfig validates and applies the controller config without replacing the process.
-	ReloadControllerConfig(context.Context, *connect.Request[v1.ReloadControllerConfigRequest]) (*connect.Response[v1.ReloadControllerConfigResponse], error)
+	ReloadControllerConfig(context.Context, *v1.ReloadControllerConfigRequest) (*v1.ReloadControllerConfigResponse, error)
 	// GetCurrentConfig returns the active controller config as a redacted summary.
-	GetCurrentConfig(context.Context, *connect.Request[v1.GetCurrentConfigRequest]) (*connect.Response[v1.GetCurrentConfigResponse], error)
+	GetCurrentConfig(context.Context, *v1.GetCurrentConfigRequest) (*v1.GetCurrentConfigResponse, error)
 	// GetCapabilities returns global feature availability for the current controller state.
-	GetCapabilities(context.Context, *connect.Request[v1.GetCapabilitiesRequest]) (*connect.Response[v1.GetCapabilitiesResponse], error)
+	GetCapabilities(context.Context, *v1.GetCapabilitiesRequest) (*v1.GetCapabilitiesResponse, error)
 }
 
-// NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	systemServiceMethods := v1.File_proto_composia_controller_v1_system_proto.Services().ByName("SystemService").Methods()
-	systemServiceGetSystemStatusHandler := connect.NewUnaryHandler(
-		SystemServiceGetSystemStatusProcedure,
-		svc.GetSystemStatus,
-		connect.WithSchema(systemServiceMethods.ByName("GetSystemStatus")),
-		connect.WithHandlerOptions(opts...),
+// RegisterSystemServiceHandler registers svc as the composia.controller.v1.SystemService
+// implementation on server.
+func RegisterSystemServiceHandler(server *connect.Server, svc SystemServiceHandler) {
+	adapter := systemServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: systemServiceGetSystemStatusSpec(), Handler: adapter.getSystemStatus},
+		connect.Method{Spec: systemServiceReloadControllerConfigSpec(), Handler: adapter.reloadControllerConfig},
+		connect.Method{Spec: systemServiceGetCurrentConfigSpec(), Handler: adapter.getCurrentConfig},
+		connect.Method{Spec: systemServiceGetCapabilitiesSpec(), Handler: adapter.getCapabilities},
 	)
-	systemServiceReloadControllerConfigHandler := connect.NewUnaryHandler(
-		SystemServiceReloadControllerConfigProcedure,
-		svc.ReloadControllerConfig,
-		connect.WithSchema(systemServiceMethods.ByName("ReloadControllerConfig")),
-		connect.WithHandlerOptions(opts...),
-	)
-	systemServiceGetCurrentConfigHandler := connect.NewUnaryHandler(
-		SystemServiceGetCurrentConfigProcedure,
-		svc.GetCurrentConfig,
-		connect.WithSchema(systemServiceMethods.ByName("GetCurrentConfig")),
-		connect.WithHandlerOptions(opts...),
-	)
-	systemServiceGetCapabilitiesHandler := connect.NewUnaryHandler(
-		SystemServiceGetCapabilitiesProcedure,
-		svc.GetCapabilities,
-		connect.WithSchema(systemServiceMethods.ByName("GetCapabilities")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case SystemServiceGetSystemStatusProcedure:
-			systemServiceGetSystemStatusHandler.ServeHTTP(w, r)
-		case SystemServiceReloadControllerConfigProcedure:
-			systemServiceReloadControllerConfigHandler.ServeHTTP(w, r)
-		case SystemServiceGetCurrentConfigProcedure:
-			systemServiceGetCurrentConfigHandler.ServeHTTP(w, r)
-		case SystemServiceGetCapabilitiesProcedure:
-			systemServiceGetCapabilitiesHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedSystemServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedSystemServiceHandler struct{}
 
-func (UnimplementedSystemServiceHandler) GetSystemStatus(context.Context, *connect.Request[v1.GetSystemStatusRequest]) (*connect.Response[v1.GetSystemStatusResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.SystemService.GetSystemStatus is not implemented"))
+func (UnimplementedSystemServiceHandler) GetSystemStatus(context.Context, *v1.GetSystemStatusRequest) (*v1.GetSystemStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.SystemService.GetSystemStatus is not implemented")
 }
 
-func (UnimplementedSystemServiceHandler) ReloadControllerConfig(context.Context, *connect.Request[v1.ReloadControllerConfigRequest]) (*connect.Response[v1.ReloadControllerConfigResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.SystemService.ReloadControllerConfig is not implemented"))
+func (UnimplementedSystemServiceHandler) ReloadControllerConfig(context.Context, *v1.ReloadControllerConfigRequest) (*v1.ReloadControllerConfigResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.SystemService.ReloadControllerConfig is not implemented")
 }
 
-func (UnimplementedSystemServiceHandler) GetCurrentConfig(context.Context, *connect.Request[v1.GetCurrentConfigRequest]) (*connect.Response[v1.GetCurrentConfigResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.SystemService.GetCurrentConfig is not implemented"))
+func (UnimplementedSystemServiceHandler) GetCurrentConfig(context.Context, *v1.GetCurrentConfigRequest) (*v1.GetCurrentConfigResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.SystemService.GetCurrentConfig is not implemented")
 }
 
-func (UnimplementedSystemServiceHandler) GetCapabilities(context.Context, *connect.Request[v1.GetCapabilitiesRequest]) (*connect.Response[v1.GetCapabilitiesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.SystemService.GetCapabilities is not implemented"))
+func (UnimplementedSystemServiceHandler) GetCapabilities(context.Context, *v1.GetCapabilitiesRequest) (*v1.GetCapabilitiesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.SystemService.GetCapabilities is not implemented")
+}
+
+type systemServiceClient struct {
+	client *connect.Client
+}
+
+func (c *systemServiceClient) GetSystemStatus(ctx context.Context, req *v1.GetSystemStatusRequest) (*v1.GetSystemStatusResponse, error) {
+	var res v1.GetSystemStatusResponse
+	if err := c.client.CallUnary(ctx, systemServiceGetSystemStatusSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemServiceClient) ReloadControllerConfig(ctx context.Context, req *v1.ReloadControllerConfigRequest) (*v1.ReloadControllerConfigResponse, error) {
+	var res v1.ReloadControllerConfigResponse
+	if err := c.client.CallUnary(ctx, systemServiceReloadControllerConfigSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemServiceClient) GetCurrentConfig(ctx context.Context, req *v1.GetCurrentConfigRequest) (*v1.GetCurrentConfigResponse, error) {
+	var res v1.GetCurrentConfigResponse
+	if err := c.client.CallUnary(ctx, systemServiceGetCurrentConfigSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *systemServiceClient) GetCapabilities(ctx context.Context, req *v1.GetCapabilitiesRequest) (*v1.GetCapabilitiesResponse, error) {
+	var res v1.GetCapabilitiesResponse
+	if err := c.client.CallUnary(ctx, systemServiceGetCapabilitiesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type systemServiceHandler struct{ svc SystemServiceHandler }
+
+func (h systemServiceHandler) getSystemStatus(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSystemStatusRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetSystemStatus(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemServiceHandler) reloadControllerConfig(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReloadControllerConfigRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReloadControllerConfig(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemServiceHandler) getCurrentConfig(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetCurrentConfigRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetCurrentConfig(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h systemServiceHandler) getCapabilities(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetCapabilitiesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetCapabilities(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

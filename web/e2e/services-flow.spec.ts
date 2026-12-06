@@ -37,12 +37,16 @@ async function expectEditorToContain(page: Page, text: string) {
   ).toContainText(text);
 }
 
-async function openNewestServiceTask(page: Page, name: RegExp) {
-  const taskLink = page.getByRole("link", { name }).first();
-
-  await expect(taskLink).toBeVisible();
-  await taskLink.click();
-  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+$/);
+async function runServiceTask(page: Page, action: "deploy" | "stop") {
+  const name = action === "deploy" ? "Deploy (Up)" : "Stop (Down)";
+  const pending = page.waitForResponse(`**/actions/${action}`);
+  await page.getByRole("button", { name, exact: true }).click();
+  const response = await pending;
+  expect(response.ok(), await response.text()).toBe(true);
+  const { tasks } = await response.json();
+  const path = `/tasks/${tasks[0].taskId}`;
+  await page.locator(`a[href="${path}"]`).first().click();
+  await expect(page).toHaveURL(path);
 }
 
 async function declareConfigInfraService(page: Page, folder: string) {
@@ -75,7 +79,7 @@ async function expectSucceededTaskDetails(page: Page, heading: string) {
 }
 
 async function expectTaskTerminalReady(page: Page) {
-  const terminal = page.getByLabel("Terminal");
+  const terminal = page.getByRole("group", { name: "Terminal", exact: true });
 
   await expect(terminal).toHaveClass(/wterm/, { timeout: 30_000 });
   await expect(terminal.locator(".term-row").first()).toBeVisible();
@@ -144,9 +148,7 @@ test("newly created declared service can run a real deploy task", async ({
   await createService(page, folder);
   await declareConfigInfraService(page, folder);
 
-  await page.getByRole("button", { name: "Deploy (Up)" }).click();
-
-  await openNewestServiceTask(page, /Deploy \(Up\)/);
+  await runServiceTask(page, "deploy");
   await expectSucceededTaskDetails(page, "Deploy (Up)");
 });
 
@@ -154,9 +156,7 @@ test("preseeded service can run a real deploy task", async ({ page }) => {
   await login(page, "/services/host-service");
 
   await expect(page).toHaveURL("/services/host-service");
-  await page.getByRole("button", { name: "Deploy (Up)" }).click();
-
-  await openNewestServiceTask(page, /Deploy \(Up\)/);
+  await runServiceTask(page, "deploy");
   await expectSucceededTaskDetails(page, "Deploy (Up)");
 });
 
@@ -167,9 +167,7 @@ test("preseeded service can run a real stop task", async ({ page }) => {
   await expect(
     page.getByText("host-service", { exact: true }).first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Stop (Down)" }).click();
-
-  await openNewestServiceTask(page, /Stop \(Down\)/);
+  await runServiceTask(page, "stop");
   await expectSucceededTaskDetails(page, "Stop (Down)");
 });
 
@@ -191,26 +189,25 @@ test("service-triggered tasks are visible in the tasks list", async ({
 }) => {
   await login(page, "/services/host-service");
 
-  await page.getByRole("button", { name: "Deploy (Up)" }).click();
-  await expect(
-    page.getByRole("link", { name: /Deploy \(Up\)/ }).first(),
-  ).toBeVisible();
+  await runServiceTask(page, "deploy");
+  await expectSucceededTaskDetails(page, "Deploy (Up)");
+  const taskPath = new URL(page.url()).pathname;
 
   await page.goto("/tasks?serviceName=host-service");
 
   await expectHeading(page, "Task history");
   await expect(
-    page.getByRole("link", { name: /Deploy \(Up\) for host-service/ }).first(),
-  ).toBeVisible({ timeout: 30_000 });
+    page.locator(`a[href="${taskPath}"]`).first(),
+  ).toHaveAccessibleName(/Deploy \(Up\) for host-service/, { timeout: 30_000 });
 });
 
 test("succeeded service tasks can be rerun from task details", async ({
   page,
 }) => {
+  test.slow(); // The original deployment and its rerun both execute against Docker.
   await login(page, "/services/host-service");
 
-  await page.getByRole("button", { name: "Deploy (Up)" }).click();
-  await openNewestServiceTask(page, /Deploy \(Up\)/);
+  await runServiceTask(page, "deploy");
   await expectSucceededTaskDetails(page, "Deploy (Up)");
 
   const originalUrl = page.url();

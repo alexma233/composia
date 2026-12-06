@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"connectrpc.com/connect"
 	securejoin "github.com/cyphar/filepath-securejoin"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
@@ -26,7 +25,7 @@ type bundleResult struct {
 }
 
 func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServiceClient, cfg *config.AgentConfig, taskID, serviceDir string) (*bundleResult, error) {
-	stream, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: taskID, ServiceDir: serviceDir, ExecutionId: taskExecutionID(ctx)}))
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: taskID, ServiceDir: serviceDir, ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("get service bundle: %w", err)
 	}
@@ -46,8 +45,14 @@ func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServ
 
 	result := &bundleResult{}
 	var relativeRoot string
-	for stream.Receive() {
-		message := stream.Msg()
+	for {
+		message, err := stream.Receive()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("receive service bundle: %w", err)
+		}
 		if result.ServiceName == "" && message.GetServiceName() != "" {
 			result.ServiceName = message.GetServiceName()
 		}
@@ -59,9 +64,7 @@ func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServ
 			return nil, fmt.Errorf("write temp bundle file: %w", err)
 		}
 	}
-	if err := stream.Err(); err != nil {
-		return nil, fmt.Errorf("receive service bundle: %w", err)
-	}
+
 	if relativeRoot == "" {
 		return nil, errors.New("bundle stream did not include relative_root metadata")
 	}

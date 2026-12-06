@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 )
 
@@ -23,11 +23,11 @@ func (application *app) runRepoMkdir(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.repoCommands.CreateRepoDirectory(application.ctx, newRequest(&controllerv1.CreateRepoDirectoryRequest{Path: fs.Arg(0), BaseRevision: baseRevision, CommitMessage: *message}))
+	response, err := application.client.repoCommands.CreateRepoDirectory(application.ctx, &controllerv1.CreateRepoDirectoryRequest{Path: fs.Arg(0), BaseRevision: baseRevision, CommitMessage: *message})
 	if err != nil {
 		return repoWriteError(err)
 	}
-	return application.printRepoWriteMessage(response.Msg)
+	return application.printRepoWriteMessage(response)
 }
 
 func (application *app) runRepoMove(args []string) error {
@@ -47,11 +47,11 @@ func (application *app) runRepoMove(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.repoCommands.MoveRepoPath(application.ctx, newRequest(&controllerv1.MoveRepoPathRequest{SourcePath: fs.Arg(0), DestinationPath: fs.Arg(1), BaseRevision: baseRevision, CommitMessage: *message}))
+	response, err := application.client.repoCommands.MoveRepoPath(application.ctx, &controllerv1.MoveRepoPathRequest{SourcePath: fs.Arg(0), DestinationPath: fs.Arg(1), BaseRevision: baseRevision, CommitMessage: *message})
 	if err != nil {
 		return repoWriteError(err)
 	}
-	return application.printRepoWriteMessage(response.Msg)
+	return application.printRepoWriteMessage(response)
 }
 
 func (application *app) runRepoRemove(args []string) error {
@@ -71,11 +71,11 @@ func (application *app) runRepoRemove(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.repoCommands.DeleteRepoPath(application.ctx, newRequest(&controllerv1.DeleteRepoPathRequest{Path: fs.Arg(0), BaseRevision: baseRevision, CommitMessage: *message}))
+	response, err := application.client.repoCommands.DeleteRepoPath(application.ctx, &controllerv1.DeleteRepoPathRequest{Path: fs.Arg(0), BaseRevision: baseRevision, CommitMessage: *message})
 	if err != nil {
 		return repoWriteError(err)
 	}
-	return application.printRepoWriteMessage(response.Msg)
+	return application.printRepoWriteMessage(response)
 }
 
 func (application *app) runRepoEdit(args []string) error {
@@ -94,13 +94,13 @@ func (application *app) runRepoEdit(args []string) error {
 		return err
 	}
 	content := ""
-	fileResponse, err := application.client.repos.GetRepoFile(application.ctx, newRequest(&controllerv1.GetRepoFileRequest{Path: repoPath}))
+	fileResponse, err := application.client.repos.GetRepoFile(application.ctx, &controllerv1.GetRepoFileRequest{Path: repoPath})
 	if err != nil {
 		if !*create || connect.CodeOf(err) != connect.CodeNotFound {
 			return err
 		}
 	} else {
-		content = fileResponse.Msg.GetContent()
+		content = fileResponse.GetContent()
 	}
 	updatedContent, changed, err := editText(application.ctx, content, "composia-repo-*", 0o600)
 	if err != nil {
@@ -110,18 +110,18 @@ func (application *app) runRepoEdit(args []string) error {
 		_, err := fmt.Fprintln(application.out, "unchanged")
 		return err
 	}
-	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, newRequest(&controllerv1.UpdateRepoFileRequest{Path: repoPath, Content: updatedContent, BaseRevision: baseRevision, CommitMessage: *message}))
+	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: repoPath, Content: updatedContent, BaseRevision: baseRevision, CommitMessage: *message})
 	if err != nil {
 		return repoWriteError(err)
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
 	return application.printRepoWriteResult(repoWriteResult{
-		commitID:             response.Msg.GetCommitId(),
-		syncStatus:           response.Msg.GetSyncStatus(),
-		pushError:            response.Msg.GetPushError(),
-		lastSuccessfulPullAt: response.Msg.GetLastSuccessfulPullAt(),
+		commitID:             response.GetCommitId(),
+		syncStatus:           response.GetSyncStatus(),
+		pushError:            response.GetPushError(),
+		lastSuccessfulPullAt: response.GetLastSuccessfulPullAt(),
 	})
 }
 
@@ -146,18 +146,18 @@ func (application *app) runRepoUpdate(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, newRequest(&controllerv1.UpdateRepoFileRequest{Path: fs.Arg(0), Content: content, BaseRevision: baseRevision, CommitMessage: *message}))
+	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: fs.Arg(0), Content: content, BaseRevision: baseRevision, CommitMessage: *message})
 	if err != nil {
 		return repoWriteError(err)
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
 	return application.printRepoWriteResult(repoWriteResult{
-		commitID:             response.Msg.GetCommitId(),
-		syncStatus:           response.Msg.GetSyncStatus(),
-		pushError:            response.Msg.GetPushError(),
-		lastSuccessfulPullAt: response.Msg.GetLastSuccessfulPullAt(),
+		commitID:             response.GetCommitId(),
+		syncStatus:           response.GetSyncStatus(),
+		pushError:            response.GetPushError(),
+		lastSuccessfulPullAt: response.GetLastSuccessfulPullAt(),
 	})
 }
 
@@ -177,14 +177,14 @@ func (application *app) runRepoHead(args []string) error {
 	if err := requireArgs(args, 0, "composia repo head"); err != nil {
 		return err
 	}
-	response, err := application.client.repos.GetRepoHead(application.ctx, newRequest(&controllerv1.GetRepoHeadRequest{}))
+	response, err := application.client.repos.GetRepoHead(application.ctx, &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	head := response.Msg
+	head := response
 	return application.writeKV([][2]string{
 		{"head_revision", head.GetHeadRevision()},
 		{"branch", head.GetBranch()},
@@ -209,15 +209,15 @@ func (application *app) runRepoFiles(args []string) error {
 	if len(fs.Args()) == 1 {
 		path = fs.Arg(0)
 	}
-	response, err := application.client.repos.ListRepoFiles(application.ctx, newRequest(&controllerv1.ListRepoFilesRequest{Path: path, Recursive: *recursive}))
+	response, err := application.client.repos.ListRepoFiles(application.ctx, &controllerv1.ListRepoFilesRequest{Path: path, Recursive: *recursive})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetEntries()))
-	for _, entry := range response.Msg.GetEntries() {
+	rows := make([][]string, 0, len(response.GetEntries()))
+	for _, entry := range response.GetEntries() {
 		kind := "file"
 		if entry.GetIsDir() {
 			kind = "dir"
@@ -231,14 +231,14 @@ func (application *app) runRepoGet(args []string) error {
 	if err := requireArgs(args, 1, "composia repo get <path>"); err != nil {
 		return err
 	}
-	response, err := application.client.repos.GetRepoFile(application.ctx, newRequest(&controllerv1.GetRepoFileRequest{Path: args[0]}))
+	response, err := application.client.repos.GetRepoFile(application.ctx, &controllerv1.GetRepoFileRequest{Path: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	_, err = fmt.Fprint(application.out, response.Msg.GetContent())
+	_, err = fmt.Fprint(application.out, response.GetContent())
 	return err
 }
 
@@ -256,35 +256,35 @@ func (application *app) runRepoHistory(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.repos.ListRepoCommits(application.ctx, newRequest(&controllerv1.ListRepoCommitsRequest{PageSize: pageSizeValue, Cursor: *cursor}))
+	response, err := application.client.repos.ListRepoCommits(application.ctx, &controllerv1.ListRepoCommitsRequest{PageSize: pageSizeValue, Cursor: *cursor})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetCommits()))
-	for _, commit := range response.Msg.GetCommits() {
+	rows := make([][]string, 0, len(response.GetCommits()))
+	for _, commit := range response.GetCommits() {
 		rows = append(rows, []string{commit.GetCommitId(), commit.GetSubject(), commit.GetCommittedAt()})
 	}
 	if err := application.writeTable([]string{"COMMIT", "SUBJECT", "COMMITTED"}, rows); err != nil {
 		return err
 	}
-	return application.writeCursor(response.Msg.GetNextCursor())
+	return application.writeCursor(response.GetNextCursor())
 }
 
 func (application *app) runRepoSync(args []string) error {
 	if err := requireArgs(args, 0, "composia repo sync"); err != nil {
 		return err
 	}
-	response, err := application.client.repoCommands.SyncRepo(application.ctx, newRequest(&controllerv1.SyncRepoRequest{}))
+	response, err := application.client.repoCommands.SyncRepo(application.ctx, &controllerv1.SyncRepoRequest{})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	sync := response.Msg
+	sync := response
 	return application.writeKV([][2]string{
 		{"head_revision", sync.GetHeadRevision()},
 		{"branch", sync.GetBranch()},
@@ -298,13 +298,13 @@ func (application *app) runRepoValidate(args []string) error {
 	if err := requireArgs(args, 0, "composia repo validate"); err != nil {
 		return err
 	}
-	response, err := application.client.repos.ValidateRepo(application.ctx, newRequest(&controllerv1.ValidateRepoRequest{}))
+	response, err := application.client.repos.ValidateRepo(application.ctx, &controllerv1.ValidateRepoRequest{})
 	if err != nil {
 		return err
 	}
-	errors := response.Msg.GetErrors()
+	errors := response.GetErrors()
 	if application.isJSONOutput() {
-		if err := application.printMessage(response.Msg); err != nil {
+		if err := application.printMessage(response); err != nil {
 			return err
 		}
 		if len(errors) > 0 {
@@ -327,14 +327,14 @@ func (application *app) runRepoValidate(args []string) error {
 }
 
 func (application *app) currentRepoRevision() (string, error) {
-	response, err := application.client.repos.GetRepoHead(application.ctx, newRequest(&controllerv1.GetRepoHeadRequest{}))
+	response, err := application.client.repos.GetRepoHead(application.ctx, &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		return "", err
 	}
-	if response.Msg.GetHeadRevision() == "" {
+	if response.GetHeadRevision() == "" {
 		return "", errors.New("controller repo has no HEAD revision")
 	}
-	return response.Msg.GetHeadRevision(), nil
+	return response.GetHeadRevision(), nil
 }
 
 func readContentSource(path string) (string, error) {

@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -51,27 +52,28 @@ func TestBackupQueryServiceListAndGetBackup(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	queryPath, queryHandler := controllerv1connect.NewBackupQueryServiceHandler(&backupServer{db: db}, connect.WithInterceptors(interceptor))
+	rpcQueryServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterBackupQueryServiceHandler(rpcQueryServer, &backupServer{db: db})
 	mux := http.NewServeMux()
-	mux.Handle(queryPath, queryHandler)
+	connecthttp.Mount(mux, rpcQueryServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	queryClient := controllerv1connect.NewBackupQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	listResponse, err := queryClient.ListBackups(ctx, connect.NewRequest(&controllerv1.ListBackupsRequest{ServiceName: []string{"alpha"}, ExcludeStatus: []string{"failed"}}))
+	queryClient := controllerv1connect.NewBackupQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	listResponse, err := queryClient.ListBackups(ctx, &controllerv1.ListBackupsRequest{ServiceName: []string{"alpha"}, ExcludeStatus: []string{"failed"}})
 	if err != nil {
 		t.Fatalf("list backups: %v", err)
 	}
-	if len(listResponse.Msg.GetBackups()) != 1 || listResponse.Msg.GetBackups()[0].GetBackupId() != "backup-1" || listResponse.Msg.GetBackups()[0].GetNodeId() != "main" {
-		t.Fatalf("unexpected backup list response: %+v", listResponse.Msg.GetBackups())
+	if len(listResponse.GetBackups()) != 1 || listResponse.GetBackups()[0].GetBackupId() != "backup-1" || listResponse.GetBackups()[0].GetNodeId() != "main" {
+		t.Fatalf("unexpected backup list response: %+v", listResponse.GetBackups())
 	}
 
-	getResponse, err := queryClient.GetBackup(ctx, connect.NewRequest(&controllerv1.GetBackupRequest{BackupId: "backup-1"}))
+	getResponse, err := queryClient.GetBackup(ctx, &controllerv1.GetBackupRequest{BackupId: "backup-1"})
 	if err != nil {
 		t.Fatalf("get backup: %v", err)
 	}
-	if getResponse.Msg.GetArtifactRef() != "snapshot-1" || getResponse.Msg.GetServiceName() != "alpha" || getResponse.Msg.GetNodeId() != "main" {
-		t.Fatalf("unexpected backup detail response: %+v", getResponse.Msg)
+	if getResponse.GetArtifactRef() != "snapshot-1" || getResponse.GetServiceName() != "alpha" || getResponse.GetNodeId() != "main" {
+		t.Fatalf("unexpected backup detail response: %+v", getResponse)
 	}
 }
 
@@ -122,31 +124,27 @@ func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T
 		}
 		return "test-client", nil
 	})
-	commandPath, commandHandler := controllerv1connect.NewBackupCommandServiceHandler(
-		&backupServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, taskQueue: newTaskQueueNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcCommandServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterBackupCommandServiceHandler(rpcCommandServer, &backupServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, taskQueue: newTaskQueueNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(commandPath, commandHandler)
+	connecthttp.Mount(mux, rpcCommandServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	requestInterceptor := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("X-Composia-Source", "web")
-			return next(ctx, req)
-		}
-	})
-	client := controllerv1connect.NewBackupCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor))
+	requestInterceptor, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := controllerv1connect.NewBackupCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor))
 
-	response, err := client.RestoreBackup(ctx, connect.NewRequest(&controllerv1.RestoreBackupRequest{BackupId: "backup-1", NodeId: "main"}))
+	response, err := client.RestoreBackup(ctx, &controllerv1.RestoreBackupRequest{BackupId: "backup-1", NodeId: "main"})
 	if err != nil {
 		t.Fatalf("restore backup: %v", err)
 	}
-	if response.Msg.GetTaskId() == "" {
+	if response.GetTaskId() == "" {
 		t.Fatalf("expected restore task ID")
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get restore task: %v", err)
 	}

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -19,39 +19,39 @@ import (
 	"github.com/google/uuid"
 )
 
-func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *connect.Request[controllerv1.CreateMigrationRollbackRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *controllerv1.CreateMigrationRollbackRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetTaskId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
-	if req.Msg.GetCleanupTarget() {
-		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cleanup_target is not implemented yet"))
+	if req.GetCleanupTarget() {
+		return nil, connect.NewError(connect.CodeUnimplemented, "cleanup_target is not implemented yet")
 	}
-	if !req.Msg.GetRollbackDns() && !req.Msg.GetDeploySource() && !req.Msg.GetStopTarget() {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("at least one rollback action is required"))
+	if !req.GetRollbackDns() && !req.GetDeploySource() && !req.GetStopTarget() {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "at least one rollback action is required")
 	}
 
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if detail.Record.Type != task.TypeMigrate {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task type %q does not support migration rollback", detail.Record.Type))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q does not support migration rollback", detail.Record.Type)
 	}
 	if detail.Record.Status != task.StatusAwaitingConfirmation && detail.Record.Status != task.StatusCancelled && detail.Record.Status != task.StatusFailed {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %q is not eligible for rollback", detail.Record.TaskID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task %q is not eligible for rollback", detail.Record.TaskID)
 	}
 
 	params, err := taskParams(detail.Record.ParamsJSON)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if params.ServiceDir == "" || params.SourceNodeID == "" || params.TargetNodeID == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("migrate task is missing service_dir or source/target node ids"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "migrate task is missing service_dir or source/target node ids")
 	}
-	if err := validateMigrationRollbackActions(req.Msg, detail); err != nil {
+	if err := validateMigrationRollbackActions(req, detail); err != nil {
 		return nil, err
 	}
 
@@ -66,21 +66,21 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *conn
 		SourceNodeID:          params.SourceNodeID,
 		TargetNodeID:          params.TargetNodeID,
 		OriginalMigrateTaskID: detail.Record.TaskID,
-		RollbackDNS:           req.Msg.GetRollbackDns(),
-		DeploySource:          req.Msg.GetDeploySource(),
-		StopTarget:            req.Msg.GetStopTarget(),
-		CleanupTarget:         req.Msg.GetCleanupTarget(),
+		RollbackDNS:           req.GetRollbackDns(),
+		DeploySource:          req.GetDeploySource(),
+		StopTarget:            req.GetStopTarget(),
+		CleanupTarget:         req.GetCleanupTarget(),
 	}
 	paramsJSON, err := json.Marshal(rollbackParams)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("encode rollback task params: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("encode rollback task params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
 	createdTask, err := server.db.CreateTaskWithConstraints(ctx, task.Record{
 		TaskID:          taskID,
 		Type:            task.TypeMigrateRollback,
-		Source:          requestTaskSource(req.Header()),
+		Source:          requestTaskSource(ctx),
 		TriggeredBy:     triggeredBy,
 		ServiceName:     detail.Record.ServiceName,
 		Status:          task.StatusPending,
@@ -93,10 +93,10 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *conn
 		return nil, connectTaskAdmissionError(err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(taskActionResponse(createdTask)), nil
+	return taskActionResponse(createdTask), nil
 }
 
 func validateMigrationRollbackActions(req *controllerv1.CreateMigrationRollbackRequest, detail store.TaskDetail) error {
@@ -104,13 +104,13 @@ func validateMigrationRollbackActions(req *controllerv1.CreateMigrationRollbackR
 		return hasTaskStepStatus(detail.Steps, stepName, task.StatusSucceeded)
 	}
 	if req.GetRollbackDns() && !stepSucceeded(task.StepDNSUpdate) {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("rollback_dns requires a succeeded dns_update step"))
+		return connect.NewError(connect.CodeFailedPrecondition, "rollback_dns requires a succeeded dns_update step")
 	}
 	if req.GetDeploySource() && !stepSucceeded(task.StepComposeDown) {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("deploy_source requires a succeeded compose_down step"))
+		return connect.NewError(connect.CodeFailedPrecondition, "deploy_source requires a succeeded compose_down step")
 	}
 	if req.GetStopTarget() && !stepSucceeded(task.StepComposeUp) {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("stop_target requires a succeeded compose_up step"))
+		return connect.NewError(connect.CodeFailedPrecondition, "stop_target requires a succeeded compose_up step")
 	}
 	return nil
 }
@@ -118,13 +118,13 @@ func validateMigrationRollbackActions(req *controllerv1.CreateMigrationRollbackR
 func (server *taskServer) cancelAwaitingMigrationForRollback(ctx context.Context, detail store.TaskDetail) error {
 	finishedAt := time.Now().UTC()
 	if err := appendTaskLogRaw(detail.Record.LogPath, "migration rollback requested; cancelling awaiting migration before rollback\n"); err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if err := server.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: detail.Record.TaskID, StepName: task.StepAwaitingConfirmation, Status: task.StatusCancelled, StartedAt: findTaskStepStartedAt(detail.Steps, task.StepAwaitingConfirmation), FinishedAt: &finishedAt}); err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if err := server.db.CompleteTask(ctx, detail.Record.TaskID, task.StatusCancelled, finishedAt, "migration rollback requested"); err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	detail.Record.Status = task.StatusCancelled
 	detail.Record.FinishedAt = &finishedAt

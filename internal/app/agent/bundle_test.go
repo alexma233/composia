@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -37,17 +38,18 @@ func TestDownloadServiceBundleExtractsIntoRepoDir(t *testing.T) {
 
 	bundle := buildBundleArchive(t, map[string]string{"demo/composia-meta.yaml": "name: demo\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" { //nolint:goconst
 			return "", errString("unexpected token")
 		}
 		return "main", nil //nolint:goconst
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: bundle})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "")
 	if err != nil {
 		t.Fatalf("download service bundle: %v", err)
@@ -82,17 +84,18 @@ func TestDownloadServiceBundleReplacesExistingDirectoryAtomically(t *testing.T) 
 
 	bundle := buildBundleArchive(t, map[string]string{"demo/composia-meta.yaml": "name: new\n", "demo/docker-compose.yaml": "services: {}\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: bundle})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err != nil {
 		t.Fatalf("download service bundle: %v", err)
 	}
@@ -122,17 +125,18 @@ func TestDownloadServiceBundlePreservesExistingDirectoryOnInvalidArchive(t *test
 
 	invalidBundle := buildBundleArchive(t, map[string]string{"other/composia-meta.yaml": "name: other\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: invalidBundle}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: invalidBundle})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err == nil {
 		t.Fatalf("expected invalid bundle download to fail")
 	}
@@ -159,17 +163,18 @@ func TestDownloadServiceBundleIgnoresPAXHeaders(t *testing.T) {
 
 	bundle := buildBundleArchiveWithPAXHeader(t, map[string]string{"demo/composia-meta.yaml": "name: demo\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: bundle})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "")
 	if err != nil {
 		t.Fatalf("download service bundle with PAX header: %v", err)
@@ -216,17 +221,18 @@ func TestDownloadServiceBundleSendsServiceDirOverride(t *testing.T) {
 
 	bundle := buildBundleArchive(t, map[string]string{"bravo/composia-meta.yaml": "name: bravo\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedServiceDir: "bravo", responseServiceName: "bravo", responseRelativeRoot: "bravo"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: bundle, expectedServiceDir: "bravo", responseServiceName: "bravo", responseRelativeRoot: "bravo"})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "bravo")
 	if err != nil {
 		t.Fatalf("download overridden service bundle: %v", err)
@@ -250,17 +256,18 @@ func TestDownloadServiceBundleRejectsEscapingRelativeRoot(t *testing.T) {
 
 	bundle := buildBundleArchive(t, map[string]string{"outside/composia-meta.yaml": "name: outside\n"})
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, responseRelativeRoot: "../outside"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	mux.Handle(path, handler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, bundleTestServer{bundle: bundle, responseRelativeRoot: "../outside"})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err == nil || !strings.Contains(err.Error(), "escapes repo root") {
 		t.Fatalf("expected escaping relative_root error, got %v", err)
 	}
@@ -377,51 +384,51 @@ func seedLocalBundle(t *testing.T, repoDir string, data []byte) {
 	}
 }
 
-func (server bundleTestServer) GetServiceManifest(_ context.Context, req *connect.Request[agentv1.GetServiceManifestRequest]) (*connect.Response[agentv1.GetServiceManifestResponse], error) {
-	entries, err := bundleTestEntries(server.testArchive(req.Msg.GetServiceDir()))
+func (server bundleTestServer) GetServiceManifest(_ context.Context, req *agentv1.GetServiceManifestRequest) (*agentv1.GetServiceManifestResponse, error) {
+	entries, err := bundleTestEntries(server.testArchive(req.GetServiceDir()))
 	if err != nil {
 		return nil, err
 	}
-	response := &agentv1.GetServiceManifestResponse{RepoRevision: "deadbeef", RelativeRoot: req.Msg.GetServiceDir()}
+	response := &agentv1.GetServiceManifestResponse{RepoRevision: "deadbeef", RelativeRoot: req.GetServiceDir()}
 	for path, content := range entries {
-		name := strings.TrimPrefix(path, req.Msg.GetServiceDir()+"/")
+		name := strings.TrimPrefix(path, req.GetServiceDir()+"/")
 		if name == ".composia-backup.json" || name == ".composia-restore.json" {
 			continue
 		}
 		response.Files = append(response.Files, testManifestFile(name, content, 0o600))
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server bundleTestServer) GetServiceTaskRuntime(context.Context, *connect.Request[agentv1.GetServiceTaskRuntimeRequest]) (*connect.Response[agentv1.GetServiceTaskRuntimeResponse], error) {
+func (server bundleTestServer) GetServiceTaskRuntime(context.Context, *agentv1.GetServiceTaskRuntimeRequest) (*agentv1.GetServiceTaskRuntimeResponse, error) {
 	entries, err := bundleTestEntries(server.testArchive(""))
 	if err != nil {
 		return nil, err
 	}
 	for path, content := range entries {
 		if strings.HasSuffix(path, "/.composia-backup.json") || strings.HasSuffix(path, "/.composia-restore.json") {
-			return connect.NewResponse(&agentv1.GetServiceTaskRuntimeResponse{RepoRevision: "deadbeef", ServiceDir: filepath.Dir(path), ConfigJson: content}), nil
+			return &agentv1.GetServiceTaskRuntimeResponse{RepoRevision: "deadbeef", ServiceDir: filepath.Dir(path), ConfigJson: content}, nil
 		}
 	}
 	return nil, errString("missing runtime fixture")
 }
 
-func (server bundleTestServer) GetServiceBundle(_ context.Context, req *connect.Request[agentv1.GetServiceBundleRequest], stream *connect.ServerStream[agentv1.GetServiceBundleResponse]) error {
+func (server bundleTestServer) GetServiceBundle(_ context.Context, req *agentv1.GetServiceBundleRequest, stream agentv1connect.BundleServiceGetServiceBundleServerStream) error {
 	expectedTaskID := server.expectedTaskID
 	if expectedTaskID == "" {
 		expectedTaskID = "task-1"
 	}
-	if req.Msg.GetTaskId() != expectedTaskID {
+	if req.GetTaskId() != expectedTaskID {
 		return errString("unexpected task id")
 	}
-	if server.expectedServiceDir != "" && req.Msg.GetServiceDir() != server.expectedServiceDir {
+	if server.expectedServiceDir != "" && req.GetServiceDir() != server.expectedServiceDir {
 		return errString("unexpected service dir")
 	}
 	bundle := server.bundle
 	serviceName := server.responseServiceName
 	relativeRoot := server.responseRelativeRoot
 	if len(server.bundlesByServiceDir) > 0 {
-		response, ok := server.bundlesByServiceDir[req.Msg.GetServiceDir()]
+		response, ok := server.bundlesByServiceDir[req.GetServiceDir()]
 		if !ok {
 			return errString("unexpected service dir")
 		}

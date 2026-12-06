@@ -34,12 +34,12 @@ jobs:
   e2e:
     runs-on: docker-amd64-dind
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-go-node-docker:1.27@sha256:1d3cbd592ad896d59f27935e921d19f235eda2f9d8e84e329e2cd0c2b35187ba
+      image: forgejo.alexma.top/alexma233/ci-images-go-node-docker:1.27@sha256:62a74fd5adce85dd3b292a74de6e01851a0379089e8d278a048f8310571c439f
 
     steps:
       - name: Checkout
-        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.0
-        uses: https://forgejo.alexma.top/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.1
+        uses: https://forgejo.alexma.top/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Verify Docker access
         run: |

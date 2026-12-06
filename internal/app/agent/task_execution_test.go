@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -62,11 +63,12 @@ func TestRecoverTaskExecutionArchivesConflictingCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	servicePath, handler := agentv1connect.NewAgentReportServiceHandler(&conflictingCompletionServer{})
-	mux.Handle(servicePath, handler)
+	rpcServer := connect.NewServer()
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, &conflictingCompletionServer{})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	reportClient := agentv1connect.NewAgentReportServiceClient(server.Client(), server.URL)
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 	err := recoverTaskExecution(context.Background(), &config.AgentConfig{StateDir: stateDir}, nil, reportClient)
 	if err != nil {
 		t.Fatal(err)
@@ -92,11 +94,12 @@ func TestRecoverTaskExecutionDiscardsExpiredUnacknowledgedOffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	servicePath, handler := agentv1connect.NewAgentTaskServiceHandler(&rejectedAcknowledgementServer{})
-	mux.Handle(servicePath, handler)
+	rpcServer := connect.NewServer()
+	agentv1connect.RegisterAgentTaskServiceHandler(rpcServer, &rejectedAcknowledgementServer{})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	taskClient := agentv1connect.NewAgentTaskServiceClient(server.Client(), server.URL)
+	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 	if err := recoverTaskExecution(context.Background(), &config.AgentConfig{StateDir: stateDir}, taskClient, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -113,10 +116,10 @@ type rejectedAcknowledgementServer struct {
 	agentv1connect.UnimplementedAgentTaskServiceHandler
 }
 
-func (*rejectedAcknowledgementServer) AcknowledgeTask(context.Context, *connect.Request[agentv1.AcknowledgeTaskRequest]) (*connect.Response[agentv1.AcknowledgeTaskResponse], error) {
-	return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("offer expired"))
+func (*rejectedAcknowledgementServer) AcknowledgeTask(context.Context, *agentv1.AcknowledgeTaskRequest) (*agentv1.AcknowledgeTaskResponse, error) {
+	return nil, connect.NewError(connect.CodeFailedPrecondition, "offer expired")
 }
 
-func (*conflictingCompletionServer) ReportTaskState(context.Context, *connect.Request[agentv1.ReportTaskStateRequest]) (*connect.Response[agentv1.ReportTaskStateResponse], error) {
-	return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("conflict"))
+func (*conflictingCompletionServer) ReportTaskState(context.Context, *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
+	return nil, connect.NewError(connect.CodeFailedPrecondition, "conflict")
 }

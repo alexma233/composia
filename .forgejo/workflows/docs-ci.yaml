@@ -23,12 +23,12 @@ jobs:
   check-api-docs:
     runs-on: docker-amd64
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-go-node-docs:1.27@sha256:8700d36c10973fa9b03a41541edda17e990f8708c94610c469b38487fe297ce5
+      image: forgejo.alexma.top/alexma233/ci-images-go-node-docs:1.27@sha256:d96901f499e51f005f2e6b0e3c31cd34439ad33811a32c6cf40dbe917dc201e1
 
     steps:
       - name: Checkout
-        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.0
-        uses: https://forgejo.alexma.top/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.1
+        uses: https://forgejo.alexma.top/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Generate API docs
         run: sh scripts/docs/generate-proto-docs.sh
@@ -45,12 +45,12 @@ jobs:
     needs: check-api-docs
     runs-on: docker-amd64
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.166.0@sha256:85db2ecfcf6752eafc22613f794f755aaca3f10f1dfdf2643a76ee85116904bc
+      image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.171.0@sha256:357c2fd468c29c4752c38202c00f92bdf6f394dfc7434f9693ed52c48c0695c7
 
     steps:
       - name: Checkout
-        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.0
-        uses: https://forgejo.alexma.top/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.1
+        uses: https://forgejo.alexma.top/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
       - name: Download Hugo modules
@@ -67,8 +67,8 @@ jobs:
       - name: Deploy to Cloudflare Pages
         if: ${{ github.event_name != 'pull_request' }}
         id: deploy
-        # renovate: datasource=git-refs depName=actions/cloudflare-wrangler-action packageName=https://forgejo.alexma.top/actions/cloudflare-wrangler-action currentValue=v4.0.0
-        uses: https://forgejo.alexma.top/actions/cloudflare-wrangler-action@ebbaa1584979971c8614a24965b4405ff95890e0
+        # renovate: datasource=git-refs depName=actions/cloudflare-wrangler-action packageName=https://forgejo.alexma.top/actions/cloudflare-wrangler-action currentValue=v4.1.3
+        uses: https://forgejo.alexma.top/actions/cloudflare-wrangler-action@2ef9f398b9175c68f953e40d679493850d640a85
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -5,20 +5,11 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// ServiceQueryServiceName is the fully-qualified name of the ServiceQueryService service.
@@ -29,431 +20,473 @@ const (
 	ServiceInstanceServiceName = "composia.controller.v1.ServiceInstanceService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ServiceQueryServiceListServicesProcedure is the fully-qualified name of the ServiceQueryService's
+	// ServiceQueryServiceListServicesProcedure is the procedure name of the ServiceQueryService's
 	// ListServices RPC.
 	ServiceQueryServiceListServicesProcedure = "/composia.controller.v1.ServiceQueryService/ListServices"
-	// ServiceQueryServiceListServiceWorkspacesProcedure is the fully-qualified name of the
+	// ServiceQueryServiceListServiceWorkspacesProcedure is the procedure name of the
 	// ServiceQueryService's ListServiceWorkspaces RPC.
 	ServiceQueryServiceListServiceWorkspacesProcedure = "/composia.controller.v1.ServiceQueryService/ListServiceWorkspaces"
-	// ServiceQueryServiceGetServiceProcedure is the fully-qualified name of the ServiceQueryService's
+	// ServiceQueryServiceGetServiceProcedure is the procedure name of the ServiceQueryService's
 	// GetService RPC.
 	ServiceQueryServiceGetServiceProcedure = "/composia.controller.v1.ServiceQueryService/GetService"
-	// ServiceQueryServiceGetServiceWorkspaceProcedure is the fully-qualified name of the
+	// ServiceQueryServiceGetServiceWorkspaceProcedure is the procedure name of the
 	// ServiceQueryService's GetServiceWorkspace RPC.
 	ServiceQueryServiceGetServiceWorkspaceProcedure = "/composia.controller.v1.ServiceQueryService/GetServiceWorkspace"
-	// ServiceQueryServiceGetServiceImageUpdateChecksProcedure is the fully-qualified name of the
+	// ServiceQueryServiceGetServiceImageUpdateChecksProcedure is the procedure name of the
 	// ServiceQueryService's GetServiceImageUpdateChecks RPC.
 	ServiceQueryServiceGetServiceImageUpdateChecksProcedure = "/composia.controller.v1.ServiceQueryService/GetServiceImageUpdateChecks"
-	// ServiceCommandServiceRunServiceActionProcedure is the fully-qualified name of the
+	// ServiceCommandServiceRunServiceActionProcedure is the procedure name of the
 	// ServiceCommandService's RunServiceAction RPC.
 	ServiceCommandServiceRunServiceActionProcedure = "/composia.controller.v1.ServiceCommandService/RunServiceAction"
-	// ServiceCommandServiceMigrateServiceProcedure is the fully-qualified name of the
-	// ServiceCommandService's MigrateService RPC.
+	// ServiceCommandServiceMigrateServiceProcedure is the procedure name of the ServiceCommandService's
+	// MigrateService RPC.
 	ServiceCommandServiceMigrateServiceProcedure = "/composia.controller.v1.ServiceCommandService/MigrateService"
-	// ServiceInstanceServiceListServiceInstancesProcedure is the fully-qualified name of the
+	// ServiceInstanceServiceListServiceInstancesProcedure is the procedure name of the
 	// ServiceInstanceService's ListServiceInstances RPC.
 	ServiceInstanceServiceListServiceInstancesProcedure = "/composia.controller.v1.ServiceInstanceService/ListServiceInstances"
-	// ServiceInstanceServiceGetServiceInstanceProcedure is the fully-qualified name of the
+	// ServiceInstanceServiceGetServiceInstanceProcedure is the procedure name of the
 	// ServiceInstanceService's GetServiceInstance RPC.
 	ServiceInstanceServiceGetServiceInstanceProcedure = "/composia.controller.v1.ServiceInstanceService/GetServiceInstance"
+)
+
+var (
+	serviceQueryServiceListServicesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods().ByName("ListServices"),
+			Procedure:  ServiceQueryServiceListServicesProcedure,
+		}
+	})
+	serviceQueryServiceListServiceWorkspacesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods().ByName("ListServiceWorkspaces"),
+			Procedure:  ServiceQueryServiceListServiceWorkspacesProcedure,
+		}
+	})
+	serviceQueryServiceGetServiceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods().ByName("GetService"),
+			Procedure:  ServiceQueryServiceGetServiceProcedure,
+		}
+	})
+	serviceQueryServiceGetServiceWorkspaceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods().ByName("GetServiceWorkspace"),
+			Procedure:  ServiceQueryServiceGetServiceWorkspaceProcedure,
+		}
+	})
+	serviceQueryServiceGetServiceImageUpdateChecksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods().ByName("GetServiceImageUpdateChecks"),
+			Procedure:  ServiceQueryServiceGetServiceImageUpdateChecksProcedure,
+		}
+	})
 )
 
 // ServiceQueryServiceClient is a client for the composia.controller.v1.ServiceQueryService service.
 type ServiceQueryServiceClient interface {
 	// ListServices returns declared services with pagination.
-	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
+	ListServices(context.Context, *v1.ListServicesRequest) (*v1.ListServicesResponse, error)
 	// ListServiceWorkspaces returns top-level repo service workspaces with merged controller state.
-	ListServiceWorkspaces(context.Context, *connect.Request[v1.ListServiceWorkspacesRequest]) (*connect.Response[v1.ListServiceWorkspacesResponse], error)
+	ListServiceWorkspaces(context.Context, *v1.ListServiceWorkspacesRequest) (*v1.ListServiceWorkspacesResponse, error)
 	// GetService returns the full detail for a single service.
-	GetService(context.Context, *connect.Request[v1.GetServiceRequest]) (*connect.Response[v1.GetServiceResponse], error)
+	GetService(context.Context, *v1.GetServiceRequest) (*v1.GetServiceResponse, error)
 	// GetServiceWorkspace returns one top-level repo service workspace.
-	GetServiceWorkspace(context.Context, *connect.Request[v1.GetServiceWorkspaceRequest]) (*connect.Response[v1.GetServiceWorkspaceResponse], error)
+	GetServiceWorkspace(context.Context, *v1.GetServiceWorkspaceRequest) (*v1.GetServiceWorkspaceResponse, error)
 	// GetServiceImageUpdateChecks returns latest configured image update checks for one service.
-	GetServiceImageUpdateChecks(context.Context, *connect.Request[v1.GetServiceImageUpdateChecksRequest]) (*connect.Response[v1.GetServiceImageUpdateChecksResponse], error)
+	GetServiceImageUpdateChecks(context.Context, *v1.GetServiceImageUpdateChecksRequest) (*v1.GetServiceImageUpdateChecksResponse, error)
 }
 
 // NewServiceQueryServiceClient constructs a client for the
-// composia.controller.v1.ServiceQueryService service. By default, it uses the Connect protocol with
-// the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To use
-// the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewServiceQueryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ServiceQueryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	serviceQueryServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods()
-	return &serviceQueryServiceClient{
-		listServices: connect.NewClient[v1.ListServicesRequest, v1.ListServicesResponse](
-			httpClient,
-			baseURL+ServiceQueryServiceListServicesProcedure,
-			connect.WithSchema(serviceQueryServiceMethods.ByName("ListServices")),
-			connect.WithClientOptions(opts...),
-		),
-		listServiceWorkspaces: connect.NewClient[v1.ListServiceWorkspacesRequest, v1.ListServiceWorkspacesResponse](
-			httpClient,
-			baseURL+ServiceQueryServiceListServiceWorkspacesProcedure,
-			connect.WithSchema(serviceQueryServiceMethods.ByName("ListServiceWorkspaces")),
-			connect.WithClientOptions(opts...),
-		),
-		getService: connect.NewClient[v1.GetServiceRequest, v1.GetServiceResponse](
-			httpClient,
-			baseURL+ServiceQueryServiceGetServiceProcedure,
-			connect.WithSchema(serviceQueryServiceMethods.ByName("GetService")),
-			connect.WithClientOptions(opts...),
-		),
-		getServiceWorkspace: connect.NewClient[v1.GetServiceWorkspaceRequest, v1.GetServiceWorkspaceResponse](
-			httpClient,
-			baseURL+ServiceQueryServiceGetServiceWorkspaceProcedure,
-			connect.WithSchema(serviceQueryServiceMethods.ByName("GetServiceWorkspace")),
-			connect.WithClientOptions(opts...),
-		),
-		getServiceImageUpdateChecks: connect.NewClient[v1.GetServiceImageUpdateChecksRequest, v1.GetServiceImageUpdateChecksResponse](
-			httpClient,
-			baseURL+ServiceQueryServiceGetServiceImageUpdateChecksProcedure,
-			connect.WithSchema(serviceQueryServiceMethods.ByName("GetServiceImageUpdateChecks")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// serviceQueryServiceClient implements ServiceQueryServiceClient.
-type serviceQueryServiceClient struct {
-	listServices                *connect.Client[v1.ListServicesRequest, v1.ListServicesResponse]
-	listServiceWorkspaces       *connect.Client[v1.ListServiceWorkspacesRequest, v1.ListServiceWorkspacesResponse]
-	getService                  *connect.Client[v1.GetServiceRequest, v1.GetServiceResponse]
-	getServiceWorkspace         *connect.Client[v1.GetServiceWorkspaceRequest, v1.GetServiceWorkspaceResponse]
-	getServiceImageUpdateChecks *connect.Client[v1.GetServiceImageUpdateChecksRequest, v1.GetServiceImageUpdateChecksResponse]
-}
-
-// ListServices calls composia.controller.v1.ServiceQueryService.ListServices.
-func (c *serviceQueryServiceClient) ListServices(ctx context.Context, req *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error) {
-	return c.listServices.CallUnary(ctx, req)
-}
-
-// ListServiceWorkspaces calls composia.controller.v1.ServiceQueryService.ListServiceWorkspaces.
-func (c *serviceQueryServiceClient) ListServiceWorkspaces(ctx context.Context, req *connect.Request[v1.ListServiceWorkspacesRequest]) (*connect.Response[v1.ListServiceWorkspacesResponse], error) {
-	return c.listServiceWorkspaces.CallUnary(ctx, req)
-}
-
-// GetService calls composia.controller.v1.ServiceQueryService.GetService.
-func (c *serviceQueryServiceClient) GetService(ctx context.Context, req *connect.Request[v1.GetServiceRequest]) (*connect.Response[v1.GetServiceResponse], error) {
-	return c.getService.CallUnary(ctx, req)
-}
-
-// GetServiceWorkspace calls composia.controller.v1.ServiceQueryService.GetServiceWorkspace.
-func (c *serviceQueryServiceClient) GetServiceWorkspace(ctx context.Context, req *connect.Request[v1.GetServiceWorkspaceRequest]) (*connect.Response[v1.GetServiceWorkspaceResponse], error) {
-	return c.getServiceWorkspace.CallUnary(ctx, req)
-}
-
-// GetServiceImageUpdateChecks calls
-// composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks.
-func (c *serviceQueryServiceClient) GetServiceImageUpdateChecks(ctx context.Context, req *connect.Request[v1.GetServiceImageUpdateChecksRequest]) (*connect.Response[v1.GetServiceImageUpdateChecksResponse], error) {
-	return c.getServiceImageUpdateChecks.CallUnary(ctx, req)
+// composia.controller.v1.ServiceQueryService service. Multiple service clients may share a single
+// connect.Client.
+func NewServiceQueryServiceClient(client *connect.Client) ServiceQueryServiceClient {
+	return &serviceQueryServiceClient{client: client}
 }
 
 // ServiceQueryServiceHandler is an implementation of the composia.controller.v1.ServiceQueryService
 // service.
 type ServiceQueryServiceHandler interface {
 	// ListServices returns declared services with pagination.
-	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
+	ListServices(context.Context, *v1.ListServicesRequest) (*v1.ListServicesResponse, error)
 	// ListServiceWorkspaces returns top-level repo service workspaces with merged controller state.
-	ListServiceWorkspaces(context.Context, *connect.Request[v1.ListServiceWorkspacesRequest]) (*connect.Response[v1.ListServiceWorkspacesResponse], error)
+	ListServiceWorkspaces(context.Context, *v1.ListServiceWorkspacesRequest) (*v1.ListServiceWorkspacesResponse, error)
 	// GetService returns the full detail for a single service.
-	GetService(context.Context, *connect.Request[v1.GetServiceRequest]) (*connect.Response[v1.GetServiceResponse], error)
+	GetService(context.Context, *v1.GetServiceRequest) (*v1.GetServiceResponse, error)
 	// GetServiceWorkspace returns one top-level repo service workspace.
-	GetServiceWorkspace(context.Context, *connect.Request[v1.GetServiceWorkspaceRequest]) (*connect.Response[v1.GetServiceWorkspaceResponse], error)
+	GetServiceWorkspace(context.Context, *v1.GetServiceWorkspaceRequest) (*v1.GetServiceWorkspaceResponse, error)
 	// GetServiceImageUpdateChecks returns latest configured image update checks for one service.
-	GetServiceImageUpdateChecks(context.Context, *connect.Request[v1.GetServiceImageUpdateChecksRequest]) (*connect.Response[v1.GetServiceImageUpdateChecksResponse], error)
+	GetServiceImageUpdateChecks(context.Context, *v1.GetServiceImageUpdateChecksRequest) (*v1.GetServiceImageUpdateChecksResponse, error)
 }
 
-// NewServiceQueryServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewServiceQueryServiceHandler(svc ServiceQueryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	serviceQueryServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceQueryService").Methods()
-	serviceQueryServiceListServicesHandler := connect.NewUnaryHandler(
-		ServiceQueryServiceListServicesProcedure,
-		svc.ListServices,
-		connect.WithSchema(serviceQueryServiceMethods.ByName("ListServices")),
-		connect.WithHandlerOptions(opts...),
+// RegisterServiceQueryServiceHandler registers svc as the
+// composia.controller.v1.ServiceQueryService implementation on server.
+func RegisterServiceQueryServiceHandler(server *connect.Server, svc ServiceQueryServiceHandler) {
+	adapter := serviceQueryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: serviceQueryServiceListServicesSpec(), Handler: adapter.listServices},
+		connect.Method{Spec: serviceQueryServiceListServiceWorkspacesSpec(), Handler: adapter.listServiceWorkspaces},
+		connect.Method{Spec: serviceQueryServiceGetServiceSpec(), Handler: adapter.getService},
+		connect.Method{Spec: serviceQueryServiceGetServiceWorkspaceSpec(), Handler: adapter.getServiceWorkspace},
+		connect.Method{Spec: serviceQueryServiceGetServiceImageUpdateChecksSpec(), Handler: adapter.getServiceImageUpdateChecks},
 	)
-	serviceQueryServiceListServiceWorkspacesHandler := connect.NewUnaryHandler(
-		ServiceQueryServiceListServiceWorkspacesProcedure,
-		svc.ListServiceWorkspaces,
-		connect.WithSchema(serviceQueryServiceMethods.ByName("ListServiceWorkspaces")),
-		connect.WithHandlerOptions(opts...),
-	)
-	serviceQueryServiceGetServiceHandler := connect.NewUnaryHandler(
-		ServiceQueryServiceGetServiceProcedure,
-		svc.GetService,
-		connect.WithSchema(serviceQueryServiceMethods.ByName("GetService")),
-		connect.WithHandlerOptions(opts...),
-	)
-	serviceQueryServiceGetServiceWorkspaceHandler := connect.NewUnaryHandler(
-		ServiceQueryServiceGetServiceWorkspaceProcedure,
-		svc.GetServiceWorkspace,
-		connect.WithSchema(serviceQueryServiceMethods.ByName("GetServiceWorkspace")),
-		connect.WithHandlerOptions(opts...),
-	)
-	serviceQueryServiceGetServiceImageUpdateChecksHandler := connect.NewUnaryHandler(
-		ServiceQueryServiceGetServiceImageUpdateChecksProcedure,
-		svc.GetServiceImageUpdateChecks,
-		connect.WithSchema(serviceQueryServiceMethods.ByName("GetServiceImageUpdateChecks")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.ServiceQueryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case ServiceQueryServiceListServicesProcedure:
-			serviceQueryServiceListServicesHandler.ServeHTTP(w, r)
-		case ServiceQueryServiceListServiceWorkspacesProcedure:
-			serviceQueryServiceListServiceWorkspacesHandler.ServeHTTP(w, r)
-		case ServiceQueryServiceGetServiceProcedure:
-			serviceQueryServiceGetServiceHandler.ServeHTTP(w, r)
-		case ServiceQueryServiceGetServiceWorkspaceProcedure:
-			serviceQueryServiceGetServiceWorkspaceHandler.ServeHTTP(w, r)
-		case ServiceQueryServiceGetServiceImageUpdateChecksProcedure:
-			serviceQueryServiceGetServiceImageUpdateChecksHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedServiceQueryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedServiceQueryServiceHandler struct{}
 
-func (UnimplementedServiceQueryServiceHandler) ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceQueryService.ListServices is not implemented"))
+func (UnimplementedServiceQueryServiceHandler) ListServices(context.Context, *v1.ListServicesRequest) (*v1.ListServicesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceQueryService.ListServices is not implemented")
 }
 
-func (UnimplementedServiceQueryServiceHandler) ListServiceWorkspaces(context.Context, *connect.Request[v1.ListServiceWorkspacesRequest]) (*connect.Response[v1.ListServiceWorkspacesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceQueryService.ListServiceWorkspaces is not implemented"))
+func (UnimplementedServiceQueryServiceHandler) ListServiceWorkspaces(context.Context, *v1.ListServiceWorkspacesRequest) (*v1.ListServiceWorkspacesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceQueryService.ListServiceWorkspaces is not implemented")
 }
 
-func (UnimplementedServiceQueryServiceHandler) GetService(context.Context, *connect.Request[v1.GetServiceRequest]) (*connect.Response[v1.GetServiceResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceQueryService.GetService is not implemented"))
+func (UnimplementedServiceQueryServiceHandler) GetService(context.Context, *v1.GetServiceRequest) (*v1.GetServiceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceQueryService.GetService is not implemented")
 }
 
-func (UnimplementedServiceQueryServiceHandler) GetServiceWorkspace(context.Context, *connect.Request[v1.GetServiceWorkspaceRequest]) (*connect.Response[v1.GetServiceWorkspaceResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceQueryService.GetServiceWorkspace is not implemented"))
+func (UnimplementedServiceQueryServiceHandler) GetServiceWorkspace(context.Context, *v1.GetServiceWorkspaceRequest) (*v1.GetServiceWorkspaceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceQueryService.GetServiceWorkspace is not implemented")
 }
 
-func (UnimplementedServiceQueryServiceHandler) GetServiceImageUpdateChecks(context.Context, *connect.Request[v1.GetServiceImageUpdateChecksRequest]) (*connect.Response[v1.GetServiceImageUpdateChecksResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks is not implemented"))
+func (UnimplementedServiceQueryServiceHandler) GetServiceImageUpdateChecks(context.Context, *v1.GetServiceImageUpdateChecksRequest) (*v1.GetServiceImageUpdateChecksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks is not implemented")
 }
+
+type serviceQueryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *serviceQueryServiceClient) ListServices(ctx context.Context, req *v1.ListServicesRequest) (*v1.ListServicesResponse, error) {
+	var res v1.ListServicesResponse
+	if err := c.client.CallUnary(ctx, serviceQueryServiceListServicesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceQueryServiceClient) ListServiceWorkspaces(ctx context.Context, req *v1.ListServiceWorkspacesRequest) (*v1.ListServiceWorkspacesResponse, error) {
+	var res v1.ListServiceWorkspacesResponse
+	if err := c.client.CallUnary(ctx, serviceQueryServiceListServiceWorkspacesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceQueryServiceClient) GetService(ctx context.Context, req *v1.GetServiceRequest) (*v1.GetServiceResponse, error) {
+	var res v1.GetServiceResponse
+	if err := c.client.CallUnary(ctx, serviceQueryServiceGetServiceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceQueryServiceClient) GetServiceWorkspace(ctx context.Context, req *v1.GetServiceWorkspaceRequest) (*v1.GetServiceWorkspaceResponse, error) {
+	var res v1.GetServiceWorkspaceResponse
+	if err := c.client.CallUnary(ctx, serviceQueryServiceGetServiceWorkspaceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceQueryServiceClient) GetServiceImageUpdateChecks(ctx context.Context, req *v1.GetServiceImageUpdateChecksRequest) (*v1.GetServiceImageUpdateChecksResponse, error) {
+	var res v1.GetServiceImageUpdateChecksResponse
+	if err := c.client.CallUnary(ctx, serviceQueryServiceGetServiceImageUpdateChecksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type serviceQueryServiceHandler struct{ svc ServiceQueryServiceHandler }
+
+func (h serviceQueryServiceHandler) listServices(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListServicesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListServices(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceQueryServiceHandler) listServiceWorkspaces(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListServiceWorkspacesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListServiceWorkspaces(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceQueryServiceHandler) getService(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetServiceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetService(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceQueryServiceHandler) getServiceWorkspace(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetServiceWorkspaceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetServiceWorkspace(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceQueryServiceHandler) getServiceImageUpdateChecks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetServiceImageUpdateChecksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetServiceImageUpdateChecks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	serviceCommandServiceRunServiceActionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceCommandService").Methods().ByName("RunServiceAction"),
+			Procedure:  ServiceCommandServiceRunServiceActionProcedure,
+		}
+	})
+	serviceCommandServiceMigrateServiceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceCommandService").Methods().ByName("MigrateService"),
+			Procedure:  ServiceCommandServiceMigrateServiceProcedure,
+		}
+	})
+)
 
 // ServiceCommandServiceClient is a client for the composia.controller.v1.ServiceCommandService
 // service.
 type ServiceCommandServiceClient interface {
 	// RunServiceAction starts an async action for a service and returns all created tasks.
-	RunServiceAction(context.Context, *connect.Request[v1.RunServiceActionRequest]) (*connect.Response[v1.RunServiceActionResponse], error)
+	RunServiceAction(context.Context, *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error)
 	// MigrateService starts an async service migration between two nodes.
-	MigrateService(context.Context, *connect.Request[v1.MigrateServiceRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error)
 }
 
 // NewServiceCommandServiceClient constructs a client for the
-// composia.controller.v1.ServiceCommandService service. By default, it uses the Connect protocol
-// with the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To
-// use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb()
-// options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewServiceCommandServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ServiceCommandServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	serviceCommandServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceCommandService").Methods()
-	return &serviceCommandServiceClient{
-		runServiceAction: connect.NewClient[v1.RunServiceActionRequest, v1.RunServiceActionResponse](
-			httpClient,
-			baseURL+ServiceCommandServiceRunServiceActionProcedure,
-			connect.WithSchema(serviceCommandServiceMethods.ByName("RunServiceAction")),
-			connect.WithClientOptions(opts...),
-		),
-		migrateService: connect.NewClient[v1.MigrateServiceRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+ServiceCommandServiceMigrateServiceProcedure,
-			connect.WithSchema(serviceCommandServiceMethods.ByName("MigrateService")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// serviceCommandServiceClient implements ServiceCommandServiceClient.
-type serviceCommandServiceClient struct {
-	runServiceAction *connect.Client[v1.RunServiceActionRequest, v1.RunServiceActionResponse]
-	migrateService   *connect.Client[v1.MigrateServiceRequest, v1.TaskActionResponse]
-}
-
-// RunServiceAction calls composia.controller.v1.ServiceCommandService.RunServiceAction.
-func (c *serviceCommandServiceClient) RunServiceAction(ctx context.Context, req *connect.Request[v1.RunServiceActionRequest]) (*connect.Response[v1.RunServiceActionResponse], error) {
-	return c.runServiceAction.CallUnary(ctx, req)
-}
-
-// MigrateService calls composia.controller.v1.ServiceCommandService.MigrateService.
-func (c *serviceCommandServiceClient) MigrateService(ctx context.Context, req *connect.Request[v1.MigrateServiceRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.migrateService.CallUnary(ctx, req)
+// composia.controller.v1.ServiceCommandService service. Multiple service clients may share a single
+// connect.Client.
+func NewServiceCommandServiceClient(client *connect.Client) ServiceCommandServiceClient {
+	return &serviceCommandServiceClient{client: client}
 }
 
 // ServiceCommandServiceHandler is an implementation of the
 // composia.controller.v1.ServiceCommandService service.
 type ServiceCommandServiceHandler interface {
 	// RunServiceAction starts an async action for a service and returns all created tasks.
-	RunServiceAction(context.Context, *connect.Request[v1.RunServiceActionRequest]) (*connect.Response[v1.RunServiceActionResponse], error)
+	RunServiceAction(context.Context, *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error)
 	// MigrateService starts an async service migration between two nodes.
-	MigrateService(context.Context, *connect.Request[v1.MigrateServiceRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error)
 }
 
-// NewServiceCommandServiceHandler builds an HTTP handler from the service implementation. It
-// returns the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewServiceCommandServiceHandler(svc ServiceCommandServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	serviceCommandServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceCommandService").Methods()
-	serviceCommandServiceRunServiceActionHandler := connect.NewUnaryHandler(
-		ServiceCommandServiceRunServiceActionProcedure,
-		svc.RunServiceAction,
-		connect.WithSchema(serviceCommandServiceMethods.ByName("RunServiceAction")),
-		connect.WithHandlerOptions(opts...),
+// RegisterServiceCommandServiceHandler registers svc as the
+// composia.controller.v1.ServiceCommandService implementation on server.
+func RegisterServiceCommandServiceHandler(server *connect.Server, svc ServiceCommandServiceHandler) {
+	adapter := serviceCommandServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: serviceCommandServiceRunServiceActionSpec(), Handler: adapter.runServiceAction},
+		connect.Method{Spec: serviceCommandServiceMigrateServiceSpec(), Handler: adapter.migrateService},
 	)
-	serviceCommandServiceMigrateServiceHandler := connect.NewUnaryHandler(
-		ServiceCommandServiceMigrateServiceProcedure,
-		svc.MigrateService,
-		connect.WithSchema(serviceCommandServiceMethods.ByName("MigrateService")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.ServiceCommandService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case ServiceCommandServiceRunServiceActionProcedure:
-			serviceCommandServiceRunServiceActionHandler.ServeHTTP(w, r)
-		case ServiceCommandServiceMigrateServiceProcedure:
-			serviceCommandServiceMigrateServiceHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedServiceCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedServiceCommandServiceHandler struct{}
 
-func (UnimplementedServiceCommandServiceHandler) RunServiceAction(context.Context, *connect.Request[v1.RunServiceActionRequest]) (*connect.Response[v1.RunServiceActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceCommandService.RunServiceAction is not implemented"))
+func (UnimplementedServiceCommandServiceHandler) RunServiceAction(context.Context, *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceCommandService.RunServiceAction is not implemented")
 }
 
-func (UnimplementedServiceCommandServiceHandler) MigrateService(context.Context, *connect.Request[v1.MigrateServiceRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceCommandService.MigrateService is not implemented"))
+func (UnimplementedServiceCommandServiceHandler) MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceCommandService.MigrateService is not implemented")
 }
+
+type serviceCommandServiceClient struct {
+	client *connect.Client
+}
+
+func (c *serviceCommandServiceClient) RunServiceAction(ctx context.Context, req *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error) {
+	var res v1.RunServiceActionResponse
+	if err := c.client.CallUnary(ctx, serviceCommandServiceRunServiceActionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceCommandServiceClient) MigrateService(ctx context.Context, req *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, serviceCommandServiceMigrateServiceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type serviceCommandServiceHandler struct{ svc ServiceCommandServiceHandler }
+
+func (h serviceCommandServiceHandler) runServiceAction(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RunServiceActionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RunServiceAction(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceCommandServiceHandler) migrateService(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.MigrateServiceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.MigrateService(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	serviceInstanceServiceListServiceInstancesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceInstanceService").Methods().ByName("ListServiceInstances"),
+			Procedure:  ServiceInstanceServiceListServiceInstancesProcedure,
+		}
+	})
+	serviceInstanceServiceGetServiceInstanceSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceInstanceService").Methods().ByName("GetServiceInstance"),
+			Procedure:  ServiceInstanceServiceGetServiceInstanceProcedure,
+		}
+	})
+)
 
 // ServiceInstanceServiceClient is a client for the composia.controller.v1.ServiceInstanceService
 // service.
 type ServiceInstanceServiceClient interface {
 	// ListServiceInstances lists all instances for one service.
-	ListServiceInstances(context.Context, *connect.Request[v1.ListServiceInstancesRequest]) (*connect.Response[v1.ListServiceInstancesResponse], error)
+	ListServiceInstances(context.Context, *v1.ListServiceInstancesRequest) (*v1.ListServiceInstancesResponse, error)
 	// GetServiceInstance returns the detail for one service instance on one node.
-	GetServiceInstance(context.Context, *connect.Request[v1.GetServiceInstanceRequest]) (*connect.Response[v1.GetServiceInstanceResponse], error)
+	GetServiceInstance(context.Context, *v1.GetServiceInstanceRequest) (*v1.GetServiceInstanceResponse, error)
 }
 
 // NewServiceInstanceServiceClient constructs a client for the
-// composia.controller.v1.ServiceInstanceService service. By default, it uses the Connect protocol
-// with the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To
-// use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb()
-// options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewServiceInstanceServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) ServiceInstanceServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	serviceInstanceServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceInstanceService").Methods()
-	return &serviceInstanceServiceClient{
-		listServiceInstances: connect.NewClient[v1.ListServiceInstancesRequest, v1.ListServiceInstancesResponse](
-			httpClient,
-			baseURL+ServiceInstanceServiceListServiceInstancesProcedure,
-			connect.WithSchema(serviceInstanceServiceMethods.ByName("ListServiceInstances")),
-			connect.WithClientOptions(opts...),
-		),
-		getServiceInstance: connect.NewClient[v1.GetServiceInstanceRequest, v1.GetServiceInstanceResponse](
-			httpClient,
-			baseURL+ServiceInstanceServiceGetServiceInstanceProcedure,
-			connect.WithSchema(serviceInstanceServiceMethods.ByName("GetServiceInstance")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// serviceInstanceServiceClient implements ServiceInstanceServiceClient.
-type serviceInstanceServiceClient struct {
-	listServiceInstances *connect.Client[v1.ListServiceInstancesRequest, v1.ListServiceInstancesResponse]
-	getServiceInstance   *connect.Client[v1.GetServiceInstanceRequest, v1.GetServiceInstanceResponse]
-}
-
-// ListServiceInstances calls composia.controller.v1.ServiceInstanceService.ListServiceInstances.
-func (c *serviceInstanceServiceClient) ListServiceInstances(ctx context.Context, req *connect.Request[v1.ListServiceInstancesRequest]) (*connect.Response[v1.ListServiceInstancesResponse], error) {
-	return c.listServiceInstances.CallUnary(ctx, req)
-}
-
-// GetServiceInstance calls composia.controller.v1.ServiceInstanceService.GetServiceInstance.
-func (c *serviceInstanceServiceClient) GetServiceInstance(ctx context.Context, req *connect.Request[v1.GetServiceInstanceRequest]) (*connect.Response[v1.GetServiceInstanceResponse], error) {
-	return c.getServiceInstance.CallUnary(ctx, req)
+// composia.controller.v1.ServiceInstanceService service. Multiple service clients may share a
+// single connect.Client.
+func NewServiceInstanceServiceClient(client *connect.Client) ServiceInstanceServiceClient {
+	return &serviceInstanceServiceClient{client: client}
 }
 
 // ServiceInstanceServiceHandler is an implementation of the
 // composia.controller.v1.ServiceInstanceService service.
 type ServiceInstanceServiceHandler interface {
 	// ListServiceInstances lists all instances for one service.
-	ListServiceInstances(context.Context, *connect.Request[v1.ListServiceInstancesRequest]) (*connect.Response[v1.ListServiceInstancesResponse], error)
+	ListServiceInstances(context.Context, *v1.ListServiceInstancesRequest) (*v1.ListServiceInstancesResponse, error)
 	// GetServiceInstance returns the detail for one service instance on one node.
-	GetServiceInstance(context.Context, *connect.Request[v1.GetServiceInstanceRequest]) (*connect.Response[v1.GetServiceInstanceResponse], error)
+	GetServiceInstance(context.Context, *v1.GetServiceInstanceRequest) (*v1.GetServiceInstanceResponse, error)
 }
 
-// NewServiceInstanceServiceHandler builds an HTTP handler from the service implementation. It
-// returns the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewServiceInstanceServiceHandler(svc ServiceInstanceServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	serviceInstanceServiceMethods := v1.File_proto_composia_controller_v1_service_proto.Services().ByName("ServiceInstanceService").Methods()
-	serviceInstanceServiceListServiceInstancesHandler := connect.NewUnaryHandler(
-		ServiceInstanceServiceListServiceInstancesProcedure,
-		svc.ListServiceInstances,
-		connect.WithSchema(serviceInstanceServiceMethods.ByName("ListServiceInstances")),
-		connect.WithHandlerOptions(opts...),
+// RegisterServiceInstanceServiceHandler registers svc as the
+// composia.controller.v1.ServiceInstanceService implementation on server.
+func RegisterServiceInstanceServiceHandler(server *connect.Server, svc ServiceInstanceServiceHandler) {
+	adapter := serviceInstanceServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: serviceInstanceServiceListServiceInstancesSpec(), Handler: adapter.listServiceInstances},
+		connect.Method{Spec: serviceInstanceServiceGetServiceInstanceSpec(), Handler: adapter.getServiceInstance},
 	)
-	serviceInstanceServiceGetServiceInstanceHandler := connect.NewUnaryHandler(
-		ServiceInstanceServiceGetServiceInstanceProcedure,
-		svc.GetServiceInstance,
-		connect.WithSchema(serviceInstanceServiceMethods.ByName("GetServiceInstance")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.ServiceInstanceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case ServiceInstanceServiceListServiceInstancesProcedure:
-			serviceInstanceServiceListServiceInstancesHandler.ServeHTTP(w, r)
-		case ServiceInstanceServiceGetServiceInstanceProcedure:
-			serviceInstanceServiceGetServiceInstanceHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedServiceInstanceServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedServiceInstanceServiceHandler struct{}
 
-func (UnimplementedServiceInstanceServiceHandler) ListServiceInstances(context.Context, *connect.Request[v1.ListServiceInstancesRequest]) (*connect.Response[v1.ListServiceInstancesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceInstanceService.ListServiceInstances is not implemented"))
+func (UnimplementedServiceInstanceServiceHandler) ListServiceInstances(context.Context, *v1.ListServiceInstancesRequest) (*v1.ListServiceInstancesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceInstanceService.ListServiceInstances is not implemented")
 }
 
-func (UnimplementedServiceInstanceServiceHandler) GetServiceInstance(context.Context, *connect.Request[v1.GetServiceInstanceRequest]) (*connect.Response[v1.GetServiceInstanceResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.ServiceInstanceService.GetServiceInstance is not implemented"))
+func (UnimplementedServiceInstanceServiceHandler) GetServiceInstance(context.Context, *v1.GetServiceInstanceRequest) (*v1.GetServiceInstanceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceInstanceService.GetServiceInstance is not implemented")
+}
+
+type serviceInstanceServiceClient struct {
+	client *connect.Client
+}
+
+func (c *serviceInstanceServiceClient) ListServiceInstances(ctx context.Context, req *v1.ListServiceInstancesRequest) (*v1.ListServiceInstancesResponse, error) {
+	var res v1.ListServiceInstancesResponse
+	if err := c.client.CallUnary(ctx, serviceInstanceServiceListServiceInstancesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *serviceInstanceServiceClient) GetServiceInstance(ctx context.Context, req *v1.GetServiceInstanceRequest) (*v1.GetServiceInstanceResponse, error) {
+	var res v1.GetServiceInstanceResponse
+	if err := c.client.CallUnary(ctx, serviceInstanceServiceGetServiceInstanceSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type serviceInstanceServiceHandler struct{ svc ServiceInstanceServiceHandler }
+
+func (h serviceInstanceServiceHandler) listServiceInstances(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListServiceInstancesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListServiceInstances(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h serviceInstanceServiceHandler) getServiceInstance(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetServiceInstanceRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetServiceInstance(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

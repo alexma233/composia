@@ -13,9 +13,6 @@
   "lockFileMaintenance": {
     "enabled": true
   },
-  "postUpdateOptions": [
-    "gomodTidy"
-  ],
   "postUpgradeTasks": {
     "commands": [
       "bash scripts/build/update-nix-vendor-hash.sh",
@@ -37,6 +34,17 @@
     ]
   },
   "packageRules": [
+    {
+      "description": "Keep the Forgejo-compatible artifact uploader pinned.",
+      "matchPackageNames": ["actions/upload-artifact", "**/actions/upload-artifact"],
+      "enabled": false
+    },
+    {
+      "description": "Hugo imports its theme from hugo.yaml, not Go source files.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["go.mod"],
+      "postUpdateOptions": ["gomodTidy"]
+    },
     {
       "matchManagers": [
         "deno"

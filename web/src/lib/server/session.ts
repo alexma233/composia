@@ -1,6 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { env } from "$env/dynamic/private";
+import {
+  WEB_LOGIN_PASSWORD_HASH,
+  WEB_LOGIN_USERNAME,
+  WEB_SESSION_SECRET,
+} from "$app/env/private";
 
 import { verifyArgon2 } from "$lib/server/argon2";
 
@@ -17,9 +21,9 @@ type SessionPayload = {
 };
 
 export function authConfig() {
-  const username = env.WEB_LOGIN_USERNAME?.trim();
-  const passwordHash = env.WEB_LOGIN_PASSWORD_HASH?.trim();
-  const sessionSecret = env.WEB_SESSION_SECRET?.trim();
+  const username = WEB_LOGIN_USERNAME?.trim();
+  const passwordHash = WEB_LOGIN_PASSWORD_HASH?.trim();
+  const sessionSecret = WEB_SESSION_SECRET?.trim();
 
   if (!username || !passwordHash || !sessionSecret) {
     return {

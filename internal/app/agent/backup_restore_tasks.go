@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
@@ -144,14 +143,14 @@ func parseRestoreRuntimeConfig(content string) (*backupcfg.RestoreConfig, error)
 }
 
 func getServiceTaskRuntime(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.AgentTask) (string, error) {
-	response, err := client.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx)}))
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
 		return "", err
 	}
-	if response.Msg.GetRepoRevision() != pulledTask.GetRepoRevision() || response.Msg.GetServiceDir() != pulledTask.GetServiceDir() {
+	if response.GetRepoRevision() != pulledTask.GetRepoRevision() || response.GetServiceDir() != pulledTask.GetServiceDir() {
 		return "", errors.New("runtime parameters do not match the task revision and directory")
 	}
-	return response.Msg.GetConfigJson(), nil
+	return response.GetConfigJson(), nil
 }
 
 func checkBackupServiceFiles(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, rusticDir string) (string, string, error) {

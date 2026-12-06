@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 )
 
@@ -75,16 +75,16 @@ func (application *app) runServiceCreate(args []string) error {
 	}
 	composePath := serviceRepoPath(folder, "docker-compose.yaml")
 	metaPath := serviceRepoPath(folder, "composia-meta.yaml")
-	composeWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, newRequest(&controllerv1.UpdateRepoFileRequest{Path: composePath, Content: "", BaseRevision: baseRevision, CommitMessage: commitMessage}))
+	composeWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: composePath, Content: "", BaseRevision: baseRevision, CommitMessage: commitMessage})
 	if err != nil {
 		return repoWriteError(err)
 	}
-	metaWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, newRequest(&controllerv1.UpdateRepoFileRequest{Path: metaPath, Content: "", BaseRevision: composeWrite.Msg.GetCommitId(), CommitMessage: commitMessage}))
+	metaWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: metaPath, Content: "", BaseRevision: composeWrite.GetCommitId(), CommitMessage: commitMessage})
 	if err != nil {
 		return repoWriteError(err)
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(metaWrite.Msg)
+		return application.printMessage(metaWrite)
 	}
 	if err := application.writeKV([][2]string{
 		{"folder", folder},
@@ -93,7 +93,7 @@ func (application *app) runServiceCreate(args []string) error {
 	}); err != nil {
 		return err
 	}
-	return application.printRepoWriteMessage(metaWrite.Msg)
+	return application.printRepoWriteMessage(metaWrite)
 }
 
 func (application *app) runServiceEdit(serviceName string, args []string) error {
@@ -125,15 +125,15 @@ func (application *app) runServiceUpdateCandidates(serviceName string, args []st
 	if err := requireArgs(fs.Args(), 0, "composia service <service> updates [--node node]"); err != nil {
 		return err
 	}
-	response, err := application.client.services.GetServiceImageUpdateChecks(application.ctx, newRequest(&controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: serviceName, NodeId: *nodeID}))
+	response, err := application.client.services.GetServiceImageUpdateChecks(application.ctx, &controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: serviceName, NodeId: *nodeID})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetChecks()))
-	for _, check := range response.Msg.GetChecks() {
+	rows := make([][]string, 0, len(response.GetChecks()))
+	for _, check := range response.GetChecks() {
 		rows = append(rows, []string{
 			check.GetNodeId(),
 			check.GetImageName(),
@@ -162,15 +162,15 @@ func (application *app) runServiceList(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.services.ListServices(application.ctx, newRequest(&controllerv1.ListServicesRequest{RuntimeStatus: *status, PageSize: pageSize, Page: page}))
+	response, err := application.client.services.ListServices(application.ctx, &controllerv1.ListServicesRequest{RuntimeStatus: *status, PageSize: pageSize, Page: page})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetServices()))
-	for _, service := range response.Msg.GetServices() {
+	rows := make([][]string, 0, len(response.GetServices()))
+	for _, service := range response.GetServices() {
 		rows = append(rows, []string{
 			service.GetName(),
 			boolText(service.GetIsDeclared()),
@@ -184,7 +184,7 @@ func (application *app) runServiceList(args []string) error {
 	if err := application.writeTable([]string{"NAME", "DECLARED", "STATUS", "INSTANCES", "RUNNING", "TARGETS", "UPDATED"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runServiceGet(serviceName string, args []string) error {
@@ -196,14 +196,14 @@ func (application *app) runServiceGet(serviceName string, args []string) error {
 	if err := requireArgs(fs.Args(), 0, "composia service <service> [--containers]"); err != nil {
 		return err
 	}
-	response, err := application.client.services.GetService(application.ctx, newRequest(&controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: *includeContainers}))
+	response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: *includeContainers})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	return application.printServiceDetail(response.Msg)
+	return application.printServiceDetail(response)
 }
 
 func (application *app) editServiceRepoFile(folder string, filePath string, message string) error {
@@ -213,9 +213,9 @@ func (application *app) editServiceRepoFile(folder string, filePath string, mess
 		return err
 	}
 	content := ""
-	fileResponse, err := application.client.repos.GetRepoFile(application.ctx, newRequest(&controllerv1.GetRepoFileRequest{Path: repoPath}))
+	fileResponse, err := application.client.repos.GetRepoFile(application.ctx, &controllerv1.GetRepoFileRequest{Path: repoPath})
 	if err == nil {
-		content = fileResponse.Msg.GetContent()
+		content = fileResponse.GetContent()
 	} else if connect.CodeOf(err) != connect.CodeNotFound {
 		return err
 	}
@@ -230,11 +230,11 @@ func (application *app) editServiceRepoFile(folder string, filePath string, mess
 	if message == "" {
 		message = "update " + repoPath
 	}
-	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, newRequest(&controllerv1.UpdateRepoFileRequest{Path: repoPath, Content: updatedContent, BaseRevision: baseRevision, CommitMessage: message}))
+	response, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: repoPath, Content: updatedContent, BaseRevision: baseRevision, CommitMessage: message})
 	if err != nil {
 		return repoWriteError(err)
 	}
-	return application.printRepoWriteMessage(response.Msg)
+	return application.printRepoWriteMessage(response)
 }
 
 func (application *app) runServiceAction(actionName string, serviceName string, args []string) error {
@@ -307,17 +307,17 @@ func (application *app) runServiceAction(actionName string, serviceName string, 
 	baseRevision := ""
 	commitMessage := ""
 	if action == controllerv1.ServiceAction_SERVICE_ACTION_UPDATE && (len(imageUpdates) > 0 || useAllDetectedImages) {
-		head, err := application.client.repos.GetRepoHead(application.ctx, newRequest(&controllerv1.GetRepoHeadRequest{}))
+		head, err := application.client.repos.GetRepoHead(application.ctx, &controllerv1.GetRepoHeadRequest{})
 		if err != nil {
 			return err
 		}
-		baseRevision = strings.TrimSpace(head.Msg.GetHeadRevision())
+		baseRevision = strings.TrimSpace(head.GetHeadRevision())
 		if baseRevision == "" {
 			return errors.New("repo head_revision is required for repo-backed image updates")
 		}
 		commitMessage = "update images for " + serviceName
 	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, newRequest(&controllerv1.RunServiceActionRequest{
+	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
 		ServiceName:                serviceName,
 		Action:                     action,
 		NodeIds:                    []string(nodes),
@@ -328,11 +328,11 @@ func (application *app) runServiceAction(actionName string, serviceName string, 
 		BackupBeforeUpdate:         backupBeforeUpdate,
 		BaseRevision:               baseRevision,
 		CommitMessage:              commitMessage,
-	}))
+	})
 	if err != nil {
 		return err
 	}
-	return application.printServiceActionWithWait(response.Msg, waitOptions)
+	return application.printServiceActionWithWait(response, waitOptions)
 }
 
 func (application *app) runServiceMigrate(serviceName string, args []string) error {
@@ -354,15 +354,15 @@ func (application *app) runServiceMigrate(serviceName string, args []string) err
 	if strings.TrimSpace(*targetNodeID) == "" {
 		return errorsWithUsage("target node is required", "composia service <service> migrate [--wait] [--follow] [--timeout duration] --source node --target node")
 	}
-	response, err := application.client.serviceCommands.MigrateService(application.ctx, newRequest(&controllerv1.MigrateServiceRequest{
+	response, err := application.client.serviceCommands.MigrateService(application.ctx, &controllerv1.MigrateServiceRequest{
 		ServiceName:  serviceName,
 		SourceNodeId: strings.TrimSpace(*sourceNodeID),
 		TargetNodeId: strings.TrimSpace(*targetNodeID),
-	}))
+	})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runServiceLogs(serviceName string, args []string) error {
@@ -385,11 +385,11 @@ func (application *app) runServiceLogs(serviceName string, args []string) error 
 	if strings.TrimSpace(*nodeID) != "" {
 		request.NodeId = []string{strings.TrimSpace(*nodeID)}
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, newRequest(request))
+	response, err := application.client.tasks.ListTasks(application.ctx, request)
 	if err != nil {
 		return err
 	}
-	tasks := response.Msg.GetTasks()
+	tasks := response.GetTasks()
 	if len(tasks) == 0 {
 		return fmt.Errorf("no tasks found for service %q", serviceName)
 	}
@@ -400,14 +400,14 @@ func (application *app) runServicePS(serviceName string, args []string) error {
 	if err := requireArgs(args, 0, "composia service <service> ps"); err != nil {
 		return err
 	}
-	response, err := application.client.services.GetService(application.ctx, newRequest(&controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true}))
+	response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := serviceContainerRows(response.Msg.GetInstances())
+	rows := serviceContainerRows(response.GetInstances())
 	return application.writeTable([]string{"NODE", "CONTAINER", "NAME", "IMAGE", "STATE", "STATUS", "SERVICE"}, rows)
 }
 
@@ -438,27 +438,27 @@ func (application *app) runServiceExec(serviceName string, args []string) error 
 	}
 	ctx, cancel := context.WithTimeout(application.ctx, localExecWaitTimeout(*timeout))
 	defer cancel()
-	response, err := application.client.dockerCommands.RunContainerExec(ctx, newRequest(&controllerv1.RunContainerExecRequest{NodeId: target.nodeID, ContainerId: target.containerID, Command: command, TimeoutSeconds: timeoutSeconds, MaxOutputBytes: *maxOutput}))
+	response, err := application.client.dockerCommands.RunContainerExec(ctx, &controllerv1.RunContainerExecRequest{NodeId: target.nodeID, ContainerId: target.containerID, Command: command, TimeoutSeconds: timeoutSeconds, MaxOutputBytes: *maxOutput})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		if err := application.printMessage(response.Msg); err != nil {
+		if err := application.printMessage(response); err != nil {
 			return err
 		}
 	} else {
-		if _, err := fmt.Fprint(application.out, response.Msg.GetStdout()); err != nil {
+		if _, err := fmt.Fprint(application.out, response.GetStdout()); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(application.errOut, response.Msg.GetStderr()); err != nil {
+		if _, err := fmt.Fprint(application.errOut, response.GetStderr()); err != nil {
 			return err
 		}
 	}
-	if response.Msg.GetTimedOut() {
+	if response.GetTimedOut() {
 		return fmt.Errorf("service exec timed out after %s", *timeout)
 	}
-	if response.Msg.GetExitCode() != 0 {
-		return fmt.Errorf("service exec exited with code %d", response.Msg.GetExitCode())
+	if response.GetExitCode() != 0 {
+		return fmt.Errorf("service exec exited with code %d", response.GetExitCode())
 	}
 	return nil
 }
@@ -602,12 +602,12 @@ func (application *app) resolveServiceFolder(input string) (string, error) {
 	if input == "" {
 		return "", errors.New("service is required")
 	}
-	response, err := application.client.services.ListServiceWorkspaces(application.ctx, newRequest(&controllerv1.ListServiceWorkspacesRequest{}))
+	response, err := application.client.services.ListServiceWorkspaces(application.ctx, &controllerv1.ListServiceWorkspacesRequest{})
 	if err != nil {
 		return "", err
 	}
 	matches := make([]string, 0, 1)
-	for _, workspace := range response.Msg.GetWorkspaces() {
+	for _, workspace := range response.GetWorkspaces() {
 		if input == workspace.GetFolder() || input == workspace.GetServiceName() || input == workspace.GetDisplayName() {
 			matches = append(matches, workspace.GetFolder())
 		}
@@ -622,12 +622,12 @@ func (application *app) resolveServiceFolder(input string) (string, error) {
 }
 
 func (application *app) resolveServiceExecTarget(serviceName string, nodeID string, containerFilter string) (serviceExecTarget, error) {
-	response, err := application.client.services.GetService(application.ctx, newRequest(&controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true}))
+	response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true})
 	if err != nil {
 		return serviceExecTarget{}, err
 	}
 	matches := make([]serviceExecTarget, 0, 1)
-	for _, instance := range response.Msg.GetInstances() {
+	for _, instance := range response.GetInstances() {
 		if nodeID != "" && nodeID != instance.GetNodeId() {
 			continue
 		}

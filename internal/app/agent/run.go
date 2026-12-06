@@ -11,7 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -158,26 +159,13 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 		log.Printf("warning: agent.controller_addr uses plain HTTP (%s); only use this behind a trusted reverse proxy or on a trusted local network", cfg.ControllerAddr)
 	}
 
-	httpClient := controllerHTTPClient(cfg.ControllerAddr)
-	clientOptions, err := controllerClientOptions(cfg)
+	client, err := newControllerRPCClient(cfg)
 	if err != nil {
 		return err
 	}
-	reportClient := agentv1connect.NewAgentReportServiceClient(
-		httpClient,
-		rpcutil.JoinBaseURL(cfg.ControllerAddr, rpcutil.AgentAPIBasePath),
-		clientOptions...,
-	)
-	taskClient := agentv1connect.NewAgentTaskServiceClient(
-		httpClient,
-		rpcutil.JoinBaseURL(cfg.ControllerAddr, rpcutil.AgentAPIBasePath),
-		clientOptions...,
-	)
-	bundleClient := agentv1connect.NewBundleServiceClient(
-		httpClient,
-		rpcutil.JoinBaseURL(cfg.ControllerAddr, rpcutil.AgentAPIBasePath),
-		clientOptions...,
-	)
+	reportClient := agentv1connect.NewAgentReportServiceClient(client)
+	taskClient := agentv1connect.NewAgentTaskServiceClient(client)
+	bundleClient := agentv1connect.NewBundleServiceClient(client)
 
 	log.Printf("composia agent loops started: node_id=%s controller=%s", cfg.NodeID, cfg.ControllerAddr)
 	startPeriodicTask(runtimeCtx, heartbeatInterval, "initial heartbeat", "heartbeat", func() error {
@@ -234,16 +222,16 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 	return nil
 }
 
-func controllerClientOptions(cfg *config.AgentConfig) ([]connect.ClientOption, error) {
+func newControllerRPCClient(cfg *config.AgentConfig) (*connect.Client, error) {
 	customHeaders, err := rpcutil.NewStaticHeadersInterceptor(agentControllerHeaders(cfg.ControllerHeaders))
 	if err != nil {
 		return nil, err
 	}
-	options := []connect.ClientOption{connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(cfg.Token), customHeaders)}
+	options := []connecthttp.Option{connecthttp.WithReadMaxBytes(0)}
 	if cfg.ControllerGRPC {
-		options = append([]connect.ClientOption{connect.WithGRPC()}, options...)
+		options = append(options, connecthttp.WithGRPC())
 	}
-	return options, nil
+	return connect.NewClient(connecthttp.NewTransport(controllerHTTPClient(cfg.ControllerAddr), rpcutil.JoinBaseURL(cfg.ControllerAddr, rpcutil.AgentAPIBasePath), options...), rpcutil.NewStaticBearerAuthInterceptor(cfg.Token), customHeaders), nil
 }
 
 func agentControllerHeaders(headers []config.AgentControllerHeaderConfig) map[string]string {
@@ -286,7 +274,7 @@ func sendHeartbeat(ctx context.Context, client agentv1connect.AgentReportService
 	callCtx, cancel := context.WithTimeout(ctx, heartbeatTimeout)
 	defer cancel()
 
-	_, err = client.Heartbeat(callCtx, connect.NewRequest(request))
+	_, err = client.Heartbeat(callCtx, request)
 	if err != nil {
 		return fmt.Errorf("send heartbeat: %w", err)
 	}
@@ -329,7 +317,7 @@ func reportDockerStats(ctx context.Context, client agentv1connect.AgentReportSer
 	callCtx, cancel := context.WithTimeout(ctx, heartbeatTimeout)
 	defer cancel()
 
-	_, err = client.ReportDockerStats(callCtx, connect.NewRequest(request))
+	_, err = client.ReportDockerStats(callCtx, request)
 	if err != nil {
 		return fmt.Errorf("report docker stats: %w", err)
 	}
@@ -343,15 +331,15 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	callCtx, cancel := context.WithTimeout(pollCtx, pullNextTaskTimeout)
 	defer cancel()
 
-	response, err := taskClient.PullNextTask(callCtx, connect.NewRequest(&agentv1.PullNextTaskRequest{NodeId: cfg.NodeID, ExecutionProtocol: 1}))
+	response, err := taskClient.PullNextTask(callCtx, &agentv1.PullNextTaskRequest{NodeId: cfg.NodeID, ExecutionProtocol: 1})
 	if err != nil {
 		return fmt.Errorf("pull next task: %w", err)
 	}
-	if !response.Msg.GetHasTask() || response.Msg.GetTask() == nil {
+	if !response.GetHasTask() || response.GetTask() == nil {
 		return nil
 	}
 
-	pulledTask := response.Msg.GetTask()
+	pulledTask := response.GetTask()
 	if pulledTask.GetExecutionId() == "" {
 		return errors.New("controller returned a task without execution_id")
 	}
@@ -423,15 +411,15 @@ func pollAndRunDockerQuery(ctx context.Context, taskClient agentv1connect.AgentT
 	callCtx, cancel := context.WithTimeout(ctx, pullNextTaskTimeout)
 	defer cancel()
 
-	response, err := taskClient.PullNextDockerQuery(callCtx, connect.NewRequest(&agentv1.PullNextDockerQueryRequest{NodeId: cfg.NodeID}))
+	response, err := taskClient.PullNextDockerQuery(callCtx, &agentv1.PullNextDockerQueryRequest{NodeId: cfg.NodeID})
 	if err != nil {
 		return fmt.Errorf("pull next docker query: %w", err)
 	}
-	if !response.Msg.GetHasQuery() || response.Msg.GetQuery() == nil {
+	if !response.GetHasQuery() || response.GetQuery() == nil {
 		return nil
 	}
 
-	query := response.Msg.GetQuery()
+	query := response.GetQuery()
 	queryCtx, queryCancel := context.WithTimeout(ctx, dockerQueryTimeout(query))
 	defer queryCancel()
 
@@ -449,7 +437,7 @@ func pollAndRunDockerQuery(ctx context.Context, taskClient agentv1connect.AgentT
 
 	reportCtx, reportCancel := context.WithTimeout(ctx, heartbeatTimeout)
 	defer reportCancel()
-	if _, err := reportClient.ReportDockerQueryResult(reportCtx, connect.NewRequest(reportRequest)); err != nil {
+	if _, err := reportClient.ReportDockerQueryResult(reportCtx, reportRequest); err != nil {
 		return fmt.Errorf("report docker query result: %w", err)
 	}
 	return nil

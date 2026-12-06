@@ -6,7 +6,6 @@ import (
 	"log"
 	"time"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -71,7 +70,7 @@ func reportTaskCompletionWithTimeout(ctx context.Context, client agentv1connect.
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	_, err := client.ReportTaskState(callCtx, connect.NewRequest(&agentv1.ReportTaskStateRequest{TaskId: taskID, ExecutionId: taskExecutionID(ctx), Status: protoAgentTaskStatus(status), ErrorSummary: errorSummary, FinishedAt: timestamppb.New(finishedAt)}))
+	_, err := client.ReportTaskState(callCtx, &agentv1.ReportTaskStateRequest{TaskId: taskID, ExecutionId: taskExecutionID(ctx), Status: protoAgentTaskStatus(status), ErrorSummary: errorSummary, FinishedAt: timestamppb.New(finishedAt)})
 	if err != nil {
 		return fmt.Errorf("report task completion: %w", err)
 	}
@@ -91,7 +90,7 @@ func reportTaskStepStateWithTimeout(ctx context.Context, client agentv1connect.A
 		defer cancel()
 	}
 	request.ExecutionId = taskExecutionID(ctx)
-	_, err := client.ReportTaskStepState(callCtx, connect.NewRequest(request))
+	_, err := client.ReportTaskStepState(callCtx, request)
 	if err != nil {
 		return err
 	}
@@ -147,6 +146,6 @@ func reportBackupResult(ctx context.Context, client agentv1connect.AgentReportSe
 func sendPersistedBackupResult(ctx context.Context, client agentv1connect.AgentReportServiceClient, taskID, executionID string, result persistedBackupResult) error {
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	_, err := client.ReportBackupResult(callCtx, connect.NewRequest(&agentv1.ReportBackupResultRequest{TaskId: taskID, ServiceName: result.ServiceName, DataName: result.DataName, Status: string(result.Status), StartedAt: timestamppb.New(result.StartedAt), FinishedAt: timestamppb.New(result.FinishedAt), ArtifactRef: result.ArtifactRef, ErrorSummary: result.ErrorSummary, ExecutionId: executionID}))
+	_, err := client.ReportBackupResult(callCtx, &agentv1.ReportBackupResultRequest{TaskId: taskID, ServiceName: result.ServiceName, DataName: result.DataName, Status: string(result.Status), StartedAt: timestamppb.New(result.StartedAt), FinishedAt: timestamppb.New(result.FinishedAt), ArtifactRef: result.ArtifactRef, ErrorSummary: result.ErrorSummary, ExecutionId: executionID})
 	return err
 }

@@ -6,8 +6,9 @@ import (
 	"io"
 	"sync"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -22,7 +23,7 @@ type taskLogUploadSession struct {
 	logPath     string
 }
 
-func (server *agentReportServer) UploadTaskLogs(ctx context.Context, stream *connect.BidiStream[agentv1.UploadTaskLogsRequest, agentv1.UploadTaskLogsResponse]) error {
+func (server *agentReportServer) UploadTaskLogs(ctx context.Context, stream agentv1connect.AgentReportServiceUploadTaskLogsServerStream) error {
 	session := &taskLogUploadSession{}
 
 	for {
@@ -34,10 +35,10 @@ func (server *agentReportServer) UploadTaskLogs(ctx context.Context, stream *con
 			return err
 		}
 		if message.GetTaskId() == "" {
-			return connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+			return connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 		}
 		if message.GetSeq() == 0 {
-			return connect.NewError(connect.CodeInvalidArgument, errors.New("seq must be greater than 0"))
+			return connect.NewError(connect.CodeInvalidArgument, "seq must be greater than 0")
 		}
 		if err := server.bindTaskLogUploadSession(ctx, session, message.GetTaskId(), message.GetExecutionId()); err != nil {
 			return err
@@ -62,9 +63,9 @@ func (server *agentReportServer) bindTaskLogUploadSession(ctx context.Context, s
 		detail, err := server.db.GetTask(ctx, taskID)
 		if err != nil {
 			if errors.Is(err, store.ErrTaskNotFound) {
-				return connect.NewError(connect.CodeNotFound, err)
+				return rpcError(connect.CodeNotFound, err)
 			}
-			return connect.NewError(connect.CodeInternal, err)
+			return rpcError(connect.CodeInternal, err)
 		}
 		if err := server.ensureCurrentTaskExecution(ctx, taskID, executionID); err != nil {
 			return err
@@ -75,7 +76,7 @@ func (server *agentReportServer) bindTaskLogUploadSession(ctx context.Context, s
 		return nil
 	}
 	if taskID != session.taskID || executionID != session.executionID {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("all log events in one stream must use the same task_id and execution_id"))
+		return connect.NewError(connect.CodeInvalidArgument, "all log events in one stream must use the same task_id and execution_id")
 	}
 	return nil
 }
@@ -89,7 +90,7 @@ func (server *agentReportServer) applyTaskLogUpload(ctx context.Context, session
 		var err error
 		confirmedSeq, err = server.db.TaskLogConfirmedSeq(ctx, session.taskID)
 		if err != nil {
-			return 0, connect.NewError(connect.CodeInternal, err)
+			return 0, rpcError(connect.CodeInternal, err)
 		}
 		state.confirmedBy[session.taskID] = confirmedSeq
 	}
@@ -101,11 +102,11 @@ func (server *agentReportServer) applyTaskLogUpload(ctx context.Context, session
 	}
 
 	if err := appendTaskLogRaw(session.logPath, message.GetContent()); err != nil {
-		return 0, connect.NewError(connect.CodeInternal, err)
+		return 0, rpcError(connect.CodeInternal, err)
 	}
 	confirmedSeq = message.GetSeq()
 	if err := server.db.SetTaskLogConfirmedSeq(ctx, session.taskID, confirmedSeq); err != nil {
-		return 0, connect.NewError(connect.CodeInternal, err)
+		return 0, rpcError(connect.CodeInternal, err)
 	}
 	state.confirmedBy[session.taskID] = confirmedSeq
 	return confirmedSeq, nil

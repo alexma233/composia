@@ -62,7 +62,7 @@ services:
       - composia-dev
 
   web-dev:
-    image: denoland/deno:2.9.6@sha256:2014dc167ece617ef7e7ba40631ac2234c59e75ce693e7cc2dc2602b3c87859d
+    image: denoland/deno:2.9.8@sha256:a0d88a7fcbd44f062cba2748e19df67d30290ad12aa203c7c1e0b12462c483f0
     user: "${UID}:${GID}"
     entrypoint:
       - sh
@@ -85,7 +85,7 @@ services:
       - composia-dev
 
   docs-dev:
-    image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.164.0@sha256:6139c44c4925f4f48be11e786a7e404249f78e6181bb559f3b3a1cab0a8a4cbe
+    image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.171.0@sha256:357c2fd468c29c4752c38202c00f92bdf6f394dfc7434f9693ed52c48c0695c7
     user: "${UID}:${GID}"
     profiles:
       - docs

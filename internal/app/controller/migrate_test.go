@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -92,11 +92,11 @@ migrate:
 			}
 			server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 			backupRequest := &controllerv1.RunServiceActionRequest{ServiceName: "app", NodeIds: []string{"main"}, Action: controllerv1.ServiceAction_SERVICE_ACTION_BACKUP, DataNames: []string{"physical"}}
-			if _, err := server.RunServiceAction(ctx, connect.NewRequest(backupRequest)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			if _, err := server.RunServiceAction(ctx, backupRequest); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 				t.Fatalf("ordinary backup must reject migration-only data: %v", err)
 			}
 			backupRequest.DataNames = nil
-			_, err := server.RunServiceAction(ctx, connect.NewRequest(backupRequest))
+			_, err := server.RunServiceAction(ctx, backupRequest)
 			if withBackup && err != nil || !withBackup && connect.CodeOf(err) != connect.CodeFailedPrecondition {
 				t.Fatalf("default backup: %v", err)
 			}
@@ -139,7 +139,7 @@ migrate:
 				t.Fatal(err)
 			}
 			checkDailyTasks(task.SourceSchedule)
-			response, err := server.MigrateService(ctx, connect.NewRequest(&controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}))
+			response, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -157,7 +157,7 @@ migrate:
 			if !slices.Equal(declaredService.TargetNodes, []string{"main"}) {
 				t.Fatalf("migration admission changed declared nodes: %v", declaredService.TargetNodes)
 			}
-			detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+			detail, err := db.GetTask(ctx, response.GetTaskId())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,11 +266,11 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 		ctx := context.Background()
 		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 
-		response, err := server.MigrateService(ctx, connect.NewRequest(&controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}))
+		response, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if response.Msg.GetTaskId() == "" {
+		if response.GetTaskId() == "" {
 			t.Fatal("migration task was not created")
 		}
 		instance, err := db.GetServiceInstanceSnapshot(ctx, "app", "edge")
@@ -318,7 +318,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 		}
 
 		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
-		if _, err := server.MigrateService(ctx, connect.NewRequest(&controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})); err != nil {
+		if _, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}); err != nil {
 			t.Fatal(err)
 		}
 		after, err := db.GetServiceInstanceSnapshot(ctx, "app", "edge")
@@ -340,7 +340,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 		}
 
 		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
-		if _, err := server.MigrateService(ctx, connect.NewRequest(&controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("expected admission conflict, got %v", err)
 		}
 		if _, err := db.GetServiceInstanceSnapshot(ctx, "app", "edge"); !errors.Is(err, store.ErrServiceNotFound) {

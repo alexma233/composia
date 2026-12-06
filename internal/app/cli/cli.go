@@ -15,7 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
@@ -613,24 +614,27 @@ func (application *app) configureClient() error {
 	if err != nil {
 		return err
 	}
-	auth := connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(strings.TrimSpace(cfg.token)), customHeaders)
-	httpClient := http.DefaultClient
+	source, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "cli"})
+	if err != nil {
+		return err
+	}
+	client := connect.NewClient(connecthttp.NewTransport(http.DefaultClient, baseURL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(strings.TrimSpace(cfg.token)), source, customHeaders)
 	application.cfg = cfg
 	application.client = &controllerClient{
-		system:           controllerv1connect.NewSystemServiceClient(httpClient, baseURL, auth),
-		controllerConfig: controllerv1connect.NewControllerConfigServiceClient(httpClient, baseURL, auth),
-		services:         controllerv1connect.NewServiceQueryServiceClient(httpClient, baseURL, auth),
-		serviceCommands:  controllerv1connect.NewServiceCommandServiceClient(httpClient, baseURL, auth),
-		instances:        controllerv1connect.NewServiceInstanceServiceClient(httpClient, baseURL, auth),
-		tasks:            controllerv1connect.NewTaskServiceClient(httpClient, baseURL, auth),
-		backupQueries:    controllerv1connect.NewBackupQueryServiceClient(httpClient, baseURL, auth),
-		backupCommands:   controllerv1connect.NewBackupCommandServiceClient(httpClient, baseURL, auth),
-		nodes:            controllerv1connect.NewNodeQueryServiceClient(httpClient, baseURL, auth),
-		nodeCommands:     controllerv1connect.NewNodeMaintenanceServiceClient(httpClient, baseURL, auth),
-		docker:           controllerv1connect.NewDockerQueryServiceClient(httpClient, baseURL, auth),
-		dockerCommands:   controllerv1connect.NewDockerCommandServiceClient(httpClient, baseURL, auth),
-		repos:            controllerv1connect.NewRepoQueryServiceClient(httpClient, baseURL, auth),
-		repoCommands:     controllerv1connect.NewRepoCommandServiceClient(httpClient, baseURL, auth),
+		system:           controllerv1connect.NewSystemServiceClient(client),
+		controllerConfig: controllerv1connect.NewControllerConfigServiceClient(client),
+		services:         controllerv1connect.NewServiceQueryServiceClient(client),
+		serviceCommands:  controllerv1connect.NewServiceCommandServiceClient(client),
+		instances:        controllerv1connect.NewServiceInstanceServiceClient(client),
+		tasks:            controllerv1connect.NewTaskServiceClient(client),
+		backupQueries:    controllerv1connect.NewBackupQueryServiceClient(client),
+		backupCommands:   controllerv1connect.NewBackupCommandServiceClient(client),
+		nodes:            controllerv1connect.NewNodeQueryServiceClient(client),
+		nodeCommands:     controllerv1connect.NewNodeMaintenanceServiceClient(client),
+		docker:           controllerv1connect.NewDockerQueryServiceClient(client),
+		dockerCommands:   controllerv1connect.NewDockerCommandServiceClient(client),
+		repos:            controllerv1connect.NewRepoQueryServiceClient(client),
+		repoCommands:     controllerv1connect.NewRepoCommandServiceClient(client),
 	}
 	return nil
 }
@@ -696,12 +700,6 @@ func (application *app) isJSONOutput() bool {
 
 func (application *app) isTerseOutput() bool {
 	return application.cfg.output == outputModeTerse
-}
-
-func newRequest[T any](message *T) *connect.Request[T] {
-	req := connect.NewRequest(message)
-	req.Header().Set("X-Composia-Source", "cli")
-	return req
 }
 
 func parsePageFlags(fs *flag.FlagSet) (func() (uint32, uint32, error), *uint) {

@@ -35,7 +35,7 @@ func (application *app) runBackupList(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.backupQueries.ListBackups(application.ctx, newRequest(&controllerv1.ListBackupsRequest{
+	response, err := application.client.backupQueries.ListBackups(application.ctx, &controllerv1.ListBackupsRequest{
 		ServiceName:        []string(services),
 		Status:             []string(statuses),
 		DataName:           []string(dataNames),
@@ -46,15 +46,15 @@ func (application *app) runBackupList(args []string) error {
 		ExcludeNodeId:      []string(excludeNodes),
 		PageSize:           pageSize,
 		Page:               page,
-	}))
+	})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetBackups()))
-	for _, backup := range response.Msg.GetBackups() {
+	rows := make([][]string, 0, len(response.GetBackups()))
+	for _, backup := range response.GetBackups() {
 		rows = append(rows, []string{
 			backup.GetBackupId(),
 			backup.GetTaskId(),
@@ -69,21 +69,21 @@ func (application *app) runBackupList(args []string) error {
 	if err := application.writeTable([]string{"BACKUP", "TASK", "SERVICE", "NODE", "DATA", "STATUS", "STARTED", "FINISHED"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runBackupGet(args []string) error {
 	if err := requireArgs(args, 1, "composia backup get <backup>"); err != nil {
 		return err
 	}
-	response, err := application.client.backupQueries.GetBackup(application.ctx, newRequest(&controllerv1.GetBackupRequest{BackupId: args[0]}))
+	response, err := application.client.backupQueries.GetBackup(application.ctx, &controllerv1.GetBackupRequest{BackupId: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	backup := response.Msg
+	backup := response
 	restoreEnabled := false
 	restoreReason := ""
 	if backup.GetActions() != nil && backup.GetActions().GetRestore() != nil {
@@ -119,9 +119,9 @@ func (application *app) runBackupRestore(args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will restore backup %q onto node %q.", fs.Arg(1), fs.Arg(0)), yes); err != nil {
 		return err
 	}
-	response, err := application.client.backupCommands.RestoreBackup(application.ctx, newRequest(&controllerv1.RestoreBackupRequest{BackupId: fs.Arg(1), NodeId: fs.Arg(0)}))
+	response, err := application.client.backupCommands.RestoreBackup(application.ctx, &controllerv1.RestoreBackupRequest{BackupId: fs.Arg(1), NodeId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }

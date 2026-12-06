@@ -1,6 +1,7 @@
-import type { Handle } from "@sveltejs/kit";
-
 import { redirect } from "@sveltejs/kit";
+import { sequence, type Handle } from "@sveltejs/kit/hooks";
+
+import { compressResponse } from "../compression.mjs";
 
 import { readSessionToken, sessionCookie } from "$lib/server/session";
 
@@ -15,7 +16,7 @@ import { isDocumentRequest } from "$lib/server/request";
 
 const publicRoutes = new Set(["/login"]);
 
-export const handle: Handle = async ({ event, resolve }) => {
+const authenticate: Handle = async ({ event, resolve }) => {
   const oversizedLoginStatus = loginRequestBodySizeStatus(event.request);
   if (oversizedLoginStatus) {
     return new Response(null, { status: oversizedLoginStatus });
@@ -58,3 +59,11 @@ function isPublicPath(pathname: string) {
   }
   return pathname.startsWith("/favicon") || pathname.startsWith("/manifest");
 }
+
+export const handle = sequence(async ({ event, resolve }) => {
+  const response = await resolve(event);
+  // Internal fetch consumers read the body directly, without HTTP content decoding.
+  return event.isSubRequest
+    ? response
+    : compressResponse(event.request, response);
+}, authenticate);

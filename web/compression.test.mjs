@@ -1,7 +1,7 @@
 import { gunzipSync } from "node:zlib";
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
 
-import { compressResponse, prepareCompressionRequest } from "./compression.mjs";
+import { compressResponse } from "./compression.mjs";
 
 Deno.test(
   "compressResponse negotiates gzip for compressible responses",
@@ -87,12 +87,9 @@ Deno.test("compression ETags round-trip through conditional requests", () => {
       "If-None-Match": '"old", "content-gzip"',
     },
   });
-  const handlerRequest = prepareCompressionRequest(request);
-  assertEquals(handlerRequest.headers.get("if-none-match"), '"content"');
-
   const response = compressResponse(
     request,
-    new Response(null, { status: 304, headers: { ETag: '"content"' } }),
+    new Response("content".repeat(400), { headers: { ETag: '"content"' } }),
   );
   assertEquals(response.status, 304);
   assertEquals(response.headers.get("etag"), '"content-gzip"');
@@ -107,8 +104,21 @@ Deno.test("identity validators cannot match the gzip representation", () => {
       "If-None-Match": 'W/"identity"',
     },
   });
-  assertEquals(
-    prepareCompressionRequest(request).headers.get("if-none-match"),
-    null,
+  const response = compressResponse(
+    request,
+    new Response("content".repeat(400), { headers: { ETag: '"identity"' } }),
   );
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("etag"), '"identity-gzip"');
+});
+
+Deno.test("gzip validators do not replace an error with a 304", () => {
+  const request = new Request("https://example.test", {
+    headers: { "accept-encoding": "gzip", "if-none-match": "*" },
+  });
+  const response = compressResponse(
+    request,
+    new Response("error", { status: 404, headers: { etag: '"missing"' } }),
+  );
+  assertEquals(response.status, 404);
 });

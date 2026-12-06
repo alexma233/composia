@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
@@ -59,26 +60,26 @@ func TestContainerExecRequiresWebOriginHeader(t *testing.T) {
 		return "web-admin", nil
 	})
 
-	path, handler := controllerv1connect.NewDockerCommandServiceHandler(
-		&dockerCommandServer{
-			db:          db,
-			cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
-			execManager: execManager,
-		},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{
+		db:          db,
+		cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
+		execManager: execManager,
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewDockerCommandServiceClient(
+	client := controllerv1connect.NewDockerCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	_, err := client.OpenContainerExec(ctx, connect.NewRequest(&controllerv1.OpenContainerExecRequest{NodeId: "main", ContainerId: "ctr"}))
+	_, err := client.OpenContainerExec(ctx, &controllerv1.OpenContainerExecRequest{NodeId: "main", ContainerId: "ctr"})
 	if err == nil {
 		t.Fatal("expected missing origin header to fail")
 	}
@@ -114,40 +115,41 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 		return "web-admin", nil
 	})
 
-	path, handler := controllerv1connect.NewDockerCommandServiceHandler(
-		&dockerCommandServer{
-			db:          db,
-			cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
-			execManager: execManager,
-		},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{
+		db:          db,
+		cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
+		execManager: execManager,
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	mux.HandleFunc(rpcutil.ControllerExecWSPath, execManager.handleWebsocket)
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewDockerCommandServiceClient(
+	client := controllerv1connect.NewDockerCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	req := connect.NewRequest(&controllerv1.OpenContainerExecRequest{NodeId: "main", ContainerId: "ctr"})
-	req.Header().Set(execWebOriginHeader, "https://web.example.test")
+	req := &controllerv1.OpenContainerExecRequest{NodeId: "main", ContainerId: "ctr"}
+	ctx, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set(execWebOriginHeader, "https://web.example.test")
 	response, err := client.OpenContainerExec(ctx, req)
 	if err != nil {
 		t.Fatalf("open exec session: %v", err)
 	}
-	if strings.Contains(response.Msg.GetWebsocketPath(), response.Msg.GetSessionId()) {
-		t.Fatalf("websocket path must not expose session id: %q", response.Msg.GetWebsocketPath())
+	if strings.Contains(response.GetWebsocketPath(), response.GetSessionId()) {
+		t.Fatalf("websocket path must not expose session id: %q", response.GetWebsocketPath())
 	}
-	if !strings.HasPrefix(response.Msg.GetWebsocketPath(), rpcutil.ControllerExecWSPath) {
-		t.Fatalf("websocket path = %q, want prefix %q", response.Msg.GetWebsocketPath(), rpcutil.ControllerExecWSPath)
+	if !strings.HasPrefix(response.GetWebsocketPath(), rpcutil.ControllerExecWSPath) {
+		t.Fatalf("websocket path = %q, want prefix %q", response.GetWebsocketPath(), rpcutil.ControllerExecWSPath)
 	}
 
-	wsURL := websocketURL(httpServer.URL, response.Msg.GetWebsocketPath())
+	wsURL := websocketURL(httpServer.URL, response.GetWebsocketPath())
 	biddenHeader := http.Header{}
 	biddenHeader.Set("Origin", "https://evil.example.test")
 	if conn, dialResponse, err := websocket.DefaultDialer.Dial(wsURL, biddenHeader); err == nil {
@@ -175,8 +177,8 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 	if ready.Type != execKindReady {
 		t.Fatalf("expected ready event, got %+v", ready)
 	}
-	if ready.Session != response.Msg.GetSessionId() {
-		t.Fatalf("expected ready session %q, got %q", response.Msg.GetSessionId(), ready.Session)
+	if ready.Session != response.GetSessionId() {
+		t.Fatalf("expected ready session %q, got %q", response.GetSessionId(), ready.Session)
 	}
 
 	if extraConn, dialResponse, err := websocket.DefaultDialer.Dial(wsURL, allowedHeader); err == nil {

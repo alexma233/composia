@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/version"
@@ -726,7 +726,7 @@ func replaceStdin(t *testing.T, content string) func() {
 }
 
 func TestRepoWriteErrorAddsConflictHint(t *testing.T) {
-	err := connect.NewError(connect.CodeFailedPrecondition, errors.New(`base_revision "old" does not match current HEAD "new"`))
+	err := connect.NewError(connect.CodeFailedPrecondition, `base_revision "old" does not match current HEAD "new"`)
 	got := repoWriteError(err).Error()
 	if !strings.Contains(got, "repo changed while preparing this write") {
 		t.Fatalf("error = %q", got)

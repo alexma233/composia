@@ -14,16 +14,8 @@
   } from "@codemirror/view";
   import { basicSetup } from "codemirror";
 
-  import {
-    composeLinter,
-    isComposeFilePath,
-  } from "$lib/codemirror/compose-lint";
   import { envLanguage } from "$lib/codemirror/env-language";
   import { envLinter, isEnvFilePath } from "$lib/codemirror/env-lint";
-  import {
-    composiaMetaLinter,
-    isComposiaMetaFilePath,
-  } from "$lib/codemirror/meta-lint";
   import { observeThemeChange } from "$lib/theme-observer";
   import { getMessages } from "$lib/i18n";
 
@@ -269,16 +261,30 @@
   }
 
   function lintExtension(filePath: string) {
-    if (isComposeFilePath(filePath)) {
-      return [lintGutter(), linter(composeLinter(filePath, relatedFiles))];
+    const fileName = filePath.split("/").pop() ?? filePath;
+    if (/^(docker-)?compose(?:\.[^.]+)?\.ya?ml$/i.test(fileName)) {
+      const files = relatedFiles;
+      return [
+        lintGutter(),
+        linter(async (view) => {
+          const { composeLinter } = await import("$lib/codemirror/compose-lint");
+          return composeLinter(filePath, files)(view);
+        }),
+      ];
     }
 
     if (isEnvFilePath(filePath)) {
       return [lintGutter(), linter(envLinter())];
     }
 
-    if (isComposiaMetaFilePath(filePath)) {
-      return [lintGutter(), linter(composiaMetaLinter())];
+    if (fileName === "composia-meta.yaml") {
+      return [
+        lintGutter(),
+        linter(async (view) => {
+          const { composiaMetaLinter } = await import("$lib/codemirror/meta-lint");
+          return composiaMetaLinter()(view);
+        }),
+      ];
     }
 
     return [];

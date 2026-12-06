@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -313,14 +312,14 @@ func localServiceRoot(repoDir string, pulledTask *agentv1.AgentTask, bundle *bun
 }
 
 func reportServiceStatus(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, serviceName, runtimeStatus string) error {
-	_, err := client.ReportServiceInstanceStatus(ctx, connect.NewRequest(&agentv1.ReportServiceInstanceStatusRequest{
+	_, err := client.ReportServiceInstanceStatus(ctx, &agentv1.ReportServiceInstanceStatusRequest{
 		ServiceName:   serviceName,
 		NodeId:        cfg.NodeID,
 		RuntimeStatus: runtimeStatus,
 		ReportedAt:    timestamppb.Now(),
 		TaskId:        taskExecutionTaskID(ctx),
 		ExecutionId:   taskExecutionID(ctx),
-	}))
+	})
 	if err != nil {
 		log.Printf("report service instance status failed: service=%s status=%s error=%v", serviceName, runtimeStatus, err)
 	}

@@ -41,34 +41,6 @@ function gzipEtag(value) {
   );
 }
 
-function identityEtags(value) {
-  if (value.trim() === "*") return "*";
-  return value
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.endsWith(`${gzipEtagSuffix}"`))
-    .map((entry) => entry.replace(new RegExp(`${gzipEtagSuffix}("$)`), "$1"))
-    .join(", ");
-}
-
-export function prepareCompressionRequest(request) {
-  if (
-    request.method !== "GET" ||
-    !acceptsGzip(request.headers.get("accept-encoding") ?? "")
-  ) {
-    return request;
-  }
-
-  const ifNoneMatch = request.headers.get("if-none-match");
-  if (!ifNoneMatch) return request;
-
-  const headers = new Headers(request.headers);
-  const etags = identityEtags(ifNoneMatch);
-  if (etags) headers.set("if-none-match", etags);
-  else headers.delete("if-none-match");
-  return new Request(request, { headers });
-}
-
 function isCompressible(response) {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   const contentLengthHeader = response.headers.get("content-length");
@@ -91,30 +63,6 @@ function isCompressible(response) {
 }
 
 export function compressResponse(request, response) {
-  if (response.status === 304) {
-    const headers = new Headers(response.headers);
-    appendVary(headers, "Accept-Encoding");
-    if (
-      acceptsGzip(request.headers.get("accept-encoding") ?? "") &&
-      request.headers
-        .get("if-none-match")
-        ?.split(",")
-        .some(
-          (etag) =>
-            etag.trim() === "*" || etag.trim().endsWith(`${gzipEtagSuffix}"`),
-        )
-    ) {
-      headers.set("content-encoding", "gzip");
-      const etag = headers.get("etag");
-      if (etag) headers.set("etag", gzipEtag(etag));
-    }
-    return new Response(null, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
-
   if (!isCompressible(response)) {
     return response;
   }
@@ -136,7 +84,25 @@ export function compressResponse(request, response) {
   headers.set("content-encoding", "gzip");
   headers.delete("content-length");
   const etag = headers.get("etag");
-  if (etag) headers.set("etag", gzipEtag(etag));
+  if (etag) {
+    const encodedEtag = gzipEtag(etag);
+    headers.set("etag", encodedEtag);
+    const validators = request.headers.get("if-none-match");
+    if (
+      response.status === 200 &&
+      request.method === "GET" &&
+      validators?.split(",").some((entry) => {
+        const value = entry.trim();
+        return (
+          value === "*" ||
+          value.replace(/^W\//, "") === encodedEtag.replace(/^W\//, "")
+        );
+      })
+    ) {
+      void response.body?.cancel();
+      return new Response(null, { status: 304, headers });
+    }
+  }
 
   return new Response(
     response.body?.pipeThrough(new CompressionStream("gzip")) ?? null,

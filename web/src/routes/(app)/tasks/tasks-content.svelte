@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PageData } from "./$types";
   import { goto, invalidate } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { buttonVariants } from "$lib/components/ui/button";
   import { onMount, tick } from "svelte";
   import { Check, ChevronsUpDown, Filter } from "@lucide/svelte";
@@ -134,7 +134,7 @@
   let totalPages = $derived(
     data.totalCount > 0 ? Math.ceil(data.totalCount / pageSize) : 0,
   );
-  let currentPath = $derived($page.url.pathname);
+  let currentPath = $derived(page.url.pathname);
   let currentPage = $state(1);
   let currentStatuses = $state<TaskStatusFilter[]>([]);
   let excludedStatuses = $state<TaskStatusFilter[]>([]);

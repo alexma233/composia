@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"connectrpc.com/connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 )
 
@@ -18,38 +17,38 @@ func (application *app) runSystem(args []string) error {
 		if err := requireArgs(args[1:], 0, "composia system status"); err != nil {
 			return err
 		}
-		response, err := application.client.system.GetSystemStatus(application.ctx, newRequest(&controllerv1.GetSystemStatusRequest{}))
+		response, err := application.client.system.GetSystemStatus(application.ctx, &controllerv1.GetSystemStatusRequest{})
 		if err != nil {
 			return err
 		}
 		if application.isJSONOutput() {
-			return application.printMessage(response.Msg)
+			return application.printMessage(response)
 		}
 		return application.printSystemStatus(response)
 	case "reload":
 		if err := requireArgs(args[1:], 0, "composia system reload"); err != nil {
 			return err
 		}
-		response, err := application.client.system.ReloadControllerConfig(application.ctx, newRequest(&controllerv1.ReloadControllerConfigRequest{}))
+		response, err := application.client.system.ReloadControllerConfig(application.ctx, &controllerv1.ReloadControllerConfigRequest{})
 		if err != nil {
 			return err
 		}
 		if application.isJSONOutput() {
-			return application.printMessage(response.Msg)
+			return application.printMessage(response)
 		}
-		return application.writeKV([][2]string{{"accepted", boolText(response.Msg.GetAccepted())}})
+		return application.writeKV([][2]string{{"accepted", boolText(response.GetAccepted())}})
 	case "capabilities":
 		if err := requireArgs(args[1:], 0, "composia system capabilities"); err != nil {
 			return err
 		}
-		response, err := application.client.system.GetCapabilities(application.ctx, newRequest(&controllerv1.GetCapabilitiesRequest{}))
+		response, err := application.client.system.GetCapabilities(application.ctx, &controllerv1.GetCapabilitiesRequest{})
 		if err != nil {
 			return err
 		}
 		if application.isJSONOutput() {
-			return application.printMessage(response.Msg)
+			return application.printMessage(response)
 		}
-		return application.printSystemCapabilities(response.Msg)
+		return application.printSystemCapabilities(response)
 	case "config":
 		if len(args) != 2 || args[1] != "edit" {
 			return errors.New("usage: composia system config edit")
@@ -61,29 +60,28 @@ func (application *app) runSystem(args []string) error {
 }
 
 func (application *app) runControllerConfigEdit() error {
-	response, err := application.client.controllerConfig.GetEditableConfig(application.ctx, newRequest(&controllerv1.GetEditableConfigRequest{}))
+	response, err := application.client.controllerConfig.GetEditableConfig(application.ctx, &controllerv1.GetEditableConfigRequest{})
 	if err != nil {
 		return err
 	}
-	updated, changed, err := editText(application.ctx, response.Msg.GetYaml(), ".composia-controller-config-*.yaml", 0o600)
+	updated, changed, err := editText(application.ctx, response.GetYaml(), ".composia-controller-config-*.yaml", 0o600)
 	if err != nil {
 		return err
 	}
 	if !changed {
 		return nil
 	}
-	result, err := application.client.controllerConfig.UpdateEditableConfig(application.ctx, newRequest(&controllerv1.UpdateEditableConfigRequest{Yaml: updated, BaseRevision: response.Msg.GetRevision()}))
+	result, err := application.client.controllerConfig.UpdateEditableConfig(application.ctx, &controllerv1.UpdateEditableConfigRequest{Yaml: updated, BaseRevision: response.GetRevision()})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(result.Msg)
+		return application.printMessage(result)
 	}
-	return application.writeKV([][2]string{{"revision", result.Msg.GetRevision()}})
+	return application.writeKV([][2]string{{"revision", result.GetRevision()}})
 }
 
-func (application *app) printSystemStatus(response *connect.Response[controllerv1.GetSystemStatusResponse]) error {
-	message := response.Msg
+func (application *app) printSystemStatus(message *controllerv1.GetSystemStatusResponse) error {
 	now := ""
 	if message.GetNow() != nil {
 		now = message.GetNow().AsTime().Format(time.RFC3339)

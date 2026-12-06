@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	agentv1connect "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -100,7 +100,7 @@ func newDockerServer() (*dockerServer, error) {
 
 func (server *dockerServer) runContainerExec(ctx context.Context, containerID string, command []string, stdin []byte, timeoutSeconds uint32, maxOutputBytes uint64) (*dockerExecResult, error) {
 	if strings.TrimSpace(containerID) == "" || len(command) == 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("container_id and command are required"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "container_id and command are required")
 	}
 	if maxOutputBytes == 0 {
 		maxOutputBytes = 1024 * 1024
@@ -267,9 +267,9 @@ func dockerSortResult(compare int, desc bool) bool {
 	return compare < 0
 }
 
-func (s *dockerServer) ListContainers(ctx context.Context, req *connect.Request[agentv1.ListContainersRequest]) (*connect.Response[agentv1.ListContainersResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &agentv1.ListContainersRequest{}
+func (s *dockerServer) ListContainers(ctx context.Context, req *agentv1.ListContainersRequest) (*agentv1.ListContainersResponse, error) {
+	if req == nil {
+		req = &agentv1.ListContainersRequest{}
 	}
 	containers, err := s.client.ContainerList(ctx)
 	if err != nil {
@@ -321,7 +321,7 @@ func (s *dockerServer) ListContainers(ctx context.Context, req *connect.Request[
 			Networks: networks,
 			ImageId:  c.ImageID,
 		}
-		if !dockerSearchMatches(req.Msg.GetSearch(), info.GetId(), info.GetName(), info.GetImage(), info.GetState(), info.GetStatus(), joinStrings(info.GetNetworks())) {
+		if !dockerSearchMatches(req.GetSearch(), info.GetId(), info.GetName(), info.GetImage(), info.GetState(), info.GetStatus(), joinStrings(info.GetNetworks())) {
 			continue
 		}
 		result = append(result, info)
@@ -331,7 +331,7 @@ func (s *dockerServer) ListContainers(ctx context.Context, req *connect.Request[
 		left := result[i]
 		right := result[j]
 		var compare int
-		switch req.Msg.GetSortBy() {
+		switch req.GetSortBy() {
 		case "state":
 			compare = stringCompare(left.GetState(), right.GetState())
 		case dockerResourceImage:
@@ -344,23 +344,23 @@ func (s *dockerServer) ListContainers(ctx context.Context, req *connect.Request[
 		if compare == 0 {
 			compare = stringCompare(left.GetId(), right.GetId())
 		}
-		return dockerSortResult(compare, req.Msg.GetSortDesc())
+		return dockerSortResult(compare, req.GetSortDesc())
 	})
 
-	pageItems, totalCount := paginateDockerList(result, req.Msg.GetPage(), req.Msg.GetPageSize())
+	pageItems, totalCount := paginateDockerList(result, req.GetPage(), req.GetPageSize())
 
-	return connect.NewResponse(&agentv1.ListContainersResponse{
+	return &agentv1.ListContainersResponse{
 		Containers: pageItems,
 		TotalCount: totalCount,
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) InspectContainer(ctx context.Context, req *connect.Request[agentv1.InspectContainerRequest]) (*connect.Response[agentv1.InspectContainerResponse], error) {
-	if req.Msg.GetContainerId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("container_id is required"))
+func (s *dockerServer) InspectContainer(ctx context.Context, req *agentv1.InspectContainerRequest) (*agentv1.InspectContainerResponse, error) {
+	if req.GetContainerId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "container_id is required")
 	}
 
-	c, err := s.client.ContainerInspect(ctx, req.Msg.GetContainerId())
+	c, err := s.client.ContainerInspect(ctx, req.GetContainerId())
 	if err != nil {
 		return nil, err
 	}
@@ -371,53 +371,53 @@ func (s *dockerServer) InspectContainer(ctx context.Context, req *connect.Reques
 		return nil, fmt.Errorf("failed to marshal container: %w", err)
 	}
 
-	return connect.NewResponse(&agentv1.InspectContainerResponse{
+	return &agentv1.InspectContainerResponse{
 		RawJson: string(jsonData),
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) RunContainerAction(ctx context.Context, req *connect.Request[agentv1.RunContainerActionRequest]) (*connect.Response[agentv1.RunContainerActionResponse], error) {
-	if req.Msg.GetContainerId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("container_id is required"))
+func (s *dockerServer) RunContainerAction(ctx context.Context, req *agentv1.RunContainerActionRequest) (*agentv1.RunContainerActionResponse, error) {
+	if req.GetContainerId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "container_id is required")
 	}
 
-	switch req.Msg.GetAction() {
+	switch req.GetAction() {
 	case agentv1.ContainerAction_CONTAINER_ACTION_START:
-		if err := s.client.ContainerStart(ctx, req.Msg.GetContainerId()); err != nil {
+		if err := s.client.ContainerStart(ctx, req.GetContainerId()); err != nil {
 			return nil, err
 		}
 	case agentv1.ContainerAction_CONTAINER_ACTION_STOP:
-		if err := s.client.ContainerStop(ctx, req.Msg.GetContainerId()); err != nil {
+		if err := s.client.ContainerStop(ctx, req.GetContainerId()); err != nil {
 			return nil, err
 		}
 	case agentv1.ContainerAction_CONTAINER_ACTION_RESTART:
-		if err := s.client.ContainerRestart(ctx, req.Msg.GetContainerId()); err != nil {
+		if err := s.client.ContainerRestart(ctx, req.GetContainerId()); err != nil {
 			return nil, err
 		}
 	default:
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("action is required"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "action is required")
 	}
 
-	return connect.NewResponse(&agentv1.RunContainerActionResponse{}), nil
+	return &agentv1.RunContainerActionResponse{}, nil
 }
 
-func (s *dockerServer) RemoveContainer(ctx context.Context, req *connect.Request[agentv1.RemoveContainerRequest]) (*connect.Response[agentv1.RemoveContainerResponse], error) {
-	if req.Msg.GetContainerId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("container_id is required"))
+func (s *dockerServer) RemoveContainer(ctx context.Context, req *agentv1.RemoveContainerRequest) (*agentv1.RemoveContainerResponse, error) {
+	if req.GetContainerId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "container_id is required")
 	}
 
-	if err := s.client.ContainerRemove(ctx, req.Msg.GetContainerId(), req.Msg.GetForce(), req.Msg.GetRemoveVolumes()); err != nil {
+	if err := s.client.ContainerRemove(ctx, req.GetContainerId(), req.GetForce(), req.GetRemoveVolumes()); err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&agentv1.RemoveContainerResponse{}), nil
+	return &agentv1.RemoveContainerResponse{}, nil
 }
 
-func (s *dockerServer) GetContainerLogs(ctx context.Context, req *connect.Request[agentv1.GetContainerLogsRequest], stream *connect.ServerStream[agentv1.GetContainerLogsResponse]) error {
-	if req.Msg.GetContainerId() == "" {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("container_id is required"))
+func (s *dockerServer) GetContainerLogs(ctx context.Context, req *agentv1.GetContainerLogsRequest, stream agentv1connect.DockerServiceGetContainerLogsServerStream) error {
+	if req.GetContainerId() == "" {
+		return connect.NewError(connect.CodeInvalidArgument, "container_id is required")
 	}
-	return s.streamContainerLogs(ctx, req.Msg.GetContainerId(), req.Msg.GetTail(), req.Msg.GetTimestamps(), true, func(content string) error {
+	return s.streamContainerLogs(ctx, req.GetContainerId(), req.GetTail(), req.GetTimestamps(), true, func(content string) error {
 		return stream.Send(&agentv1.GetContainerLogsResponse{Content: content})
 	})
 }
@@ -463,9 +463,9 @@ func (s *dockerServer) streamContainerLogs(ctx context.Context, containerID, tai
 	return nil
 }
 
-func (s *dockerServer) ListNetworks(ctx context.Context, req *connect.Request[agentv1.ListNetworksRequest]) (*connect.Response[agentv1.ListNetworksResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &agentv1.ListNetworksRequest{}
+func (s *dockerServer) ListNetworks(ctx context.Context, req *agentv1.ListNetworksRequest) (*agentv1.ListNetworksResponse, error) {
+	if req == nil {
+		req = &agentv1.ListNetworksRequest{}
 	}
 	networks, err := s.client.NetworkList(ctx)
 	if err != nil {
@@ -495,7 +495,7 @@ func (s *dockerServer) ListNetworks(ctx context.Context, req *connect.Request[ag
 			ContainersCount: uint32(len(n.Containers)), //nolint:gosec
 			Ipv6Enabled:     n.EnableIPv6,
 		}
-		if !dockerSearchMatches(req.Msg.GetSearch(), info.GetId(), info.GetName(), info.GetDriver(), info.GetScope(), info.GetSubnet(), info.GetGateway()) {
+		if !dockerSearchMatches(req.GetSearch(), info.GetId(), info.GetName(), info.GetDriver(), info.GetScope(), info.GetSubnet(), info.GetGateway()) {
 			continue
 		}
 		result = append(result, info)
@@ -505,7 +505,7 @@ func (s *dockerServer) ListNetworks(ctx context.Context, req *connect.Request[ag
 		left := result[i]
 		right := result[j]
 		var compare int
-		switch req.Msg.GetSortBy() {
+		switch req.GetSortBy() {
 		case "driver":
 			compare = stringCompare(left.GetDriver(), right.GetDriver())
 		case "scope":
@@ -520,23 +520,23 @@ func (s *dockerServer) ListNetworks(ctx context.Context, req *connect.Request[ag
 		if compare == 0 {
 			compare = stringCompare(left.GetId(), right.GetId())
 		}
-		return dockerSortResult(compare, req.Msg.GetSortDesc())
+		return dockerSortResult(compare, req.GetSortDesc())
 	})
 
-	pageItems, totalCount := paginateDockerList(result, req.Msg.GetPage(), req.Msg.GetPageSize())
+	pageItems, totalCount := paginateDockerList(result, req.GetPage(), req.GetPageSize())
 
-	return connect.NewResponse(&agentv1.ListNetworksResponse{
+	return &agentv1.ListNetworksResponse{
 		Networks:   pageItems,
 		TotalCount: totalCount,
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) InspectNetwork(ctx context.Context, req *connect.Request[agentv1.InspectNetworkRequest]) (*connect.Response[agentv1.InspectNetworkResponse], error) {
-	if req.Msg.GetNetworkId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("network_id is required"))
+func (s *dockerServer) InspectNetwork(ctx context.Context, req *agentv1.InspectNetworkRequest) (*agentv1.InspectNetworkResponse, error) {
+	if req.GetNetworkId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "network_id is required")
 	}
 
-	n, err := s.client.NetworkInspect(ctx, req.Msg.GetNetworkId())
+	n, err := s.client.NetworkInspect(ctx, req.GetNetworkId())
 	if err != nil {
 		return nil, err
 	}
@@ -547,26 +547,26 @@ func (s *dockerServer) InspectNetwork(ctx context.Context, req *connect.Request[
 		return nil, fmt.Errorf("failed to marshal network: %w", err)
 	}
 
-	return connect.NewResponse(&agentv1.InspectNetworkResponse{
+	return &agentv1.InspectNetworkResponse{
 		RawJson: string(jsonData),
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) RemoveNetwork(ctx context.Context, req *connect.Request[agentv1.RemoveNetworkRequest]) (*connect.Response[agentv1.RemoveNetworkResponse], error) {
-	if req.Msg.GetNetworkId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("network_id is required"))
+func (s *dockerServer) RemoveNetwork(ctx context.Context, req *agentv1.RemoveNetworkRequest) (*agentv1.RemoveNetworkResponse, error) {
+	if req.GetNetworkId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "network_id is required")
 	}
 
-	if err := s.client.NetworkRemove(ctx, req.Msg.GetNetworkId()); err != nil {
+	if err := s.client.NetworkRemove(ctx, req.GetNetworkId()); err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&agentv1.RemoveNetworkResponse{}), nil
+	return &agentv1.RemoveNetworkResponse{}, nil
 }
 
-func (s *dockerServer) ListVolumes(ctx context.Context, req *connect.Request[agentv1.ListVolumesRequest]) (*connect.Response[agentv1.ListVolumesResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &agentv1.ListVolumesRequest{}
+func (s *dockerServer) ListVolumes(ctx context.Context, req *agentv1.ListVolumesRequest) (*agentv1.ListVolumesResponse, error) {
+	if req == nil {
+		req = &agentv1.ListVolumesRequest{}
 	}
 	volumes, err := s.client.VolumeList(ctx)
 	if err != nil {
@@ -574,7 +574,7 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *connect.Request[age
 	}
 
 	volumeMap := make(map[string]int64)
-	if req.Msg.GetIncludeSizes() {
+	if req.GetIncludeSizes() {
 		diskUsage, err := s.client.DiskUsage(ctx)
 		if err != nil {
 			log.Printf("failed to get Docker disk usage: %v", err)
@@ -617,7 +617,7 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *connect.Request[age
 			ContainersCount: count,
 			InUse:           count > 0,
 		}
-		if !dockerSearchMatches(req.Msg.GetSearch(), info.GetName(), info.GetDriver(), info.GetMountpoint(), info.GetScope()) {
+		if !dockerSearchMatches(req.GetSearch(), info.GetName(), info.GetDriver(), info.GetMountpoint(), info.GetScope()) {
 			continue
 		}
 		result = append(result, info)
@@ -627,7 +627,7 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *connect.Request[age
 		left := result[i]
 		right := result[j]
 		var compare int
-		switch req.Msg.GetSortBy() {
+		switch req.GetSortBy() {
 		case "driver":
 			compare = stringCompare(left.GetDriver(), right.GetDriver())
 		case "scope":
@@ -646,23 +646,23 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *connect.Request[age
 		if compare == 0 {
 			compare = stringCompare(left.GetName(), right.GetName())
 		}
-		return dockerSortResult(compare, req.Msg.GetSortDesc())
+		return dockerSortResult(compare, req.GetSortDesc())
 	})
 
-	pageItems, totalCount := paginateDockerList(result, req.Msg.GetPage(), req.Msg.GetPageSize())
+	pageItems, totalCount := paginateDockerList(result, req.GetPage(), req.GetPageSize())
 
-	return connect.NewResponse(&agentv1.ListVolumesResponse{
+	return &agentv1.ListVolumesResponse{
 		Volumes:    pageItems,
 		TotalCount: totalCount,
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) InspectVolume(ctx context.Context, req *connect.Request[agentv1.InspectVolumeRequest]) (*connect.Response[agentv1.InspectVolumeResponse], error) {
-	if req.Msg.GetVolumeName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("volume_name is required"))
+func (s *dockerServer) InspectVolume(ctx context.Context, req *agentv1.InspectVolumeRequest) (*agentv1.InspectVolumeResponse, error) {
+	if req.GetVolumeName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "volume_name is required")
 	}
 
-	vol, err := s.client.VolumeInspect(ctx, req.Msg.GetVolumeName())
+	vol, err := s.client.VolumeInspect(ctx, req.GetVolumeName())
 	if err != nil {
 		return nil, err
 	}
@@ -683,26 +683,26 @@ func (s *dockerServer) InspectVolume(ctx context.Context, req *connect.Request[a
 		return nil, fmt.Errorf("failed to marshal volume: %w", err)
 	}
 
-	return connect.NewResponse(&agentv1.InspectVolumeResponse{
+	return &agentv1.InspectVolumeResponse{
 		RawJson: string(jsonData),
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) RemoveVolume(ctx context.Context, req *connect.Request[agentv1.RemoveVolumeRequest]) (*connect.Response[agentv1.RemoveVolumeResponse], error) {
-	if req.Msg.GetVolumeName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("volume_name is required"))
+func (s *dockerServer) RemoveVolume(ctx context.Context, req *agentv1.RemoveVolumeRequest) (*agentv1.RemoveVolumeResponse, error) {
+	if req.GetVolumeName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "volume_name is required")
 	}
 
-	if err := s.client.VolumeRemove(ctx, req.Msg.GetVolumeName()); err != nil {
+	if err := s.client.VolumeRemove(ctx, req.GetVolumeName()); err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&agentv1.RemoveVolumeResponse{}), nil
+	return &agentv1.RemoveVolumeResponse{}, nil
 }
 
-func (s *dockerServer) ListImages(ctx context.Context, req *connect.Request[agentv1.ListImagesRequest]) (*connect.Response[agentv1.ListImagesResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &agentv1.ListImagesRequest{}
+func (s *dockerServer) ListImages(ctx context.Context, req *agentv1.ListImagesRequest) (*agentv1.ListImagesResponse, error) {
+	if req == nil {
+		req = &agentv1.ListImagesRequest{}
 	}
 	images, err := s.client.ImageList(ctx)
 	if err != nil {
@@ -740,7 +740,7 @@ func (s *dockerServer) ListImages(ctx context.Context, req *connect.Request[agen
 			ContainersCount: containersCount,
 			IsDangling:      isDangling,
 		}
-		if !dockerSearchMatches(req.Msg.GetSearch(), info.GetId(), joinStrings(info.GetRepoTags()), joinStrings(info.GetRepoDigests()), info.GetArchitecture(), info.GetOs(), info.GetAuthor()) {
+		if !dockerSearchMatches(req.GetSearch(), info.GetId(), joinStrings(info.GetRepoTags()), joinStrings(info.GetRepoDigests()), info.GetArchitecture(), info.GetOs(), info.GetAuthor()) {
 			continue
 		}
 		result = append(result, info)
@@ -750,7 +750,7 @@ func (s *dockerServer) ListImages(ctx context.Context, req *connect.Request[agen
 		left := result[i]
 		right := result[j]
 		var compare int
-		switch req.Msg.GetSortBy() {
+		switch req.GetSortBy() {
 		case "size":
 			compare = int64Compare(left.GetSize(), right.GetSize())
 		case "virtual_size":
@@ -767,23 +767,23 @@ func (s *dockerServer) ListImages(ctx context.Context, req *connect.Request[agen
 		if compare == 0 {
 			compare = stringCompare(left.GetId(), right.GetId())
 		}
-		return dockerSortResult(compare, req.Msg.GetSortDesc())
+		return dockerSortResult(compare, req.GetSortDesc())
 	})
 
-	pageItems, totalCount := paginateDockerList(result, req.Msg.GetPage(), req.Msg.GetPageSize())
+	pageItems, totalCount := paginateDockerList(result, req.GetPage(), req.GetPageSize())
 
-	return connect.NewResponse(&agentv1.ListImagesResponse{
+	return &agentv1.ListImagesResponse{
 		Images:     pageItems,
 		TotalCount: totalCount,
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) InspectImage(ctx context.Context, req *connect.Request[agentv1.InspectImageRequest]) (*connect.Response[agentv1.InspectImageResponse], error) {
-	if req.Msg.GetImageId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("image_id is required"))
+func (s *dockerServer) InspectImage(ctx context.Context, req *agentv1.InspectImageRequest) (*agentv1.InspectImageResponse, error) {
+	if req.GetImageId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "image_id is required")
 	}
 
-	inspect, err := s.client.ImageInspect(ctx, req.Msg.GetImageId())
+	inspect, err := s.client.ImageInspect(ctx, req.GetImageId())
 	if err != nil {
 		return nil, err
 	}
@@ -794,26 +794,26 @@ func (s *dockerServer) InspectImage(ctx context.Context, req *connect.Request[ag
 		return nil, fmt.Errorf("failed to marshal image inspect: %w", err)
 	}
 
-	return connect.NewResponse(&agentv1.InspectImageResponse{
+	return &agentv1.InspectImageResponse{
 		RawJson: string(jsonData),
-	}), nil
+	}, nil
 }
 
-func (s *dockerServer) RemoveImage(ctx context.Context, req *connect.Request[agentv1.RemoveImageRequest]) (*connect.Response[agentv1.RemoveImageResponse], error) {
-	if req.Msg.GetImageId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("image_id is required"))
+func (s *dockerServer) RemoveImage(ctx context.Context, req *agentv1.RemoveImageRequest) (*agentv1.RemoveImageResponse, error) {
+	if req.GetImageId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "image_id is required")
 	}
 
-	if err := s.client.ImageRemove(ctx, req.Msg.GetImageId(), req.Msg.GetForce()); err != nil {
+	if err := s.client.ImageRemove(ctx, req.GetImageId(), req.GetForce()); err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&agentv1.RemoveImageResponse{}), nil
+	return &agentv1.RemoveImageResponse{}, nil
 }
 
 func executeDockerQuery(ctx context.Context, query *agentv1.DockerQueryTask) (dockerTaskResult, error) {
 	if query == nil {
-		return dockerTaskResult{}, connect.NewError(connect.CodeInvalidArgument, errors.New("query is required"))
+		return dockerTaskResult{}, connect.NewError(connect.CodeInvalidArgument, "query is required")
 	}
 	server, err := newDockerServer()
 	if err != nil {
@@ -825,53 +825,53 @@ func executeDockerQuery(ctx context.Context, query *agentv1.DockerQueryTask) (do
 
 	switch typed := query.Query.(type) {
 	case *agentv1.DockerQueryTask_ListContainers:
-		resp, err := server.ListContainers(ctx, connect.NewRequest(typed.ListContainers))
+		resp, err := server.ListContainers(ctx, typed.ListContainers)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{Containers: resp.Msg.GetContainers(), TotalCount: resp.Msg.GetTotalCount()}, nil
+		return dockerTaskResult{Containers: resp.GetContainers(), TotalCount: resp.GetTotalCount()}, nil
 	case *agentv1.DockerQueryTask_ListNetworks:
-		resp, err := server.ListNetworks(ctx, connect.NewRequest(typed.ListNetworks))
+		resp, err := server.ListNetworks(ctx, typed.ListNetworks)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{Networks: resp.Msg.GetNetworks(), TotalCount: resp.Msg.GetTotalCount()}, nil
+		return dockerTaskResult{Networks: resp.GetNetworks(), TotalCount: resp.GetTotalCount()}, nil
 	case *agentv1.DockerQueryTask_ListVolumes:
-		resp, err := server.ListVolumes(ctx, connect.NewRequest(typed.ListVolumes))
+		resp, err := server.ListVolumes(ctx, typed.ListVolumes)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{Volumes: resp.Msg.GetVolumes(), TotalCount: resp.Msg.GetTotalCount()}, nil
+		return dockerTaskResult{Volumes: resp.GetVolumes(), TotalCount: resp.GetTotalCount()}, nil
 	case *agentv1.DockerQueryTask_ListImages:
-		resp, err := server.ListImages(ctx, connect.NewRequest(typed.ListImages))
+		resp, err := server.ListImages(ctx, typed.ListImages)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{Images: resp.Msg.GetImages(), TotalCount: resp.Msg.GetTotalCount()}, nil
+		return dockerTaskResult{Images: resp.GetImages(), TotalCount: resp.GetTotalCount()}, nil
 	case *agentv1.DockerQueryTask_InspectContainer:
-		resp, err := server.InspectContainer(ctx, connect.NewRequest(typed.InspectContainer))
+		resp, err := server.InspectContainer(ctx, typed.InspectContainer)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{RawJSON: resp.Msg.GetRawJson()}, nil
+		return dockerTaskResult{RawJSON: resp.GetRawJson()}, nil
 	case *agentv1.DockerQueryTask_InspectNetwork:
-		resp, err := server.InspectNetwork(ctx, connect.NewRequest(typed.InspectNetwork))
+		resp, err := server.InspectNetwork(ctx, typed.InspectNetwork)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{RawJSON: resp.Msg.GetRawJson()}, nil
+		return dockerTaskResult{RawJSON: resp.GetRawJson()}, nil
 	case *agentv1.DockerQueryTask_InspectVolume:
-		resp, err := server.InspectVolume(ctx, connect.NewRequest(typed.InspectVolume))
+		resp, err := server.InspectVolume(ctx, typed.InspectVolume)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{RawJSON: resp.Msg.GetRawJson()}, nil
+		return dockerTaskResult{RawJSON: resp.GetRawJson()}, nil
 	case *agentv1.DockerQueryTask_InspectImage:
-		resp, err := server.InspectImage(ctx, connect.NewRequest(typed.InspectImage))
+		resp, err := server.InspectImage(ctx, typed.InspectImage)
 		if err != nil {
 			return dockerTaskResult{}, err
 		}
-		return dockerTaskResult{RawJSON: resp.Msg.GetRawJson()}, nil
+		return dockerTaskResult{RawJSON: resp.GetRawJson()}, nil
 	case *agentv1.DockerQueryTask_ContainerLogs:
 		content, err := server.collectContainerLogs(ctx, typed.ContainerLogs.GetContainerId(), typed.ContainerLogs.GetTail(), typed.ContainerLogs.GetTimestamps())
 		if err != nil {
@@ -886,7 +886,7 @@ func executeDockerQuery(ctx context.Context, query *agentv1.DockerQueryTask) (do
 		}
 		return dockerTaskResult{Exec: result}, nil
 	default:
-		return dockerTaskResult{}, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported docker query"))
+		return dockerTaskResult{}, connect.NewError(connect.CodeInvalidArgument, "unsupported docker query")
 	}
 }
 
@@ -1016,21 +1016,21 @@ func runDockerMutation(ctx context.Context, params dockerTaskParams) error {
 
 	switch params.Action {
 	case dockerActionsStart:
-		_, err = server.RunContainerAction(ctx, connect.NewRequest(&agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_START}))
+		_, err = server.RunContainerAction(ctx, &agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_START})
 	case dockerActionsStop:
-		_, err = server.RunContainerAction(ctx, connect.NewRequest(&agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_STOP}))
+		_, err = server.RunContainerAction(ctx, &agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_STOP})
 	case dockerActionsRestart:
-		_, err = server.RunContainerAction(ctx, connect.NewRequest(&agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_RESTART}))
+		_, err = server.RunContainerAction(ctx, &agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_RESTART})
 	case dockerActionsRemove:
 		switch params.Resource {
 		case dockerResourceContainer:
-			_, err = server.RemoveContainer(ctx, connect.NewRequest(&agentv1.RemoveContainerRequest{ContainerId: params.ID, Force: params.Force, RemoveVolumes: params.RemoveVolumes}))
+			_, err = server.RemoveContainer(ctx, &agentv1.RemoveContainerRequest{ContainerId: params.ID, Force: params.Force, RemoveVolumes: params.RemoveVolumes})
 		case dockerResourceNetwork:
-			_, err = server.RemoveNetwork(ctx, connect.NewRequest(&agentv1.RemoveNetworkRequest{NetworkId: params.ID}))
+			_, err = server.RemoveNetwork(ctx, &agentv1.RemoveNetworkRequest{NetworkId: params.ID})
 		case dockerResourceVolume:
-			_, err = server.RemoveVolume(ctx, connect.NewRequest(&agentv1.RemoveVolumeRequest{VolumeName: params.ID}))
+			_, err = server.RemoveVolume(ctx, &agentv1.RemoveVolumeRequest{VolumeName: params.ID})
 		case dockerResourceImage:
-			_, err = server.RemoveImage(ctx, connect.NewRequest(&agentv1.RemoveImageRequest{ImageId: params.ID, Force: params.Force}))
+			_, err = server.RemoveImage(ctx, &agentv1.RemoveImageRequest{ImageId: params.ID, Force: params.Force})
 		default:
 			return fmt.Errorf("unknown docker resource for remove: %s", params.Resource)
 		}

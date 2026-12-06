@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
-	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -64,9 +63,9 @@ func serviceInstanceDetailMessage(record store.ServiceInstanceSnapshot, containe
 	}
 }
 
-func buildServiceInstanceDetail(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, dockerQueries *dockerQueryBroker, service repo.Service, instance store.ServiceInstanceSnapshot, source task.Source) (*controllerv1.ServiceInstanceDetail, error) {
+func buildServiceInstanceDetail(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, dockerQueries *dockerQueryBroker, service repo.Service, instance store.ServiceInstanceSnapshot) (*controllerv1.ServiceInstanceDetail, error) {
 	dockerQuery := &dockerQueryServer{db: db, cfg: cfg, dockerQueries: dockerQueries}
-	containers, err := listServiceInstanceContainers(ctx, dockerQuery, service, instance.NodeID, source)
+	containers, err := listServiceInstanceContainers(ctx, dockerQuery, service, instance.NodeID)
 	if err != nil {
 		var connectErr *connect.Error
 		if errors.As(err, &connectErr) {
@@ -80,11 +79,11 @@ func buildServiceInstanceDetail(ctx context.Context, db *store.DB, cfg *config.C
 	return serviceInstanceDetailMessage(instance, containers), nil
 }
 
-func listServiceInstanceContainers(ctx context.Context, dockerQuery *dockerQueryServer, service repo.Service, nodeID string, source task.Source) ([]*controllerv1.ServiceContainerSummary, error) {
+func listServiceInstanceContainers(ctx context.Context, dockerQuery *dockerQueryServer, service repo.Service, nodeID string) ([]*controllerv1.ServiceContainerSummary, error) {
 	if dockerQuery == nil {
 		return nil, nil
 	}
-	result, err := dockerQuery.executeDockerListQuery(ctx, sourceHeader(source), nodeID, dockerResourceContainers, 0, 0, "", "", false, false)
+	result, err := dockerQuery.executeDockerListQuery(ctx, nodeID, dockerResourceContainers, 0, 0, "", "", false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -100,45 +99,45 @@ func listServiceInstanceContainers(ctx context.Context, dockerQuery *dockerQuery
 	return items, nil
 }
 
-func (server *serviceInstanceServer) ListServiceInstances(ctx context.Context, req *connect.Request[controllerv1.ListServiceInstancesRequest]) (*connect.Response[controllerv1.ListServiceInstancesResponse], error) {
-	if req.Msg == nil || req.Msg.GetServiceName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("service_name is required"))
+func (server *serviceInstanceServer) ListServiceInstances(ctx context.Context, req *controllerv1.ListServiceInstancesRequest) (*controllerv1.ListServiceInstancesResponse, error) {
+	if req == nil || req.GetServiceName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
-	if _, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.Msg.GetServiceName()); err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+	if _, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName()); err != nil {
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	instances, err := server.db.ListServiceInstances(ctx, req.Msg.GetServiceName())
+	instances, err := server.db.ListServiceInstances(ctx, req.GetServiceName())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.ListServiceInstancesResponse{Instances: make([]*controllerv1.ServiceInstanceSummary, 0, len(instances))}
 	for _, instance := range instances {
 		response.Instances = append(response.Instances, serviceInstanceSummaryMessage(instance))
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *serviceInstanceServer) GetServiceInstance(ctx context.Context, req *connect.Request[controllerv1.GetServiceInstanceRequest]) (*connect.Response[controllerv1.GetServiceInstanceResponse], error) {
-	if req.Msg == nil || req.Msg.GetServiceName() == "" || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("service_name and node_id are required"))
+func (server *serviceInstanceServer) GetServiceInstance(ctx context.Context, req *controllerv1.GetServiceInstanceRequest) (*controllerv1.GetServiceInstanceResponse, error) {
+	if req == nil || req.GetServiceName() == "" || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name and node_id are required")
 	}
-	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.Msg.GetServiceName())
+	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	instance, err := server.db.GetServiceInstanceSnapshot(ctx, req.Msg.GetServiceName(), req.Msg.GetNodeId())
+	instance, err := server.db.GetServiceInstanceSnapshot(ctx, req.GetServiceName(), req.GetNodeId())
 	if err != nil {
 		if errors.Is(err, store.ErrServiceNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if !req.Msg.GetIncludeContainers() {
-		return connect.NewResponse(&controllerv1.GetServiceInstanceResponse{Instance: serviceInstanceDetailMessage(instance, nil)}), nil
+	if !req.GetIncludeContainers() {
+		return &controllerv1.GetServiceInstanceResponse{Instance: serviceInstanceDetailMessage(instance, nil)}, nil
 	}
-	detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance, requestTaskSource(req.Header()))
+	detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.GetServiceInstanceResponse{Instance: detail}), nil
+	return &controllerv1.GetServiceInstanceResponse{Instance: detail}, nil
 }

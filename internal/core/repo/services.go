@@ -12,7 +12,7 @@ import (
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/schedule"
 	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const MetaFileName = "composia-meta.yaml"

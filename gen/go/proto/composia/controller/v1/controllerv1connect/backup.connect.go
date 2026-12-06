@@ -5,20 +5,11 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// BackupQueryServiceName is the fully-qualified name of the BackupQueryService service.
@@ -27,197 +18,201 @@ const (
 	BackupCommandServiceName = "composia.controller.v1.BackupCommandService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// BackupQueryServiceListBackupsProcedure is the fully-qualified name of the BackupQueryService's
+	// BackupQueryServiceListBackupsProcedure is the procedure name of the BackupQueryService's
 	// ListBackups RPC.
 	BackupQueryServiceListBackupsProcedure = "/composia.controller.v1.BackupQueryService/ListBackups"
-	// BackupQueryServiceGetBackupProcedure is the fully-qualified name of the BackupQueryService's
-	// GetBackup RPC.
+	// BackupQueryServiceGetBackupProcedure is the procedure name of the BackupQueryService's GetBackup
+	// RPC.
 	BackupQueryServiceGetBackupProcedure = "/composia.controller.v1.BackupQueryService/GetBackup"
-	// BackupCommandServiceRestoreBackupProcedure is the fully-qualified name of the
-	// BackupCommandService's RestoreBackup RPC.
+	// BackupCommandServiceRestoreBackupProcedure is the procedure name of the BackupCommandService's
+	// RestoreBackup RPC.
 	BackupCommandServiceRestoreBackupProcedure = "/composia.controller.v1.BackupCommandService/RestoreBackup"
+)
+
+var (
+	backupQueryServiceListBackupsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupQueryService").Methods().ByName("ListBackups"),
+			Procedure:  BackupQueryServiceListBackupsProcedure,
+		}
+	})
+	backupQueryServiceGetBackupSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupQueryService").Methods().ByName("GetBackup"),
+			Procedure:  BackupQueryServiceGetBackupProcedure,
+		}
+	})
 )
 
 // BackupQueryServiceClient is a client for the composia.controller.v1.BackupQueryService service.
 type BackupQueryServiceClient interface {
 	// ListBackups returns backup records with filtering and pagination.
-	ListBackups(context.Context, *connect.Request[v1.ListBackupsRequest]) (*connect.Response[v1.ListBackupsResponse], error)
+	ListBackups(context.Context, *v1.ListBackupsRequest) (*v1.ListBackupsResponse, error)
 	// GetBackup returns one backup record by ID.
-	GetBackup(context.Context, *connect.Request[v1.GetBackupRequest]) (*connect.Response[v1.GetBackupResponse], error)
+	GetBackup(context.Context, *v1.GetBackupRequest) (*v1.GetBackupResponse, error)
 }
 
 // NewBackupQueryServiceClient constructs a client for the composia.controller.v1.BackupQueryService
-// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
-// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
-// the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewBackupQueryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) BackupQueryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	backupQueryServiceMethods := v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupQueryService").Methods()
-	return &backupQueryServiceClient{
-		listBackups: connect.NewClient[v1.ListBackupsRequest, v1.ListBackupsResponse](
-			httpClient,
-			baseURL+BackupQueryServiceListBackupsProcedure,
-			connect.WithSchema(backupQueryServiceMethods.ByName("ListBackups")),
-			connect.WithClientOptions(opts...),
-		),
-		getBackup: connect.NewClient[v1.GetBackupRequest, v1.GetBackupResponse](
-			httpClient,
-			baseURL+BackupQueryServiceGetBackupProcedure,
-			connect.WithSchema(backupQueryServiceMethods.ByName("GetBackup")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// backupQueryServiceClient implements BackupQueryServiceClient.
-type backupQueryServiceClient struct {
-	listBackups *connect.Client[v1.ListBackupsRequest, v1.ListBackupsResponse]
-	getBackup   *connect.Client[v1.GetBackupRequest, v1.GetBackupResponse]
-}
-
-// ListBackups calls composia.controller.v1.BackupQueryService.ListBackups.
-func (c *backupQueryServiceClient) ListBackups(ctx context.Context, req *connect.Request[v1.ListBackupsRequest]) (*connect.Response[v1.ListBackupsResponse], error) {
-	return c.listBackups.CallUnary(ctx, req)
-}
-
-// GetBackup calls composia.controller.v1.BackupQueryService.GetBackup.
-func (c *backupQueryServiceClient) GetBackup(ctx context.Context, req *connect.Request[v1.GetBackupRequest]) (*connect.Response[v1.GetBackupResponse], error) {
-	return c.getBackup.CallUnary(ctx, req)
+// service. Multiple service clients may share a single connect.Client.
+func NewBackupQueryServiceClient(client *connect.Client) BackupQueryServiceClient {
+	return &backupQueryServiceClient{client: client}
 }
 
 // BackupQueryServiceHandler is an implementation of the composia.controller.v1.BackupQueryService
 // service.
 type BackupQueryServiceHandler interface {
 	// ListBackups returns backup records with filtering and pagination.
-	ListBackups(context.Context, *connect.Request[v1.ListBackupsRequest]) (*connect.Response[v1.ListBackupsResponse], error)
+	ListBackups(context.Context, *v1.ListBackupsRequest) (*v1.ListBackupsResponse, error)
 	// GetBackup returns one backup record by ID.
-	GetBackup(context.Context, *connect.Request[v1.GetBackupRequest]) (*connect.Response[v1.GetBackupResponse], error)
+	GetBackup(context.Context, *v1.GetBackupRequest) (*v1.GetBackupResponse, error)
 }
 
-// NewBackupQueryServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewBackupQueryServiceHandler(svc BackupQueryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	backupQueryServiceMethods := v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupQueryService").Methods()
-	backupQueryServiceListBackupsHandler := connect.NewUnaryHandler(
-		BackupQueryServiceListBackupsProcedure,
-		svc.ListBackups,
-		connect.WithSchema(backupQueryServiceMethods.ByName("ListBackups")),
-		connect.WithHandlerOptions(opts...),
+// RegisterBackupQueryServiceHandler registers svc as the composia.controller.v1.BackupQueryService
+// implementation on server.
+func RegisterBackupQueryServiceHandler(server *connect.Server, svc BackupQueryServiceHandler) {
+	adapter := backupQueryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: backupQueryServiceListBackupsSpec(), Handler: adapter.listBackups},
+		connect.Method{Spec: backupQueryServiceGetBackupSpec(), Handler: adapter.getBackup},
 	)
-	backupQueryServiceGetBackupHandler := connect.NewUnaryHandler(
-		BackupQueryServiceGetBackupProcedure,
-		svc.GetBackup,
-		connect.WithSchema(backupQueryServiceMethods.ByName("GetBackup")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.BackupQueryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case BackupQueryServiceListBackupsProcedure:
-			backupQueryServiceListBackupsHandler.ServeHTTP(w, r)
-		case BackupQueryServiceGetBackupProcedure:
-			backupQueryServiceGetBackupHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedBackupQueryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedBackupQueryServiceHandler struct{}
 
-func (UnimplementedBackupQueryServiceHandler) ListBackups(context.Context, *connect.Request[v1.ListBackupsRequest]) (*connect.Response[v1.ListBackupsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.BackupQueryService.ListBackups is not implemented"))
+func (UnimplementedBackupQueryServiceHandler) ListBackups(context.Context, *v1.ListBackupsRequest) (*v1.ListBackupsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.BackupQueryService.ListBackups is not implemented")
 }
 
-func (UnimplementedBackupQueryServiceHandler) GetBackup(context.Context, *connect.Request[v1.GetBackupRequest]) (*connect.Response[v1.GetBackupResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.BackupQueryService.GetBackup is not implemented"))
+func (UnimplementedBackupQueryServiceHandler) GetBackup(context.Context, *v1.GetBackupRequest) (*v1.GetBackupResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.BackupQueryService.GetBackup is not implemented")
 }
+
+type backupQueryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *backupQueryServiceClient) ListBackups(ctx context.Context, req *v1.ListBackupsRequest) (*v1.ListBackupsResponse, error) {
+	var res v1.ListBackupsResponse
+	if err := c.client.CallUnary(ctx, backupQueryServiceListBackupsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *backupQueryServiceClient) GetBackup(ctx context.Context, req *v1.GetBackupRequest) (*v1.GetBackupResponse, error) {
+	var res v1.GetBackupResponse
+	if err := c.client.CallUnary(ctx, backupQueryServiceGetBackupSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type backupQueryServiceHandler struct{ svc BackupQueryServiceHandler }
+
+func (h backupQueryServiceHandler) listBackups(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListBackupsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListBackups(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h backupQueryServiceHandler) getBackup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetBackupRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetBackup(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	backupCommandServiceRestoreBackupSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupCommandService").Methods().ByName("RestoreBackup"),
+			Procedure:  BackupCommandServiceRestoreBackupProcedure,
+		}
+	})
+)
 
 // BackupCommandServiceClient is a client for the composia.controller.v1.BackupCommandService
 // service.
 type BackupCommandServiceClient interface {
 	// RestoreBackup starts an async restore task from one backup record.
-	RestoreBackup(context.Context, *connect.Request[v1.RestoreBackupRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error)
 }
 
 // NewBackupCommandServiceClient constructs a client for the
-// composia.controller.v1.BackupCommandService service. By default, it uses the Connect protocol
-// with the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To
-// use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb()
-// options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewBackupCommandServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) BackupCommandServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	backupCommandServiceMethods := v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupCommandService").Methods()
-	return &backupCommandServiceClient{
-		restoreBackup: connect.NewClient[v1.RestoreBackupRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+BackupCommandServiceRestoreBackupProcedure,
-			connect.WithSchema(backupCommandServiceMethods.ByName("RestoreBackup")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// backupCommandServiceClient implements BackupCommandServiceClient.
-type backupCommandServiceClient struct {
-	restoreBackup *connect.Client[v1.RestoreBackupRequest, v1.TaskActionResponse]
-}
-
-// RestoreBackup calls composia.controller.v1.BackupCommandService.RestoreBackup.
-func (c *backupCommandServiceClient) RestoreBackup(ctx context.Context, req *connect.Request[v1.RestoreBackupRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.restoreBackup.CallUnary(ctx, req)
+// composia.controller.v1.BackupCommandService service. Multiple service clients may share a single
+// connect.Client.
+func NewBackupCommandServiceClient(client *connect.Client) BackupCommandServiceClient {
+	return &backupCommandServiceClient{client: client}
 }
 
 // BackupCommandServiceHandler is an implementation of the
 // composia.controller.v1.BackupCommandService service.
 type BackupCommandServiceHandler interface {
 	// RestoreBackup starts an async restore task from one backup record.
-	RestoreBackup(context.Context, *connect.Request[v1.RestoreBackupRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error)
 }
 
-// NewBackupCommandServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewBackupCommandServiceHandler(svc BackupCommandServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	backupCommandServiceMethods := v1.File_proto_composia_controller_v1_backup_proto.Services().ByName("BackupCommandService").Methods()
-	backupCommandServiceRestoreBackupHandler := connect.NewUnaryHandler(
-		BackupCommandServiceRestoreBackupProcedure,
-		svc.RestoreBackup,
-		connect.WithSchema(backupCommandServiceMethods.ByName("RestoreBackup")),
-		connect.WithHandlerOptions(opts...),
+// RegisterBackupCommandServiceHandler registers svc as the
+// composia.controller.v1.BackupCommandService implementation on server.
+func RegisterBackupCommandServiceHandler(server *connect.Server, svc BackupCommandServiceHandler) {
+	adapter := backupCommandServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: backupCommandServiceRestoreBackupSpec(), Handler: adapter.restoreBackup},
 	)
-	return "/composia.controller.v1.BackupCommandService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case BackupCommandServiceRestoreBackupProcedure:
-			backupCommandServiceRestoreBackupHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedBackupCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedBackupCommandServiceHandler struct{}
 
-func (UnimplementedBackupCommandServiceHandler) RestoreBackup(context.Context, *connect.Request[v1.RestoreBackupRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.BackupCommandService.RestoreBackup is not implemented"))
+func (UnimplementedBackupCommandServiceHandler) RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.BackupCommandService.RestoreBackup is not implemented")
+}
+
+type backupCommandServiceClient struct {
+	client *connect.Client
+}
+
+func (c *backupCommandServiceClient) RestoreBackup(ctx context.Context, req *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, backupCommandServiceRestoreBackupSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type backupCommandServiceHandler struct{ svc BackupCommandServiceHandler }
+
+func (h backupCommandServiceHandler) restoreBackup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RestoreBackupRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RestoreBackup(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

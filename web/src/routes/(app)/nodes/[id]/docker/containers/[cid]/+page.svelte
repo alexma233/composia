@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import type { PageData } from "./$types";
@@ -421,21 +421,20 @@
   });
 
   $effect(() => {
-    const urlTab = normalizeContainerTab($page.url.searchParams.get("tab"));
+    const urlTab = normalizeContainerTab(page.url.searchParams.get("tab"));
     if (urlTab !== untrack(() => activeTab)) {
       activeTab = urlTab;
     }
   });
 
   $effect(() => {
-    const urlTab = normalizeContainerTab($page.url.searchParams.get("tab"));
+    const urlTab = normalizeContainerTab(page.url.searchParams.get("tab"));
     if (activeTab !== urlTab) {
-      const url = new URL($page.url);
+      const url = new URL(page.url.href);
       url.searchParams.set("tab", activeTab);
       void goto(`${url.pathname}${url.search}${url.hash}`, {
-        keepFocus: true,
-        noScroll: true,
-        replaceState: true,
+        reset: false,
+        replace: true,
       });
     }
 

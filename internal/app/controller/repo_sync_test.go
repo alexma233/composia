@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
-
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -29,24 +27,24 @@ func TestLocalFirstOfflineMutationsAndSyncAfterRestart(t *testing.T) {
 	if err := os.Rename(remoteDir, remoteDir+".offline"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := server.SyncRepo(context.Background(), connect.NewRequest(&controllerv1.SyncRepoRequest{})); err == nil {
+	if _, err := server.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{}); err == nil {
 		t.Fatal("sync must report the unavailable remote")
 	}
-	mutations := []func(string) (*connect.Response[controllerv1.RepoWriteResult], error){
-		func(base string) (*connect.Response[controllerv1.RepoWriteResult], error) {
-			return server.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: "offline\n", BaseRevision: base}))
+	mutations := []func(string) (*controllerv1.RepoWriteResult, error){
+		func(base string) (*controllerv1.RepoWriteResult, error) {
+			return server.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: "offline\n", BaseRevision: base})
 		},
-		func(base string) (*connect.Response[controllerv1.RepoWriteResult], error) {
-			return server.CreateRepoDirectory(context.Background(), connect.NewRequest(&controllerv1.CreateRepoDirectoryRequest{Path: "config", BaseRevision: base}))
+		func(base string) (*controllerv1.RepoWriteResult, error) {
+			return server.CreateRepoDirectory(context.Background(), &controllerv1.CreateRepoDirectoryRequest{Path: "config", BaseRevision: base})
 		},
-		func(base string) (*connect.Response[controllerv1.RepoWriteResult], error) {
-			return server.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "config/compose.yaml", Content: "services: {}\n", BaseRevision: base}))
+		func(base string) (*controllerv1.RepoWriteResult, error) {
+			return server.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{Path: "config/compose.yaml", Content: "services: {}\n", BaseRevision: base})
 		},
-		func(base string) (*connect.Response[controllerv1.RepoWriteResult], error) {
-			return server.MoveRepoPath(context.Background(), connect.NewRequest(&controllerv1.MoveRepoPathRequest{SourcePath: "config", DestinationPath: "service", BaseRevision: base}))
+		func(base string) (*controllerv1.RepoWriteResult, error) {
+			return server.MoveRepoPath(context.Background(), &controllerv1.MoveRepoPathRequest{SourcePath: "config", DestinationPath: "service", BaseRevision: base})
 		},
-		func(base string) (*connect.Response[controllerv1.RepoWriteResult], error) {
-			return server.DeleteRepoPath(context.Background(), connect.NewRequest(&controllerv1.DeleteRepoPathRequest{Path: "service", BaseRevision: base}))
+		func(base string) (*controllerv1.RepoWriteResult, error) {
+			return server.DeleteRepoPath(context.Background(), &controllerv1.DeleteRepoPathRequest{Path: "service", BaseRevision: base})
 		},
 	}
 	for index, mutate := range mutations {
@@ -58,15 +56,15 @@ func TestLocalFirstOfflineMutationsAndSyncAfterRestart(t *testing.T) {
 		if err != nil {
 			t.Fatalf("offline mutation %d: %v", index, err)
 		}
-		if result.Msg.GetSyncStatus() != store.RepoSyncStatusPendingSync || result.Msg.GetCommitId() == base {
-			t.Fatalf("offline mutation %d: %+v", index, result.Msg)
+		if result.GetSyncStatus() != store.RepoSyncStatusPendingSync || result.GetCommitId() == base {
+			t.Fatalf("offline mutation %d: %+v", index, result)
 		}
 	}
 	if err := os.Rename(remoteDir+".offline", remoteDir); err != nil {
 		t.Fatal(err)
 	}
 	server = &repoCommandServer{db: db, cfg: cfg, repoMu: &sync.Mutex{}}
-	result, err := server.SyncRepo(context.Background(), connect.NewRequest(&controllerv1.SyncRepoRequest{}))
+	result, err := server.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +72,8 @@ func TestLocalFirstOfflineMutationsAndSyncAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Msg.GetSyncStatus() != store.RepoSyncStatusSynced || remoteHead != result.Msg.GetHeadRevision() {
-		t.Fatalf("retry did not push local commits: %+v, remote=%s", result.Msg, remoteHead)
+	if result.GetSyncStatus() != store.RepoSyncStatusSynced || remoteHead != result.GetHeadRevision() {
+		t.Fatalf("retry did not push local commits: %+v, remote=%s", result, remoteHead)
 	}
 }
 
@@ -99,7 +97,7 @@ func TestLocalFirstDivergencePreservesLocalHistoryAndAllowsWrites(t *testing.T) 
 	if err := repo.PushCurrentBranch(upstream, remoteDir, branch, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err = server.SyncRepo(context.Background(), connect.NewRequest(&controllerv1.SyncRepoRequest{}))
+	_, err = server.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{})
 	if err == nil || !strings.Contains(err.Error(), "manual reconciliation") {
 		t.Fatalf("expected manual reconciliation, got %v", err)
 	}
@@ -139,18 +137,18 @@ func TestLocalFirstCanQueueDeploymentFromAnUnpushedComposeCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write, err := repoServer.UpdateRepoFile(ctx, connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "git-server/compose.yaml", Content: "services:\n  git:\n    image: forgejo:latest\n", BaseRevision: base}))
+	write, err := repoServer.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "git-server/compose.yaml", Content: "services:\n  git:\n    image: forgejo:latest\n", BaseRevision: base})
 	if err != nil {
 		t.Fatal(err)
 	}
 	serviceServer := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: available, repoMu: repoServer.repoMu}
-	deployment, err := serviceServer.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "git-server", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	deployment, err := serviceServer.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "git-server", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatal(err)
 	}
-	queued := singleQueuedServiceActionTask(t, deployment.Msg)
-	if queued.GetRepoRevision() != write.Msg.GetCommitId() {
-		t.Fatalf("deployment revision=%s, local commit=%s", queued.GetRepoRevision(), write.Msg.GetCommitId())
+	queued := singleQueuedServiceActionTask(t, deployment)
+	if queued.GetRepoRevision() != write.GetCommitId() {
+		t.Fatalf("deployment revision=%s, local commit=%s", queued.GetRepoRevision(), write.GetCommitId())
 	}
 	manifest, err := repo.ServiceManifest(ctx, repoDir, queued.GetRepoRevision(), "git-server", nil)
 	if err != nil || len(manifest) != 2 {
@@ -167,7 +165,7 @@ func TestSynchronousModeStillRejectsWritesWhenRemoteIsUnavailable(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = server.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: "must not be saved\n", BaseRevision: base}))
+	_, err = server.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: "must not be saved\n", BaseRevision: base})
 	if err == nil {
 		t.Fatal("synchronous mode must reject an unavailable remote")
 	}
@@ -204,7 +202,7 @@ func TestLocalFirstSlowFetchDoesNotBlockWritesAndCanBeCanceled(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := server.SyncRepo(ctx, connect.NewRequest(&controllerv1.SyncRepoRequest{}))
+		_, err := server.SyncRepo(ctx, &controllerv1.SyncRepoRequest{})
 		done <- err
 	}()
 	select {
@@ -248,7 +246,7 @@ func TestLocalFirstSlowPushPinsRevisionAndLeavesNewWritesPending(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := server.SyncRepo(ctx, connect.NewRequest(&controllerv1.SyncRepoRequest{}))
+		_, err := server.SyncRepo(ctx, &controllerv1.SyncRepoRequest{})
 		done <- err
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -273,7 +271,7 @@ func TestLocalFirstSlowPushPinsRevisionAndLeavesNewWritesPending(t *testing.T) {
 	if remoteHead != pushedCommit || state.SyncStatus != store.RepoSyncStatusPendingSync {
 		t.Fatalf("new write incorrectly marked synced: remote=%s state=%+v", remoteHead, state)
 	}
-	if _, err := server.SyncRepo(context.Background(), connect.NewRequest(&controllerv1.SyncRepoRequest{})); err != nil {
+	if _, err := server.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	remoteHead, _ = repo.CurrentRevision(remoteDir)
@@ -290,12 +288,12 @@ func updateLocalFirstTestFile(t *testing.T, server *repoCommandServer, content s
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	result, err := server.UpdateRepoFile(ctx, connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: content, BaseRevision: base}))
+	result, err := server.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "README.md", Content: content, BaseRevision: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Msg.GetSyncStatus() != store.RepoSyncStatusPendingSync {
-		t.Fatalf("expected pending sync: %+v", result.Msg)
+	if result.GetSyncStatus() != store.RepoSyncStatusPendingSync {
+		t.Fatalf("expected pending sync: %+v", result)
 	}
-	return result.Msg.GetCommitId()
+	return result.GetCommitId()
 }

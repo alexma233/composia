@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -336,38 +335,38 @@ func (broker *dockerQueryBroker) notifyResultLocked(queryID string) {
 	}
 }
 
-func (server *agentTaskServer) PullNextDockerQuery(ctx context.Context, req *connect.Request[agentv1.PullNextDockerQueryRequest]) (*connect.Response[agentv1.PullNextDockerQueryResponse], error) {
-	if req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *agentTaskServer) PullNextDockerQuery(ctx context.Context, req *agentv1.PullNextDockerQueryRequest) (*agentv1.PullNextDockerQueryResponse, error) {
+	if req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || authenticatedNodeID != req.Msg.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("node_id does not match bearer token"))
+	if !ok || authenticatedNodeID != req.GetNodeId() {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
 	if server.dockerQueries == nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("docker query broker is not configured"))
+		return nil, connect.NewError(connect.CodeInternal, "docker query broker is not configured")
 	}
 
-	waitCh := server.dockerQueries.SubscribeNode(req.Msg.GetNodeId())
-	defer server.dockerQueries.UnsubscribeNode(req.Msg.GetNodeId(), waitCh)
+	waitCh := server.dockerQueries.SubscribeNode(req.GetNodeId())
+	defer server.dockerQueries.UnsubscribeNode(req.GetNodeId(), waitCh)
 	deadline := time.Now().Add(server.longPollMaxWait())
 
 	for {
-		query, ok := server.dockerQueries.Pull(req.Msg.GetNodeId())
+		query, ok := server.dockerQueries.Pull(req.GetNodeId())
 		if ok {
 			protoQuery, err := dockerProtoQueryTask(query)
 			if err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
+				return nil, rpcError(connect.CodeInternal, err)
 			}
-			return connect.NewResponse(&agentv1.PullNextDockerQueryResponse{
+			return &agentv1.PullNextDockerQueryResponse{
 				HasQuery: true,
 				Query:    protoQuery,
-			}), nil
+			}, nil
 		}
 
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
-			return connect.NewResponse(&agentv1.PullNextDockerQueryResponse{HasQuery: false}), nil
+			return &agentv1.PullNextDockerQueryResponse{HasQuery: false}, nil
 		}
 		waitFor := minDuration(remaining, server.longPollRetryInterval())
 		timer := time.NewTimer(waitFor)
@@ -382,36 +381,36 @@ func (server *agentTaskServer) PullNextDockerQuery(ctx context.Context, req *con
 	}
 }
 
-func (server *agentReportServer) ReportDockerQueryResult(ctx context.Context, req *connect.Request[agentv1.ReportDockerQueryResultRequest]) (*connect.Response[agentv1.ReportDockerQueryResultResponse], error) {
-	if req.Msg.GetQueryId() == "" || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("query_id and node_id are required"))
+func (server *agentReportServer) ReportDockerQueryResult(ctx context.Context, req *agentv1.ReportDockerQueryResultRequest) (*agentv1.ReportDockerQueryResultResponse, error) {
+	if req.GetQueryId() == "" || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "query_id and node_id are required")
 	}
 	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || authenticatedNodeID != req.Msg.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("node_id does not match bearer token"))
+	if !ok || authenticatedNodeID != req.GetNodeId() {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
 	if server.dockerQueries == nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("docker query broker is not configured"))
+		return nil, connect.NewError(connect.CodeInternal, "docker query broker is not configured")
 	}
-	payloadJSON, err := dockerQueryPayloadJSON(req.Msg)
+	payloadJSON, err := dockerQueryPayloadJSON(req)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 	if err := server.dockerQueries.StoreResult(dockerAgentQueryResult{
-		QueryID:      req.Msg.GetQueryId(),
-		NodeID:       req.Msg.GetNodeId(),
+		QueryID:      req.GetQueryId(),
+		NodeID:       req.GetNodeId(),
 		PayloadJSON:  payloadJSON,
-		ErrorMessage: req.Msg.GetErrorMessage(),
-		ErrorCode:    dockerQueryErrorCodeText(req.Msg.GetErrorCode()),
+		ErrorMessage: req.GetErrorMessage(),
+		ErrorCode:    dockerQueryErrorCodeText(req.GetErrorCode()),
 	}); err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	return connect.NewResponse(&agentv1.ReportDockerQueryResultResponse{}), nil
+	return &agentv1.ReportDockerQueryResultResponse{}, nil
 }
 
 func executeDockerAgentQuery(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, broker *dockerQueryBroker, nodeID string, query dockerAgentQuery) (dockerAgentQueryResult, error) {
 	if broker == nil {
-		return dockerAgentQueryResult{}, connect.NewError(connect.CodeInternal, errors.New("docker query broker is not configured"))
+		return dockerAgentQueryResult{}, connect.NewError(connect.CodeInternal, "docker query broker is not configured")
 	}
 	if err := validateNodeForDockerQuery(ctx, db, cfg, nodeID); err != nil {
 		return dockerAgentQueryResult{}, err
@@ -426,21 +425,20 @@ func executeDockerAgentQuery(ctx context.Context, db *store.DB, cfg *config.Cont
 	if err != nil {
 		switch {
 		case errors.Is(err, context.Canceled):
-			return dockerAgentQueryResult{}, connect.NewError(connect.CodeCanceled, err)
+			return dockerAgentQueryResult{}, rpcError(connect.CodeCanceled, err)
 		case errors.Is(err, context.DeadlineExceeded):
-			return dockerAgentQueryResult{}, connect.NewError(connect.CodeDeadlineExceeded, err)
+			return dockerAgentQueryResult{}, rpcError(connect.CodeDeadlineExceeded, err)
 		default:
-			return dockerAgentQueryResult{}, connect.NewError(connect.CodeDeadlineExceeded, err)
+			return dockerAgentQueryResult{}, rpcError(connect.CodeDeadlineExceeded, err)
 		}
 	}
 	if result.ErrorCode != "" {
-		return dockerAgentQueryResult{}, connect.NewError(dockerQueryConnectCode(result.ErrorCode), errors.New(result.ErrorMessage))
+		return dockerAgentQueryResult{}, connect.NewError(dockerQueryConnectCode(result.ErrorCode), result.ErrorMessage)
 	}
 	return result, nil
 }
 
-func (server *dockerQueryServer) executeDockerListQuery(ctx context.Context, header http.Header, nodeID, resource string, page, pageSize uint32, search, sortBy string, sortDesc, includeSizes bool) (*dockerListResult, error) {
-	_ = header
+func (server *dockerQueryServer) executeDockerListQuery(ctx context.Context, nodeID, resource string, page, pageSize uint32, search, sortBy string, sortDesc, includeSizes bool) (*dockerListResult, error) {
 	timeout := time.Duration(0)
 	if resource == dockerResourceVolumes && includeSizes {
 		timeout = dockerVolumeSizeQueryTimeout
@@ -461,13 +459,12 @@ func (server *dockerQueryServer) executeDockerListQuery(ctx context.Context, hea
 	}
 	var payload dockerListResult
 	if err := json.Unmarshal([]byte(result.PayloadJSON), &payload); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("decode docker list result: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("decode docker list result: %w", err))
 	}
 	return &payload, nil
 }
 
-func (server *dockerQueryServer) executeDockerInspectQuery(ctx context.Context, header http.Header, nodeID, resource, id string) (*dockerListResult, error) {
-	_ = header
+func (server *dockerQueryServer) executeDockerInspectQuery(ctx context.Context, nodeID, resource, id string) (*dockerListResult, error) {
 	result, err := executeDockerAgentQuery(ctx, server.db, server.cfg, server.dockerQueries, nodeID, dockerAgentQuery{
 		Action:   dockerActionInspect,
 		Resource: resource,
@@ -478,7 +475,7 @@ func (server *dockerQueryServer) executeDockerInspectQuery(ctx context.Context, 
 	}
 	var payload dockerListResult
 	if err := json.Unmarshal([]byte(result.PayloadJSON), &payload); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("decode docker inspect result: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("decode docker inspect result: %w", err))
 	}
 	return &payload, nil
 }

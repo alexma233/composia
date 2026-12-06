@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -30,24 +31,22 @@ func TestRepoQueryServiceValidateRepoReturnsStructuredErrors(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoQueryServiceHandler(
-		&repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ValidateRepo(context.Background(), connect.NewRequest(&controllerv1.ValidateRepoRequest{}))
+	client := controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ValidateRepo(context.Background(), &controllerv1.ValidateRepoRequest{})
 	if err != nil {
 		t.Fatalf("validate repo: %v", err)
 	}
-	if len(response.Msg.GetErrors()) != 2 {
-		t.Fatalf("expected 2 validation errors, got %d: %+v", len(response.Msg.GetErrors()), response.Msg.GetErrors())
+	if len(response.GetErrors()) != 2 {
+		t.Fatalf("expected 2 validation errors, got %d: %+v", len(response.GetErrors()), response.GetErrors())
 	}
-	if response.Msg.GetErrors()[0].GetPath() == "" || response.Msg.GetErrors()[0].GetMessage() == "" {
-		t.Fatalf("expected structured validation errors, got %+v", response.Msg.GetErrors()[0])
+	if response.GetErrors()[0].GetPath() == "" || response.GetErrors()[0].GetMessage() == "" {
+		t.Fatalf("expected structured validation errors, got %+v", response.GetErrors()[0])
 	}
 }

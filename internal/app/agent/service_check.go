@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -49,7 +48,7 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 		Files: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}, Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
 	}
 	defer func() {
-		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, connect.NewRequest(report))
+		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, report)
 		err = errors.Join(err, reportErr)
 	}()
 	err = checkServiceFiles(ctx, bundles, pulledTask, serviceRoot)
@@ -75,11 +74,11 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 }
 
 func checkServiceFiles(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.AgentTask, serviceRoot string) error {
-	response, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx), ServiceDir: pulledTask.GetServiceDir()}))
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx), ServiceDir: pulledTask.GetServiceDir()})
 	if err != nil {
 		return fmt.Errorf("get service manifest: %w", err)
 	}
-	manifest := response.Msg
+	manifest := response
 	if manifest.GetRepoRevision() != pulledTask.GetRepoRevision() || manifest.GetRelativeRoot() != filepath.ToSlash(pulledTask.GetServiceDir()) {
 		return errors.New("service manifest does not match the task revision and directory")
 	}
@@ -94,10 +93,10 @@ func checkTaskServiceFiles(ctx context.Context, bundles agentv1connect.BundleSer
 	}
 	checkTask := &agentv1.AgentTask{TaskId: pulledTask.GetTaskId(), RepoRevision: pulledTask.GetRepoRevision(), ServiceDir: relative}
 	err = checkServiceFiles(ctx, bundles, checkTask, root)
-	_, reportErr := reports.ReportServiceConsistencyCheck(ctx, connect.NewRequest(&agentv1.ReportServiceConsistencyCheckRequest{
+	_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{
 		TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx), ServiceDir: relative,
 		Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
-	}))
+	})
 	return root, errors.Join(err, reportErr)
 }
 

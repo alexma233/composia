@@ -11,7 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -34,31 +35,29 @@ func TestRepoQueryServiceGetRepoHeadReturnsMinimalSummary(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoQueryServiceHandler(
-		&repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	client := controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	if response.Msg.GetHeadRevision() == "" || response.Msg.GetBranch() == "" {
-		t.Fatalf("expected head revision and branch, got %+v", response.Msg)
+	if response.GetHeadRevision() == "" || response.GetBranch() == "" {
+		t.Fatalf("expected head revision and branch, got %+v", response)
 	}
-	if response.Msg.GetHasRemote() {
+	if response.GetHasRemote() {
 		t.Fatalf("expected no remote for temp repo")
 	}
-	if !response.Msg.GetCleanWorktree() {
+	if !response.GetCleanWorktree() {
 		t.Fatalf("expected clean worktree")
 	}
-	if response.Msg.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
-		t.Fatalf("expected local_only sync status, got %q", response.Msg.GetSyncStatus())
+	if response.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
+		t.Fatalf("expected local_only sync status, got %q", response.GetSyncStatus())
 	}
 }
 
@@ -78,78 +77,76 @@ func TestRepoQueryServiceListRepoFilesAndGetRepoFile(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoQueryServiceHandler(
-		&repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	listResponse, err := client.ListRepoFiles(context.Background(), connect.NewRequest(&controllerv1.ListRepoFilesRequest{}))
+	client := controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	listResponse, err := client.ListRepoFiles(context.Background(), &controllerv1.ListRepoFilesRequest{})
 	if err != nil {
 		t.Fatalf("list repo files: %v", err)
 	}
-	if len(listResponse.Msg.GetEntries()) != 2 {
-		t.Fatalf("expected 2 root entries, got %d", len(listResponse.Msg.GetEntries()))
+	if len(listResponse.GetEntries()) != 2 {
+		t.Fatalf("expected 2 root entries, got %d", len(listResponse.GetEntries()))
 	}
-	if listResponse.Msg.GetEntries()[0].GetPath() != "alpha" || !listResponse.Msg.GetEntries()[0].GetIsDir() { //nolint:goconst
-		t.Fatalf("unexpected first repo entry: %+v", listResponse.Msg.GetEntries()[0])
+	if listResponse.GetEntries()[0].GetPath() != "alpha" || !listResponse.GetEntries()[0].GetIsDir() { //nolint:goconst
+		t.Fatalf("unexpected first repo entry: %+v", listResponse.GetEntries()[0])
 	}
-	if listResponse.Msg.GetEntries()[1].GetPath() != "README.md" || listResponse.Msg.GetEntries()[1].GetSize() == 0 {
-		t.Fatalf("unexpected second repo entry: %+v", listResponse.Msg.GetEntries()[1])
+	if listResponse.GetEntries()[1].GetPath() != "README.md" || listResponse.GetEntries()[1].GetSize() == 0 {
+		t.Fatalf("unexpected second repo entry: %+v", listResponse.GetEntries()[1])
 	}
 
-	recursiveResponse, err := client.ListRepoFiles(context.Background(), connect.NewRequest(&controllerv1.ListRepoFilesRequest{Path: "alpha", Recursive: true}))
+	recursiveResponse, err := client.ListRepoFiles(context.Background(), &controllerv1.ListRepoFilesRequest{Path: "alpha", Recursive: true})
 	if err != nil {
 		t.Fatalf("list recursive repo files: %v", err)
 	}
-	if len(recursiveResponse.Msg.GetEntries()) != 1 {
-		t.Fatalf("expected 1 recursive alpha entry, got %d", len(recursiveResponse.Msg.GetEntries()))
+	if len(recursiveResponse.GetEntries()) != 1 {
+		t.Fatalf("expected 1 recursive alpha entry, got %d", len(recursiveResponse.GetEntries()))
 	}
-	if recursiveResponse.Msg.GetEntries()[0].GetPath() != "alpha/composia-meta.yaml" {
-		t.Fatalf("unexpected recursive repo entry: %+v", recursiveResponse.Msg.GetEntries()[0])
+	if recursiveResponse.GetEntries()[0].GetPath() != "alpha/composia-meta.yaml" {
+		t.Fatalf("unexpected recursive repo entry: %+v", recursiveResponse.GetEntries()[0])
 	}
 
-	fileResponse, err := client.GetRepoFile(context.Background(), connect.NewRequest(&controllerv1.GetRepoFileRequest{Path: "README.md"}))
+	fileResponse, err := client.GetRepoFile(context.Background(), &controllerv1.GetRepoFileRequest{Path: "README.md"})
 	if err != nil {
 		t.Fatalf("get repo file: %v", err)
 	}
-	if fileResponse.Msg.GetPath() != "README.md" || fileResponse.Msg.GetContent() != "hello\n" {
-		t.Fatalf("unexpected repo file response: %+v", fileResponse.Msg)
+	if fileResponse.GetPath() != "README.md" || fileResponse.GetContent() != "hello\n" {
+		t.Fatalf("unexpected repo file response: %+v", fileResponse)
 	}
-	if fileResponse.Msg.GetSize() != int64(len("hello\n")) {
-		t.Fatalf("unexpected repo file size: %d", fileResponse.Msg.GetSize())
+	if fileResponse.GetSize() != int64(len("hello\n")) {
+		t.Fatalf("unexpected repo file size: %d", fileResponse.GetSize())
 	}
 
 	if err := os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("dirty\n"), 0o600); err != nil {
 		t.Fatalf("rewrite repo file: %v", err)
 	}
-	getHeadResponse, err := client.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	getHeadResponse, err := client.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head after dirty write: %v", err)
 	}
-	if getHeadResponse.Msg.GetCleanWorktree() {
+	if getHeadResponse.GetCleanWorktree() {
 		t.Fatalf("expected dirty worktree after file modification")
 	}
 }
 
 func TestRepoCommandRejectsEncryptedStorageBoundaryChanges(t *testing.T) {
 	server := &repoCommandServer{}
-	_, err := server.MoveRepoPath(context.Background(), connect.NewRequest(&controllerv1.MoveRepoPathRequest{
+	_, err := server.MoveRepoPath(context.Background(), &controllerv1.MoveRepoPathRequest{
 		SourcePath:      "secret.env",
 		DestinationPath: "secret.env.enc",
 		BaseRevision:    "revision",
-	}))
+	})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("cross-boundary move error = %v", err)
 	}
-	_, err = server.CreateRepoDirectory(context.Background(), connect.NewRequest(&controllerv1.CreateRepoDirectoryRequest{
+	_, err = server.CreateRepoDirectory(context.Background(), &controllerv1.CreateRepoDirectoryRequest{
 		Path:         "secrets.enc/nested",
 		BaseRevision: "revision",
-	}))
+	})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("encrypted directory error = %v", err)
 	}
@@ -181,14 +178,14 @@ func TestRepoCommandServiceSyncRepoFastForwardsConfiguredRemote(t *testing.T) {
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}}, repoMu: &sync.Mutex{}})
 	commandClient := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}}, repoMu: &sync.Mutex{}})
-	response, err := commandClient.SyncRepo(context.Background(), connect.NewRequest(&controllerv1.SyncRepoRequest{}))
+	response, err := commandClient.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{})
 	if err != nil {
 		t.Fatalf("sync repo: %v", err)
 	}
-	if response.Msg.GetSyncStatus() != store.RepoSyncStatusSynced {
-		t.Fatalf("expected synced status, got %q", response.Msg.GetSyncStatus())
+	if response.GetSyncStatus() != store.RepoSyncStatusSynced {
+		t.Fatalf("expected synced status, got %q", response.GetSyncStatus())
 	}
-	if response.Msg.GetLastSuccessfulPullAt() == "" {
+	if response.GetLastSuccessfulPullAt() == "" {
 		t.Fatalf("expected last_successful_pull_at in sync response")
 	}
 	content, err := os.ReadFile(filepath.Join(repoDir, "README.md")) //nolint:gosec
@@ -198,12 +195,12 @@ func TestRepoCommandServiceSyncRepoFastForwardsConfiguredRemote(t *testing.T) {
 	if string(content) != "two\n" {
 		t.Fatalf("expected fast-forwarded README, got %q", string(content))
 	}
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head after sync: %v", err)
 	}
-	if !head.Msg.GetHasRemote() || head.Msg.GetSyncStatus() != store.RepoSyncStatusSynced {
-		t.Fatalf("unexpected repo head after sync: %+v", head.Msg)
+	if !head.GetHasRemote() || head.GetSyncStatus() != store.RepoSyncStatusSynced {
+		t.Fatalf("unexpected repo head after sync: %+v", head)
 	}
 }
 
@@ -227,36 +224,34 @@ func TestRepoQueryServiceListRepoCommitsReturnsPagedSummaries(t *testing.T) {
 		}
 		return "test-client", nil //nolint:goconst
 	})
-	path, handler := controllerv1connect.NewRepoQueryServiceHandler(
-		&repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	firstPage, err := client.ListRepoCommits(context.Background(), connect.NewRequest(&controllerv1.ListRepoCommitsRequest{PageSize: 1}))
+	client := controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	firstPage, err := client.ListRepoCommits(context.Background(), &controllerv1.ListRepoCommitsRequest{PageSize: 1})
 	if err != nil {
 		t.Fatalf("list first commit page: %v", err)
 	}
-	if len(firstPage.Msg.GetCommits()) != 1 || firstPage.Msg.GetCommits()[0].GetSubject() != "second" {
-		t.Fatalf("unexpected first commit page: %+v", firstPage.Msg.GetCommits())
+	if len(firstPage.GetCommits()) != 1 || firstPage.GetCommits()[0].GetSubject() != "second" {
+		t.Fatalf("unexpected first commit page: %+v", firstPage.GetCommits())
 	}
-	if firstPage.Msg.GetCommits()[0].GetCommittedAt() == "" {
+	if firstPage.GetCommits()[0].GetCommittedAt() == "" {
 		t.Fatalf("expected committed_at on first page")
 	}
-	if firstPage.Msg.GetNextCursor() == "" {
+	if firstPage.GetNextCursor() == "" {
 		t.Fatalf("expected next cursor on first page")
 	}
 
-	secondPage, err := client.ListRepoCommits(context.Background(), connect.NewRequest(&controllerv1.ListRepoCommitsRequest{PageSize: 1, Cursor: firstPage.Msg.GetNextCursor()}))
+	secondPage, err := client.ListRepoCommits(context.Background(), &controllerv1.ListRepoCommitsRequest{PageSize: 1, Cursor: firstPage.GetNextCursor()})
 	if err != nil {
 		t.Fatalf("list second commit page: %v", err)
 	}
-	if len(secondPage.Msg.GetCommits()) != 1 || secondPage.Msg.GetCommits()[0].GetSubject() != "initial" {
-		t.Fatalf("unexpected second commit page: %+v", secondPage.Msg.GetCommits())
+	if len(secondPage.GetCommits()) != 1 || secondPage.GetCommits()[0].GetSubject() != "initial" {
+		t.Fatalf("unexpected second commit page: %+v", secondPage.GetCommits())
 	}
 }
 
@@ -284,31 +279,29 @@ func TestRepoCommandServiceUpdateRepoFileCommitsAndKeepsWorktreeClean(t *testing
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	client := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	updated, err := client.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{
+	updated, err := client.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{
 		Path:          "README.md",
 		Content:       "updated\n",
-		BaseRevision:  head.Msg.GetHeadRevision(),
+		BaseRevision:  head.GetHeadRevision(),
 		CommitMessage: "docs: update readme",
-	}))
+	})
 	if err != nil {
 		t.Fatalf("update repo file: %v", err)
 	}
-	if updated.Msg.GetCommitId() == "" {
+	if updated.GetCommitId() == "" {
 		t.Fatalf("expected commit id in response")
 	}
 	content, err := os.ReadFile(filepath.Join(repoDir, "README.md")) //nolint:gosec
@@ -329,11 +322,11 @@ func TestRepoCommandServiceUpdateRepoFileCommitsAndKeepsWorktreeClean(t *testing
 	if err != nil {
 		t.Fatalf("read current revision: %v", err)
 	}
-	if currentRevision != updated.Msg.GetCommitId() {
-		t.Fatalf("expected HEAD %q, got %q", updated.Msg.GetCommitId(), currentRevision)
+	if currentRevision != updated.GetCommitId() {
+		t.Fatalf("expected HEAD %q, got %q", updated.GetCommitId(), currentRevision)
 	}
-	if updated.Msg.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
-		t.Fatalf("expected local_only sync status, got %q", updated.Msg.GetSyncStatus())
+	if updated.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
+		t.Fatalf("expected local_only sync status, got %q", updated.GetSyncStatus())
 	}
 }
 
@@ -355,18 +348,18 @@ func TestRepoCommandServiceCreateRepoDirectoryCommitsPlaceholder(t *testing.T) {
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
 	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	created, err := client.CreateRepoDirectory(context.Background(), connect.NewRequest(&controllerv1.CreateRepoDirectoryRequest{
+	created, err := client.CreateRepoDirectory(context.Background(), &controllerv1.CreateRepoDirectoryRequest{
 		Path:         "alpha/config",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("create repo directory: %v", err)
 	}
-	if created.Msg.GetCommitId() == "" {
+	if created.GetCommitId() == "" {
 		t.Fatalf("expected commit id for created directory")
 	}
 	if _, err := os.Stat(filepath.Join(repoDir, "alpha", "config", ".gitkeep")); err != nil {
@@ -399,19 +392,19 @@ func TestRepoCommandServiceMoveRepoPathRenamesTrackedFile(t *testing.T) {
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
 	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	moved, err := client.MoveRepoPath(context.Background(), connect.NewRequest(&controllerv1.MoveRepoPathRequest{
+	moved, err := client.MoveRepoPath(context.Background(), &controllerv1.MoveRepoPathRequest{
 		SourcePath:      "alpha/app.env",
 		DestinationPath: "alpha/config/app.env",
-		BaseRevision:    head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision:    head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("move repo path: %v", err)
 	}
-	if moved.Msg.GetCommitId() == "" {
+	if moved.GetCommitId() == "" {
 		t.Fatalf("expected commit id for move")
 	}
 	if _, err := os.Stat(filepath.Join(repoDir, "alpha", "config", "app.env")); err != nil {
@@ -440,18 +433,18 @@ func TestRepoCommandServiceDeleteRepoPathRemovesTrackedFile(t *testing.T) {
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
 	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	deleted, err := client.DeleteRepoPath(context.Background(), connect.NewRequest(&controllerv1.DeleteRepoPathRequest{
+	deleted, err := client.DeleteRepoPath(context.Background(), &controllerv1.DeleteRepoPathRequest{
 		Path:         "alpha/.env",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("delete repo path: %v", err)
 	}
-	if deleted.Msg.GetCommitId() == "" {
+	if deleted.GetCommitId() == "" {
 		t.Fatalf("expected commit id for delete")
 	}
 	if _, err := os.Stat(filepath.Join(repoDir, "alpha", ".env")); !os.IsNotExist(err) {
@@ -487,36 +480,36 @@ func TestRepoCommandServiceUpdateRepoFileReturnsPushFailureWithoutRollback(t *te
 	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch, LocalFirst: boolPtr(false)}}, repoMu: &sync.Mutex{}, pushCurrentBranch: func(repoDir, remoteURL, branch, authUsername, authToken string) error {
 		return pushErr
 	}})
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	updated, err := client.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{
+	updated, err := client.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{
 		Path:         "README.md",
 		Content:      "updated\n",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("update repo file with push failure: %v", err)
 	}
-	if updated.Msg.GetCommitId() == "" {
+	if updated.GetCommitId() == "" {
 		t.Fatalf("expected local commit id on push failure")
 	}
-	if updated.Msg.GetSyncStatus() != store.RepoSyncStatusPushFailed {
-		t.Fatalf("expected push_failed sync status, got %q", updated.Msg.GetSyncStatus())
+	if updated.GetSyncStatus() != store.RepoSyncStatusPushFailed {
+		t.Fatalf("expected push_failed sync status, got %q", updated.GetSyncStatus())
 	}
-	if updated.Msg.GetPushError() == "" {
+	if updated.GetPushError() == "" {
 		t.Fatalf("expected push error in response")
 	}
-	if updated.Msg.GetPushError() != pushErr.Error() {
-		t.Fatalf("expected push error %q, got %q", pushErr.Error(), updated.Msg.GetPushError())
+	if updated.GetPushError() != pushErr.Error() {
+		t.Fatalf("expected push error %q, got %q", pushErr.Error(), updated.GetPushError())
 	}
 	currentRevision, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatalf("read current revision: %v", err)
 	}
-	if currentRevision != updated.Msg.GetCommitId() {
-		t.Fatalf("expected HEAD to stay at local commit %q, got %q", updated.Msg.GetCommitId(), currentRevision)
+	if currentRevision != updated.GetCommitId() {
+		t.Fatalf("expected HEAD to stay at local commit %q, got %q", updated.GetCommitId(), currentRevision)
 	}
 	clean, err := repo.IsCleanWorkingTree(repoDir)
 	if err != nil {
@@ -525,12 +518,12 @@ func TestRepoCommandServiceUpdateRepoFileReturnsPushFailureWithoutRollback(t *te
 	if !clean {
 		t.Fatalf("expected clean worktree after push failure")
 	}
-	headAfter, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	headAfter, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head after push failure: %v", err)
 	}
-	if headAfter.Msg.GetSyncStatus() != store.RepoSyncStatusPushFailed || headAfter.Msg.GetLastSyncError() == "" {
-		t.Fatalf("unexpected repo head after push failure: %+v", headAfter.Msg)
+	if headAfter.GetSyncStatus() != store.RepoSyncStatusPushFailed || headAfter.GetLastSyncError() == "" {
+		t.Fatalf("unexpected repo head after push failure: %+v", headAfter)
 	}
 }
 
@@ -556,30 +549,28 @@ func TestRepoCommandServiceUpdateRepoFileAllowsInvalidMetaDraft(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
-	client := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	updated, err := client.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{
+	updated, err := client.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{
 		Path:         "alpha/composia-meta.yaml",
 		Content:      "name: alpha\nnodes:\n  - missing\n",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("update repo file with invalid draft: %v", err)
 	}
-	if updated.Msg.GetCommitId() == "" {
+	if updated.GetCommitId() == "" {
 		t.Fatalf("expected commit id for invalid draft save")
 	}
 	content, err := os.ReadFile(filepath.Join(repoDir, "alpha", "composia-meta.yaml")) //nolint:gosec
@@ -634,41 +625,39 @@ func TestRepoCommandServiceUpdateRepoFileRejectsServiceWithActiveTask(t *testing
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
-	client := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	head, err := queryClient.GetRepoHead(context.Background(), connect.NewRequest(&controllerv1.GetRepoHeadRequest{}))
+	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
 	}
-	_, err = client.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{
+	_, err = client.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{
 		Path:         "alpha/composia-meta.yaml",
 		Content:      "name: alpha\nnodes:\n  - main\nenabled: true\n",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err == nil {
 		t.Fatalf("expected service conflict error")
 	}
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected failed precondition, got %v", err)
 	}
-	updated, err := client.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{
+	updated, err := client.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{
 		Path:         "README.md",
 		Content:      "safe\n",
-		BaseRevision: head.Msg.GetHeadRevision(),
-	}))
+		BaseRevision: head.GetHeadRevision(),
+	})
 	if err != nil {
 		t.Fatalf("expected unrelated repo write to succeed: %v", err)
 	}
-	if updated.Msg.GetCommitId() == "" {
+	if updated.GetCommitId() == "" {
 		t.Fatalf("expected commit id for unrelated write")
 	}
 }
@@ -681,12 +670,13 @@ func newRepoCommandServiceClient(t *testing.T, server *repoCommandServer) contro
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(server, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, server)
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
-	return controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	return controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 }
 
 func newRepoQueryServiceClient(t *testing.T, server *repoQueryServer) controllerv1connect.RepoQueryServiceClient {
@@ -697,12 +687,13 @@ func newRepoQueryServiceClient(t *testing.T, server *repoQueryServer) controller
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewRepoQueryServiceHandler(server, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, server)
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	t.Cleanup(httpServer.Close)
-	return controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	return controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 }
 
 func createGitRepoWithBareRemote(t *testing.T, rootDir string, files map[string]string) (string, string, string) {

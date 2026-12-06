@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -38,14 +38,14 @@ const (
 	reasonMissingRestoreTargetNode           = "missing_restore_target_node"
 )
 
-func (server *systemServer) GetCapabilities(ctx context.Context, _ *connect.Request[controllerv1.GetCapabilitiesRequest]) (*connect.Response[controllerv1.GetCapabilitiesResponse], error) {
+func (server *systemServer) GetCapabilities(ctx context.Context, _ *controllerv1.GetCapabilitiesRequest) (*controllerv1.GetCapabilitiesResponse, error) {
 	snapshotByNodeID, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&controllerv1.GetCapabilitiesResponse{
+	return &controllerv1.GetCapabilitiesResponse{
 		Global: buildGlobalCapabilities(server.cfg, server.availableNodeIDs, snapshotByNodeID),
-	}), nil
+	}, nil
 }
 
 func buildGlobalCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot) *controllerv1.GlobalCapabilities {

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -32,10 +32,10 @@ type nodeMaintenanceServer struct {
 	taskResults *taskResultNotifier
 }
 
-func (server *nodeQueryServer) ListNodes(ctx context.Context, _ *connect.Request[controllerv1.ListNodesRequest]) (*connect.Response[controllerv1.ListNodesResponse], error) {
+func (server *nodeQueryServer) ListNodes(ctx context.Context, _ *controllerv1.ListNodesRequest) (*controllerv1.ListNodesResponse, error) {
 	snapshotByNodeID, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	response := &controllerv1.ListNodesResponse{
@@ -47,38 +47,38 @@ func (server *nodeQueryServer) ListNodes(ctx context.Context, _ *connect.Request
 		response.Nodes = append(response.Nodes, summary)
 	}
 
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *nodeQueryServer) GetNode(ctx context.Context, req *connect.Request[controllerv1.GetNodeRequest]) (*connect.Response[controllerv1.GetNodeResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *nodeQueryServer) GetNode(ctx context.Context, req *controllerv1.GetNodeRequest) (*controllerv1.GetNodeResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	snapshotByNodeID, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	for _, node := range server.cfg.Nodes {
-		if node.ID == req.Msg.GetNodeId() {
+		if node.ID == req.GetNodeId() {
 			summary := nodeSummary(node, snapshotByNodeID[node.ID])
 			summary.Actions = buildNodeActionCapabilities(server.cfg, configuredNodeIDs(server.cfg), snapshotByNodeID, node.ID)
-			return connect.NewResponse(&controllerv1.GetNodeResponse{Node: summary}), nil
+			return &controllerv1.GetNodeResponse{Node: summary}, nil
 		}
 	}
-	return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("node %q is not configured", req.Msg.GetNodeId()))
+	return nil, connect.Errorf(connect.CodeNotFound, "node %q is not configured", req.GetNodeId())
 }
 
-func (server *nodeQueryServer) GetNodeDockerStats(ctx context.Context, req *connect.Request[controllerv1.GetNodeDockerStatsRequest]) (*connect.Response[controllerv1.GetNodeDockerStatsResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *nodeQueryServer) GetNodeDockerStats(ctx context.Context, req *controllerv1.GetNodeDockerStatsRequest) (*controllerv1.GetNodeDockerStatsResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	stats, err := server.db.GetNodeDockerStats(ctx, req.Msg.GetNodeId())
+	stats, err := server.db.GetNodeDockerStats(ctx, req.GetNodeId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
-	return connect.NewResponse(&controllerv1.GetNodeDockerStatsResponse{
+	return &controllerv1.GetNodeDockerStatsResponse{
 		Stats: &controllerv1.DockerStats{
 			ContainersTotal:     stats.ContainersTotal,
 			ContainersRunning:   stats.ContainersRunning,
@@ -91,51 +91,51 @@ func (server *nodeQueryServer) GetNodeDockerStats(ctx context.Context, req *conn
 			DisksUsageBytes:     stats.DisksUsageBytes,
 			DockerServerVersion: stats.DockerServerVersion,
 		},
-	}), nil
+	}, nil
 }
 
-func (server *nodeMaintenanceServer) ReloadNodeCaddy(ctx context.Context, req *connect.Request[controllerv1.ReloadNodeCaddyRequest]) (*connect.Response[controllerv1.ReloadNodeCaddyResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *nodeMaintenanceServer) ReloadNodeCaddy(ctx context.Context, req *controllerv1.ReloadNodeCaddyRequest) (*controllerv1.ReloadNodeCaddyResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
-	createdTask, err := createNodeCaddyReloadTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), req.Msg.GetNodeId(), requestTaskSource(req.Header()))
+	createdTask, err := createNodeCaddyReloadTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), req.GetNodeId(), requestTaskSource(ctx))
 	if err != nil {
 		return nil, err
 	}
 
 	notifyTaskQueue(server.taskQueue)
 
-	return connect.NewResponse(&controllerv1.ReloadNodeCaddyResponse{TaskId: createdTask.TaskID}), nil
+	return &controllerv1.ReloadNodeCaddyResponse{TaskId: createdTask.TaskID}, nil
 }
 
-func (server *nodeMaintenanceServer) SyncNodeCaddyFiles(ctx context.Context, req *connect.Request[controllerv1.SyncNodeCaddyFilesRequest]) (*connect.Response[controllerv1.SyncNodeCaddyFilesResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *nodeMaintenanceServer) SyncNodeCaddyFiles(ctx context.Context, req *controllerv1.SyncNodeCaddyFilesRequest) (*controllerv1.SyncNodeCaddyFilesResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
-	createdTask, err := createNodeCaddySyncTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), req.Msg.GetNodeId(), req.Msg.GetServiceName(), req.Msg.GetFullRebuild(), requestTaskSource(req.Header()))
+	createdTask, err := createNodeCaddySyncTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), req.GetNodeId(), req.GetServiceName(), req.GetFullRebuild(), requestTaskSource(ctx))
 	if err != nil {
 		return nil, err
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(&controllerv1.SyncNodeCaddyFilesResponse{TaskId: createdTask.TaskID}), nil
+	return &controllerv1.SyncNodeCaddyFilesResponse{TaskId: createdTask.TaskID}, nil
 }
 
-func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *connect.Request[controllerv1.PruneNodeDockerRequest]) (*connect.Response[controllerv1.PruneNodeDockerResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *controllerv1.PruneNodeDockerRequest) (*controllerv1.PruneNodeDockerResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	target, err := validateDockerPruneTarget(req.Msg.GetTarget())
+	target, err := validateDockerPruneTarget(req.GetTarget())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 
-	snapshot, err := server.db.GetNodeSnapshot(ctx, req.Msg.GetNodeId())
+	snapshot, err := server.db.GetNodeSnapshot(ctx, req.GetNodeId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if !snapshot.IsOnline {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("node %q is offline", req.Msg.GetNodeId()))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "node %q is offline", req.GetNodeId())
 	}
 
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
@@ -145,84 +145,84 @@ func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *c
 	createdTask, err := server.db.CreateTask(ctx, task.Record{
 		TaskID:      taskID,
 		Type:        task.TypePrune,
-		Source:      requestTaskSource(req.Header()),
+		Source:      requestTaskSource(ctx),
 		TriggeredBy: triggeredBy,
-		NodeID:      req.Msg.GetNodeId(),
+		NodeID:      req.GetNodeId(),
 		Status:      task.StatusPending,
 		ParamsJSON:  paramsJSON,
 		LogPath:     filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
 	})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(server.taskQueue)
 
-	return connect.NewResponse(&controllerv1.PruneNodeDockerResponse{
+	return &controllerv1.PruneNodeDockerResponse{
 		TaskId: taskID,
-	}), nil
+	}, nil
 }
 
-func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *connect.Request[controllerv1.PruneNodeRusticRequest]) (*connect.Response[controllerv1.PruneNodeRusticResponse], error) {
-	if req.Msg == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("request is required"))
+func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *controllerv1.PruneNodeRusticRequest) (*controllerv1.PruneNodeRusticResponse, error) {
+	if req == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
-	nodeID := req.Msg.GetNodeId()
+	nodeID := req.GetNodeId()
 	var err error
 	if nodeID == "" {
 		nodeID, err = chooseRusticMainNode(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), task.TypeRusticPrune)
 		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticPrune, rusticMaintenanceTaskParams{ServiceName: req.Msg.GetServiceName(), DataName: req.Msg.GetDataName()}, requestTaskSource(req.Header()), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticPrune, rusticMaintenanceTaskParams{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(&controllerv1.PruneNodeRusticResponse{TaskId: createdTask.TaskID}), nil
+	return &controllerv1.PruneNodeRusticResponse{TaskId: createdTask.TaskID}, nil
 }
 
-func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *connect.Request[controllerv1.InitNodeRusticRequest]) (*connect.Response[controllerv1.InitNodeRusticResponse], error) {
-	if req.Msg == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("request is required"))
+func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *controllerv1.InitNodeRusticRequest) (*controllerv1.InitNodeRusticResponse, error) {
+	if req == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
-	nodeID := req.Msg.GetNodeId()
+	nodeID := req.GetNodeId()
 	var err error
 	if nodeID == "" {
 		nodeID, err = chooseRusticMainNode(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), task.TypeRusticInit)
 		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticInit, rusticMaintenanceTaskParams{}, requestTaskSource(req.Header()), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticInit, rusticMaintenanceTaskParams{}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(&controllerv1.InitNodeRusticResponse{TaskId: createdTask.TaskID}), nil
+	return &controllerv1.InitNodeRusticResponse{TaskId: createdTask.TaskID}, nil
 }
 
-func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *connect.Request[controllerv1.ForgetNodeRusticRequest]) (*connect.Response[controllerv1.ForgetNodeRusticResponse], error) {
-	if req.Msg == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("request is required"))
+func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *controllerv1.ForgetNodeRusticRequest) (*controllerv1.ForgetNodeRusticResponse, error) {
+	if req == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
-	nodeID := req.Msg.GetNodeId()
+	nodeID := req.GetNodeId()
 	var err error
 	if nodeID == "" {
 		nodeID, err = chooseRusticMainNode(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), task.TypeRusticForget)
 		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticForget, rusticMaintenanceTaskParams{ServiceName: req.Msg.GetServiceName(), DataName: req.Msg.GetDataName()}, requestTaskSource(req.Header()), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticForget, rusticMaintenanceTaskParams{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(&controllerv1.ForgetNodeRusticResponse{TaskId: createdTask.TaskID}), nil
+	return &controllerv1.ForgetNodeRusticResponse{TaskId: createdTask.TaskID}, nil
 }
 
 func validateDockerPruneTarget(target string) (string, error) {

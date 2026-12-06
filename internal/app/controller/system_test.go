@@ -2,15 +2,19 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -77,38 +81,82 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	systemClient := controllerv1connect.NewSystemServiceClient(
+	systemClient := controllerv1connect.NewSystemServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		rpcutil.JoinBaseURL(httpServer.URL, rpcutil.ControllerAPIBasePath),
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
-	serviceClient := controllerv1connect.NewServiceQueryServiceClient(
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
+	serviceClient := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		rpcutil.JoinBaseURL(httpServer.URL, rpcutil.ControllerAPIBasePath),
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	configResponse, err := systemClient.GetCurrentConfig(ctx, connect.NewRequest(&controllerv1.GetCurrentConfigRequest{}))
+	configResponse, err := systemClient.GetCurrentConfig(ctx, &controllerv1.GetCurrentConfigRequest{})
 	if err != nil {
 		t.Fatalf("get current config: %v", err)
 	}
-	if !configResponse.Msg.GetBackup().GetHasRustic() {
-		t.Fatalf("expected backup.has_rustic to be true, got %+v", configResponse.Msg.GetBackup())
+	if !configResponse.GetBackup().GetHasRustic() {
+		t.Fatalf("expected backup.has_rustic to be true, got %+v", configResponse.GetBackup())
 	}
 
-	capabilitiesResponse, err := systemClient.GetCapabilities(ctx, connect.NewRequest(&controllerv1.GetCapabilitiesRequest{}))
+	capabilitiesResponse, err := systemClient.GetCapabilities(ctx, &controllerv1.GetCapabilitiesRequest{})
 	if err != nil {
 		t.Fatalf("get capabilities: %v", err)
 	}
-	if !capabilitiesResponse.Msg.GetGlobal().GetBackup().GetEnabled() {
-		t.Fatalf("expected global backup capability enabled, got %+v", capabilitiesResponse.Msg.GetGlobal().GetBackup())
+	if !capabilitiesResponse.GetGlobal().GetBackup().GetEnabled() {
+		t.Fatalf("expected global backup capability enabled, got %+v", capabilitiesResponse.GetGlobal().GetBackup())
 	}
 
-	workspaceResponse, err := serviceClient.GetServiceWorkspace(ctx, connect.NewRequest(&controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"}))
+	workspaceResponse, err := serviceClient.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"})
 	if err != nil {
 		t.Fatalf("get service workspace: %v", err)
 	}
-	if !workspaceResponse.Msg.GetWorkspace().GetActions().GetBackup().GetEnabled() {
-		t.Fatalf("expected alpha backup action enabled, got %+v", workspaceResponse.Msg.GetWorkspace().GetActions().GetBackup())
+	if !workspaceResponse.GetWorkspace().GetActions().GetBackup().GetEnabled() {
+		t.Fatalf("expected alpha backup action enabled, got %+v", workspaceResponse.GetWorkspace().GetActions().GetBackup())
+	}
+}
+
+func TestControllerJSONWireCompatibility(t *testing.T) {
+	const addr = "127.0.0.1:9999"
+	mux := http.NewServeMux()
+	cfg := &config.ControllerConfig{ListenAddr: addr}
+	auth := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+		if token != testAccessToken {
+			return "", errors.New("bad token")
+		}
+		return "test-client", nil
+	})
+	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil, nil)
+	const procedure = "/api/controller/composia.controller.v1.SystemService/GetCurrentConfig"
+	for _, tc := range []struct {
+		token      string
+		status     int
+		key, value string
+	}{
+		{testAccessToken, http.StatusOK, "listenAddr", addr},
+		{"", http.StatusUnauthorized, "code", "unauthenticated"},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, procedure, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Connect-Protocol-Version", "1")
+		req.Header.Set("X-Composia-Source", "web")
+		if tc.token != "" {
+			req.Header.Set("Authorization", "Bearer "+tc.token)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != tc.status {
+			t.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body[tc.key] != tc.value {
+			t.Fatalf("%s = %v, want %q", tc.key, body[tc.key], tc.value)
+		}
 	}
 }

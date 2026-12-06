@@ -611,11 +611,11 @@ func (runtime *cobraRuntime) completeServiceNames() []string {
 	if err := runtime.app.configureClient(); err != nil {
 		return nil
 	}
-	response, err := runtime.app.client.services.ListServices(runtime.ctx, newRequest(&controllerv1.ListServicesRequest{PageSize: 200, Page: 1}))
+	response, err := runtime.app.client.services.ListServices(runtime.ctx, &controllerv1.ListServicesRequest{PageSize: 200, Page: 1})
 	if err != nil {
 		return nil
 	}
-	services := response.Msg.GetServices()
+	services := response.GetServices()
 	values := make([]string, 0, len(services))
 	for _, service := range services {
 		values = append(values, service.GetName())
@@ -630,11 +630,11 @@ func (runtime *cobraRuntime) completeNodeIDs() []string {
 	if err := runtime.app.configureClient(); err != nil {
 		return nil
 	}
-	response, err := runtime.app.client.nodes.ListNodes(runtime.ctx, newRequest(&controllerv1.ListNodesRequest{}))
+	response, err := runtime.app.client.nodes.ListNodes(runtime.ctx, &controllerv1.ListNodesRequest{})
 	if err != nil {
 		return nil
 	}
-	nodes := response.Msg.GetNodes()
+	nodes := response.GetNodes()
 	values := make([]string, 0, len(nodes))
 	for _, node := range nodes {
 		values = append(values, node.GetNodeId())
@@ -649,11 +649,11 @@ func (runtime *cobraRuntime) completeTaskIDs() []string {
 	if err := runtime.app.configureClient(); err != nil {
 		return nil
 	}
-	response, err := runtime.app.client.tasks.ListTasks(runtime.ctx, newRequest(&controllerv1.ListTasksRequest{PageSize: 100, Page: 1}))
+	response, err := runtime.app.client.tasks.ListTasks(runtime.ctx, &controllerv1.ListTasksRequest{PageSize: 100, Page: 1})
 	if err != nil {
 		return nil
 	}
-	tasks := response.Msg.GetTasks()
+	tasks := response.GetTasks()
 	values := make([]string, 0, len(tasks))
 	for _, task := range tasks {
 		values = append(values, task.GetTaskId())

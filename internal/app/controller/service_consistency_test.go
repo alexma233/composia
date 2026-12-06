@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
@@ -50,28 +51,29 @@ func TestReportServiceConsistencyCheckAuthorizationAndMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewAgentReportServiceHandler(&agentReportServer{db: db}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil })))
-	mux.Handle(path, handler)
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil }))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, &agentReportServer{db: db})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	client := func(node string) agentv1connect.AgentReportServiceClient {
-		return agentv1connect.NewAgentReportServiceClient(server.Client(), server.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(node)))
+		return agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(node)))
 	}
 	request := &agentv1.ReportServiceConsistencyCheckRequest{TaskId: "check", ExecutionId: offered.ExecutionID, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "drifted", Reasons: []string{"config differs"}}}
-	if _, err := client("other").ReportServiceConsistencyCheck(ctx, connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := client("other").ReportServiceConsistencyCheck(ctx, request); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("foreign report: %v", err)
 	}
 	stale := proto.CloneOf(request)
 	stale.ExecutionId = "stale"
-	if _, err := client("main").ReportServiceConsistencyCheck(ctx, connect.NewRequest(stale)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := client("main").ReportServiceConsistencyCheck(ctx, stale); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("stale report: %v", err)
 	}
 	invalid := proto.CloneOf(request)
 	invalid.Files.Status = "invalid"
-	if _, err := client("main").ReportServiceConsistencyCheck(ctx, connect.NewRequest(invalid)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := client("main").ReportServiceConsistencyCheck(ctx, invalid); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("invalid status: %v", err)
 	}
-	if _, err := client("main").ReportServiceConsistencyCheck(ctx, connect.NewRequest(request)); err != nil {
+	if _, err := client("main").ReportServiceConsistencyCheck(ctx, request); err != nil {
 		t.Fatal(err)
 	}
 	record, err := db.GetServiceInstanceSnapshot(ctx, "demo", "main")
@@ -88,7 +90,7 @@ func TestReportServiceConsistencyCheckAuthorizationAndMapping(t *testing.T) {
 	if err := db.CompleteTaskExecution(ctx, "check", offered.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client("main").ReportServiceConsistencyCheck(ctx, connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := client("main").ReportServiceConsistencyCheck(ctx, request); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("terminal report: %v", err)
 	}
 }

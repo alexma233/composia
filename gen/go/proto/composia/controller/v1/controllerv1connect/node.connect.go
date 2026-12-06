@@ -5,20 +5,11 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// NodeQueryServiceName is the fully-qualified name of the NodeQueryService service.
@@ -29,676 +20,780 @@ const (
 	DockerQueryServiceName = "composia.controller.v1.DockerQueryService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// NodeQueryServiceListNodesProcedure is the fully-qualified name of the NodeQueryService's
-	// ListNodes RPC.
+	// NodeQueryServiceListNodesProcedure is the procedure name of the NodeQueryService's ListNodes RPC.
 	NodeQueryServiceListNodesProcedure = "/composia.controller.v1.NodeQueryService/ListNodes"
-	// NodeQueryServiceGetNodeProcedure is the fully-qualified name of the NodeQueryService's GetNode
-	// RPC.
+	// NodeQueryServiceGetNodeProcedure is the procedure name of the NodeQueryService's GetNode RPC.
 	NodeQueryServiceGetNodeProcedure = "/composia.controller.v1.NodeQueryService/GetNode"
-	// NodeQueryServiceGetNodeDockerStatsProcedure is the fully-qualified name of the NodeQueryService's
+	// NodeQueryServiceGetNodeDockerStatsProcedure is the procedure name of the NodeQueryService's
 	// GetNodeDockerStats RPC.
 	NodeQueryServiceGetNodeDockerStatsProcedure = "/composia.controller.v1.NodeQueryService/GetNodeDockerStats"
-	// NodeMaintenanceServiceSyncNodeCaddyFilesProcedure is the fully-qualified name of the
+	// NodeMaintenanceServiceSyncNodeCaddyFilesProcedure is the procedure name of the
 	// NodeMaintenanceService's SyncNodeCaddyFiles RPC.
 	NodeMaintenanceServiceSyncNodeCaddyFilesProcedure = "/composia.controller.v1.NodeMaintenanceService/SyncNodeCaddyFiles"
-	// NodeMaintenanceServiceReloadNodeCaddyProcedure is the fully-qualified name of the
+	// NodeMaintenanceServiceReloadNodeCaddyProcedure is the procedure name of the
 	// NodeMaintenanceService's ReloadNodeCaddy RPC.
 	NodeMaintenanceServiceReloadNodeCaddyProcedure = "/composia.controller.v1.NodeMaintenanceService/ReloadNodeCaddy"
-	// NodeMaintenanceServicePruneNodeDockerProcedure is the fully-qualified name of the
+	// NodeMaintenanceServicePruneNodeDockerProcedure is the procedure name of the
 	// NodeMaintenanceService's PruneNodeDocker RPC.
 	NodeMaintenanceServicePruneNodeDockerProcedure = "/composia.controller.v1.NodeMaintenanceService/PruneNodeDocker"
-	// NodeMaintenanceServiceInitNodeRusticProcedure is the fully-qualified name of the
+	// NodeMaintenanceServiceInitNodeRusticProcedure is the procedure name of the
 	// NodeMaintenanceService's InitNodeRustic RPC.
 	NodeMaintenanceServiceInitNodeRusticProcedure = "/composia.controller.v1.NodeMaintenanceService/InitNodeRustic"
-	// NodeMaintenanceServiceForgetNodeRusticProcedure is the fully-qualified name of the
+	// NodeMaintenanceServiceForgetNodeRusticProcedure is the procedure name of the
 	// NodeMaintenanceService's ForgetNodeRustic RPC.
 	NodeMaintenanceServiceForgetNodeRusticProcedure = "/composia.controller.v1.NodeMaintenanceService/ForgetNodeRustic"
-	// NodeMaintenanceServicePruneNodeRusticProcedure is the fully-qualified name of the
+	// NodeMaintenanceServicePruneNodeRusticProcedure is the procedure name of the
 	// NodeMaintenanceService's PruneNodeRustic RPC.
 	NodeMaintenanceServicePruneNodeRusticProcedure = "/composia.controller.v1.NodeMaintenanceService/PruneNodeRustic"
-	// DockerQueryServiceListNodeContainersProcedure is the fully-qualified name of the
-	// DockerQueryService's ListNodeContainers RPC.
+	// DockerQueryServiceListNodeContainersProcedure is the procedure name of the DockerQueryService's
+	// ListNodeContainers RPC.
 	DockerQueryServiceListNodeContainersProcedure = "/composia.controller.v1.DockerQueryService/ListNodeContainers"
-	// DockerQueryServiceInspectNodeContainerProcedure is the fully-qualified name of the
-	// DockerQueryService's InspectNodeContainer RPC.
+	// DockerQueryServiceInspectNodeContainerProcedure is the procedure name of the DockerQueryService's
+	// InspectNodeContainer RPC.
 	DockerQueryServiceInspectNodeContainerProcedure = "/composia.controller.v1.DockerQueryService/InspectNodeContainer"
-	// DockerQueryServiceListNodeNetworksProcedure is the fully-qualified name of the
-	// DockerQueryService's ListNodeNetworks RPC.
+	// DockerQueryServiceListNodeNetworksProcedure is the procedure name of the DockerQueryService's
+	// ListNodeNetworks RPC.
 	DockerQueryServiceListNodeNetworksProcedure = "/composia.controller.v1.DockerQueryService/ListNodeNetworks"
-	// DockerQueryServiceInspectNodeNetworkProcedure is the fully-qualified name of the
-	// DockerQueryService's InspectNodeNetwork RPC.
+	// DockerQueryServiceInspectNodeNetworkProcedure is the procedure name of the DockerQueryService's
+	// InspectNodeNetwork RPC.
 	DockerQueryServiceInspectNodeNetworkProcedure = "/composia.controller.v1.DockerQueryService/InspectNodeNetwork"
-	// DockerQueryServiceListNodeVolumesProcedure is the fully-qualified name of the
-	// DockerQueryService's ListNodeVolumes RPC.
+	// DockerQueryServiceListNodeVolumesProcedure is the procedure name of the DockerQueryService's
+	// ListNodeVolumes RPC.
 	DockerQueryServiceListNodeVolumesProcedure = "/composia.controller.v1.DockerQueryService/ListNodeVolumes"
-	// DockerQueryServiceInspectNodeVolumeProcedure is the fully-qualified name of the
-	// DockerQueryService's InspectNodeVolume RPC.
+	// DockerQueryServiceInspectNodeVolumeProcedure is the procedure name of the DockerQueryService's
+	// InspectNodeVolume RPC.
 	DockerQueryServiceInspectNodeVolumeProcedure = "/composia.controller.v1.DockerQueryService/InspectNodeVolume"
-	// DockerQueryServiceListNodeImagesProcedure is the fully-qualified name of the DockerQueryService's
+	// DockerQueryServiceListNodeImagesProcedure is the procedure name of the DockerQueryService's
 	// ListNodeImages RPC.
 	DockerQueryServiceListNodeImagesProcedure = "/composia.controller.v1.DockerQueryService/ListNodeImages"
-	// DockerQueryServiceInspectNodeImageProcedure is the fully-qualified name of the
-	// DockerQueryService's InspectNodeImage RPC.
+	// DockerQueryServiceInspectNodeImageProcedure is the procedure name of the DockerQueryService's
+	// InspectNodeImage RPC.
 	DockerQueryServiceInspectNodeImageProcedure = "/composia.controller.v1.DockerQueryService/InspectNodeImage"
+)
+
+var (
+	nodeQueryServiceListNodesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeQueryService").Methods().ByName("ListNodes"),
+			Procedure:  NodeQueryServiceListNodesProcedure,
+		}
+	})
+	nodeQueryServiceGetNodeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeQueryService").Methods().ByName("GetNode"),
+			Procedure:  NodeQueryServiceGetNodeProcedure,
+		}
+	})
+	nodeQueryServiceGetNodeDockerStatsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeQueryService").Methods().ByName("GetNodeDockerStats"),
+			Procedure:  NodeQueryServiceGetNodeDockerStatsProcedure,
+		}
+	})
 )
 
 // NodeQueryServiceClient is a client for the composia.controller.v1.NodeQueryService service.
 type NodeQueryServiceClient interface {
 	// ListNodes returns all configured nodes with current online state.
-	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	ListNodes(context.Context, *v1.ListNodesRequest) (*v1.ListNodesResponse, error)
 	// GetNode returns one node by ID.
-	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
+	GetNode(context.Context, *v1.GetNodeRequest) (*v1.GetNodeResponse, error)
 	// GetNodeDockerStats returns the latest Docker stats snapshot for one node.
-	GetNodeDockerStats(context.Context, *connect.Request[v1.GetNodeDockerStatsRequest]) (*connect.Response[v1.GetNodeDockerStatsResponse], error)
+	GetNodeDockerStats(context.Context, *v1.GetNodeDockerStatsRequest) (*v1.GetNodeDockerStatsResponse, error)
 }
 
 // NewNodeQueryServiceClient constructs a client for the composia.controller.v1.NodeQueryService
-// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
-// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
-// the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewNodeQueryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) NodeQueryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	nodeQueryServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeQueryService").Methods()
-	return &nodeQueryServiceClient{
-		listNodes: connect.NewClient[v1.ListNodesRequest, v1.ListNodesResponse](
-			httpClient,
-			baseURL+NodeQueryServiceListNodesProcedure,
-			connect.WithSchema(nodeQueryServiceMethods.ByName("ListNodes")),
-			connect.WithClientOptions(opts...),
-		),
-		getNode: connect.NewClient[v1.GetNodeRequest, v1.GetNodeResponse](
-			httpClient,
-			baseURL+NodeQueryServiceGetNodeProcedure,
-			connect.WithSchema(nodeQueryServiceMethods.ByName("GetNode")),
-			connect.WithClientOptions(opts...),
-		),
-		getNodeDockerStats: connect.NewClient[v1.GetNodeDockerStatsRequest, v1.GetNodeDockerStatsResponse](
-			httpClient,
-			baseURL+NodeQueryServiceGetNodeDockerStatsProcedure,
-			connect.WithSchema(nodeQueryServiceMethods.ByName("GetNodeDockerStats")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// nodeQueryServiceClient implements NodeQueryServiceClient.
-type nodeQueryServiceClient struct {
-	listNodes          *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
-	getNode            *connect.Client[v1.GetNodeRequest, v1.GetNodeResponse]
-	getNodeDockerStats *connect.Client[v1.GetNodeDockerStatsRequest, v1.GetNodeDockerStatsResponse]
-}
-
-// ListNodes calls composia.controller.v1.NodeQueryService.ListNodes.
-func (c *nodeQueryServiceClient) ListNodes(ctx context.Context, req *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
-	return c.listNodes.CallUnary(ctx, req)
-}
-
-// GetNode calls composia.controller.v1.NodeQueryService.GetNode.
-func (c *nodeQueryServiceClient) GetNode(ctx context.Context, req *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error) {
-	return c.getNode.CallUnary(ctx, req)
-}
-
-// GetNodeDockerStats calls composia.controller.v1.NodeQueryService.GetNodeDockerStats.
-func (c *nodeQueryServiceClient) GetNodeDockerStats(ctx context.Context, req *connect.Request[v1.GetNodeDockerStatsRequest]) (*connect.Response[v1.GetNodeDockerStatsResponse], error) {
-	return c.getNodeDockerStats.CallUnary(ctx, req)
+// service. Multiple service clients may share a single connect.Client.
+func NewNodeQueryServiceClient(client *connect.Client) NodeQueryServiceClient {
+	return &nodeQueryServiceClient{client: client}
 }
 
 // NodeQueryServiceHandler is an implementation of the composia.controller.v1.NodeQueryService
 // service.
 type NodeQueryServiceHandler interface {
 	// ListNodes returns all configured nodes with current online state.
-	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	ListNodes(context.Context, *v1.ListNodesRequest) (*v1.ListNodesResponse, error)
 	// GetNode returns one node by ID.
-	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
+	GetNode(context.Context, *v1.GetNodeRequest) (*v1.GetNodeResponse, error)
 	// GetNodeDockerStats returns the latest Docker stats snapshot for one node.
-	GetNodeDockerStats(context.Context, *connect.Request[v1.GetNodeDockerStatsRequest]) (*connect.Response[v1.GetNodeDockerStatsResponse], error)
+	GetNodeDockerStats(context.Context, *v1.GetNodeDockerStatsRequest) (*v1.GetNodeDockerStatsResponse, error)
 }
 
-// NewNodeQueryServiceHandler builds an HTTP handler from the service implementation. It returns the
-// path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewNodeQueryServiceHandler(svc NodeQueryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	nodeQueryServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeQueryService").Methods()
-	nodeQueryServiceListNodesHandler := connect.NewUnaryHandler(
-		NodeQueryServiceListNodesProcedure,
-		svc.ListNodes,
-		connect.WithSchema(nodeQueryServiceMethods.ByName("ListNodes")),
-		connect.WithHandlerOptions(opts...),
+// RegisterNodeQueryServiceHandler registers svc as the composia.controller.v1.NodeQueryService
+// implementation on server.
+func RegisterNodeQueryServiceHandler(server *connect.Server, svc NodeQueryServiceHandler) {
+	adapter := nodeQueryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: nodeQueryServiceListNodesSpec(), Handler: adapter.listNodes},
+		connect.Method{Spec: nodeQueryServiceGetNodeSpec(), Handler: adapter.getNode},
+		connect.Method{Spec: nodeQueryServiceGetNodeDockerStatsSpec(), Handler: adapter.getNodeDockerStats},
 	)
-	nodeQueryServiceGetNodeHandler := connect.NewUnaryHandler(
-		NodeQueryServiceGetNodeProcedure,
-		svc.GetNode,
-		connect.WithSchema(nodeQueryServiceMethods.ByName("GetNode")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeQueryServiceGetNodeDockerStatsHandler := connect.NewUnaryHandler(
-		NodeQueryServiceGetNodeDockerStatsProcedure,
-		svc.GetNodeDockerStats,
-		connect.WithSchema(nodeQueryServiceMethods.ByName("GetNodeDockerStats")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.NodeQueryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case NodeQueryServiceListNodesProcedure:
-			nodeQueryServiceListNodesHandler.ServeHTTP(w, r)
-		case NodeQueryServiceGetNodeProcedure:
-			nodeQueryServiceGetNodeHandler.ServeHTTP(w, r)
-		case NodeQueryServiceGetNodeDockerStatsProcedure:
-			nodeQueryServiceGetNodeDockerStatsHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedNodeQueryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedNodeQueryServiceHandler struct{}
 
-func (UnimplementedNodeQueryServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeQueryService.ListNodes is not implemented"))
+func (UnimplementedNodeQueryServiceHandler) ListNodes(context.Context, *v1.ListNodesRequest) (*v1.ListNodesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeQueryService.ListNodes is not implemented")
 }
 
-func (UnimplementedNodeQueryServiceHandler) GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeQueryService.GetNode is not implemented"))
+func (UnimplementedNodeQueryServiceHandler) GetNode(context.Context, *v1.GetNodeRequest) (*v1.GetNodeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeQueryService.GetNode is not implemented")
 }
 
-func (UnimplementedNodeQueryServiceHandler) GetNodeDockerStats(context.Context, *connect.Request[v1.GetNodeDockerStatsRequest]) (*connect.Response[v1.GetNodeDockerStatsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeQueryService.GetNodeDockerStats is not implemented"))
+func (UnimplementedNodeQueryServiceHandler) GetNodeDockerStats(context.Context, *v1.GetNodeDockerStatsRequest) (*v1.GetNodeDockerStatsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeQueryService.GetNodeDockerStats is not implemented")
 }
+
+type nodeQueryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *nodeQueryServiceClient) ListNodes(ctx context.Context, req *v1.ListNodesRequest) (*v1.ListNodesResponse, error) {
+	var res v1.ListNodesResponse
+	if err := c.client.CallUnary(ctx, nodeQueryServiceListNodesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeQueryServiceClient) GetNode(ctx context.Context, req *v1.GetNodeRequest) (*v1.GetNodeResponse, error) {
+	var res v1.GetNodeResponse
+	if err := c.client.CallUnary(ctx, nodeQueryServiceGetNodeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeQueryServiceClient) GetNodeDockerStats(ctx context.Context, req *v1.GetNodeDockerStatsRequest) (*v1.GetNodeDockerStatsResponse, error) {
+	var res v1.GetNodeDockerStatsResponse
+	if err := c.client.CallUnary(ctx, nodeQueryServiceGetNodeDockerStatsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type nodeQueryServiceHandler struct{ svc NodeQueryServiceHandler }
+
+func (h nodeQueryServiceHandler) listNodes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNodesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNodes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeQueryServiceHandler) getNode(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetNodeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetNode(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeQueryServiceHandler) getNodeDockerStats(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetNodeDockerStatsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetNodeDockerStats(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	nodeMaintenanceServiceSyncNodeCaddyFilesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("SyncNodeCaddyFiles"),
+			Procedure:  NodeMaintenanceServiceSyncNodeCaddyFilesProcedure,
+		}
+	})
+	nodeMaintenanceServiceReloadNodeCaddySpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("ReloadNodeCaddy"),
+			Procedure:  NodeMaintenanceServiceReloadNodeCaddyProcedure,
+		}
+	})
+	nodeMaintenanceServicePruneNodeDockerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("PruneNodeDocker"),
+			Procedure:  NodeMaintenanceServicePruneNodeDockerProcedure,
+		}
+	})
+	nodeMaintenanceServiceInitNodeRusticSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("InitNodeRustic"),
+			Procedure:  NodeMaintenanceServiceInitNodeRusticProcedure,
+		}
+	})
+	nodeMaintenanceServiceForgetNodeRusticSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("ForgetNodeRustic"),
+			Procedure:  NodeMaintenanceServiceForgetNodeRusticProcedure,
+		}
+	})
+	nodeMaintenanceServicePruneNodeRusticSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods().ByName("PruneNodeRustic"),
+			Procedure:  NodeMaintenanceServicePruneNodeRusticProcedure,
+		}
+	})
+)
 
 // NodeMaintenanceServiceClient is a client for the composia.controller.v1.NodeMaintenanceService
 // service.
 type NodeMaintenanceServiceClient interface {
 	// SyncNodeCaddyFiles starts a task to sync Caddy files on one node.
-	SyncNodeCaddyFiles(context.Context, *connect.Request[v1.SyncNodeCaddyFilesRequest]) (*connect.Response[v1.SyncNodeCaddyFilesResponse], error)
+	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error)
 	// ReloadNodeCaddy starts a task to reload Caddy on one node.
-	ReloadNodeCaddy(context.Context, *connect.Request[v1.ReloadNodeCaddyRequest]) (*connect.Response[v1.ReloadNodeCaddyResponse], error)
+	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error)
 	// PruneNodeDocker starts a task to prune Docker resources on one node.
-	PruneNodeDocker(context.Context, *connect.Request[v1.PruneNodeDockerRequest]) (*connect.Response[v1.PruneNodeDockerResponse], error)
+	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error)
 	// InitNodeRustic starts a task to initialize the Rustic repository on one node.
-	InitNodeRustic(context.Context, *connect.Request[v1.InitNodeRusticRequest]) (*connect.Response[v1.InitNodeRusticResponse], error)
+	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error)
 	// ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
-	ForgetNodeRustic(context.Context, *connect.Request[v1.ForgetNodeRusticRequest]) (*connect.Response[v1.ForgetNodeRusticResponse], error)
+	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error)
 	// PruneNodeRustic starts a task to prune Rustic data on one node.
-	PruneNodeRustic(context.Context, *connect.Request[v1.PruneNodeRusticRequest]) (*connect.Response[v1.PruneNodeRusticResponse], error)
+	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error)
 }
 
 // NewNodeMaintenanceServiceClient constructs a client for the
-// composia.controller.v1.NodeMaintenanceService service. By default, it uses the Connect protocol
-// with the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To
-// use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb()
-// options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewNodeMaintenanceServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) NodeMaintenanceServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	nodeMaintenanceServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods()
-	return &nodeMaintenanceServiceClient{
-		syncNodeCaddyFiles: connect.NewClient[v1.SyncNodeCaddyFilesRequest, v1.SyncNodeCaddyFilesResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServiceSyncNodeCaddyFilesProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("SyncNodeCaddyFiles")),
-			connect.WithClientOptions(opts...),
-		),
-		reloadNodeCaddy: connect.NewClient[v1.ReloadNodeCaddyRequest, v1.ReloadNodeCaddyResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServiceReloadNodeCaddyProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("ReloadNodeCaddy")),
-			connect.WithClientOptions(opts...),
-		),
-		pruneNodeDocker: connect.NewClient[v1.PruneNodeDockerRequest, v1.PruneNodeDockerResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServicePruneNodeDockerProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("PruneNodeDocker")),
-			connect.WithClientOptions(opts...),
-		),
-		initNodeRustic: connect.NewClient[v1.InitNodeRusticRequest, v1.InitNodeRusticResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServiceInitNodeRusticProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("InitNodeRustic")),
-			connect.WithClientOptions(opts...),
-		),
-		forgetNodeRustic: connect.NewClient[v1.ForgetNodeRusticRequest, v1.ForgetNodeRusticResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServiceForgetNodeRusticProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("ForgetNodeRustic")),
-			connect.WithClientOptions(opts...),
-		),
-		pruneNodeRustic: connect.NewClient[v1.PruneNodeRusticRequest, v1.PruneNodeRusticResponse](
-			httpClient,
-			baseURL+NodeMaintenanceServicePruneNodeRusticProcedure,
-			connect.WithSchema(nodeMaintenanceServiceMethods.ByName("PruneNodeRustic")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// nodeMaintenanceServiceClient implements NodeMaintenanceServiceClient.
-type nodeMaintenanceServiceClient struct {
-	syncNodeCaddyFiles *connect.Client[v1.SyncNodeCaddyFilesRequest, v1.SyncNodeCaddyFilesResponse]
-	reloadNodeCaddy    *connect.Client[v1.ReloadNodeCaddyRequest, v1.ReloadNodeCaddyResponse]
-	pruneNodeDocker    *connect.Client[v1.PruneNodeDockerRequest, v1.PruneNodeDockerResponse]
-	initNodeRustic     *connect.Client[v1.InitNodeRusticRequest, v1.InitNodeRusticResponse]
-	forgetNodeRustic   *connect.Client[v1.ForgetNodeRusticRequest, v1.ForgetNodeRusticResponse]
-	pruneNodeRustic    *connect.Client[v1.PruneNodeRusticRequest, v1.PruneNodeRusticResponse]
-}
-
-// SyncNodeCaddyFiles calls composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles.
-func (c *nodeMaintenanceServiceClient) SyncNodeCaddyFiles(ctx context.Context, req *connect.Request[v1.SyncNodeCaddyFilesRequest]) (*connect.Response[v1.SyncNodeCaddyFilesResponse], error) {
-	return c.syncNodeCaddyFiles.CallUnary(ctx, req)
-}
-
-// ReloadNodeCaddy calls composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy.
-func (c *nodeMaintenanceServiceClient) ReloadNodeCaddy(ctx context.Context, req *connect.Request[v1.ReloadNodeCaddyRequest]) (*connect.Response[v1.ReloadNodeCaddyResponse], error) {
-	return c.reloadNodeCaddy.CallUnary(ctx, req)
-}
-
-// PruneNodeDocker calls composia.controller.v1.NodeMaintenanceService.PruneNodeDocker.
-func (c *nodeMaintenanceServiceClient) PruneNodeDocker(ctx context.Context, req *connect.Request[v1.PruneNodeDockerRequest]) (*connect.Response[v1.PruneNodeDockerResponse], error) {
-	return c.pruneNodeDocker.CallUnary(ctx, req)
-}
-
-// InitNodeRustic calls composia.controller.v1.NodeMaintenanceService.InitNodeRustic.
-func (c *nodeMaintenanceServiceClient) InitNodeRustic(ctx context.Context, req *connect.Request[v1.InitNodeRusticRequest]) (*connect.Response[v1.InitNodeRusticResponse], error) {
-	return c.initNodeRustic.CallUnary(ctx, req)
-}
-
-// ForgetNodeRustic calls composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic.
-func (c *nodeMaintenanceServiceClient) ForgetNodeRustic(ctx context.Context, req *connect.Request[v1.ForgetNodeRusticRequest]) (*connect.Response[v1.ForgetNodeRusticResponse], error) {
-	return c.forgetNodeRustic.CallUnary(ctx, req)
-}
-
-// PruneNodeRustic calls composia.controller.v1.NodeMaintenanceService.PruneNodeRustic.
-func (c *nodeMaintenanceServiceClient) PruneNodeRustic(ctx context.Context, req *connect.Request[v1.PruneNodeRusticRequest]) (*connect.Response[v1.PruneNodeRusticResponse], error) {
-	return c.pruneNodeRustic.CallUnary(ctx, req)
+// composia.controller.v1.NodeMaintenanceService service. Multiple service clients may share a
+// single connect.Client.
+func NewNodeMaintenanceServiceClient(client *connect.Client) NodeMaintenanceServiceClient {
+	return &nodeMaintenanceServiceClient{client: client}
 }
 
 // NodeMaintenanceServiceHandler is an implementation of the
 // composia.controller.v1.NodeMaintenanceService service.
 type NodeMaintenanceServiceHandler interface {
 	// SyncNodeCaddyFiles starts a task to sync Caddy files on one node.
-	SyncNodeCaddyFiles(context.Context, *connect.Request[v1.SyncNodeCaddyFilesRequest]) (*connect.Response[v1.SyncNodeCaddyFilesResponse], error)
+	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error)
 	// ReloadNodeCaddy starts a task to reload Caddy on one node.
-	ReloadNodeCaddy(context.Context, *connect.Request[v1.ReloadNodeCaddyRequest]) (*connect.Response[v1.ReloadNodeCaddyResponse], error)
+	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error)
 	// PruneNodeDocker starts a task to prune Docker resources on one node.
-	PruneNodeDocker(context.Context, *connect.Request[v1.PruneNodeDockerRequest]) (*connect.Response[v1.PruneNodeDockerResponse], error)
+	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error)
 	// InitNodeRustic starts a task to initialize the Rustic repository on one node.
-	InitNodeRustic(context.Context, *connect.Request[v1.InitNodeRusticRequest]) (*connect.Response[v1.InitNodeRusticResponse], error)
+	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error)
 	// ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
-	ForgetNodeRustic(context.Context, *connect.Request[v1.ForgetNodeRusticRequest]) (*connect.Response[v1.ForgetNodeRusticResponse], error)
+	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error)
 	// PruneNodeRustic starts a task to prune Rustic data on one node.
-	PruneNodeRustic(context.Context, *connect.Request[v1.PruneNodeRusticRequest]) (*connect.Response[v1.PruneNodeRusticResponse], error)
+	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error)
 }
 
-// NewNodeMaintenanceServiceHandler builds an HTTP handler from the service implementation. It
-// returns the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewNodeMaintenanceServiceHandler(svc NodeMaintenanceServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	nodeMaintenanceServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("NodeMaintenanceService").Methods()
-	nodeMaintenanceServiceSyncNodeCaddyFilesHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServiceSyncNodeCaddyFilesProcedure,
-		svc.SyncNodeCaddyFiles,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("SyncNodeCaddyFiles")),
-		connect.WithHandlerOptions(opts...),
+// RegisterNodeMaintenanceServiceHandler registers svc as the
+// composia.controller.v1.NodeMaintenanceService implementation on server.
+func RegisterNodeMaintenanceServiceHandler(server *connect.Server, svc NodeMaintenanceServiceHandler) {
+	adapter := nodeMaintenanceServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: nodeMaintenanceServiceSyncNodeCaddyFilesSpec(), Handler: adapter.syncNodeCaddyFiles},
+		connect.Method{Spec: nodeMaintenanceServiceReloadNodeCaddySpec(), Handler: adapter.reloadNodeCaddy},
+		connect.Method{Spec: nodeMaintenanceServicePruneNodeDockerSpec(), Handler: adapter.pruneNodeDocker},
+		connect.Method{Spec: nodeMaintenanceServiceInitNodeRusticSpec(), Handler: adapter.initNodeRustic},
+		connect.Method{Spec: nodeMaintenanceServiceForgetNodeRusticSpec(), Handler: adapter.forgetNodeRustic},
+		connect.Method{Spec: nodeMaintenanceServicePruneNodeRusticSpec(), Handler: adapter.pruneNodeRustic},
 	)
-	nodeMaintenanceServiceReloadNodeCaddyHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServiceReloadNodeCaddyProcedure,
-		svc.ReloadNodeCaddy,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("ReloadNodeCaddy")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeMaintenanceServicePruneNodeDockerHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServicePruneNodeDockerProcedure,
-		svc.PruneNodeDocker,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("PruneNodeDocker")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeMaintenanceServiceInitNodeRusticHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServiceInitNodeRusticProcedure,
-		svc.InitNodeRustic,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("InitNodeRustic")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeMaintenanceServiceForgetNodeRusticHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServiceForgetNodeRusticProcedure,
-		svc.ForgetNodeRustic,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("ForgetNodeRustic")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeMaintenanceServicePruneNodeRusticHandler := connect.NewUnaryHandler(
-		NodeMaintenanceServicePruneNodeRusticProcedure,
-		svc.PruneNodeRustic,
-		connect.WithSchema(nodeMaintenanceServiceMethods.ByName("PruneNodeRustic")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.NodeMaintenanceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case NodeMaintenanceServiceSyncNodeCaddyFilesProcedure:
-			nodeMaintenanceServiceSyncNodeCaddyFilesHandler.ServeHTTP(w, r)
-		case NodeMaintenanceServiceReloadNodeCaddyProcedure:
-			nodeMaintenanceServiceReloadNodeCaddyHandler.ServeHTTP(w, r)
-		case NodeMaintenanceServicePruneNodeDockerProcedure:
-			nodeMaintenanceServicePruneNodeDockerHandler.ServeHTTP(w, r)
-		case NodeMaintenanceServiceInitNodeRusticProcedure:
-			nodeMaintenanceServiceInitNodeRusticHandler.ServeHTTP(w, r)
-		case NodeMaintenanceServiceForgetNodeRusticProcedure:
-			nodeMaintenanceServiceForgetNodeRusticHandler.ServeHTTP(w, r)
-		case NodeMaintenanceServicePruneNodeRusticProcedure:
-			nodeMaintenanceServicePruneNodeRusticHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedNodeMaintenanceServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedNodeMaintenanceServiceHandler struct{}
 
-func (UnimplementedNodeMaintenanceServiceHandler) SyncNodeCaddyFiles(context.Context, *connect.Request[v1.SyncNodeCaddyFilesRequest]) (*connect.Response[v1.SyncNodeCaddyFilesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) ReloadNodeCaddy(context.Context, *connect.Request[v1.ReloadNodeCaddyRequest]) (*connect.Response[v1.ReloadNodeCaddyResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeDocker(context.Context, *connect.Request[v1.PruneNodeDockerRequest]) (*connect.Response[v1.PruneNodeDockerResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.PruneNodeDocker is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.PruneNodeDocker is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) InitNodeRustic(context.Context, *connect.Request[v1.InitNodeRusticRequest]) (*connect.Response[v1.InitNodeRusticResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.InitNodeRustic is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.InitNodeRustic is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) ForgetNodeRustic(context.Context, *connect.Request[v1.ForgetNodeRusticRequest]) (*connect.Response[v1.ForgetNodeRusticResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeRustic(context.Context, *connect.Request[v1.PruneNodeRusticRequest]) (*connect.Response[v1.PruneNodeRusticResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.NodeMaintenanceService.PruneNodeRustic is not implemented"))
+func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.PruneNodeRustic is not implemented")
 }
+
+type nodeMaintenanceServiceClient struct {
+	client *connect.Client
+}
+
+func (c *nodeMaintenanceServiceClient) SyncNodeCaddyFiles(ctx context.Context, req *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error) {
+	var res v1.SyncNodeCaddyFilesResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceSyncNodeCaddyFilesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeMaintenanceServiceClient) ReloadNodeCaddy(ctx context.Context, req *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error) {
+	var res v1.ReloadNodeCaddyResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceReloadNodeCaddySpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeMaintenanceServiceClient) PruneNodeDocker(ctx context.Context, req *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error) {
+	var res v1.PruneNodeDockerResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServicePruneNodeDockerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeMaintenanceServiceClient) InitNodeRustic(ctx context.Context, req *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error) {
+	var res v1.InitNodeRusticResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceInitNodeRusticSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeMaintenanceServiceClient) ForgetNodeRustic(ctx context.Context, req *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error) {
+	var res v1.ForgetNodeRusticResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceForgetNodeRusticSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *nodeMaintenanceServiceClient) PruneNodeRustic(ctx context.Context, req *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error) {
+	var res v1.PruneNodeRusticResponse
+	if err := c.client.CallUnary(ctx, nodeMaintenanceServicePruneNodeRusticSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type nodeMaintenanceServiceHandler struct{ svc NodeMaintenanceServiceHandler }
+
+func (h nodeMaintenanceServiceHandler) syncNodeCaddyFiles(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SyncNodeCaddyFilesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SyncNodeCaddyFiles(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeMaintenanceServiceHandler) reloadNodeCaddy(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReloadNodeCaddyRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReloadNodeCaddy(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeMaintenanceServiceHandler) pruneNodeDocker(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PruneNodeDockerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PruneNodeDocker(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeMaintenanceServiceHandler) initNodeRustic(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.InitNodeRusticRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InitNodeRustic(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeMaintenanceServiceHandler) forgetNodeRustic(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ForgetNodeRusticRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ForgetNodeRustic(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h nodeMaintenanceServiceHandler) pruneNodeRustic(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PruneNodeRusticRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PruneNodeRustic(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	dockerQueryServiceListNodeContainersSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("ListNodeContainers"),
+			Procedure:  DockerQueryServiceListNodeContainersProcedure,
+		}
+	})
+	dockerQueryServiceInspectNodeContainerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("InspectNodeContainer"),
+			Procedure:  DockerQueryServiceInspectNodeContainerProcedure,
+		}
+	})
+	dockerQueryServiceListNodeNetworksSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("ListNodeNetworks"),
+			Procedure:  DockerQueryServiceListNodeNetworksProcedure,
+		}
+	})
+	dockerQueryServiceInspectNodeNetworkSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("InspectNodeNetwork"),
+			Procedure:  DockerQueryServiceInspectNodeNetworkProcedure,
+		}
+	})
+	dockerQueryServiceListNodeVolumesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("ListNodeVolumes"),
+			Procedure:  DockerQueryServiceListNodeVolumesProcedure,
+		}
+	})
+	dockerQueryServiceInspectNodeVolumeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("InspectNodeVolume"),
+			Procedure:  DockerQueryServiceInspectNodeVolumeProcedure,
+		}
+	})
+	dockerQueryServiceListNodeImagesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("ListNodeImages"),
+			Procedure:  DockerQueryServiceListNodeImagesProcedure,
+		}
+	})
+	dockerQueryServiceInspectNodeImageSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods().ByName("InspectNodeImage"),
+			Procedure:  DockerQueryServiceInspectNodeImageProcedure,
+		}
+	})
+)
 
 // DockerQueryServiceClient is a client for the composia.controller.v1.DockerQueryService service.
 type DockerQueryServiceClient interface {
 	// ListNodeContainers lists containers on one node.
-	ListNodeContainers(context.Context, *connect.Request[v1.ListNodeContainersRequest]) (*connect.Response[v1.ListNodeContainersResponse], error)
+	ListNodeContainers(context.Context, *v1.ListNodeContainersRequest) (*v1.ListNodeContainersResponse, error)
 	// InspectNodeContainer returns raw Docker inspect JSON for one container.
-	InspectNodeContainer(context.Context, *connect.Request[v1.InspectNodeContainerRequest]) (*connect.Response[v1.InspectNodeContainerResponse], error)
+	InspectNodeContainer(context.Context, *v1.InspectNodeContainerRequest) (*v1.InspectNodeContainerResponse, error)
 	// ListNodeNetworks lists networks on one node.
-	ListNodeNetworks(context.Context, *connect.Request[v1.ListNodeNetworksRequest]) (*connect.Response[v1.ListNodeNetworksResponse], error)
+	ListNodeNetworks(context.Context, *v1.ListNodeNetworksRequest) (*v1.ListNodeNetworksResponse, error)
 	// InspectNodeNetwork returns raw Docker inspect JSON for one network.
-	InspectNodeNetwork(context.Context, *connect.Request[v1.InspectNodeNetworkRequest]) (*connect.Response[v1.InspectNodeNetworkResponse], error)
+	InspectNodeNetwork(context.Context, *v1.InspectNodeNetworkRequest) (*v1.InspectNodeNetworkResponse, error)
 	// ListNodeVolumes lists volumes on one node.
-	ListNodeVolumes(context.Context, *connect.Request[v1.ListNodeVolumesRequest]) (*connect.Response[v1.ListNodeVolumesResponse], error)
+	ListNodeVolumes(context.Context, *v1.ListNodeVolumesRequest) (*v1.ListNodeVolumesResponse, error)
 	// InspectNodeVolume returns raw Docker inspect JSON for one volume.
-	InspectNodeVolume(context.Context, *connect.Request[v1.InspectNodeVolumeRequest]) (*connect.Response[v1.InspectNodeVolumeResponse], error)
+	InspectNodeVolume(context.Context, *v1.InspectNodeVolumeRequest) (*v1.InspectNodeVolumeResponse, error)
 	// ListNodeImages lists images on one node.
-	ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.ListNodeImagesResponse], error)
+	ListNodeImages(context.Context, *v1.ListNodeImagesRequest) (*v1.ListNodeImagesResponse, error)
 	// InspectNodeImage returns raw Docker inspect JSON for one image.
-	InspectNodeImage(context.Context, *connect.Request[v1.InspectNodeImageRequest]) (*connect.Response[v1.InspectNodeImageResponse], error)
+	InspectNodeImage(context.Context, *v1.InspectNodeImageRequest) (*v1.InspectNodeImageResponse, error)
 }
 
 // NewDockerQueryServiceClient constructs a client for the composia.controller.v1.DockerQueryService
-// service. By default, it uses the Connect protocol with the binary Protobuf Codec, asks for
-// gzipped responses, and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply
-// the connect.WithGRPC() or connect.WithGRPCWeb() options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewDockerQueryServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) DockerQueryServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	dockerQueryServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods()
-	return &dockerQueryServiceClient{
-		listNodeContainers: connect.NewClient[v1.ListNodeContainersRequest, v1.ListNodeContainersResponse](
-			httpClient,
-			baseURL+DockerQueryServiceListNodeContainersProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeContainers")),
-			connect.WithClientOptions(opts...),
-		),
-		inspectNodeContainer: connect.NewClient[v1.InspectNodeContainerRequest, v1.InspectNodeContainerResponse](
-			httpClient,
-			baseURL+DockerQueryServiceInspectNodeContainerProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeContainer")),
-			connect.WithClientOptions(opts...),
-		),
-		listNodeNetworks: connect.NewClient[v1.ListNodeNetworksRequest, v1.ListNodeNetworksResponse](
-			httpClient,
-			baseURL+DockerQueryServiceListNodeNetworksProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeNetworks")),
-			connect.WithClientOptions(opts...),
-		),
-		inspectNodeNetwork: connect.NewClient[v1.InspectNodeNetworkRequest, v1.InspectNodeNetworkResponse](
-			httpClient,
-			baseURL+DockerQueryServiceInspectNodeNetworkProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeNetwork")),
-			connect.WithClientOptions(opts...),
-		),
-		listNodeVolumes: connect.NewClient[v1.ListNodeVolumesRequest, v1.ListNodeVolumesResponse](
-			httpClient,
-			baseURL+DockerQueryServiceListNodeVolumesProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeVolumes")),
-			connect.WithClientOptions(opts...),
-		),
-		inspectNodeVolume: connect.NewClient[v1.InspectNodeVolumeRequest, v1.InspectNodeVolumeResponse](
-			httpClient,
-			baseURL+DockerQueryServiceInspectNodeVolumeProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeVolume")),
-			connect.WithClientOptions(opts...),
-		),
-		listNodeImages: connect.NewClient[v1.ListNodeImagesRequest, v1.ListNodeImagesResponse](
-			httpClient,
-			baseURL+DockerQueryServiceListNodeImagesProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeImages")),
-			connect.WithClientOptions(opts...),
-		),
-		inspectNodeImage: connect.NewClient[v1.InspectNodeImageRequest, v1.InspectNodeImageResponse](
-			httpClient,
-			baseURL+DockerQueryServiceInspectNodeImageProcedure,
-			connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeImage")),
-			connect.WithClientOptions(opts...),
-		),
-	}
-}
-
-// dockerQueryServiceClient implements DockerQueryServiceClient.
-type dockerQueryServiceClient struct {
-	listNodeContainers   *connect.Client[v1.ListNodeContainersRequest, v1.ListNodeContainersResponse]
-	inspectNodeContainer *connect.Client[v1.InspectNodeContainerRequest, v1.InspectNodeContainerResponse]
-	listNodeNetworks     *connect.Client[v1.ListNodeNetworksRequest, v1.ListNodeNetworksResponse]
-	inspectNodeNetwork   *connect.Client[v1.InspectNodeNetworkRequest, v1.InspectNodeNetworkResponse]
-	listNodeVolumes      *connect.Client[v1.ListNodeVolumesRequest, v1.ListNodeVolumesResponse]
-	inspectNodeVolume    *connect.Client[v1.InspectNodeVolumeRequest, v1.InspectNodeVolumeResponse]
-	listNodeImages       *connect.Client[v1.ListNodeImagesRequest, v1.ListNodeImagesResponse]
-	inspectNodeImage     *connect.Client[v1.InspectNodeImageRequest, v1.InspectNodeImageResponse]
-}
-
-// ListNodeContainers calls composia.controller.v1.DockerQueryService.ListNodeContainers.
-func (c *dockerQueryServiceClient) ListNodeContainers(ctx context.Context, req *connect.Request[v1.ListNodeContainersRequest]) (*connect.Response[v1.ListNodeContainersResponse], error) {
-	return c.listNodeContainers.CallUnary(ctx, req)
-}
-
-// InspectNodeContainer calls composia.controller.v1.DockerQueryService.InspectNodeContainer.
-func (c *dockerQueryServiceClient) InspectNodeContainer(ctx context.Context, req *connect.Request[v1.InspectNodeContainerRequest]) (*connect.Response[v1.InspectNodeContainerResponse], error) {
-	return c.inspectNodeContainer.CallUnary(ctx, req)
-}
-
-// ListNodeNetworks calls composia.controller.v1.DockerQueryService.ListNodeNetworks.
-func (c *dockerQueryServiceClient) ListNodeNetworks(ctx context.Context, req *connect.Request[v1.ListNodeNetworksRequest]) (*connect.Response[v1.ListNodeNetworksResponse], error) {
-	return c.listNodeNetworks.CallUnary(ctx, req)
-}
-
-// InspectNodeNetwork calls composia.controller.v1.DockerQueryService.InspectNodeNetwork.
-func (c *dockerQueryServiceClient) InspectNodeNetwork(ctx context.Context, req *connect.Request[v1.InspectNodeNetworkRequest]) (*connect.Response[v1.InspectNodeNetworkResponse], error) {
-	return c.inspectNodeNetwork.CallUnary(ctx, req)
-}
-
-// ListNodeVolumes calls composia.controller.v1.DockerQueryService.ListNodeVolumes.
-func (c *dockerQueryServiceClient) ListNodeVolumes(ctx context.Context, req *connect.Request[v1.ListNodeVolumesRequest]) (*connect.Response[v1.ListNodeVolumesResponse], error) {
-	return c.listNodeVolumes.CallUnary(ctx, req)
-}
-
-// InspectNodeVolume calls composia.controller.v1.DockerQueryService.InspectNodeVolume.
-func (c *dockerQueryServiceClient) InspectNodeVolume(ctx context.Context, req *connect.Request[v1.InspectNodeVolumeRequest]) (*connect.Response[v1.InspectNodeVolumeResponse], error) {
-	return c.inspectNodeVolume.CallUnary(ctx, req)
-}
-
-// ListNodeImages calls composia.controller.v1.DockerQueryService.ListNodeImages.
-func (c *dockerQueryServiceClient) ListNodeImages(ctx context.Context, req *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.ListNodeImagesResponse], error) {
-	return c.listNodeImages.CallUnary(ctx, req)
-}
-
-// InspectNodeImage calls composia.controller.v1.DockerQueryService.InspectNodeImage.
-func (c *dockerQueryServiceClient) InspectNodeImage(ctx context.Context, req *connect.Request[v1.InspectNodeImageRequest]) (*connect.Response[v1.InspectNodeImageResponse], error) {
-	return c.inspectNodeImage.CallUnary(ctx, req)
+// service. Multiple service clients may share a single connect.Client.
+func NewDockerQueryServiceClient(client *connect.Client) DockerQueryServiceClient {
+	return &dockerQueryServiceClient{client: client}
 }
 
 // DockerQueryServiceHandler is an implementation of the composia.controller.v1.DockerQueryService
 // service.
 type DockerQueryServiceHandler interface {
 	// ListNodeContainers lists containers on one node.
-	ListNodeContainers(context.Context, *connect.Request[v1.ListNodeContainersRequest]) (*connect.Response[v1.ListNodeContainersResponse], error)
+	ListNodeContainers(context.Context, *v1.ListNodeContainersRequest) (*v1.ListNodeContainersResponse, error)
 	// InspectNodeContainer returns raw Docker inspect JSON for one container.
-	InspectNodeContainer(context.Context, *connect.Request[v1.InspectNodeContainerRequest]) (*connect.Response[v1.InspectNodeContainerResponse], error)
+	InspectNodeContainer(context.Context, *v1.InspectNodeContainerRequest) (*v1.InspectNodeContainerResponse, error)
 	// ListNodeNetworks lists networks on one node.
-	ListNodeNetworks(context.Context, *connect.Request[v1.ListNodeNetworksRequest]) (*connect.Response[v1.ListNodeNetworksResponse], error)
+	ListNodeNetworks(context.Context, *v1.ListNodeNetworksRequest) (*v1.ListNodeNetworksResponse, error)
 	// InspectNodeNetwork returns raw Docker inspect JSON for one network.
-	InspectNodeNetwork(context.Context, *connect.Request[v1.InspectNodeNetworkRequest]) (*connect.Response[v1.InspectNodeNetworkResponse], error)
+	InspectNodeNetwork(context.Context, *v1.InspectNodeNetworkRequest) (*v1.InspectNodeNetworkResponse, error)
 	// ListNodeVolumes lists volumes on one node.
-	ListNodeVolumes(context.Context, *connect.Request[v1.ListNodeVolumesRequest]) (*connect.Response[v1.ListNodeVolumesResponse], error)
+	ListNodeVolumes(context.Context, *v1.ListNodeVolumesRequest) (*v1.ListNodeVolumesResponse, error)
 	// InspectNodeVolume returns raw Docker inspect JSON for one volume.
-	InspectNodeVolume(context.Context, *connect.Request[v1.InspectNodeVolumeRequest]) (*connect.Response[v1.InspectNodeVolumeResponse], error)
+	InspectNodeVolume(context.Context, *v1.InspectNodeVolumeRequest) (*v1.InspectNodeVolumeResponse, error)
 	// ListNodeImages lists images on one node.
-	ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.ListNodeImagesResponse], error)
+	ListNodeImages(context.Context, *v1.ListNodeImagesRequest) (*v1.ListNodeImagesResponse, error)
 	// InspectNodeImage returns raw Docker inspect JSON for one image.
-	InspectNodeImage(context.Context, *connect.Request[v1.InspectNodeImageRequest]) (*connect.Response[v1.InspectNodeImageResponse], error)
+	InspectNodeImage(context.Context, *v1.InspectNodeImageRequest) (*v1.InspectNodeImageResponse, error)
 }
 
-// NewDockerQueryServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewDockerQueryServiceHandler(svc DockerQueryServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	dockerQueryServiceMethods := v1.File_proto_composia_controller_v1_node_proto.Services().ByName("DockerQueryService").Methods()
-	dockerQueryServiceListNodeContainersHandler := connect.NewUnaryHandler(
-		DockerQueryServiceListNodeContainersProcedure,
-		svc.ListNodeContainers,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeContainers")),
-		connect.WithHandlerOptions(opts...),
+// RegisterDockerQueryServiceHandler registers svc as the composia.controller.v1.DockerQueryService
+// implementation on server.
+func RegisterDockerQueryServiceHandler(server *connect.Server, svc DockerQueryServiceHandler) {
+	adapter := dockerQueryServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: dockerQueryServiceListNodeContainersSpec(), Handler: adapter.listNodeContainers},
+		connect.Method{Spec: dockerQueryServiceInspectNodeContainerSpec(), Handler: adapter.inspectNodeContainer},
+		connect.Method{Spec: dockerQueryServiceListNodeNetworksSpec(), Handler: adapter.listNodeNetworks},
+		connect.Method{Spec: dockerQueryServiceInspectNodeNetworkSpec(), Handler: adapter.inspectNodeNetwork},
+		connect.Method{Spec: dockerQueryServiceListNodeVolumesSpec(), Handler: adapter.listNodeVolumes},
+		connect.Method{Spec: dockerQueryServiceInspectNodeVolumeSpec(), Handler: adapter.inspectNodeVolume},
+		connect.Method{Spec: dockerQueryServiceListNodeImagesSpec(), Handler: adapter.listNodeImages},
+		connect.Method{Spec: dockerQueryServiceInspectNodeImageSpec(), Handler: adapter.inspectNodeImage},
 	)
-	dockerQueryServiceInspectNodeContainerHandler := connect.NewUnaryHandler(
-		DockerQueryServiceInspectNodeContainerProcedure,
-		svc.InspectNodeContainer,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeContainer")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceListNodeNetworksHandler := connect.NewUnaryHandler(
-		DockerQueryServiceListNodeNetworksProcedure,
-		svc.ListNodeNetworks,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeNetworks")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceInspectNodeNetworkHandler := connect.NewUnaryHandler(
-		DockerQueryServiceInspectNodeNetworkProcedure,
-		svc.InspectNodeNetwork,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeNetwork")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceListNodeVolumesHandler := connect.NewUnaryHandler(
-		DockerQueryServiceListNodeVolumesProcedure,
-		svc.ListNodeVolumes,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeVolumes")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceInspectNodeVolumeHandler := connect.NewUnaryHandler(
-		DockerQueryServiceInspectNodeVolumeProcedure,
-		svc.InspectNodeVolume,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeVolume")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceListNodeImagesHandler := connect.NewUnaryHandler(
-		DockerQueryServiceListNodeImagesProcedure,
-		svc.ListNodeImages,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("ListNodeImages")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerQueryServiceInspectNodeImageHandler := connect.NewUnaryHandler(
-		DockerQueryServiceInspectNodeImageProcedure,
-		svc.InspectNodeImage,
-		connect.WithSchema(dockerQueryServiceMethods.ByName("InspectNodeImage")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.DockerQueryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case DockerQueryServiceListNodeContainersProcedure:
-			dockerQueryServiceListNodeContainersHandler.ServeHTTP(w, r)
-		case DockerQueryServiceInspectNodeContainerProcedure:
-			dockerQueryServiceInspectNodeContainerHandler.ServeHTTP(w, r)
-		case DockerQueryServiceListNodeNetworksProcedure:
-			dockerQueryServiceListNodeNetworksHandler.ServeHTTP(w, r)
-		case DockerQueryServiceInspectNodeNetworkProcedure:
-			dockerQueryServiceInspectNodeNetworkHandler.ServeHTTP(w, r)
-		case DockerQueryServiceListNodeVolumesProcedure:
-			dockerQueryServiceListNodeVolumesHandler.ServeHTTP(w, r)
-		case DockerQueryServiceInspectNodeVolumeProcedure:
-			dockerQueryServiceInspectNodeVolumeHandler.ServeHTTP(w, r)
-		case DockerQueryServiceListNodeImagesProcedure:
-			dockerQueryServiceListNodeImagesHandler.ServeHTTP(w, r)
-		case DockerQueryServiceInspectNodeImageProcedure:
-			dockerQueryServiceInspectNodeImageHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
 }
 
 // UnimplementedDockerQueryServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedDockerQueryServiceHandler struct{}
 
-func (UnimplementedDockerQueryServiceHandler) ListNodeContainers(context.Context, *connect.Request[v1.ListNodeContainersRequest]) (*connect.Response[v1.ListNodeContainersResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.ListNodeContainers is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) ListNodeContainers(context.Context, *v1.ListNodeContainersRequest) (*v1.ListNodeContainersResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.ListNodeContainers is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) InspectNodeContainer(context.Context, *connect.Request[v1.InspectNodeContainerRequest]) (*connect.Response[v1.InspectNodeContainerResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.InspectNodeContainer is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) InspectNodeContainer(context.Context, *v1.InspectNodeContainerRequest) (*v1.InspectNodeContainerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.InspectNodeContainer is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) ListNodeNetworks(context.Context, *connect.Request[v1.ListNodeNetworksRequest]) (*connect.Response[v1.ListNodeNetworksResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.ListNodeNetworks is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) ListNodeNetworks(context.Context, *v1.ListNodeNetworksRequest) (*v1.ListNodeNetworksResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.ListNodeNetworks is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) InspectNodeNetwork(context.Context, *connect.Request[v1.InspectNodeNetworkRequest]) (*connect.Response[v1.InspectNodeNetworkResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.InspectNodeNetwork is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) InspectNodeNetwork(context.Context, *v1.InspectNodeNetworkRequest) (*v1.InspectNodeNetworkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.InspectNodeNetwork is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) ListNodeVolumes(context.Context, *connect.Request[v1.ListNodeVolumesRequest]) (*connect.Response[v1.ListNodeVolumesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.ListNodeVolumes is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) ListNodeVolumes(context.Context, *v1.ListNodeVolumesRequest) (*v1.ListNodeVolumesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.ListNodeVolumes is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) InspectNodeVolume(context.Context, *connect.Request[v1.InspectNodeVolumeRequest]) (*connect.Response[v1.InspectNodeVolumeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.InspectNodeVolume is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) InspectNodeVolume(context.Context, *v1.InspectNodeVolumeRequest) (*v1.InspectNodeVolumeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.InspectNodeVolume is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.ListNodeImagesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.ListNodeImages is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) ListNodeImages(context.Context, *v1.ListNodeImagesRequest) (*v1.ListNodeImagesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.ListNodeImages is not implemented")
 }
 
-func (UnimplementedDockerQueryServiceHandler) InspectNodeImage(context.Context, *connect.Request[v1.InspectNodeImageRequest]) (*connect.Response[v1.InspectNodeImageResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerQueryService.InspectNodeImage is not implemented"))
+func (UnimplementedDockerQueryServiceHandler) InspectNodeImage(context.Context, *v1.InspectNodeImageRequest) (*v1.InspectNodeImageResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerQueryService.InspectNodeImage is not implemented")
+}
+
+type dockerQueryServiceClient struct {
+	client *connect.Client
+}
+
+func (c *dockerQueryServiceClient) ListNodeContainers(ctx context.Context, req *v1.ListNodeContainersRequest) (*v1.ListNodeContainersResponse, error) {
+	var res v1.ListNodeContainersResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceListNodeContainersSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) InspectNodeContainer(ctx context.Context, req *v1.InspectNodeContainerRequest) (*v1.InspectNodeContainerResponse, error) {
+	var res v1.InspectNodeContainerResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceInspectNodeContainerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) ListNodeNetworks(ctx context.Context, req *v1.ListNodeNetworksRequest) (*v1.ListNodeNetworksResponse, error) {
+	var res v1.ListNodeNetworksResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceListNodeNetworksSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) InspectNodeNetwork(ctx context.Context, req *v1.InspectNodeNetworkRequest) (*v1.InspectNodeNetworkResponse, error) {
+	var res v1.InspectNodeNetworkResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceInspectNodeNetworkSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) ListNodeVolumes(ctx context.Context, req *v1.ListNodeVolumesRequest) (*v1.ListNodeVolumesResponse, error) {
+	var res v1.ListNodeVolumesResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceListNodeVolumesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) InspectNodeVolume(ctx context.Context, req *v1.InspectNodeVolumeRequest) (*v1.InspectNodeVolumeResponse, error) {
+	var res v1.InspectNodeVolumeResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceInspectNodeVolumeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) ListNodeImages(ctx context.Context, req *v1.ListNodeImagesRequest) (*v1.ListNodeImagesResponse, error) {
+	var res v1.ListNodeImagesResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceListNodeImagesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerQueryServiceClient) InspectNodeImage(ctx context.Context, req *v1.InspectNodeImageRequest) (*v1.InspectNodeImageResponse, error) {
+	var res v1.InspectNodeImageResponse
+	if err := c.client.CallUnary(ctx, dockerQueryServiceInspectNodeImageSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type dockerQueryServiceHandler struct{ svc DockerQueryServiceHandler }
+
+func (h dockerQueryServiceHandler) listNodeContainers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNodeContainersRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNodeContainers(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) inspectNodeContainer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.InspectNodeContainerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InspectNodeContainer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) listNodeNetworks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNodeNetworksRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNodeNetworks(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) inspectNodeNetwork(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.InspectNodeNetworkRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InspectNodeNetwork(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) listNodeVolumes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNodeVolumesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNodeVolumes(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) inspectNodeVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.InspectNodeVolumeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InspectNodeVolume(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) listNodeImages(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListNodeImagesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListNodeImages(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerQueryServiceHandler) inspectNodeImage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.InspectNodeImageRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.InspectNodeImage(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

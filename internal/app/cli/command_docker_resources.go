@@ -39,21 +39,21 @@ func (application *app) runNetworkList(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.ListNodeNetworks(application.ctx, newRequest(&controllerv1.ListNodeNetworksRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc}))
+	response, err := application.client.docker.ListNodeNetworks(application.ctx, &controllerv1.ListNodeNetworksRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetNetworks()))
-	for _, network := range response.Msg.GetNetworks() {
+	rows := make([][]string, 0, len(response.GetNetworks()))
+	for _, network := range response.GetNetworks() {
 		rows = append(rows, []string{network.GetId(), network.GetName(), network.GetDriver(), network.GetScope(), boolText(network.GetInternal()), boolText(network.GetAttachable()), uintText(network.GetContainersCount()), network.GetSubnet(), network.GetGateway()})
 	}
 	if err := application.writeTable([]string{"NETWORK", "NAME", "DRIVER", "SCOPE", "INTERNAL", "ATTACHABLE", "CONTAINERS", "SUBNET", "GATEWAY"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runNetworkGet(nodeID string, args []string) error {
@@ -61,14 +61,14 @@ func (application *app) runNetworkGet(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.InspectNodeNetwork(application.ctx, newRequest(&controllerv1.InspectNodeNetworkRequest{NodeId: nodeID, NetworkId: id}))
+	response, err := application.client.docker.InspectNodeNetwork(application.ctx, &controllerv1.InspectNodeNetworkRequest{NodeId: nodeID, NetworkId: id})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	_, err = fmt.Fprintln(application.out, response.Msg.GetRawJson())
+	_, err = fmt.Fprintln(application.out, response.GetRawJson())
 	return err
 }
 
@@ -80,11 +80,11 @@ func (application *app) runNetworkRemove(nodeID string, args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will remove network %q on node %q.", id, nodeID), yes); err != nil {
 		return err
 	}
-	response, err := application.client.dockerCommands.RemoveNetwork(application.ctx, newRequest(&controllerv1.RemoveNetworkRequest{NodeId: nodeID, NetworkId: id}))
+	response, err := application.client.dockerCommands.RemoveNetwork(application.ctx, &controllerv1.RemoveNetworkRequest{NodeId: nodeID, NetworkId: id})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runVolume(args []string) error {
@@ -116,21 +116,21 @@ func (application *app) runVolumeList(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.ListNodeVolumes(application.ctx, newRequest(&controllerv1.ListNodeVolumesRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc}))
+	response, err := application.client.docker.ListNodeVolumes(application.ctx, &controllerv1.ListNodeVolumesRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetVolumes()))
-	for _, volume := range response.Msg.GetVolumes() {
+	rows := make([][]string, 0, len(response.GetVolumes()))
+	for _, volume := range response.GetVolumes() {
 		rows = append(rows, []string{volume.GetName(), volume.GetDriver(), volume.GetScope(), int64Text(volume.GetSizeBytes()), uintText(volume.GetContainersCount()), boolText(volume.GetInUse()), volume.GetMountpoint()})
 	}
 	if err := application.writeTable([]string{"VOLUME", "DRIVER", "SCOPE", "SIZE_BYTES", "CONTAINERS", "IN_USE", "MOUNTPOINT"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runVolumeGet(nodeID string, args []string) error {
@@ -138,14 +138,14 @@ func (application *app) runVolumeGet(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.InspectNodeVolume(application.ctx, newRequest(&controllerv1.InspectNodeVolumeRequest{NodeId: nodeID, VolumeName: id}))
+	response, err := application.client.docker.InspectNodeVolume(application.ctx, &controllerv1.InspectNodeVolumeRequest{NodeId: nodeID, VolumeName: id})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	_, err = fmt.Fprintln(application.out, response.Msg.GetRawJson())
+	_, err = fmt.Fprintln(application.out, response.GetRawJson())
 	return err
 }
 
@@ -157,11 +157,11 @@ func (application *app) runVolumeRemove(nodeID string, args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will remove volume %q on node %q.", id, nodeID), yes); err != nil {
 		return err
 	}
-	response, err := application.client.dockerCommands.RemoveVolume(application.ctx, newRequest(&controllerv1.RemoveVolumeRequest{NodeId: nodeID, VolumeName: id}))
+	response, err := application.client.dockerCommands.RemoveVolume(application.ctx, &controllerv1.RemoveVolumeRequest{NodeId: nodeID, VolumeName: id})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runImage(args []string) error {
@@ -193,21 +193,21 @@ func (application *app) runImageList(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.ListNodeImages(application.ctx, newRequest(&controllerv1.ListNodeImagesRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc}))
+	response, err := application.client.docker.ListNodeImages(application.ctx, &controllerv1.ListNodeImagesRequest{NodeId: nodeID, PageSize: pageSize, Page: page, Search: search, SortBy: sortBy, SortDesc: sortDesc})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetImages()))
-	for _, image := range response.Msg.GetImages() {
+	rows := make([][]string, 0, len(response.GetImages()))
+	for _, image := range response.GetImages() {
 		rows = append(rows, []string{image.GetId(), strings.Join(image.GetRepoTags(), ","), int64Text(image.GetSize()), image.GetCreated(), image.GetArchitecture(), image.GetOs(), uintText(image.GetContainersCount()), boolText(image.GetIsDangling())})
 	}
 	if err := application.writeTable([]string{"IMAGE", "TAGS", "SIZE_BYTES", "CREATED", "ARCH", "OS", "CONTAINERS", "DANGLING"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runImageGet(nodeID string, args []string) error {
@@ -215,14 +215,14 @@ func (application *app) runImageGet(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.InspectNodeImage(application.ctx, newRequest(&controllerv1.InspectNodeImageRequest{NodeId: nodeID, ImageId: id}))
+	response, err := application.client.docker.InspectNodeImage(application.ctx, &controllerv1.InspectNodeImageRequest{NodeId: nodeID, ImageId: id})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	_, err = fmt.Fprintln(application.out, response.Msg.GetRawJson())
+	_, err = fmt.Fprintln(application.out, response.GetRawJson())
 	return err
 }
 
@@ -241,11 +241,11 @@ func (application *app) runImageRemove(nodeID string, args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will remove image %q on node %q.", fs.Arg(0), nodeID), yes); err != nil {
 		return err
 	}
-	response, err := application.client.dockerCommands.RemoveImage(application.ctx, newRequest(&controllerv1.RemoveImageRequest{NodeId: nodeID, ImageId: fs.Arg(0), Force: *force}))
+	response, err := application.client.dockerCommands.RemoveImage(application.ctx, &controllerv1.RemoveImageRequest{NodeId: nodeID, ImageId: fs.Arg(0), Force: *force})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func parseDockerResourceListFlags(name string, args []string, usage string) (string, string, bool, func() (uint32, uint32, error), error) {

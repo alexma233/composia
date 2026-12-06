@@ -3,7 +3,12 @@ import {
   type ServiceConsistency,
   type ServiceConsistencyResponse,
 } from "$lib/service-consistency";
-import { env } from "$env/dynamic/private";
+import {
+  WEB_CONTROLLER_ACCESS_TOKEN,
+  WEB_CONTROLLER_ADDR,
+  WEB_CONTROLLER_HEADERS,
+  WEB_CONTROLLER_HEADERS_FILE,
+} from "$app/env/private";
 import { readFileSync } from "node:fs";
 
 import {
@@ -360,8 +365,8 @@ export type DashboardData = {
 };
 
 export function controllerConfig() {
-  const baseUrl = env.WEB_CONTROLLER_ADDR?.trim();
-  const token = env.WEB_CONTROLLER_ACCESS_TOKEN?.trim();
+  const baseUrl = WEB_CONTROLLER_ADDR?.trim();
+  const token = WEB_CONTROLLER_ACCESS_TOKEN?.trim();
   let headers: Record<string, string>;
   try {
     headers = parseControllerHeaders();
@@ -397,8 +402,8 @@ const reservedControllerHeaderNames = new Set([
 ]);
 
 function parseControllerHeaders(): Record<string, string> {
-  const inline = env.WEB_CONTROLLER_HEADERS?.trim();
-  const file = env.WEB_CONTROLLER_HEADERS_FILE?.trim();
+  const inline = WEB_CONTROLLER_HEADERS?.trim();
+  const file = WEB_CONTROLLER_HEADERS_FILE?.trim();
   if (inline && file) {
     throw new Error(
       "Set only one of WEB_CONTROLLER_HEADERS or WEB_CONTROLLER_HEADERS_FILE.",

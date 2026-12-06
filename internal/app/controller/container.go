@@ -3,15 +3,14 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
@@ -29,14 +28,14 @@ type dockerCommandServer struct {
 	logManager    *containerLogTunnelManager
 }
 
-func (server *dockerCommandServer) RunContainerAction(ctx context.Context, req *connect.Request[controllerv1.RunContainerActionRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id, container_id, and action are required"))
+func (server *dockerCommandServer) RunContainerAction(ctx context.Context, req *controllerv1.RunContainerActionRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id, container_id, and action are required")
 	}
 
 	var taskType task.Type
 	var action string
-	switch req.Msg.GetAction() {
+	switch req.GetAction() {
 	case controllerv1.ContainerAction_CONTAINER_ACTION_START:
 		taskType = task.TypeDockerStart
 		action = dockerActionStart
@@ -47,91 +46,91 @@ func (server *dockerCommandServer) RunContainerAction(ctx context.Context, req *
 		taskType = task.TypeDockerRestart
 		action = dockerActionRestart
 	default:
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("action is required"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "action is required")
 	}
 
-	record, err := server.createContainerTask(ctx, req.Header(), req.Msg.GetNodeId(), req.Msg.GetContainerId(), taskType, map[string]any{dockerParamAction: action, dockerParamResource: dockerResourceContainer, dockerParamID: req.Msg.GetContainerId()})
+	record, err := server.createContainerTask(ctx, req.GetNodeId(), req.GetContainerId(), taskType, map[string]any{dockerParamAction: action, dockerParamResource: dockerResourceContainer, dockerParamID: req.GetContainerId()})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(record)), nil
+	return taskActionResponse(record), nil
 }
 
-func (server *dockerCommandServer) RemoveContainer(ctx context.Context, req *connect.Request[controllerv1.RemoveContainerRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and container_id are required"))
+func (server *dockerCommandServer) RemoveContainer(ctx context.Context, req *controllerv1.RemoveContainerRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
 
-	record, err := server.createContainerTask(ctx, req.Header(), req.Msg.GetNodeId(), req.Msg.GetContainerId(), task.TypeDockerRemoveContainer, map[string]any{
+	record, err := server.createContainerTask(ctx, req.GetNodeId(), req.GetContainerId(), task.TypeDockerRemoveContainer, map[string]any{
 		dockerParamAction:   dockerActionRemove,
 		dockerParamResource: dockerResourceContainer,
-		dockerParamID:       req.Msg.GetContainerId(),
-		"force":             req.Msg.GetForce(),
-		"remove_volumes":    req.Msg.GetRemoveVolumes(),
+		dockerParamID:       req.GetContainerId(),
+		"force":             req.GetForce(),
+		"remove_volumes":    req.GetRemoveVolumes(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(record)), nil
+	return taskActionResponse(record), nil
 }
 
-func (server *dockerCommandServer) RemoveNetwork(ctx context.Context, req *connect.Request[controllerv1.RemoveNetworkRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetNetworkId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and network_id are required"))
+func (server *dockerCommandServer) RemoveNetwork(ctx context.Context, req *controllerv1.RemoveNetworkRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetNetworkId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and network_id are required")
 	}
 
-	record, err := server.createNodeDockerTask(ctx, req.Header(), req.Msg.GetNodeId(), task.TypeDockerRemoveNetwork, map[string]any{
+	record, err := server.createNodeDockerTask(ctx, req.GetNodeId(), task.TypeDockerRemoveNetwork, map[string]any{
 		dockerParamAction:   dockerActionRemove,
 		dockerParamResource: dockerResourceNetwork,
-		dockerParamID:       req.Msg.GetNetworkId(),
+		dockerParamID:       req.GetNetworkId(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(record)), nil
+	return taskActionResponse(record), nil
 }
 
-func (server *dockerCommandServer) RemoveVolume(ctx context.Context, req *connect.Request[controllerv1.RemoveVolumeRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetVolumeName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and volume_name are required"))
+func (server *dockerCommandServer) RemoveVolume(ctx context.Context, req *controllerv1.RemoveVolumeRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetVolumeName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and volume_name are required")
 	}
 
-	record, err := server.createNodeDockerTask(ctx, req.Header(), req.Msg.GetNodeId(), task.TypeDockerRemoveVolume, map[string]any{
+	record, err := server.createNodeDockerTask(ctx, req.GetNodeId(), task.TypeDockerRemoveVolume, map[string]any{
 		dockerParamAction:   dockerActionRemove,
 		dockerParamResource: dockerResourceVolume,
-		dockerParamID:       req.Msg.GetVolumeName(),
+		dockerParamID:       req.GetVolumeName(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(record)), nil
+	return taskActionResponse(record), nil
 }
 
-func (server *dockerCommandServer) RemoveImage(ctx context.Context, req *connect.Request[controllerv1.RemoveImageRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetImageId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and image_id are required"))
+func (server *dockerCommandServer) RemoveImage(ctx context.Context, req *controllerv1.RemoveImageRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetImageId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and image_id are required")
 	}
 
-	record, err := server.createNodeDockerTask(ctx, req.Header(), req.Msg.GetNodeId(), task.TypeDockerRemoveImage, map[string]any{
+	record, err := server.createNodeDockerTask(ctx, req.GetNodeId(), task.TypeDockerRemoveImage, map[string]any{
 		dockerParamAction:   dockerActionRemove,
 		dockerParamResource: dockerResourceImage,
-		dockerParamID:       req.Msg.GetImageId(),
-		"force":             req.Msg.GetForce(),
+		dockerParamID:       req.GetImageId(),
+		"force":             req.GetForce(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(record)), nil
+	return taskActionResponse(record), nil
 }
 
-func (server *dockerCommandServer) GetContainerLogs(ctx context.Context, req *connect.Request[controllerv1.GetContainerLogsRequest], stream *connect.ServerStream[controllerv1.GetContainerLogsResponse]) error {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetContainerId() == "" {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and container_id are required"))
+func (server *dockerCommandServer) GetContainerLogs(ctx context.Context, req *controllerv1.GetContainerLogsRequest, stream controllerv1connect.DockerCommandServiceGetContainerLogsServerStream) error {
+	if req == nil || req.GetNodeId() == "" || req.GetContainerId() == "" {
+		return connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
-	if err := validateNodeForDockerQuery(ctx, server.db, server.cfg, req.Msg.GetNodeId()); err != nil {
+	if err := validateNodeForDockerQuery(ctx, server.db, server.cfg, req.GetNodeId()); err != nil {
 		return err
 	}
-	session, err := server.openContainerLogSession(req.Msg.GetNodeId(), req.Msg.GetContainerId(), req.Msg.GetTail(), req.Msg.GetTimestamps())
+	session, err := server.openContainerLogSession(req.GetNodeId(), req.GetContainerId(), req.GetTail(), req.GetTimestamps())
 	if err != nil {
 		return err
 	}
@@ -162,23 +161,23 @@ func (server *dockerCommandServer) GetContainerLogs(ctx context.Context, req *co
 	}
 }
 
-func (server *dockerCommandServer) createContainerTask(ctx context.Context, header http.Header, nodeID, containerID string, taskType task.Type, params map[string]any) (task.Record, error) {
+func (server *dockerCommandServer) createContainerTask(ctx context.Context, nodeID, containerID string, taskType task.Type, params map[string]any) (task.Record, error) {
 	if nodeID == "" || containerID == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and container_id are required"))
+		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
 	if err := validateTaskTargetNode(ctx, server.db, server.cfg, nodeID, taskType); err != nil {
 		return task.Record{}, err
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("marshal params: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("marshal params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
 	createdTask, err := server.db.CreateTask(ctx, task.Record{
 		TaskID:      taskID,
 		Type:        taskType,
-		Source:      requestTaskSource(header),
+		Source:      requestTaskSource(ctx),
 		TriggeredBy: triggeredBy,
 		NodeID:      nodeID,
 		Status:      task.StatusPending,
@@ -186,32 +185,32 @@ func (server *dockerCommandServer) createContainerTask(ctx context.Context, head
 		LogPath:     filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
 	})
 	if err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, err)
+		return task.Record{}, rpcError(connect.CodeInternal, err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(server.taskQueue)
 	return createdTask, nil
 }
 
-func (server *dockerCommandServer) createNodeDockerTask(ctx context.Context, header http.Header, nodeID string, taskType task.Type, params map[string]any) (task.Record, error) {
+func (server *dockerCommandServer) createNodeDockerTask(ctx context.Context, nodeID string, taskType task.Type, params map[string]any) (task.Record, error) {
 	if nodeID == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	if err := validateTaskTargetNode(ctx, server.db, server.cfg, nodeID, taskType); err != nil {
 		return task.Record{}, err
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("marshal params: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("marshal params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
 	createdTask, err := server.db.CreateTask(ctx, task.Record{
 		TaskID:      taskID,
 		Type:        taskType,
-		Source:      requestTaskSource(header),
+		Source:      requestTaskSource(ctx),
 		TriggeredBy: triggeredBy,
 		NodeID:      nodeID,
 		Status:      task.StatusPending,
@@ -219,10 +218,10 @@ func (server *dockerCommandServer) createNodeDockerTask(ctx context.Context, hea
 		LogPath:     filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
 	})
 	if err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, err)
+		return task.Record{}, rpcError(connect.CodeInternal, err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(server.taskQueue)
 	return createdTask, nil

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto, invalidate } from '$app/navigation';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -75,7 +75,7 @@
   let totalPages = $derived(
     data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
   );
-  let currentPath = $derived($page.url.pathname);
+  let currentPath = $derived(page.url.pathname);
 
   $effect(() => {
     refreshing = false;
@@ -102,9 +102,8 @@
 
     refreshing = true;
     void goto(pageUrl(currentPage, debouncedSearchQuery, sortField, sortDirection), {
-      keepFocus: true,
-      noScroll: true,
-      replaceState:
+      reset: false,
+      replace:
         debouncedSearchQuery !== data.search ||
         sortField !== data.sortBy ||
         sortDirection !== data.sortDirection,

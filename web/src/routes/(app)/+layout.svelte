@@ -1,7 +1,6 @@
 <script lang="ts">
   import { afterNavigate } from "$app/navigation";
-  import { navigating } from "$app/state";
-  import { page } from "$app/stores";
+  import { navigating, page } from "$app/state";
   import type { Snippet } from "svelte";
 
   import type { LayoutData } from "./$types";
@@ -30,7 +29,7 @@
   const messages = getMessages();
   let capabilities = $state<Awaited<LayoutData["capabilities"]>>(null);
   let capabilitiesResolved = $state(false);
-  let pathname = $derived(String($page.url.pathname));
+  let pathname = $derived(String(page.url.pathname));
   let currentUser = $derived(
     ((data as LayoutData & { user?: LayoutUser | null }).user ??
       null) as LayoutUser | null,
@@ -132,7 +131,7 @@
                 : undefined}
               class={cn(
                 "nav-pill",
-                isActive(link.href, $page.url.pathname)
+                isActive(link.href, page.url.pathname)
                   ? "nav-pill-active"
                   : "nav-pill-inactive",
               )}

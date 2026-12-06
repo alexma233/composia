@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
@@ -21,53 +21,53 @@ import (
 	"github.com/google/uuid"
 )
 
-func (server *serviceCommandServer) MigrateService(ctx context.Context, req *connect.Request[controllerv1.MigrateServiceRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetServiceName() == "" || req.Msg.GetSourceNodeId() == "" || req.Msg.GetTargetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("service_name, source_node_id, and target_node_id are required"))
+func (server *serviceCommandServer) MigrateService(ctx context.Context, req *controllerv1.MigrateServiceRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetServiceName() == "" || req.GetSourceNodeId() == "" || req.GetTargetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name, source_node_id, and target_node_id are required")
 	}
-	if req.Msg.GetSourceNodeId() == req.Msg.GetTargetNodeId() {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("source_node_id and target_node_id must differ"))
+	if req.GetSourceNodeId() == req.GetTargetNodeId() {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "source_node_id and target_node_id must differ")
 	}
 
-	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.Msg.GetServiceName())
+	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	if !slices.Contains(service.TargetNodes, req.Msg.GetSourceNodeId()) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service %q is not declared on source node %q", service.Name, req.Msg.GetSourceNodeId()))
+	if !slices.Contains(service.TargetNodes, req.GetSourceNodeId()) {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q is not declared on source node %q", service.Name, req.GetSourceNodeId())
 	}
-	if slices.Contains(service.TargetNodes, req.Msg.GetTargetNodeId()) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service %q is already declared on target node %q", service.Name, req.Msg.GetTargetNodeId()))
+	if slices.Contains(service.TargetNodes, req.GetTargetNodeId()) {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q is already declared on target node %q", service.Name, req.GetTargetNodeId())
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.Msg.GetSourceNodeId(), task.TypeBackup); err != nil {
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetSourceNodeId(), task.TypeBackup); err != nil {
 		return nil, err
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.Msg.GetTargetNodeId(), task.TypeRestore); err != nil {
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetTargetNodeId(), task.TypeRestore); err != nil {
 		return nil, err
 	}
 	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 	}
 	paramsJSON, err := json.Marshal(serviceTaskParams{
 		ServiceDir:   serviceDir,
 		DataNames:    enabledMigrateDataNames(service),
-		SourceNodeID: req.Msg.GetSourceNodeId(),
-		TargetNodeID: req.Msg.GetTargetNodeId(),
+		SourceNodeID: req.GetSourceNodeId(),
+		TargetNodeID: req.GetTargetNodeId(),
 	})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("encode migrate task params: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("encode migrate task params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
 	createdTask, err := server.db.CreateTaskWithConstraints(ctx, task.Record{
 		TaskID:       taskID,
 		Type:         task.TypeMigrate,
-		Source:       requestTaskSource(req.Header()),
+		Source:       requestTaskSource(ctx),
 		TriggeredBy:  triggeredBy,
 		ServiceName:  service.Name,
 		Status:       task.StatusPending,
@@ -77,23 +77,23 @@ func (server *serviceCommandServer) MigrateService(ctx context.Context, req *con
 	}, store.TaskAdmissionConstraints{
 		RequireInactiveService: true,
 		RequireInactiveServiceInstances: []store.ServiceInstanceTarget{
-			{ServiceName: service.Name, NodeID: req.Msg.GetSourceNodeId()},
-			{ServiceName: service.Name, NodeID: req.Msg.GetTargetNodeId()},
+			{ServiceName: service.Name, NodeID: req.GetSourceNodeId()},
+			{ServiceName: service.Name, NodeID: req.GetTargetNodeId()},
 		},
 		// The target node is not declared yet, so its instance row must exist before
 		// restore/deploy child tasks can be inserted for it.
 		EnsureServiceInstances: []store.ServiceInstanceTarget{
-			{ServiceName: service.Name, NodeID: req.Msg.GetTargetNodeId()},
+			{ServiceName: service.Name, NodeID: req.GetTargetNodeId()},
 		},
 	})
 	if err != nil {
 		return nil, connectTaskAdmissionError(err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(taskActionResponse(createdTask)), nil
+	return taskActionResponse(createdTask), nil
 }
 
 func enabledMigrateDataNames(service repo.Service) []string {
@@ -303,7 +303,7 @@ func createRestoreTask(ctx context.Context, db *store.DB, cfg *config.Controller
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("encode restore task params: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode restore task params: %w", err))
 	}
 	taskID := uuid.NewString()
 	createdTask, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{TaskID: taskID, Type: task.TypeRestore, Source: source, ServiceName: serviceName, NodeID: nodeID, Status: task.StatusPending, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log")})
@@ -311,7 +311,7 @@ func createRestoreTask(ctx context.Context, db *store.DB, cfg *config.Controller
 		return task.Record{}, connectTaskAdmissionError(err)
 	}
 	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, connect.NewError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	return createdTask, nil
 }

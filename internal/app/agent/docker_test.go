@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
@@ -175,7 +175,7 @@ func TestDockerQueryErrorCode(t *testing.T) {
 	for code, want := range tests {
 		t.Run(code.String(), func(t *testing.T) {
 			t.Parallel()
-			if got := dockerQueryErrorCode(connect.NewError(code, nil)); got != want {
+			if got := dockerQueryErrorCode(connect.NewError(code, "")); got != want {
 				t.Fatalf("dockerQueryErrorCode = %q, want %q", got, want)
 			}
 		})

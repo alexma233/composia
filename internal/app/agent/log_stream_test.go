@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 )
@@ -19,14 +20,25 @@ func TestTaskLogUploaderReconnectsAndResendsUnconfirmedLogs(t *testing.T) {
 
 	server := &logUploadTestServer{}
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewAgentReportServiceHandler(server)
-	mux.Handle(path, handler)
+	rpcServer := connect.NewServer()
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, server)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	client := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL)
+	firstOpen := true
+	failFirstOpen := func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			if firstOpen {
+				firstOpen = false
+				return nil, connect.NewError(connect.CodeUnavailable, "stream unavailable")
+			}
+			return next(ctx, spec)
+		}
+	}
+	client := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), failFirstOpen))
 	uploader := newTaskLogUploader(client, "task-1")
 
 	if err := uploader.Upload(context.Background(), "one\n"); err != nil {
@@ -53,14 +65,15 @@ func TestTaskLogUploaderTimesOutBlockedAck(t *testing.T) {
 	receivedSeq := make(chan uint64, 1)
 	server := &logUploadTestServer{blockAck: true, receivedSeq: receivedSeq}
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewAgentReportServiceHandler(server)
-	mux.Handle(path, handler)
+	rpcServer := connect.NewServer()
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, server)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	client := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL)
+	client := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0))))
 	uploader := newTaskLogUploaderWithTimeout(client, "task-1", 5*time.Second)
 	errCh := make(chan error, 1)
 	go func() {
@@ -100,14 +113,15 @@ func TestTaskLogUploaderRenegotiatesControllerSequence(t *testing.T) {
 	t.Parallel()
 	server := &logUploadTestServer{}
 	mux := http.NewServeMux()
-	path, handler := agentv1connect.NewAgentReportServiceHandler(server)
-	mux.Handle(path, handler)
+	rpcServer := connect.NewServer()
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, server)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	client := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL)
+	client := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0))))
 	uploader := newTaskLogUploader(client, "task-1")
 	uploader.lastConfirmedSeq = 5
 	uploader.nextSeq = 6
@@ -132,7 +146,7 @@ type logUploadTestServer struct {
 	contents         string
 }
 
-func (server *logUploadTestServer) UploadTaskLogs(ctx context.Context, stream *connect.BidiStream[agentv1.UploadTaskLogsRequest, agentv1.UploadTaskLogsResponse]) error {
+func (server *logUploadTestServer) UploadTaskLogs(ctx context.Context, stream agentv1connect.AgentReportServiceUploadTaskLogsServerStream) error {
 	server.streamCount++
 	for {
 		message, err := stream.Receive()
@@ -166,22 +180,22 @@ func (server *logUploadTestServer) UploadTaskLogs(ctx context.Context, stream *c
 	}
 }
 
-func (server *logUploadTestServer) Heartbeat(context.Context, *connect.Request[agentv1.HeartbeatRequest]) (*connect.Response[agentv1.HeartbeatResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *logUploadTestServer) Heartbeat(context.Context, *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportTaskState(context.Context, *connect.Request[agentv1.ReportTaskStateRequest]) (*connect.Response[agentv1.ReportTaskStateResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *logUploadTestServer) ReportTaskState(context.Context, *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportTaskStepState(context.Context, *connect.Request[agentv1.ReportTaskStepStateRequest]) (*connect.Response[agentv1.ReportTaskStepStateResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *logUploadTestServer) ReportTaskStepState(context.Context, *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportBackupResult(context.Context, *connect.Request[agentv1.ReportBackupResultRequest]) (*connect.Response[agentv1.ReportBackupResultResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *logUploadTestServer) ReportBackupResult(context.Context, *agentv1.ReportBackupResultRequest) (*agentv1.ReportBackupResultResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportServiceInstanceStatus(context.Context, *connect.Request[agentv1.ReportServiceInstanceStatusRequest]) (*connect.Response[agentv1.ReportServiceInstanceStatusResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *logUploadTestServer) ReportServiceInstanceStatus(context.Context, *agentv1.ReportServiceInstanceStatusRequest) (*agentv1.ReportServiceInstanceStatusResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }

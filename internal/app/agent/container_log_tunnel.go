@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 )
@@ -58,7 +57,10 @@ func (tunnel *containerLogTunnelClient) run(ctx context.Context) {
 func (tunnel *containerLogTunnelClient) runStream(ctx context.Context) error {
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stream := tunnel.client.OpenContainerLogTunnel(streamCtx)
+	stream, err := tunnel.client.OpenContainerLogTunnel(streamCtx)
+	if err != nil {
+		return err
+	}
 	sendCh := make(chan *agentv1.OpenContainerLogTunnelRequest, 256)
 	recvCh := make(chan *agentv1.OpenContainerLogTunnelResponse)
 	errCh := make(chan error, 2)
@@ -66,7 +68,7 @@ func (tunnel *containerLogTunnelClient) runStream(ctx context.Context) error {
 	sessions := &runningContainerLogSessions{sessions: make(map[string]*runningContainerLogSession)}
 	defer func() {
 		cancel()
-		_ = stream.CloseRequest()
+		_ = stream.CloseSend()
 		wg.Wait()
 	}()
 	defer sessions.cancelAll()
@@ -104,7 +106,7 @@ func (tunnel *containerLogTunnelClient) runStream(ctx context.Context) error {
 	}
 }
 
-func (tunnel *containerLogTunnelClient) sendLoop(ctx context.Context, stream *connect.BidiStreamForClient[agentv1.OpenContainerLogTunnelRequest, agentv1.OpenContainerLogTunnelResponse], sendCh <-chan *agentv1.OpenContainerLogTunnelRequest, errCh chan<- error) {
+func (tunnel *containerLogTunnelClient) sendLoop(ctx context.Context, stream agentv1connect.AgentReportServiceOpenContainerLogTunnelClientStream, sendCh <-chan *agentv1.OpenContainerLogTunnelRequest, errCh chan<- error) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -121,7 +123,7 @@ func (tunnel *containerLogTunnelClient) sendLoop(ctx context.Context, stream *co
 	}
 }
 
-func (tunnel *containerLogTunnelClient) receiveLoop(ctx context.Context, stream *connect.BidiStreamForClient[agentv1.OpenContainerLogTunnelRequest, agentv1.OpenContainerLogTunnelResponse], recvCh chan<- *agentv1.OpenContainerLogTunnelResponse, errCh chan<- error) {
+func (tunnel *containerLogTunnelClient) receiveLoop(ctx context.Context, stream agentv1connect.AgentReportServiceOpenContainerLogTunnelClientStream, recvCh chan<- *agentv1.OpenContainerLogTunnelResponse, errCh chan<- error) {
 	defer close(recvCh)
 	for {
 		message, err := stream.Receive()

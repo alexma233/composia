@@ -11,7 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -25,16 +26,16 @@ type imageCheckManifestServer struct {
 	manifest *agentv1.GetServiceManifestResponse
 }
 
-func (server imageCheckManifestServer) GetServiceBundle(context.Context, *connect.Request[agentv1.GetServiceBundleRequest], *connect.ServerStream[agentv1.GetServiceBundleResponse]) error {
+func (server imageCheckManifestServer) GetServiceBundle(context.Context, *agentv1.GetServiceBundleRequest, agentv1connect.BundleServiceGetServiceBundleServerStream) error {
 	server.t.Error("image check must not download a bundle")
 	return errors.New("unexpected bundle download")
 }
 
-func (server imageCheckManifestServer) GetServiceManifest(_ context.Context, req *connect.Request[agentv1.GetServiceManifestRequest]) (*connect.Response[agentv1.GetServiceManifestResponse], error) {
-	if req.Msg.GetTaskId() != "task-image-check" {
+func (server imageCheckManifestServer) GetServiceManifest(_ context.Context, req *agentv1.GetServiceManifestRequest) (*agentv1.GetServiceManifestResponse, error) {
+	if req.GetTaskId() != "task-image-check" {
 		return nil, errors.New("unexpected task")
 	}
-	return connect.NewResponse(server.manifest), nil
+	return server.manifest, nil
 }
 
 type imageCheckReportServer struct {
@@ -44,25 +45,25 @@ type imageCheckReportServer struct {
 	checks      []*agentv1.ServiceImageUpdateCheck
 }
 
-func (server *imageCheckReportServer) ReportServiceImageStates(_ context.Context, req *connect.Request[agentv1.ReportServiceImageStatesRequest]) (*connect.Response[agentv1.ReportServiceImageStatesResponse], error) {
+func (server *imageCheckReportServer) ReportServiceImageStates(_ context.Context, req *agentv1.ReportServiceImageStatesRequest) (*agentv1.ReportServiceImageStatesResponse, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.images = req.Msg.GetImages()
-	return connect.NewResponse(&agentv1.ReportServiceImageStatesResponse{}), nil
+	server.images = req.GetImages()
+	return &agentv1.ReportServiceImageStatesResponse{}, nil
 }
 
-func (server *imageCheckReportServer) ReportServiceConsistencyCheck(_ context.Context, req *connect.Request[agentv1.ReportServiceConsistencyCheckRequest]) (*connect.Response[agentv1.ReportServiceConsistencyCheckResponse], error) {
+func (server *imageCheckReportServer) ReportServiceConsistencyCheck(_ context.Context, req *agentv1.ReportServiceConsistencyCheckRequest) (*agentv1.ReportServiceConsistencyCheckResponse, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.consistency = append(server.consistency, req.Msg)
-	return connect.NewResponse(&agentv1.ReportServiceConsistencyCheckResponse{}), nil
+	server.consistency = append(server.consistency, req)
+	return &agentv1.ReportServiceConsistencyCheckResponse{}, nil
 }
 
-func (server *imageCheckReportServer) ReportServiceImageUpdateChecks(_ context.Context, req *connect.Request[agentv1.ReportServiceImageUpdateChecksRequest]) (*connect.Response[agentv1.ReportServiceImageUpdateChecksResponse], error) {
+func (server *imageCheckReportServer) ReportServiceImageUpdateChecks(_ context.Context, req *agentv1.ReportServiceImageUpdateChecksRequest) (*agentv1.ReportServiceImageUpdateChecksResponse, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.checks = req.Msg.GetChecks()
-	return connect.NewResponse(&agentv1.ReportServiceImageUpdateChecksResponse{}), nil
+	server.checks = req.GetChecks()
+	return &agentv1.ReportServiceImageUpdateChecksResponse{}, nil
 }
 
 func TestExecuteImageCheckTaskIsReadOnly(t *testing.T) {
@@ -140,20 +141,22 @@ esac
 				return agentTestMainNodeID, nil
 			})
 			bundleMux := http.NewServeMux()
-			bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(imageCheckManifestServer{t: t, manifest: manifest}, connect.WithInterceptors(interceptor))
-			bundleMux.Handle(bundlePath, bundleHandler)
+			rpcBundleServer := connect.NewServer(interceptor)
+			agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, imageCheckManifestServer{t: t, manifest: manifest})
+			connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 			bundleHTTPServer := httptest.NewServer(bundleMux)
 			defer bundleHTTPServer.Close()
 			reportServer := &imageCheckReportServer{}
 			reportMux := http.NewServeMux()
-			reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(interceptor))
-			reportMux.Handle(reportPath, reportHandler)
+			rpcReportServer := connect.NewServer(interceptor)
+			agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+			connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 			reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 			reportHTTPServer.EnableHTTP2 = true
 			reportHTTPServer.StartTLS()
 			defer reportHTTPServer.Close()
-			bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-			reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
+			bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
+			reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 			logUploader := newTaskLogUploader(reportClient, "task-image-check")
 			defer func() { _ = logUploader.Close() }()
 			pulledTask := &agentv1.AgentTask{TaskId: "task-image-check", Type: protoAgentTaskType(task.TypeImageCheck), ServiceName: "demo", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "demo"}

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -29,14 +29,14 @@ type serviceQueryServer struct {
 	repoMu           *sync.Mutex
 }
 
-func (server *serviceQueryServer) ListServices(ctx context.Context, req *connect.Request[controllerv1.ListServicesRequest]) (*connect.Response[controllerv1.ListServicesResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &controllerv1.ListServicesRequest{}
+func (server *serviceQueryServer) ListServices(ctx context.Context, req *controllerv1.ListServicesRequest) (*controllerv1.ListServicesResponse, error) {
+	if req == nil {
+		req = &controllerv1.ListServicesRequest{}
 	}
 
-	services, totalCount, err := server.db.ListDeclaredServices(ctx, req.Msg.GetRuntimeStatus(), req.Msg.GetPage(), req.Msg.GetPageSize())
+	services, totalCount, err := server.db.ListDeclaredServices(ctx, req.GetRuntimeStatus(), req.GetPage(), req.GetPageSize())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	response := &controllerv1.ListServicesResponse{
@@ -55,39 +55,39 @@ func (server *serviceQueryServer) ListServices(ctx context.Context, req *connect
 		})
 	}
 
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *serviceQueryServer) ListServiceWorkspaces(ctx context.Context, _ *connect.Request[controllerv1.ListServiceWorkspacesRequest]) (*connect.Response[controllerv1.ListServiceWorkspacesResponse], error) {
+func (server *serviceQueryServer) ListServiceWorkspaces(ctx context.Context, _ *controllerv1.ListServiceWorkspacesRequest) (*controllerv1.ListServiceWorkspacesResponse, error) {
 	workspaces, err := server.listServiceWorkspaceSummaries(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&controllerv1.ListServiceWorkspacesResponse{Workspaces: workspaces}), nil
+	return &controllerv1.ListServiceWorkspacesResponse{Workspaces: workspaces}, nil
 }
 
-func (server *serviceQueryServer) GetService(ctx context.Context, req *connect.Request[controllerv1.GetServiceRequest]) (*connect.Response[controllerv1.GetServiceResponse], error) {
-	if req.Msg == nil || req.Msg.GetServiceName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("service_name is required"))
+func (server *serviceQueryServer) GetService(ctx context.Context, req *controllerv1.GetServiceRequest) (*controllerv1.GetServiceResponse, error) {
+	if req == nil || req.GetServiceName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
-	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.Msg.GetServiceName())
+	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
 	snapshot, err := server.db.GetServiceSnapshot(ctx, service.Name)
 	if err != nil {
 		if errors.Is(err, store.ErrServiceNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	instances, err := server.db.ListServiceInstances(ctx, service.Name)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	snapshotByNodeID, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.GetServiceResponse{
 		Name:          service.Name,
@@ -100,34 +100,34 @@ func (server *serviceQueryServer) GetService(ctx context.Context, req *connect.R
 		Actions:       buildServiceActionCapabilities(server.cfg, server.availableNodeIDs, snapshotByNodeID, service),
 	}
 	for _, instance := range instances {
-		if !req.Msg.GetIncludeContainers() {
+		if !req.GetIncludeContainers() {
 			response.Instances = append(response.Instances, serviceInstanceDetailMessage(instance, nil))
 			continue
 		}
-		detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance, requestTaskSource(req.Header()))
+		detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
 		if err != nil {
 			return nil, err
 		}
 		response.Instances = append(response.Instances, detail)
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *serviceQueryServer) GetServiceWorkspace(ctx context.Context, req *connect.Request[controllerv1.GetServiceWorkspaceRequest]) (*connect.Response[controllerv1.GetServiceWorkspaceResponse], error) {
-	if req.Msg == nil || strings.TrimSpace(req.Msg.GetFolder()) == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("folder is required"))
+func (server *serviceQueryServer) GetServiceWorkspace(ctx context.Context, req *controllerv1.GetServiceWorkspaceRequest) (*controllerv1.GetServiceWorkspaceResponse, error) {
+	if req == nil || strings.TrimSpace(req.GetFolder()) == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "folder is required")
 	}
 	workspaces, err := server.listServiceWorkspaceSummaries(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	folder := filepath.ToSlash(strings.TrimSpace(req.Msg.GetFolder()))
+	folder := filepath.ToSlash(strings.TrimSpace(req.GetFolder()))
 	for _, workspace := range workspaces {
 		if workspace.GetFolder() == folder {
-			return connect.NewResponse(&controllerv1.GetServiceWorkspaceResponse{Workspace: workspace}), nil
+			return &controllerv1.GetServiceWorkspaceResponse{Workspace: workspace}, nil
 		}
 	}
-	return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("service folder %q not found", folder))
+	return nil, connect.Errorf(connect.CodeNotFound, "service folder %q not found", folder)
 }
 
 func (server *serviceQueryServer) listServiceWorkspaceSummaries(ctx context.Context) ([]*controllerv1.ServiceWorkspaceSummary, error) {
@@ -227,24 +227,24 @@ func normalizeWorkspaceNodeIDs(nodeIDs []string) []string {
 	return normalized
 }
 
-func (server *serviceQueryServer) GetServiceImageUpdateChecks(ctx context.Context, req *connect.Request[controllerv1.GetServiceImageUpdateChecksRequest]) (*connect.Response[controllerv1.GetServiceImageUpdateChecksResponse], error) {
-	if req.Msg == nil || req.Msg.GetServiceName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("service_name is required"))
+func (server *serviceQueryServer) GetServiceImageUpdateChecks(ctx context.Context, req *controllerv1.GetServiceImageUpdateChecksRequest) (*controllerv1.GetServiceImageUpdateChecksResponse, error) {
+	if req == nil || req.GetServiceName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
-	nodeID := req.Msg.GetNodeId()
+	nodeID := req.GetNodeId()
 	if nodeID == "" {
-		service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.Msg.GetServiceName())
+		service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
 		if err != nil {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
 		if len(service.TargetNodes) == 0 {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service %q does not have any target nodes", service.Name))
+			return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not have any target nodes", service.Name)
 		}
 		nodeID = service.TargetNodes[0]
 	}
-	checks, err := server.db.LatestServiceImageUpdateChecks(ctx, req.Msg.GetServiceName(), nodeID)
+	checks, err := server.db.LatestServiceImageUpdateChecks(ctx, req.GetServiceName(), nodeID)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.GetServiceImageUpdateChecksResponse{Checks: make([]*controllerv1.ServiceImageUpdateCheckSummary, 0, len(checks))}
 	for _, check := range checks {
@@ -274,5 +274,5 @@ func (server *serviceQueryServer) GetServiceImageUpdateChecks(ctx context.Contex
 			CheckedAt:       checkedAt,
 		})
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }

@@ -5,327 +5,405 @@
 package controllerv1connect
 
 import (
-	connect "connectrpc.com/connect"
+	connect "connectrpc.com/connect/v2"
 	context "context"
-	errors "errors"
 	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	http "net/http"
-	strings "strings"
+	sync "sync"
 )
-
-// This is a compile-time assertion to ensure that this generated file and the connect package are
-// compatible. If you get a compiler error that this constant is not defined, this code was
-// generated with a version of connect newer than the one compiled into your binary. You can fix the
-// problem by either regenerating this code with an older version of connect or updating the connect
-// version compiled into your binary.
-const _ = connect.IsAtLeastVersion1_13_0
 
 const (
 	// DockerCommandServiceName is the fully-qualified name of the DockerCommandService service.
 	DockerCommandServiceName = "composia.controller.v1.DockerCommandService"
 )
 
-// These constants are the fully-qualified names of the RPCs defined in this package. They're
-// exposed at runtime as Spec.Procedure and as the final two segments of the HTTP route.
+// These constants are the procedure names of the RPCs defined in this package. They're exposed at
+// runtime as Spec.Procedure and as the final two segments of the HTTP route.
 //
 // Note that these are different from the fully-qualified method names used by
 // google.golang.org/protobuf/reflect/protoreflect. To convert from these constants to
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// DockerCommandServiceRunContainerActionProcedure is the fully-qualified name of the
+	// DockerCommandServiceRunContainerActionProcedure is the procedure name of the
 	// DockerCommandService's RunContainerAction RPC.
 	DockerCommandServiceRunContainerActionProcedure = "/composia.controller.v1.DockerCommandService/RunContainerAction"
-	// DockerCommandServiceRemoveContainerProcedure is the fully-qualified name of the
-	// DockerCommandService's RemoveContainer RPC.
+	// DockerCommandServiceRemoveContainerProcedure is the procedure name of the DockerCommandService's
+	// RemoveContainer RPC.
 	DockerCommandServiceRemoveContainerProcedure = "/composia.controller.v1.DockerCommandService/RemoveContainer"
-	// DockerCommandServiceGetContainerLogsProcedure is the fully-qualified name of the
-	// DockerCommandService's GetContainerLogs RPC.
+	// DockerCommandServiceGetContainerLogsProcedure is the procedure name of the DockerCommandService's
+	// GetContainerLogs RPC.
 	DockerCommandServiceGetContainerLogsProcedure = "/composia.controller.v1.DockerCommandService/GetContainerLogs"
-	// DockerCommandServiceOpenContainerExecProcedure is the fully-qualified name of the
+	// DockerCommandServiceOpenContainerExecProcedure is the procedure name of the
 	// DockerCommandService's OpenContainerExec RPC.
 	DockerCommandServiceOpenContainerExecProcedure = "/composia.controller.v1.DockerCommandService/OpenContainerExec"
-	// DockerCommandServiceRunContainerExecProcedure is the fully-qualified name of the
-	// DockerCommandService's RunContainerExec RPC.
+	// DockerCommandServiceRunContainerExecProcedure is the procedure name of the DockerCommandService's
+	// RunContainerExec RPC.
 	DockerCommandServiceRunContainerExecProcedure = "/composia.controller.v1.DockerCommandService/RunContainerExec"
-	// DockerCommandServiceRemoveNetworkProcedure is the fully-qualified name of the
-	// DockerCommandService's RemoveNetwork RPC.
+	// DockerCommandServiceRemoveNetworkProcedure is the procedure name of the DockerCommandService's
+	// RemoveNetwork RPC.
 	DockerCommandServiceRemoveNetworkProcedure = "/composia.controller.v1.DockerCommandService/RemoveNetwork"
-	// DockerCommandServiceRemoveVolumeProcedure is the fully-qualified name of the
-	// DockerCommandService's RemoveVolume RPC.
+	// DockerCommandServiceRemoveVolumeProcedure is the procedure name of the DockerCommandService's
+	// RemoveVolume RPC.
 	DockerCommandServiceRemoveVolumeProcedure = "/composia.controller.v1.DockerCommandService/RemoveVolume"
-	// DockerCommandServiceRemoveImageProcedure is the fully-qualified name of the
-	// DockerCommandService's RemoveImage RPC.
+	// DockerCommandServiceRemoveImageProcedure is the procedure name of the DockerCommandService's
+	// RemoveImage RPC.
 	DockerCommandServiceRemoveImageProcedure = "/composia.controller.v1.DockerCommandService/RemoveImage"
+)
+
+var (
+	dockerCommandServiceRunContainerActionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RunContainerAction"),
+			Procedure:  DockerCommandServiceRunContainerActionProcedure,
+		}
+	})
+	dockerCommandServiceRemoveContainerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RemoveContainer"),
+			Procedure:  DockerCommandServiceRemoveContainerProcedure,
+		}
+	})
+	dockerCommandServiceGetContainerLogsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeServer,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("GetContainerLogs"),
+			Procedure:  DockerCommandServiceGetContainerLogsProcedure,
+		}
+	})
+	dockerCommandServiceOpenContainerExecSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("OpenContainerExec"),
+			Procedure:  DockerCommandServiceOpenContainerExecProcedure,
+		}
+	})
+	dockerCommandServiceRunContainerExecSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RunContainerExec"),
+			Procedure:  DockerCommandServiceRunContainerExecProcedure,
+		}
+	})
+	dockerCommandServiceRemoveNetworkSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RemoveNetwork"),
+			Procedure:  DockerCommandServiceRemoveNetworkProcedure,
+		}
+	})
+	dockerCommandServiceRemoveVolumeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RemoveVolume"),
+			Procedure:  DockerCommandServiceRemoveVolumeProcedure,
+		}
+	})
+	dockerCommandServiceRemoveImageSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods().ByName("RemoveImage"),
+			Procedure:  DockerCommandServiceRemoveImageProcedure,
+		}
+	})
 )
 
 // DockerCommandServiceClient is a client for the composia.controller.v1.DockerCommandService
 // service.
 type DockerCommandServiceClient interface {
 	// RunContainerAction starts an async action for one container on one node.
-	RunContainerAction(context.Context, *connect.Request[v1.RunContainerActionRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error)
 	// RemoveContainer starts an async deletion for one container on one node.
-	RemoveContainer(context.Context, *connect.Request[v1.RemoveContainerRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error)
 	// GetContainerLogs streams log text for one container.
-	GetContainerLogs(context.Context, *connect.Request[v1.GetContainerLogsRequest]) (*connect.ServerStreamForClient[v1.GetContainerLogsResponse], error)
+	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest) (DockerCommandServiceGetContainerLogsClientStream, error)
 	// OpenContainerExec opens an interactive exec session for one container.
-	OpenContainerExec(context.Context, *connect.Request[v1.OpenContainerExecRequest]) (*connect.Response[v1.OpenContainerExecResponse], error)
+	OpenContainerExec(context.Context, *v1.OpenContainerExecRequest) (*v1.OpenContainerExecResponse, error)
 	// RunContainerExec runs a non-interactive exec command and returns collected output.
-	RunContainerExec(context.Context, *connect.Request[v1.RunContainerExecRequest]) (*connect.Response[v1.RunContainerExecResponse], error)
+	RunContainerExec(context.Context, *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error)
 	// RemoveNetwork starts an async deletion for one network on one node.
-	RemoveNetwork(context.Context, *connect.Request[v1.RemoveNetworkRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error)
 	// RemoveVolume starts an async deletion for one volume on one node.
-	RemoveVolume(context.Context, *connect.Request[v1.RemoveVolumeRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error)
 	// RemoveImage starts an async deletion for one image on one node.
-	RemoveImage(context.Context, *connect.Request[v1.RemoveImageRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error)
 }
 
 // NewDockerCommandServiceClient constructs a client for the
-// composia.controller.v1.DockerCommandService service. By default, it uses the Connect protocol
-// with the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To
-// use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb()
-// options.
-//
-// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
-// http://api.acme.com or https://acme.com/grpc).
-func NewDockerCommandServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) DockerCommandServiceClient {
-	baseURL = strings.TrimRight(baseURL, "/")
-	dockerCommandServiceMethods := v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods()
-	return &dockerCommandServiceClient{
-		runContainerAction: connect.NewClient[v1.RunContainerActionRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRunContainerActionProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RunContainerAction")),
-			connect.WithClientOptions(opts...),
-		),
-		removeContainer: connect.NewClient[v1.RemoveContainerRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRemoveContainerProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveContainer")),
-			connect.WithClientOptions(opts...),
-		),
-		getContainerLogs: connect.NewClient[v1.GetContainerLogsRequest, v1.GetContainerLogsResponse](
-			httpClient,
-			baseURL+DockerCommandServiceGetContainerLogsProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("GetContainerLogs")),
-			connect.WithClientOptions(opts...),
-		),
-		openContainerExec: connect.NewClient[v1.OpenContainerExecRequest, v1.OpenContainerExecResponse](
-			httpClient,
-			baseURL+DockerCommandServiceOpenContainerExecProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("OpenContainerExec")),
-			connect.WithClientOptions(opts...),
-		),
-		runContainerExec: connect.NewClient[v1.RunContainerExecRequest, v1.RunContainerExecResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRunContainerExecProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RunContainerExec")),
-			connect.WithClientOptions(opts...),
-		),
-		removeNetwork: connect.NewClient[v1.RemoveNetworkRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRemoveNetworkProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveNetwork")),
-			connect.WithClientOptions(opts...),
-		),
-		removeVolume: connect.NewClient[v1.RemoveVolumeRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRemoveVolumeProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveVolume")),
-			connect.WithClientOptions(opts...),
-		),
-		removeImage: connect.NewClient[v1.RemoveImageRequest, v1.TaskActionResponse](
-			httpClient,
-			baseURL+DockerCommandServiceRemoveImageProcedure,
-			connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveImage")),
-			connect.WithClientOptions(opts...),
-		),
+// composia.controller.v1.DockerCommandService service. Multiple service clients may share a single
+// connect.Client.
+func NewDockerCommandServiceClient(client *connect.Client) DockerCommandServiceClient {
+	return &dockerCommandServiceClient{client: client}
+}
+
+// DockerCommandServiceGetContainerLogsClientStream is the client stream for the
+// DockerCommandService's GetContainerLogs RPC.
+type DockerCommandServiceGetContainerLogsClientStream struct {
+	stream connect.ClientStream
+}
+
+// Receive returns the next response message from the server.
+func (s DockerCommandServiceGetContainerLogsClientStream) Receive() (*v1.GetContainerLogsResponse, error) {
+	var res v1.GetContainerLogsResponse
+	if err := s.stream.Receive(&res); err != nil {
+		return nil, err
 	}
+	return &res, nil
 }
 
-// dockerCommandServiceClient implements DockerCommandServiceClient.
-type dockerCommandServiceClient struct {
-	runContainerAction *connect.Client[v1.RunContainerActionRequest, v1.TaskActionResponse]
-	removeContainer    *connect.Client[v1.RemoveContainerRequest, v1.TaskActionResponse]
-	getContainerLogs   *connect.Client[v1.GetContainerLogsRequest, v1.GetContainerLogsResponse]
-	openContainerExec  *connect.Client[v1.OpenContainerExecRequest, v1.OpenContainerExecResponse]
-	runContainerExec   *connect.Client[v1.RunContainerExecRequest, v1.RunContainerExecResponse]
-	removeNetwork      *connect.Client[v1.RemoveNetworkRequest, v1.TaskActionResponse]
-	removeVolume       *connect.Client[v1.RemoveVolumeRequest, v1.TaskActionResponse]
-	removeImage        *connect.Client[v1.RemoveImageRequest, v1.TaskActionResponse]
-}
-
-// RunContainerAction calls composia.controller.v1.DockerCommandService.RunContainerAction.
-func (c *dockerCommandServiceClient) RunContainerAction(ctx context.Context, req *connect.Request[v1.RunContainerActionRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.runContainerAction.CallUnary(ctx, req)
-}
-
-// RemoveContainer calls composia.controller.v1.DockerCommandService.RemoveContainer.
-func (c *dockerCommandServiceClient) RemoveContainer(ctx context.Context, req *connect.Request[v1.RemoveContainerRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.removeContainer.CallUnary(ctx, req)
-}
-
-// GetContainerLogs calls composia.controller.v1.DockerCommandService.GetContainerLogs.
-func (c *dockerCommandServiceClient) GetContainerLogs(ctx context.Context, req *connect.Request[v1.GetContainerLogsRequest]) (*connect.ServerStreamForClient[v1.GetContainerLogsResponse], error) {
-	return c.getContainerLogs.CallServerStream(ctx, req)
-}
-
-// OpenContainerExec calls composia.controller.v1.DockerCommandService.OpenContainerExec.
-func (c *dockerCommandServiceClient) OpenContainerExec(ctx context.Context, req *connect.Request[v1.OpenContainerExecRequest]) (*connect.Response[v1.OpenContainerExecResponse], error) {
-	return c.openContainerExec.CallUnary(ctx, req)
-}
-
-// RunContainerExec calls composia.controller.v1.DockerCommandService.RunContainerExec.
-func (c *dockerCommandServiceClient) RunContainerExec(ctx context.Context, req *connect.Request[v1.RunContainerExecRequest]) (*connect.Response[v1.RunContainerExecResponse], error) {
-	return c.runContainerExec.CallUnary(ctx, req)
-}
-
-// RemoveNetwork calls composia.controller.v1.DockerCommandService.RemoveNetwork.
-func (c *dockerCommandServiceClient) RemoveNetwork(ctx context.Context, req *connect.Request[v1.RemoveNetworkRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.removeNetwork.CallUnary(ctx, req)
-}
-
-// RemoveVolume calls composia.controller.v1.DockerCommandService.RemoveVolume.
-func (c *dockerCommandServiceClient) RemoveVolume(ctx context.Context, req *connect.Request[v1.RemoveVolumeRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.removeVolume.CallUnary(ctx, req)
-}
-
-// RemoveImage calls composia.controller.v1.DockerCommandService.RemoveImage.
-func (c *dockerCommandServiceClient) RemoveImage(ctx context.Context, req *connect.Request[v1.RemoveImageRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return c.removeImage.CallUnary(ctx, req)
+// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
+// stream abandoned before io.EOF.
+func (s DockerCommandServiceGetContainerLogsClientStream) Close() error {
+	return s.stream.Close()
 }
 
 // DockerCommandServiceHandler is an implementation of the
 // composia.controller.v1.DockerCommandService service.
 type DockerCommandServiceHandler interface {
 	// RunContainerAction starts an async action for one container on one node.
-	RunContainerAction(context.Context, *connect.Request[v1.RunContainerActionRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error)
 	// RemoveContainer starts an async deletion for one container on one node.
-	RemoveContainer(context.Context, *connect.Request[v1.RemoveContainerRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error)
 	// GetContainerLogs streams log text for one container.
-	GetContainerLogs(context.Context, *connect.Request[v1.GetContainerLogsRequest], *connect.ServerStream[v1.GetContainerLogsResponse]) error
+	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest, DockerCommandServiceGetContainerLogsServerStream) error
 	// OpenContainerExec opens an interactive exec session for one container.
-	OpenContainerExec(context.Context, *connect.Request[v1.OpenContainerExecRequest]) (*connect.Response[v1.OpenContainerExecResponse], error)
+	OpenContainerExec(context.Context, *v1.OpenContainerExecRequest) (*v1.OpenContainerExecResponse, error)
 	// RunContainerExec runs a non-interactive exec command and returns collected output.
-	RunContainerExec(context.Context, *connect.Request[v1.RunContainerExecRequest]) (*connect.Response[v1.RunContainerExecResponse], error)
+	RunContainerExec(context.Context, *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error)
 	// RemoveNetwork starts an async deletion for one network on one node.
-	RemoveNetwork(context.Context, *connect.Request[v1.RemoveNetworkRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error)
 	// RemoveVolume starts an async deletion for one volume on one node.
-	RemoveVolume(context.Context, *connect.Request[v1.RemoveVolumeRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error)
 	// RemoveImage starts an async deletion for one image on one node.
-	RemoveImage(context.Context, *connect.Request[v1.RemoveImageRequest]) (*connect.Response[v1.TaskActionResponse], error)
+	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error)
 }
 
-// NewDockerCommandServiceHandler builds an HTTP handler from the service implementation. It returns
-// the path on which to mount the handler and the handler itself.
-//
-// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
-// and JSON codecs. They also support gzip compression.
-func NewDockerCommandServiceHandler(svc DockerCommandServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
-	dockerCommandServiceMethods := v1.File_proto_composia_controller_v1_container_proto.Services().ByName("DockerCommandService").Methods()
-	dockerCommandServiceRunContainerActionHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRunContainerActionProcedure,
-		svc.RunContainerAction,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RunContainerAction")),
-		connect.WithHandlerOptions(opts...),
+// RegisterDockerCommandServiceHandler registers svc as the
+// composia.controller.v1.DockerCommandService implementation on server.
+func RegisterDockerCommandServiceHandler(server *connect.Server, svc DockerCommandServiceHandler) {
+	adapter := dockerCommandServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: dockerCommandServiceRunContainerActionSpec(), Handler: adapter.runContainerAction},
+		connect.Method{Spec: dockerCommandServiceRemoveContainerSpec(), Handler: adapter.removeContainer},
+		connect.Method{Spec: dockerCommandServiceGetContainerLogsSpec(), Handler: adapter.getContainerLogs},
+		connect.Method{Spec: dockerCommandServiceOpenContainerExecSpec(), Handler: adapter.openContainerExec},
+		connect.Method{Spec: dockerCommandServiceRunContainerExecSpec(), Handler: adapter.runContainerExec},
+		connect.Method{Spec: dockerCommandServiceRemoveNetworkSpec(), Handler: adapter.removeNetwork},
+		connect.Method{Spec: dockerCommandServiceRemoveVolumeSpec(), Handler: adapter.removeVolume},
+		connect.Method{Spec: dockerCommandServiceRemoveImageSpec(), Handler: adapter.removeImage},
 	)
-	dockerCommandServiceRemoveContainerHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRemoveContainerProcedure,
-		svc.RemoveContainer,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveContainer")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceGetContainerLogsHandler := connect.NewServerStreamHandler(
-		DockerCommandServiceGetContainerLogsProcedure,
-		svc.GetContainerLogs,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("GetContainerLogs")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceOpenContainerExecHandler := connect.NewUnaryHandler(
-		DockerCommandServiceOpenContainerExecProcedure,
-		svc.OpenContainerExec,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("OpenContainerExec")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceRunContainerExecHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRunContainerExecProcedure,
-		svc.RunContainerExec,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RunContainerExec")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceRemoveNetworkHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRemoveNetworkProcedure,
-		svc.RemoveNetwork,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveNetwork")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceRemoveVolumeHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRemoveVolumeProcedure,
-		svc.RemoveVolume,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveVolume")),
-		connect.WithHandlerOptions(opts...),
-	)
-	dockerCommandServiceRemoveImageHandler := connect.NewUnaryHandler(
-		DockerCommandServiceRemoveImageProcedure,
-		svc.RemoveImage,
-		connect.WithSchema(dockerCommandServiceMethods.ByName("RemoveImage")),
-		connect.WithHandlerOptions(opts...),
-	)
-	return "/composia.controller.v1.DockerCommandService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case DockerCommandServiceRunContainerActionProcedure:
-			dockerCommandServiceRunContainerActionHandler.ServeHTTP(w, r)
-		case DockerCommandServiceRemoveContainerProcedure:
-			dockerCommandServiceRemoveContainerHandler.ServeHTTP(w, r)
-		case DockerCommandServiceGetContainerLogsProcedure:
-			dockerCommandServiceGetContainerLogsHandler.ServeHTTP(w, r)
-		case DockerCommandServiceOpenContainerExecProcedure:
-			dockerCommandServiceOpenContainerExecHandler.ServeHTTP(w, r)
-		case DockerCommandServiceRunContainerExecProcedure:
-			dockerCommandServiceRunContainerExecHandler.ServeHTTP(w, r)
-		case DockerCommandServiceRemoveNetworkProcedure:
-			dockerCommandServiceRemoveNetworkHandler.ServeHTTP(w, r)
-		case DockerCommandServiceRemoveVolumeProcedure:
-			dockerCommandServiceRemoveVolumeHandler.ServeHTTP(w, r)
-		case DockerCommandServiceRemoveImageProcedure:
-			dockerCommandServiceRemoveImageHandler.ServeHTTP(w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	})
+}
+
+// DockerCommandServiceGetContainerLogsServerStream is the server stream for the
+// DockerCommandService's GetContainerLogs RPC.
+type DockerCommandServiceGetContainerLogsServerStream struct {
+	stream connect.ServerStream
+}
+
+// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
+func (s DockerCommandServiceGetContainerLogsServerStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a response message to the client.
+func (s DockerCommandServiceGetContainerLogsServerStream) Send(res *v1.GetContainerLogsResponse) error {
+	return s.stream.Send(res)
 }
 
 // UnimplementedDockerCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedDockerCommandServiceHandler struct{}
 
-func (UnimplementedDockerCommandServiceHandler) RunContainerAction(context.Context, *connect.Request[v1.RunContainerActionRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RunContainerAction is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RunContainerAction is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveContainer(context.Context, *connect.Request[v1.RemoveContainerRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RemoveContainer is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveContainer is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) GetContainerLogs(context.Context, *connect.Request[v1.GetContainerLogsRequest], *connect.ServerStream[v1.GetContainerLogsResponse]) error {
-	return connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.GetContainerLogs is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) GetContainerLogs(context.Context, *v1.GetContainerLogsRequest, DockerCommandServiceGetContainerLogsServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.GetContainerLogs is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) OpenContainerExec(context.Context, *connect.Request[v1.OpenContainerExecRequest]) (*connect.Response[v1.OpenContainerExecResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.OpenContainerExec is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) OpenContainerExec(context.Context, *v1.OpenContainerExecRequest) (*v1.OpenContainerExecResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.OpenContainerExec is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RunContainerExec(context.Context, *connect.Request[v1.RunContainerExecRequest]) (*connect.Response[v1.RunContainerExecResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RunContainerExec is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RunContainerExec(context.Context, *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RunContainerExec is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveNetwork(context.Context, *connect.Request[v1.RemoveNetworkRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RemoveNetwork is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveNetwork is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveVolume(context.Context, *connect.Request[v1.RemoveVolumeRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RemoveVolume is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveVolume is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveImage(context.Context, *connect.Request[v1.RemoveImageRequest]) (*connect.Response[v1.TaskActionResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("composia.controller.v1.DockerCommandService.RemoveImage is not implemented"))
+func (UnimplementedDockerCommandServiceHandler) RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveImage is not implemented")
+}
+
+type dockerCommandServiceClient struct {
+	client *connect.Client
+}
+
+func (c *dockerCommandServiceClient) RunContainerAction(ctx context.Context, req *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRunContainerActionSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) RemoveContainer(ctx context.Context, req *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveContainerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) GetContainerLogs(ctx context.Context, req *v1.GetContainerLogsRequest) (DockerCommandServiceGetContainerLogsClientStream, error) {
+	stream, err := c.client.CallServerStream(ctx, dockerCommandServiceGetContainerLogsSpec(), req)
+	if err != nil {
+		return DockerCommandServiceGetContainerLogsClientStream{}, err
+	}
+	return DockerCommandServiceGetContainerLogsClientStream{stream: stream}, nil
+}
+
+func (c *dockerCommandServiceClient) OpenContainerExec(ctx context.Context, req *v1.OpenContainerExecRequest) (*v1.OpenContainerExecResponse, error) {
+	var res v1.OpenContainerExecResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceOpenContainerExecSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) RunContainerExec(ctx context.Context, req *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error) {
+	var res v1.RunContainerExecResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRunContainerExecSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) RemoveNetwork(ctx context.Context, req *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveNetworkSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) RemoveVolume(ctx context.Context, req *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveVolumeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *dockerCommandServiceClient) RemoveImage(ctx context.Context, req *v1.RemoveImageRequest) (*v1.TaskActionResponse, error) {
+	var res v1.TaskActionResponse
+	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveImageSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type dockerCommandServiceHandler struct{ svc DockerCommandServiceHandler }
+
+func (h dockerCommandServiceHandler) runContainerAction(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RunContainerActionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RunContainerAction(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) removeContainer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveContainerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveContainer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) getContainerLogs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetContainerLogsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	return h.svc.GetContainerLogs(ctx, &req, DockerCommandServiceGetContainerLogsServerStream{stream: stream})
+}
+
+func (h dockerCommandServiceHandler) openContainerExec(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.OpenContainerExecRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.OpenContainerExec(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) runContainerExec(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RunContainerExecRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RunContainerExec(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) removeNetwork(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveNetworkRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveNetwork(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) removeVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveVolumeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveVolume(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h dockerCommandServiceHandler) removeImage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RemoveImageRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RemoveImage(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
 }

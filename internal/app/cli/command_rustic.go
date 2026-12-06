@@ -15,11 +15,11 @@ func (application *app) runRusticInit(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia rustic init [--wait] [--follow] [--timeout duration] <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.nodeCommands.InitNodeRustic(application.ctx, newRequest(&controllerv1.InitNodeRusticRequest{NodeId: fs.Arg(0)}))
+	response, err := application.client.nodeCommands.InitNodeRustic(application.ctx, &controllerv1.InitNodeRusticRequest{NodeId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 }
 
 func (application *app) runRusticMaintenance(action string, args []string) error {
@@ -39,15 +39,15 @@ func (application *app) runRusticMaintenance(action string, args []string) error
 		return err
 	}
 	if action == "forget" {
-		response, err := application.client.nodeCommands.ForgetNodeRustic(application.ctx, newRequest(&controllerv1.ForgetNodeRusticRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, DataName: *dataName}))
+		response, err := application.client.nodeCommands.ForgetNodeRustic(application.ctx, &controllerv1.ForgetNodeRusticRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, DataName: *dataName})
 		if err != nil {
 			return err
 		}
-		return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+		return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 	}
-	response, err := application.client.nodeCommands.PruneNodeRustic(application.ctx, newRequest(&controllerv1.PruneNodeRusticRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, DataName: *dataName}))
+	response, err := application.client.nodeCommands.PruneNodeRustic(application.ctx, &controllerv1.PruneNodeRusticRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, DataName: *dataName})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 }

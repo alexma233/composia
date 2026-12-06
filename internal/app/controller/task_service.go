@@ -5,15 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
@@ -36,14 +36,14 @@ const (
 	confirmationDecisionReject  = "reject"
 )
 
-func (server *taskServer) ListTasks(ctx context.Context, req *connect.Request[controllerv1.ListTasksRequest]) (*connect.Response[controllerv1.ListTasksResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &controllerv1.ListTasksRequest{}
+func (server *taskServer) ListTasks(ctx context.Context, req *controllerv1.ListTasksRequest) (*controllerv1.ListTasksResponse, error) {
+	if req == nil {
+		req = &controllerv1.ListTasksRequest{}
 	}
 
-	tasks, totalCount, err := server.db.ListTasks(ctx, taskStatusesFromProto(req.Msg.GetStatus()), req.Msg.GetServiceName(), req.Msg.GetNodeId(), taskTypesFromProto(req.Msg.GetType()), taskStatusesFromProto(req.Msg.GetExcludeStatus()), req.Msg.GetExcludeServiceName(), req.Msg.GetExcludeNodeId(), taskTypesFromProto(req.Msg.GetExcludeType()), req.Msg.GetPage(), req.Msg.GetPageSize())
+	tasks, totalCount, err := server.db.ListTasks(ctx, taskStatusesFromProto(req.GetStatus()), req.GetServiceName(), req.GetNodeId(), taskTypesFromProto(req.GetType()), taskStatusesFromProto(req.GetExcludeStatus()), req.GetExcludeServiceName(), req.GetExcludeNodeId(), taskTypesFromProto(req.GetExcludeType()), req.GetPage(), req.GetPageSize())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	response := &controllerv1.ListTasksResponse{
@@ -54,7 +54,7 @@ func (server *taskServer) ListTasks(ctx context.Context, req *connect.Request[co
 		response.Tasks = append(response.Tasks, taskSummaryMessage(record))
 	}
 
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
 func taskSummaryMessage(record store.TaskSummary) *controllerv1.TaskSummary {
@@ -69,17 +69,17 @@ func taskSummaryMessage(record store.TaskSummary) *controllerv1.TaskSummary {
 	}
 }
 
-func (server *taskServer) GetTask(ctx context.Context, req *connect.Request[controllerv1.GetTaskRequest]) (*connect.Response[controllerv1.GetTaskResponse], error) {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) GetTask(ctx context.Context, req *controllerv1.GetTaskRequest) (*controllerv1.GetTaskResponse, error) {
+	if req == nil || req.GetTaskId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
 
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	response := &controllerv1.GetTaskResponse{
@@ -110,52 +110,52 @@ func (server *taskServer) GetTask(ctx context.Context, req *connect.Request[cont
 		})
 	}
 
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *taskServer) FailLostTaskExecution(ctx context.Context, req *connect.Request[controllerv1.FailLostTaskExecutionRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) FailLostTaskExecution(ctx context.Context, req *controllerv1.FailLostTaskExecutionRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetTaskId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
 	if detail.Record.Status != task.StatusRunning || detail.Record.ExecutionState != task.ExecutionLeaseLost {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("task execution lease is not lost"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "task execution lease is not lost")
 	}
-	summary := strings.TrimSpace(req.Msg.GetErrorSummary())
+	summary := strings.TrimSpace(req.GetErrorSummary())
 	if summary == "" {
 		summary = "task execution lease was lost; outcome requires reconciliation"
 	}
 	finishedAt := time.Now().UTC()
 	if err := server.db.FailLostTaskExecution(ctx, detail.Record.TaskID, finishedAt, summary); err != nil {
 		if errors.Is(err, store.ErrTaskExecutionMismatch) {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	detail.Record.Status = task.StatusFailed
 	detail.Record.ErrorSummary = summary
 	detail.Record.FinishedAt = &finishedAt
 	notifyTaskResult(server.taskResults, detail.Record.TaskID)
-	return connect.NewResponse(taskActionResponse(detail.Record)), nil
+	return taskActionResponse(detail.Record), nil
 }
 
-func (server *taskServer) TailTaskLogs(ctx context.Context, req *connect.Request[controllerv1.TailTaskLogsRequest], stream *connect.ServerStream[controllerv1.TailTaskLogsResponse]) error {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.TailTaskLogsRequest, stream controllerv1connect.TaskServiceTailTaskLogsServerStream) error {
+	if req == nil || req.GetTaskId() == "" {
+		return connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
 
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
-			return connect.NewError(connect.CodeNotFound, err)
+			return rpcError(connect.CodeNotFound, err)
 		}
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if detail.Record.LogPath == "" {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("task does not have a log file"))
+		return connect.NewError(connect.CodeFailedPrecondition, "task does not have a log file")
 	}
 
 	var offset int64
@@ -165,7 +165,7 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *connect.Request
 	for {
 		content, nextOffset, err := readNewLogContent(detail.Record.LogPath, offset)
 		if err != nil {
-			return connect.NewError(connect.CodeInternal, err)
+			return rpcError(connect.CodeInternal, err)
 		}
 		offset = nextOffset
 		if content != "" {
@@ -173,12 +173,12 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *connect.Request
 				return err
 			}
 		}
-		refreshedDetail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+		refreshedDetail, err := server.db.GetTask(ctx, req.GetTaskId())
 		if err != nil {
 			if errors.Is(err, store.ErrTaskNotFound) {
-				return connect.NewError(connect.CodeNotFound, err)
+				return rpcError(connect.CodeNotFound, err)
 			}
-			return connect.NewError(connect.CodeInternal, err)
+			return rpcError(connect.CodeInternal, err)
 		}
 		detail = refreshedDetail
 		if content == "" && isTerminalTaskStatus(detail.Record.Status) {
@@ -193,19 +193,19 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *connect.Request
 	}
 }
 
-func (server *taskServer) RunTaskAgain(ctx context.Context, req *connect.Request[controllerv1.RunTaskAgainRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) RunTaskAgain(ctx context.Context, req *controllerv1.RunTaskAgainRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetTaskId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if detail.Record.ServiceName == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("task cannot be rerun without service_name"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "task cannot be rerun without service_name")
 	}
 
 	var rerunType task.Type
@@ -213,48 +213,48 @@ func (server *taskServer) RunTaskAgain(ctx context.Context, req *connect.Request
 	case task.TypeDeploy, task.TypeUpdate, task.TypeStop, task.TypeRestart, task.TypeBackup:
 		rerunType = detail.Record.Type
 	default:
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task type %q cannot be rerun yet", detail.Record.Type))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q cannot be rerun yet", detail.Record.Type)
 	}
 
 	params, err := taskParams(detail.Record.ParamsJSON)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	var targetNodeIDs []string
 	if detail.Record.NodeID != "" {
 		targetNodeIDs = []string{detail.Record.NodeID}
 	}
-	createdTask, err := createServiceTaskWithOptions(ctx, server.db, server.cfg, server.availableNodeIDs, detail.Record.ServiceName, targetNodeIDs, rerunType, params.DataNames, serviceTaskCreateOptions{AttemptOfTaskID: detail.Record.TaskID, Source: requestTaskSource(req.Header()), ComposeRecreateMode: params.ComposeRecreateMode})
+	createdTask, err := createServiceTaskWithOptions(ctx, server.db, server.cfg, server.availableNodeIDs, detail.Record.ServiceName, targetNodeIDs, rerunType, params.DataNames, serviceTaskCreateOptions{AttemptOfTaskID: detail.Record.TaskID, Source: requestTaskSource(ctx), ComposeRecreateMode: params.ComposeRecreateMode})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(taskActionResponse(createdTask)), nil
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *connect.Request[controllerv1.ResolveTaskConfirmationRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("task_id is required"))
+func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *controllerv1.ResolveTaskConfirmationRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetTaskId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
-	decision := taskConfirmationDecisionFromProto(req.Msg.GetDecision())
+	decision := taskConfirmationDecisionFromProto(req.GetDecision())
 	if decision != confirmationDecisionApprove && decision != confirmationDecisionReject {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("decision must be approve or reject"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "decision must be approve or reject")
 	}
 
-	detail, err := server.db.GetTask(ctx, req.Msg.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetTaskId())
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if detail.Record.Type != task.TypeMigrate {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task type %q does not support confirmation resolution", detail.Record.Type))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q does not support confirmation resolution", detail.Record.Type)
 	}
 	if detail.Record.Status != task.StatusAwaitingConfirmation {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("task %q is not awaiting confirmation", detail.Record.TaskID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task %q is not awaiting confirmation", detail.Record.TaskID)
 	}
 
-	comment := strings.TrimSpace(req.Msg.GetComment())
+	comment := strings.TrimSpace(req.GetComment())
 	resolvedBy, _ := rpcutil.BearerSubject(ctx)
 	resolvedLine := "manual confirmation decision=" + decision
 	if resolvedBy != "" {
@@ -265,7 +265,7 @@ func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *conn
 	}
 	resolvedLine += "\n"
 	if err := appendTaskLogRaw(detail.Record.LogPath, resolvedLine); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	finishedAt := time.Now().UTC()
@@ -279,27 +279,27 @@ func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *conn
 		}
 	}
 	if err := server.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: detail.Record.TaskID, StepName: task.StepAwaitingConfirmation, Status: stepStatus, StartedAt: findTaskStepStartedAt(detail.Steps, task.StepAwaitingConfirmation), FinishedAt: &finishedAt}); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	if decision == confirmationDecisionApprove {
 		if err := server.db.TransitionTaskStatus(ctx, detail.Record.TaskID, task.StatusAwaitingConfirmation, task.StatusPending, ""); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return nil, rpcError(connect.CodeInternal, err)
 		}
 		detail.Record.Status = task.StatusPending
 		notifyTaskQueue(server.taskQueue)
-		return connect.NewResponse(taskActionResponse(detail.Record)), nil
+		return taskActionResponse(detail.Record), nil
 	}
 
 	if err := server.db.CompleteTask(ctx, detail.Record.TaskID, task.StatusCancelled, finishedAt, errorSummary); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	detail.Record.Status = task.StatusCancelled
 	detail.Record.FinishedAt = &finishedAt
 	detail.Record.ErrorSummary = errorSummary
 	notifyTaskResult(server.taskResults, detail.Record.TaskID)
 	dispatchTaskRecordNotification(server.notifier, corenotify.EventTaskCancelled, detail.Record)
-	return connect.NewResponse(taskActionResponse(detail.Record)), nil
+	return taskActionResponse(detail.Record), nil
 }
 
 func taskActionResponse(record task.Record) *controllerv1.TaskActionResponse {
@@ -343,8 +343,12 @@ func isTerminalTaskStatus(status task.Status) bool {
 	}
 }
 
-func requestTaskSource(header http.Header) task.Source {
-	switch strings.ToLower(strings.TrimSpace(header.Get("X-Composia-Source"))) {
+func requestTaskSource(ctx context.Context) task.Source {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return task.SourceCLI
+	}
+	switch strings.ToLower(strings.TrimSpace(info.RequestHeader().Get("X-Composia-Source"))) {
 	case string(task.SourceWeb):
 		return task.SourceWeb
 	case string(task.SourceOthers):
@@ -356,15 +360,6 @@ func requestTaskSource(header http.Header) task.Source {
 	default:
 		return task.SourceCLI
 	}
-}
-
-func sourceHeader(source task.Source) http.Header {
-	if source == "" {
-		return make(http.Header)
-	}
-	header := make(http.Header)
-	header.Set("X-Composia-Source", string(source))
-	return header
 }
 
 func mustRelativeServiceDir(repoDir, serviceDir string) string {

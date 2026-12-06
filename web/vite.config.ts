@@ -1,5 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
+import adapter from "@sveltejs/adapter-node";
 import tailwindcss from "@tailwindcss/vite";
 
 const codemirrorSingletons = [
@@ -13,6 +15,7 @@ const codemirrorSingletons = [
 
 export default defineConfig({
   resolve: {
+    alias: { $lib: fileURLToPath(new URL("./src/lib", import.meta.url)) },
     dedupe: codemirrorSingletons,
   },
   optimizeDeps: {
@@ -24,5 +27,5 @@ export default defineConfig({
       ...codemirrorSingletons,
     ],
   },
-  plugins: [tailwindcss(), sveltekit()],
+  plugins: [tailwindcss(), sveltekit({ adapter: adapter() })],
 });

@@ -11,14 +11,14 @@ func (application *app) runNodeStats(args []string) error {
 	if err := requireArgs(args, 1, "composia node stats <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.nodes.GetNodeDockerStats(application.ctx, newRequest(&controllerv1.GetNodeDockerStatsRequest{NodeId: args[0]}))
+	response, err := application.client.nodes.GetNodeDockerStats(application.ctx, &controllerv1.GetNodeDockerStatsRequest{NodeId: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	stats := response.Msg.GetStats()
+	stats := response.GetStats()
 	if stats == nil {
 		return fmt.Errorf("docker stats for node %q were not found", args[0])
 	}
@@ -40,15 +40,15 @@ func (application *app) runNodeList(args []string) error {
 	if err := requireArgs(args, 0, "composia node list"); err != nil {
 		return err
 	}
-	response, err := application.client.nodes.ListNodes(application.ctx, newRequest(&controllerv1.ListNodesRequest{}))
+	response, err := application.client.nodes.ListNodes(application.ctx, &controllerv1.ListNodesRequest{})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetNodes()))
-	for _, node := range response.Msg.GetNodes() {
+	rows := make([][]string, 0, len(response.GetNodes()))
+	for _, node := range response.GetNodes() {
 		rows = append(rows, []string{
 			node.GetNodeId(),
 			node.GetDisplayName(),
@@ -64,14 +64,14 @@ func (application *app) runNodeGet(args []string) error {
 	if err := requireArgs(args, 1, "composia node get <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.nodes.GetNode(application.ctx, newRequest(&controllerv1.GetNodeRequest{NodeId: args[0]}))
+	response, err := application.client.nodes.GetNode(application.ctx, &controllerv1.GetNodeRequest{NodeId: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	node := response.Msg.GetNode()
+	node := response.GetNode()
 	if node == nil {
 		return fmt.Errorf("node %q was not found", args[0])
 	}
@@ -107,21 +107,21 @@ func (application *app) runNodeTasks(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, newRequest(&controllerv1.ListTasksRequest{NodeId: []string{fs.Arg(0)}, Status: taskStatusesFromTexts([]string{*status}), PageSize: pageSize, Page: page}))
+	response, err := application.client.tasks.ListTasks(application.ctx, &controllerv1.ListTasksRequest{NodeId: []string{fs.Arg(0)}, Status: taskStatusesFromTexts([]string{*status}), PageSize: pageSize, Page: page})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetTasks()))
-	for _, task := range response.Msg.GetTasks() {
+	rows := make([][]string, 0, len(response.GetTasks()))
+	for _, task := range response.GetTasks() {
 		rows = append(rows, []string{task.GetTaskId(), taskTypeText(task.GetType()), taskStatusText(task.GetStatus()), task.GetServiceName(), task.GetNodeId(), formatProtoTimestamp(task.GetCreatedAt())})
 	}
 	if err := application.writeTable([]string{"TASK", "TYPE", "STATUS", "SERVICE", "NODE", "CREATED"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runNodeReloadCaddy(args []string) error {
@@ -133,11 +133,11 @@ func (application *app) runNodeReloadCaddy(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia node reload-caddy [--wait] [--follow] [--timeout duration] <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.nodeCommands.ReloadNodeCaddy(application.ctx, newRequest(&controllerv1.ReloadNodeCaddyRequest{NodeId: fs.Arg(0)}))
+	response, err := application.client.nodeCommands.ReloadNodeCaddy(application.ctx, &controllerv1.ReloadNodeCaddyRequest{NodeId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 }
 
 func (application *app) runNodeSyncCaddyFiles(args []string) error {
@@ -151,11 +151,11 @@ func (application *app) runNodeSyncCaddyFiles(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia node sync-caddy-files [--wait] [--follow] [--timeout duration] [--service name] [--full-rebuild] <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.nodeCommands.SyncNodeCaddyFiles(application.ctx, newRequest(&controllerv1.SyncNodeCaddyFilesRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, FullRebuild: *fullRebuild}))
+	response, err := application.client.nodeCommands.SyncNodeCaddyFiles(application.ctx, &controllerv1.SyncNodeCaddyFilesRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, FullRebuild: *fullRebuild})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 }
 
 func (application *app) runNodePrune(args []string) error {
@@ -172,11 +172,11 @@ func (application *app) runNodePrune(args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will prune %s Docker resources on node %q.", *target, fs.Arg(0)), yes); err != nil {
 		return err
 	}
-	response, err := application.client.nodeCommands.PruneNodeDocker(application.ctx, newRequest(&controllerv1.PruneNodeDockerRequest{NodeId: fs.Arg(0), Target: *target}))
+	response, err := application.client.nodeCommands.PruneNodeDocker(application.ctx, &controllerv1.PruneNodeDockerRequest{NodeId: fs.Arg(0), Target: *target})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response.Msg, response.Msg.GetTaskId(), waitOptions)
+	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
 }
 
 func (application *app) printTaskID(message proto.Message, taskID string) error {

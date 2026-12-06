@@ -5,10 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"github.com/cenkalti/backoff/v6"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -25,7 +24,7 @@ type taskLogUploader struct {
 	nextSeq          uint64
 	lastConfirmedSeq uint64
 	pending          []*agentv1.UploadTaskLogsRequest
-	stream           *connect.BidiStreamForClient[agentv1.UploadTaskLogsRequest, agentv1.UploadTaskLogsResponse]
+	stream           *agentv1connect.AgentReportServiceUploadTaskLogsClientStream
 	retryBackOff     *backoff.ExponentialBackOff
 }
 
@@ -84,8 +83,8 @@ func (uploader *taskLogUploader) Close() error {
 	if uploader.stream == nil {
 		return nil
 	}
-	err := uploader.stream.CloseRequest()
-	if closeErr := uploader.stream.CloseResponse(); err == nil {
+	err := uploader.stream.CloseSend()
+	if closeErr := uploader.stream.Close(); err == nil {
 		err = closeErr
 	}
 	uploader.stream = nil
@@ -107,38 +106,35 @@ func (uploader *taskLogUploader) ensureStream(ctx context.Context) error {
 	if uploader.stream != nil {
 		return nil
 	}
-	uploader.stream = uploader.client.UploadTaskLogs(ctx)
+	stream, err := uploader.client.UploadTaskLogs(ctx)
+	if err != nil {
+		return err
+	}
+	uploader.stream = &stream
 	return nil
 }
 
-func (uploader *taskLogUploader) reconnect(ctx context.Context) error {
+func (uploader *taskLogUploader) waitForRetry(ctx context.Context) error {
 	_ = uploader.Close()
 	delay := uploader.retryBackOff.NextBackOff()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(delay):
+		return nil
 	}
-	uploader.stream = uploader.client.UploadTaskLogs(ctx)
-	return nil
 }
 
 func (uploader *taskLogUploader) sendPendingLog(ctx context.Context, current *agentv1.UploadTaskLogsRequest) (bool, error) {
 	if err := uploader.ensureStream(ctx); err != nil {
-		return false, err
+		return false, uploader.waitForRetry(ctx)
 	}
 	if err := uploader.stream.Send(current); err != nil {
-		if err := uploader.reconnect(ctx); err != nil {
-			return false, err
-		}
-		return false, nil
+		return false, uploader.waitForRetry(ctx)
 	}
 	ack, err := uploader.stream.Receive()
 	if err != nil {
-		if err := uploader.reconnect(ctx); err != nil {
-			return false, err
-		}
-		return false, nil
+		return false, uploader.waitForRetry(ctx)
 	}
 	confirmed, err := uploader.applyAck(current, ack)
 	if err != nil {

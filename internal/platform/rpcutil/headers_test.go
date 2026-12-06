@@ -2,11 +2,11 @@ package rpcutil
 
 import (
 	"context"
-	"net/http"
+	"errors"
+	"io"
 	"testing"
 
-	"connectrpc.com/connect"
-	"google.golang.org/protobuf/types/known/emptypb"
+	"connectrpc.com/connect/v2"
 )
 
 func TestNormalizeStaticHeaders(t *testing.T) {
@@ -39,60 +39,26 @@ func TestNormalizeStaticHeadersRejectsCanonicalDuplicates(t *testing.T) {
 	}
 }
 
-func TestStaticHeadersInterceptorAddsMissingHeaders(t *testing.T) {
-	t.Parallel()
-
-	interceptor, err := NewStaticHeadersInterceptor(map[string]string{"X-Trace-Id": "trace-1"})
-	if err != nil {
-		t.Fatalf("NewStaticHeadersInterceptor returned error: %v", err)
-	}
-	req := connect.NewRequest(&emptypb.Empty{})
-	wrapped := interceptor.WrapUnary(func(_ context.Context, gotReq connect.AnyRequest) (connect.AnyResponse, error) {
-		if got := gotReq.Header().Get("X-Trace-Id"); got != "trace-1" {
-			t.Fatalf("X-Trace-Id = %q", got)
-		}
-		return connect.NewResponse(&emptypb.Empty{}), nil
-	})
-
-	if _, err := wrapped(context.Background(), req); err != nil {
-		t.Fatalf("wrapped unary returned error: %v", err)
-	}
-}
-
-func TestStaticHeadersInterceptorPreservesExistingHeader(t *testing.T) {
-	t.Parallel()
-
+func TestStaticHeadersInterceptor(t *testing.T) {
 	interceptor, err := NewStaticHeadersInterceptor(map[string]string{"X-Trace-Id": "configured"})
 	if err != nil {
-		t.Fatalf("NewStaticHeadersInterceptor returned error: %v", err)
+		t.Fatal(err)
 	}
-	req := connect.NewRequest(&emptypb.Empty{})
-	req.Header().Set("X-Trace-Id", "existing")
-	wrapped := interceptor.WrapUnary(func(_ context.Context, gotReq connect.AnyRequest) (connect.AnyResponse, error) {
-		if got := gotReq.Header().Get("X-Trace-Id"); got != "existing" {
-			t.Fatalf("X-Trace-Id = %q", got)
+	for _, initial := range []string{"", "existing"} {
+		ctx, info := connect.NewClientContext(t.Context())
+		info.RequestHeader().Set("X-Trace-Id", initial)
+		_, err = interceptor(func(context.Context, connect.Spec) (connect.ClientStream, error) {
+			want := initial
+			if want == "" {
+				want = "configured"
+			}
+			if got := info.RequestHeader().Get("X-Trace-Id"); got != want {
+				t.Errorf("X-Trace-Id = %q, want %q", got, want)
+			}
+			return nil, io.EOF
+		})(ctx, connect.Spec{})
+		if !errors.Is(err, io.EOF) {
+			t.Fatal(err)
 		}
-		return connect.NewResponse(&emptypb.Empty{}), nil
-	})
-
-	if _, err := wrapped(context.Background(), req); err != nil {
-		t.Fatalf("wrapped unary returned error: %v", err)
-	}
-}
-
-func TestStaticHeadersInterceptorAddsStreamingClientHeaders(t *testing.T) {
-	t.Parallel()
-
-	interceptor, err := NewStaticHeadersInterceptor(map[string]string{"X-Trace-Id": "trace-1"})
-	if err != nil {
-		t.Fatalf("NewStaticHeadersInterceptor returned error: %v", err)
-	}
-	wrapped := interceptor.WrapStreamingClient(func(context.Context, connect.Spec) connect.StreamingClientConn {
-		return &testStreamingClientConn{requestHeader: make(http.Header)}
-	})
-	conn := wrapped(context.Background(), connect.Spec{})
-
-	if got := conn.RequestHeader().Get("X-Trace-Id"); got != "trace-1" {
-		t.Fatalf("X-Trace-Id = %q", got)
 	}
 }

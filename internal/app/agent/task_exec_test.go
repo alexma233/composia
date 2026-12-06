@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
@@ -131,31 +132,33 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-config", responseServiceName: "host-service", responseRelativeRoot: "host-service"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" { //nolint:goconst
 			return "", errString("unexpected token")
 		}
 		return "main", nil //nolint:goconst
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-config", responseServiceName: "host-service", responseRelativeRoot: "host-service"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != agentTestMainToken {
 			return "", errString("unexpected token")
 		}
 		return agentTestMainNodeID, nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	logUploader := newTaskLogUploader(reportClient, "task-config")
 	defer func() { _ = logUploader.Close() }()
 
@@ -232,31 +235,33 @@ func TestExecuteStopTaskDownloadsBundleAndRunsComposeDown(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-1"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-1"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-1")
 	defer func() { _ = logUploader.Close() }()
 
@@ -342,31 +347,33 @@ func TestExecuteBackupTaskRunsRusticAndReportsSnapshot(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{expectedTaskID: "task-backup", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-backup")
 	defer func() { _ = logUploader.Close() }()
 
@@ -433,31 +440,33 @@ func TestExecuteCaddySyncTaskCopiesServiceCaddyFile(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-caddy-sync"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-caddy-sync"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-caddy-sync")
 	defer func() { _ = logUploader.Close() }()
 
@@ -759,29 +768,31 @@ func TestExecuteBackupTaskStopsComposeForTarAfterStop(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{expectedTaskID: "task-tar", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-tar", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-tar")
 	defer func() { _ = logUploader.Close() }()
 
@@ -845,29 +856,31 @@ func TestExecuteBackupTaskRunsPGDumpAll(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{expectedTaskID: "task-pg", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-pg", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-pg")
 	defer func() { _ = logUploader.Close() }()
 
@@ -927,29 +940,31 @@ func TestExecuteBackupTaskReportsFailedBackupItem(t *testing.T) {
 	})
 	reportServer := &agentExecutionTestReportServer{}
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{expectedTaskID: "task-backup-fail", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup-fail", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-backup-fail")
 	defer func() { _ = logUploader.Close() }()
 
@@ -1030,19 +1045,20 @@ func TestExecuteCaddyReloadTaskRunsComposeExec(t *testing.T) {
 
 	reportServer := &agentExecutionTestReportServer{}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-caddy-reload")
 	defer func() { _ = logUploader.Close() }()
 
@@ -1107,32 +1123,34 @@ func TestExecuteRusticForgetTaskRunsComposeRun(t *testing.T) {
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\n  - compose.ops.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    profile: prod\n",
 	})
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-forget", responseServiceName: "backup", responseRelativeRoot: "backup"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-forget", responseServiceName: "backup", responseRelativeRoot: "backup"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportServer := &agentExecutionTestReportServer{}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-rustic-forget")
 	defer func() { _ = logUploader.Close() }()
 
@@ -1197,32 +1215,34 @@ func TestExecuteRusticPruneTaskRunsComposeRun(t *testing.T) {
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\n  - compose.ops.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    profile: prod\n",
 	})
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-prune", responseServiceName: "backup", responseRelativeRoot: "backup"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-prune", responseServiceName: "backup", responseRelativeRoot: "backup"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportServer := &agentExecutionTestReportServer{}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-rustic-prune")
 	defer func() { _ = logUploader.Close() }()
 
@@ -1284,32 +1304,34 @@ func TestExecuteRusticInitTaskRunsComposeRun(t *testing.T) {
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\n  - compose.ops.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    profile: prod\n    init_args:\n      - --set-chunker\n      - rabin\n      - --set-chunk-size\n      - 1MiB\n",
 	})
 	bundleMux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-init", responseServiceName: "backup", responseRelativeRoot: "backup"}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcBundleServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	bundleMux.Handle(bundlePath, bundleHandler)
+	}))
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{bundle: bundle, expectedTaskID: "task-rustic-init", responseServiceName: "backup", responseRelativeRoot: "backup"})
+	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
 
 	reportServer := &agentExecutionTestReportServer{}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	bundleClient := agentv1connect.NewBundleServiceClient(bundleHTTPServer.Client(), bundleHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	logUploader := newTaskLogUploader(reportClient, "task-rustic-init")
 	defer func() { _ = logUploader.Close() }()
 
@@ -1348,19 +1370,20 @@ func TestExecutePulledTaskWithTimeoutMarksTimedOutTaskFailed(t *testing.T) {
 
 	reportServer := &agentExecutionTestReportServer{blockLogUploads: true}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	pulledTask := &agentv1.AgentTask{TaskId: "task-timeout", ExecutionId: "execution-timeout", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
 	statePath := taskExecutionStatePath(t.TempDir())
 	runtime := &taskExecutionRuntime{path: statePath, state: persistedTaskExecution{TaskID: pulledTask.GetTaskId(), ExecutionID: pulledTask.GetExecutionId(), Acknowledged: true}}
@@ -1393,19 +1416,20 @@ func TestExecutePulledTaskWithTimeoutDoesNotFailForLogTransportErrors(t *testing
 
 	reportServer := &agentExecutionTestReportServer{wrongLogAckTaskID: true}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	pulledTask := &agentv1.AgentTask{TaskId: "task-error", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
 	err := executePulledTaskWithTimeout(context.Background(), nil, reportClient, &config.AgentConfig{}, pulledTask, time.Hour)
 	if err != nil {
@@ -1424,19 +1448,20 @@ func TestReportTaskCompletionWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
 
 	reportServer := &agentExecutionTestReportServer{blockTaskState: true}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	err := reportTaskCompletionWithTimeout(context.Background(), reportClient, "task-timeout", task.StatusFailed, "boom", 50*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected task completion timeout, got %v", err)
@@ -1448,19 +1473,20 @@ func TestReportTaskStepStateWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
 
 	reportServer := &agentExecutionTestReportServer{blockTaskStepState: true}
 	reportMux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	rpcReportServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", errString("unexpected token")
 		}
 		return "main", nil
-	})))
-	reportMux.Handle(reportPath, reportHandler)
+	}))
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(reportMux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	reportHTTPServer := httptest.NewUnstartedServer(reportMux)
 	reportHTTPServer.EnableHTTP2 = true
 	reportHTTPServer.StartTLS()
 	defer reportHTTPServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(reportHTTPServer.Client(), reportHTTPServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	err := reportTaskStepStateWithTimeout(context.Background(), reportClient, &agentv1.ReportTaskStepStateRequest{TaskId: "task-timeout", StepName: protoAgentTaskStepName(task.StepPrune), Status: protoAgentTaskStatus(task.StatusRunning)}, 50*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected task step timeout, got %v", err)
@@ -1486,28 +1512,28 @@ type agentExecutionTestReportServer struct {
 	wrongLogAckTaskID  bool
 }
 
-func (server *agentExecutionTestReportServer) ReportServiceConsistencyCheck(context.Context, *connect.Request[agentv1.ReportServiceConsistencyCheckRequest]) (*connect.Response[agentv1.ReportServiceConsistencyCheckResponse], error) {
-	return connect.NewResponse(&agentv1.ReportServiceConsistencyCheckResponse{}), nil
+func (server *agentExecutionTestReportServer) ReportServiceConsistencyCheck(context.Context, *agentv1.ReportServiceConsistencyCheckRequest) (*agentv1.ReportServiceConsistencyCheckResponse, error) {
+	return &agentv1.ReportServiceConsistencyCheckResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) Heartbeat(context.Context, *connect.Request[agentv1.HeartbeatRequest]) (*connect.Response[agentv1.HeartbeatResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not used"))
+func (server *agentExecutionTestReportServer) Heartbeat(context.Context, *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *agentExecutionTestReportServer) ReportTaskState(ctx context.Context, req *connect.Request[agentv1.ReportTaskStateRequest]) (*connect.Response[agentv1.ReportTaskStateResponse], error) {
+func (server *agentExecutionTestReportServer) ReportTaskState(ctx context.Context, req *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
 	if server.blockTaskState {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.taskStatus = agentTaskStatusText(req.Msg.GetStatus())
-	server.taskExecutionID = req.Msg.GetExecutionId()
-	server.taskErrorSummary = req.Msg.GetErrorSummary()
-	return connect.NewResponse(&agentv1.ReportTaskStateResponse{}), nil
+	server.taskStatus = agentTaskStatusText(req.GetStatus())
+	server.taskExecutionID = req.GetExecutionId()
+	server.taskErrorSummary = req.GetErrorSummary()
+	return &agentv1.ReportTaskStateResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) ReportTaskStepState(ctx context.Context, req *connect.Request[agentv1.ReportTaskStepStateRequest]) (*connect.Response[agentv1.ReportTaskStepStateResponse], error) {
+func (server *agentExecutionTestReportServer) ReportTaskStepState(ctx context.Context, req *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
 	if server.blockTaskStepState {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -1517,11 +1543,11 @@ func (server *agentExecutionTestReportServer) ReportTaskStepState(ctx context.Co
 	if server.stepStatuses == nil {
 		server.stepStatuses = make(map[task.StepName]string)
 	}
-	server.stepStatuses[agentTaskStepNameToTask(req.Msg.GetStepName())] = agentTaskStatusText(req.Msg.GetStatus())
-	return connect.NewResponse(&agentv1.ReportTaskStepStateResponse{}), nil
+	server.stepStatuses[agentTaskStepNameToTask(req.GetStepName())] = agentTaskStatusText(req.GetStatus())
+	return &agentv1.ReportTaskStepStateResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) UploadTaskLogs(ctx context.Context, stream *connect.BidiStream[agentv1.UploadTaskLogsRequest, agentv1.UploadTaskLogsResponse]) error {
+func (server *agentExecutionTestReportServer) UploadTaskLogs(ctx context.Context, stream agentv1connect.AgentReportServiceUploadTaskLogsServerStream) error {
 	for {
 		message, err := stream.Receive()
 		if err != nil {
@@ -1552,21 +1578,21 @@ func (server *agentExecutionTestReportServer) UploadTaskLogs(ctx context.Context
 	}
 }
 
-func (server *agentExecutionTestReportServer) ReportBackupResult(_ context.Context, req *connect.Request[agentv1.ReportBackupResultRequest]) (*connect.Response[agentv1.ReportBackupResultResponse], error) {
+func (server *agentExecutionTestReportServer) ReportBackupResult(_ context.Context, req *agentv1.ReportBackupResultRequest) (*agentv1.ReportBackupResultResponse, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.backupArtifactRef = req.Msg.GetArtifactRef()
-	server.backupDataName = req.Msg.GetDataName()
-	server.backupStatus = req.Msg.GetStatus()
-	server.backupErrorSummary = req.Msg.GetErrorSummary()
-	return connect.NewResponse(&agentv1.ReportBackupResultResponse{}), nil
+	server.backupArtifactRef = req.GetArtifactRef()
+	server.backupDataName = req.GetDataName()
+	server.backupStatus = req.GetStatus()
+	server.backupErrorSummary = req.GetErrorSummary()
+	return &agentv1.ReportBackupResultResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) ReportServiceInstanceStatus(_ context.Context, req *connect.Request[agentv1.ReportServiceInstanceStatusRequest]) (*connect.Response[agentv1.ReportServiceInstanceStatusResponse], error) {
+func (server *agentExecutionTestReportServer) ReportServiceInstanceStatus(_ context.Context, req *agentv1.ReportServiceInstanceStatusRequest) (*agentv1.ReportServiceInstanceStatusResponse, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
-	server.runtimeStatus = req.Msg.GetRuntimeStatus()
-	return connect.NewResponse(&agentv1.ReportServiceInstanceStatusResponse{}), nil
+	server.runtimeStatus = req.GetRuntimeStatus()
+	return &agentv1.ReportServiceInstanceStatusResponse{}, nil
 }
 
 var _ agentv1connect.AgentReportServiceHandler = (*agentExecutionTestReportServer)(nil)

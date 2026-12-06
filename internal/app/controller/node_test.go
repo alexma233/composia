@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -52,50 +53,50 @@ func TestNodeQueryServiceListNodes(t *testing.T) {
 		return "test-client", nil //nolint:goconst
 	})
 
-	path, handler := controllerv1connect.NewNodeQueryServiceHandler(
-		&nodeQueryServer{
-			db: db,
-			cfg: &config.ControllerConfig{
-				Nodes: []config.NodeConfig{
-					{ID: "main", DisplayName: "Main", Enabled: boolPtr(true)},
-					{ID: "node-2"},
-				},
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterNodeQueryServiceHandler(rpcServer, &nodeQueryServer{
+		db: db,
+		cfg: &config.ControllerConfig{
+			Nodes: []config.NodeConfig{
+				{ID: "main", DisplayName: "Main", Enabled: boolPtr(true)},
+				{ID: "node-2"},
 			},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+	})
 
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeQueryServiceClient(
+	client := controllerv1connect.NewNodeQueryServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.ListNodes(context.Background(), connect.NewRequest(&controllerv1.ListNodesRequest{}))
+	response, err := client.ListNodes(context.Background(), &controllerv1.ListNodesRequest{})
 	if err != nil {
 		t.Fatalf("list nodes: %v", err)
 	}
-	if len(response.Msg.GetNodes()) != 2 {
-		t.Fatalf("expected 2 nodes, got %d", len(response.Msg.GetNodes()))
+	if len(response.GetNodes()) != 2 {
+		t.Fatalf("expected 2 nodes, got %d", len(response.GetNodes()))
 	}
-	if response.Msg.GetNodes()[0].GetNodeId() != "main" || !response.Msg.GetNodes()[0].GetIsOnline() {
-		t.Fatalf("unexpected first node: %+v", response.Msg.GetNodes()[0])
+	if response.GetNodes()[0].GetNodeId() != "main" || !response.GetNodes()[0].GetIsOnline() {
+		t.Fatalf("unexpected first node: %+v", response.GetNodes()[0])
 	}
-	if response.Msg.GetNodes()[0].GetDisplayName() != "Main" {
-		t.Fatalf("expected explicit display name Main, got %q", response.Msg.GetNodes()[0].GetDisplayName())
+	if response.GetNodes()[0].GetDisplayName() != "Main" {
+		t.Fatalf("expected explicit display name Main, got %q", response.GetNodes()[0].GetDisplayName())
 	}
-	if response.Msg.GetNodes()[1].GetDisplayName() != "node-2" {
-		t.Fatalf("expected fallback display name node-2, got %q", response.Msg.GetNodes()[1].GetDisplayName())
+	if response.GetNodes()[1].GetDisplayName() != "node-2" {
+		t.Fatalf("expected fallback display name node-2, got %q", response.GetNodes()[1].GetDisplayName())
 	}
-	if response.Msg.GetNodes()[1].GetEnabled() != true {
+	if response.GetNodes()[1].GetEnabled() != true {
 		t.Fatalf("expected nil enabled to default true")
 	}
-	if response.Msg.GetNodes()[1].GetIsOnline() {
+	if response.GetNodes()[1].GetIsOnline() {
 		t.Fatalf("expected node-2 to be offline")
 	}
 }
@@ -132,29 +133,29 @@ func TestNodeQueryServiceGetNodeReturnsMinimalSummary(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewNodeQueryServiceHandler(
-		&nodeQueryServer{db: db, cfg: &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main", DisplayName: "Main"}}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterNodeQueryServiceHandler(rpcServer, &nodeQueryServer{db: db, cfg: &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main", DisplayName: "Main"}}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeQueryServiceClient(
+	client := controllerv1connect.NewNodeQueryServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.GetNode(ctx, connect.NewRequest(&controllerv1.GetNodeRequest{NodeId: "main"}))
+	response, err := client.GetNode(ctx, &controllerv1.GetNodeRequest{NodeId: "main"})
 	if err != nil {
 		t.Fatalf("get node: %v", err)
 	}
-	if response.Msg.GetNode().GetNodeId() != "main" || response.Msg.GetNode().GetDisplayName() != "Main" {
-		t.Fatalf("unexpected node response: %+v", response.Msg.GetNode())
+	if response.GetNode().GetNodeId() != "main" || response.GetNode().GetDisplayName() != "Main" {
+		t.Fatalf("unexpected node response: %+v", response.GetNode())
 	}
-	if !response.Msg.GetNode().GetIsOnline() {
+	if !response.GetNode().GetIsOnline() {
 		t.Fatalf("expected node to be online")
 	}
 }
@@ -194,24 +195,22 @@ func TestNodeMaintenanceServiceReloadNodeCaddyCreatesTask(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ReloadNodeCaddy(ctx, connect.NewRequest(&controllerv1.ReloadNodeCaddyRequest{NodeId: "main"}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ReloadNodeCaddy(ctx, &controllerv1.ReloadNodeCaddyRequest{NodeId: "main"})
 	if err != nil {
 		t.Fatalf("reload node caddy: %v", err)
 	}
-	if response.Msg.GetTaskId() == "" {
+	if response.GetTaskId() == "" {
 		t.Fatalf("expected task_id in response")
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -259,21 +258,19 @@ func TestNodeMaintenanceServiceSyncNodeCaddyFilesCreatesSyncTask(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.SyncNodeCaddyFiles(ctx, connect.NewRequest(&controllerv1.SyncNodeCaddyFilesRequest{NodeId: "main", ServiceName: "demo"}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.SyncNodeCaddyFiles(ctx, &controllerv1.SyncNodeCaddyFilesRequest{NodeId: "main", ServiceName: "demo"})
 	if err != nil {
 		t.Fatalf("sync node caddy files: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -329,21 +326,19 @@ func TestNodeMaintenanceServiceSyncNodeCaddyFilesFullRebuildCreatesMultiServiceT
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.SyncNodeCaddyFiles(ctx, connect.NewRequest(&controllerv1.SyncNodeCaddyFilesRequest{NodeId: "main", FullRebuild: true}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.SyncNodeCaddyFiles(ctx, &controllerv1.SyncNodeCaddyFilesRequest{NodeId: "main", FullRebuild: true})
 	if err != nil {
 		t.Fatalf("sync node caddy files full rebuild: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -391,28 +386,26 @@ func TestNodeMaintenanceServicePruneNodeDockerCreatesTaskLogAndNotifiesQueue(t *
 	notifier := newTaskQueueNotifier()
 	waitCh := notifier.Subscribe()
 	defer notifier.Unsubscribe(waitCh)
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: notifier, taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, taskQueue: notifier, taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.PruneNodeDocker(ctx, connect.NewRequest(&controllerv1.PruneNodeDockerRequest{NodeId: "main", Target: "images_all"}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.PruneNodeDocker(ctx, &controllerv1.PruneNodeDockerRequest{NodeId: "main", Target: "images_all"})
 	if err != nil {
 		t.Fatalf("prune node docker: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
 	if detail.Record.Type != task.TypePrune {
 		t.Fatalf("expected prune task type, got %q", detail.Record.Type)
 	}
-	expectedLogPath := filepath.Join(logDir, "tasks", response.Msg.GetTaskId()+".log")
+	expectedLogPath := filepath.Join(logDir, "tasks", response.GetTaskId()+".log")
 	if detail.Record.LogPath != expectedLogPath {
 		t.Fatalf("expected prune task log path %q, got %q", expectedLogPath, detail.Record.LogPath)
 	}
@@ -434,7 +427,7 @@ func TestNodeMaintenanceServicePruneNodeDockerRejectsMissingOrUnknownTarget(t *t
 
 	server := &nodeMaintenanceServer{}
 	for _, target := range []string{"", "   ", "image", "../../images"} {
-		_, err := server.PruneNodeDocker(context.Background(), connect.NewRequest(&controllerv1.PruneNodeDockerRequest{NodeId: "main", Target: target}))
+		_, err := server.PruneNodeDocker(context.Background(), &controllerv1.PruneNodeDockerRequest{NodeId: "main", Target: target})
 		if err == nil {
 			t.Fatalf("expected prune target %q to fail", target)
 		}
@@ -476,21 +469,19 @@ func TestNodeMaintenanceServicePruneNodeRusticCreatesRusticPruneTask(t *testing.
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.PruneNodeRustic(ctx, connect.NewRequest(&controllerv1.PruneNodeRusticRequest{ServiceName: "demo", DataName: "db"}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.PruneNodeRustic(ctx, &controllerv1.PruneNodeRusticRequest{ServiceName: "demo", DataName: "db"})
 	if err != nil {
 		t.Fatalf("prune node rustic: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -540,21 +531,19 @@ func TestNodeMaintenanceServiceInitNodeRusticCreatesRusticInitTask(t *testing.T)
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.InitNodeRustic(ctx, connect.NewRequest(&controllerv1.InitNodeRusticRequest{}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.InitNodeRustic(ctx, &controllerv1.InitNodeRusticRequest{})
 	if err != nil {
 		t.Fatalf("init node rustic: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -604,21 +593,19 @@ func TestNodeMaintenanceServiceForgetNodeRusticCreatesRusticForgetTask(t *testin
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewNodeMaintenanceServiceHandler(
-		&nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Rustic: &config.ControllerRusticConfig{MainNodes: []string{"main"}}}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewNodeMaintenanceServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ForgetNodeRustic(ctx, connect.NewRequest(&controllerv1.ForgetNodeRusticRequest{ServiceName: "demo", DataName: "db"}))
+	client := controllerv1connect.NewNodeMaintenanceServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ForgetNodeRustic(ctx, &controllerv1.ForgetNodeRusticRequest{ServiceName: "demo", DataName: "db"})
 	if err != nil {
 		t.Fatalf("forget node rustic: %v", err)
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}

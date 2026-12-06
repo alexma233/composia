@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -56,36 +57,36 @@ func TestServiceQueryServiceListServices(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceQueryServiceHandler(
-		&serviceQueryServer{db: db},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceQueryServiceClient(
+	client := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.ListServices(context.Background(), connect.NewRequest(&controllerv1.ListServicesRequest{PageSize: 1}))
+	response, err := client.ListServices(context.Background(), &controllerv1.ListServicesRequest{PageSize: 1})
 	if err != nil {
 		t.Fatalf("list services: %v", err)
 	}
-	if len(response.Msg.GetServices()) != 1 {
-		t.Fatalf("expected 1 service in paged response, got %d", len(response.Msg.GetServices()))
+	if len(response.GetServices()) != 1 {
+		t.Fatalf("expected 1 service in paged response, got %d", len(response.GetServices()))
 	}
-	if response.Msg.GetServices()[0].GetName() != "alpha" {
-		t.Fatalf("expected first service alpha, got %q", response.Msg.GetServices()[0].GetName())
+	if response.GetServices()[0].GetName() != "alpha" {
+		t.Fatalf("expected first service alpha, got %q", response.GetServices()[0].GetName())
 	}
-	if response.Msg.GetServices()[0].GetRuntimeStatus() != "unknown" {
-		t.Fatalf("expected runtime_status unknown, got %q", response.Msg.GetServices()[0].GetRuntimeStatus())
+	if response.GetServices()[0].GetRuntimeStatus() != "unknown" {
+		t.Fatalf("expected runtime_status unknown, got %q", response.GetServices()[0].GetRuntimeStatus())
 	}
-	if response.Msg.GetTotalCount() != 2 {
-		t.Fatalf("expected total count 2, got %d", response.Msg.GetTotalCount())
+	if response.GetTotalCount() != 2 {
+		t.Fatalf("expected total count 2, got %d", response.GetTotalCount())
 	}
 }
 
@@ -122,32 +123,31 @@ func TestServiceQueryServiceListServiceWorkspaces(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceQueryServiceHandler(
-		&serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ListServiceWorkspaces(ctx, connect.NewRequest(&controllerv1.ListServiceWorkspacesRequest{}))
+	client := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ListServiceWorkspaces(ctx, &controllerv1.ListServiceWorkspacesRequest{})
 	if err != nil {
 		t.Fatalf("list service workspaces: %v", err)
 	}
-	if len(response.Msg.GetWorkspaces()) != 3 {
-		t.Fatalf("expected 3 workspaces, got %d", len(response.Msg.GetWorkspaces()))
+	if len(response.GetWorkspaces()) != 3 {
+		t.Fatalf("expected 3 workspaces, got %d", len(response.GetWorkspaces()))
 	}
-	alpha := response.Msg.GetWorkspaces()[0]
+	alpha := response.GetWorkspaces()[0]
 	if alpha.GetFolder() != "alpha" || !alpha.GetHasMeta() || !alpha.GetIsDeclared() || alpha.GetServiceName() != "alpha" {
 		t.Fatalf("unexpected alpha workspace: %+v", alpha)
 	}
-	draft := response.Msg.GetWorkspaces()[1]
+	draft := response.GetWorkspaces()[1]
 	if draft.GetFolder() != "draft" || !draft.GetHasMeta() || draft.GetIsDeclared() || draft.GetRuntimeStatus() != "needs_validation" {
 		t.Fatalf("unexpected draft workspace: %+v", draft)
 	}
-	scratch := response.Msg.GetWorkspaces()[2]
+	scratch := response.GetWorkspaces()[2]
 	if scratch.GetFolder() != "scratch" || scratch.GetHasMeta() || scratch.GetRuntimeStatus() != "uninitialized" {
 		t.Fatalf("unexpected scratch workspace: %+v", scratch)
 	}
@@ -184,22 +184,21 @@ func TestServiceQueryServiceGetServiceWorkspaceReturnsOneWorkspace(t *testing.T)
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceQueryServiceHandler(
-		&serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.GetServiceWorkspace(ctx, connect.NewRequest(&controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"}))
+	client := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"})
 	if err != nil {
 		t.Fatalf("get service workspace: %v", err)
 	}
-	if response.Msg.GetWorkspace().GetFolder() != "alpha" || response.Msg.GetWorkspace().GetServiceName() != "alpha" {
-		t.Fatalf("unexpected service workspace: %+v", response.Msg.GetWorkspace())
+	if response.GetWorkspace().GetFolder() != "alpha" || response.GetWorkspace().GetServiceName() != "alpha" {
+		t.Fatalf("unexpected service workspace: %+v", response.GetWorkspace())
 	}
 }
 
@@ -241,31 +240,30 @@ func TestServiceQueryServiceGetServiceReturnsMinimalSummary(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceQueryServiceHandler(
-		&serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.GetService(ctx, connect.NewRequest(&controllerv1.GetServiceRequest{ServiceName: "alpha"}))
+	client := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.GetService(ctx, &controllerv1.GetServiceRequest{ServiceName: "alpha"})
 	if err != nil {
 		t.Fatalf("get service: %v", err)
 	}
-	if response.Msg.GetName() != "alpha" || len(response.Msg.GetNodes()) != 1 || response.Msg.GetNodes()[0] != "main" {
-		t.Fatalf("unexpected service response: %+v", response.Msg)
+	if response.GetName() != "alpha" || len(response.GetNodes()) != 1 || response.GetNodes()[0] != "main" {
+		t.Fatalf("unexpected service response: %+v", response)
 	}
-	if len(response.Msg.GetInstances()) != 1 || response.Msg.GetInstances()[0].GetNodeId() != "main" {
-		t.Fatalf("unexpected service instances: %+v", response.Msg.GetInstances())
+	if len(response.GetInstances()) != 1 || response.GetInstances()[0].GetNodeId() != "main" {
+		t.Fatalf("unexpected service instances: %+v", response.GetInstances())
 	}
-	if !response.Msg.GetEnabled() {
+	if !response.GetEnabled() {
 		t.Fatalf("expected enabled service")
 	}
-	if response.Msg.GetRuntimeStatus() != "running" {
-		t.Fatalf("expected runtime status running, got %q", response.Msg.GetRuntimeStatus())
+	if response.GetRuntimeStatus() != "running" {
+		t.Fatalf("expected runtime status running, got %q", response.GetRuntimeStatus())
 	}
 }
 
@@ -292,12 +290,12 @@ func TestServiceImageUpdateChecksDefaultToFirstTargetNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := &serviceQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}}
-	response, err := server.GetServiceImageUpdateChecks(ctx, connect.NewRequest(&controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: "app"}))
+	response, err := server.GetServiceImageUpdateChecks(ctx, &controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(response.Msg.GetChecks()) != 1 || response.Msg.GetChecks()[0].GetNodeId() != "main" {
-		t.Fatalf("unexpected aggregate checks: %+v", response.Msg.GetChecks())
+	if len(response.GetChecks()) != 1 || response.GetChecks()[0].GetNodeId() != "main" {
+		t.Fatalf("unexpected aggregate checks: %+v", response.GetChecks())
 	}
 }
 
@@ -341,32 +339,32 @@ func TestServiceCommandServiceDeployCreatesPendingTask(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{
-			db:  db,
-			cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-			availableNodeIDs: map[string]struct{}{
-				"main": {},
-			},
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
+		db:  db,
+		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
+		availableNodeIDs: map[string]struct{}{
+			"main": {},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatalf("deploy service: %v", err)
 	}
-	queuedTask := singleQueuedServiceActionTask(t, response.Msg)
+	queuedTask := singleQueuedServiceActionTask(t, response)
 	if queuedTask.GetTaskId() == "" {
 		t.Fatalf("expected task ID in deploy response")
 	}
@@ -428,11 +426,11 @@ func TestServiceCommandServiceImageCheckCreatesPendingTask(t *testing.T) {
 		Updates: &config.ControllerUpdatesConfig{Semver: &config.ControllerUpdatesSemverConfig{DefaultAllow: []string{"patch", "minor"}}},
 	}
 	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
-	response, err := server.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_IMAGE_CHECK}))
+	response, err := server.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_IMAGE_CHECK})
 	if err != nil {
 		t.Fatalf("check service images: %v", err)
 	}
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response.Msg).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
 	if err != nil {
 		t.Fatalf("get image check task: %v", err)
 	}
@@ -488,32 +486,32 @@ func TestServiceCommandServiceDeployIgnoresUnrelatedInvalidDraft(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{
-			db:  db,
-			cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-			availableNodeIDs: map[string]struct{}{
-				"main": {},
-			},
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
+		db:  db,
+		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
+		availableNodeIDs: map[string]struct{}{
+			"main": {},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatalf("deploy service with unrelated invalid draft: %v", err)
 	}
-	if singleQueuedServiceActionTask(t, response.Msg).GetTaskId() == "" {
+	if singleQueuedServiceActionTask(t, response).GetTaskId() == "" {
 		t.Fatalf("expected task ID in deploy response")
 	}
 }
@@ -561,25 +559,23 @@ func TestServiceCommandServiceDeployReturnsAllQueuedTasks(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatalf("deploy service: %v", err)
 	}
-	if len(response.Msg.GetTasks()) != 2 {
-		t.Fatalf("expected 2 queued deploy tasks, got %d", len(response.Msg.GetTasks()))
+	if len(response.GetTasks()) != 2 {
+		t.Fatalf("expected 2 queued deploy tasks, got %d", len(response.GetTasks()))
 	}
-	seenNodes := make(map[string]struct{}, len(response.Msg.GetTasks()))
-	for _, queuedTask := range response.Msg.GetTasks() {
+	seenNodes := make(map[string]struct{}, len(response.GetTasks()))
+	for _, queuedTask := range response.GetTasks() {
 		if queuedTask.GetTaskId() == "" || queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING || queuedTask.GetRepoRevision() == "" {
 			t.Fatalf("unexpected queued task: %+v", queuedTask)
 		}
@@ -634,39 +630,37 @@ func TestServiceCommandServiceDeployUsesWebSourceHeader(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{
-			db:  db,
-			cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-			availableNodeIDs: map[string]struct{}{
-				"main": {},
-			},
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
+		db:  db,
+		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
+		availableNodeIDs: map[string]struct{}{
+			"main": {},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	requestInterceptor := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("X-Composia-Source", "web")
-			return next(ctx, req)
-		}
-	})
-	client := controllerv1connect.NewServiceCommandServiceClient(
+	requestInterceptor, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor,
+	))
 
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatalf("deploy service: %v", err)
 	}
 
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response.Msg).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -715,39 +709,37 @@ func TestServiceCommandServiceDeployUsesOthersSourceHeader(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{
-			db:  db,
-			cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-			availableNodeIDs: map[string]struct{}{
-				"main": {},
-			},
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
+		db:  db,
+		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
+		availableNodeIDs: map[string]struct{}{
+			"main": {},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	requestInterceptor := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("X-Composia-Source", "others")
-			return next(ctx, req)
-		}
-	})
-	client := controllerv1connect.NewServiceCommandServiceClient(
+	requestInterceptor, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "others"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor,
+	))
 
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatalf("deploy service: %v", err)
 	}
 
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response.Msg).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -799,20 +791,19 @@ func TestServiceCommandServiceCaddySyncCreatesPendingTask(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_CADDY_SYNC}))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_CADDY_SYNC})
 	if err != nil {
 		t.Fatalf("caddy sync service: %v", err)
 	}
-	queuedTask := singleQueuedServiceActionTask(t, response.Msg)
+	queuedTask := singleQueuedServiceActionTask(t, response)
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending caddy sync task, got %q", queuedTask.GetStatus())
 	}
@@ -867,19 +858,17 @@ func TestServiceCommandServiceDeployRejectsOfflineOrDisabledNode(t *testing.T) {
 	})
 
 	makeClient := func(nodes []config.NodeConfig) controllerv1connect.ServiceCommandServiceClient {
-		path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-			&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: nodes}, availableNodeIDs: map[string]struct{}{"main": {}}},
-			connect.WithInterceptors(interceptor),
-		)
+		rpcServer := connect.NewServer(interceptor)
+		controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: nodes}, availableNodeIDs: map[string]struct{}{"main": {}}})
 		mux := http.NewServeMux()
-		mux.Handle(path, handler)
+		connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 		httpServer := httptest.NewServer(mux)
 		t.Cleanup(httpServer.Close)
-		return controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+		return controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 	}
 
 	offlineClient := makeClient([]config.NodeConfig{{ID: "main"}})
-	_, err = offlineClient.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	_, err = offlineClient.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err == nil {
 		t.Fatalf("expected offline node deploy to fail")
 	}
@@ -892,7 +881,7 @@ func TestServiceCommandServiceDeployRejectsOfflineOrDisabledNode(t *testing.T) {
 		t.Fatalf("record heartbeat: %v", err)
 	}
 	disabledClient := makeClient([]config.NodeConfig{{ID: "main", Enabled: boolPtr(false), Token: "main-token"}, {ID: "other", Enabled: &trueValue}})
-	_, err = disabledClient.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}))
+	_, err = disabledClient.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err == nil {
 		t.Fatalf("expected disabled node deploy to fail")
 	}
@@ -941,22 +930,21 @@ func TestServiceCommandServiceStopAndRestartCreatePendingTasks(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 
-	stopResponse, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_STOP}))
+	stopResponse, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_STOP})
 	if err != nil {
 		t.Fatalf("stop service: %v", err)
 	}
-	stopTask := singleQueuedServiceActionTask(t, stopResponse.Msg)
+	stopTask := singleQueuedServiceActionTask(t, stopResponse)
 	if stopTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending stop task, got %q", stopTask.GetStatus())
 	}
@@ -964,12 +952,12 @@ func TestServiceCommandServiceStopAndRestartCreatePendingTasks(t *testing.T) {
 		t.Fatalf("complete stop task: %v", err)
 	}
 
-	restartResponse, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_RESTART}))
+	restartResponse, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_RESTART})
 	if err != nil {
 		t.Fatalf("restart service: %v", err)
 	}
-	if singleQueuedServiceActionTask(t, restartResponse.Msg).GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending restart task, got %q", singleQueuedServiceActionTask(t, restartResponse.Msg).GetStatus())
+	if singleQueuedServiceActionTask(t, restartResponse).GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
+		t.Fatalf("expected pending restart task, got %q", singleQueuedServiceActionTask(t, restartResponse).GetStatus())
 	}
 }
 
@@ -1015,17 +1003,16 @@ func TestServiceCommandServiceRejectsConfigInfraRestart(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	_, err = client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "host-service", Action: controllerv1.ServiceAction_SERVICE_ACTION_RESTART}))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	_, err = client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "host-service", Action: controllerv1.ServiceAction_SERVICE_ACTION_RESTART})
 	if err == nil {
 		t.Fatalf("expected infra.config restart to fail")
 	}
@@ -1074,22 +1061,21 @@ func TestServiceCommandServiceUpdateCreatesPendingTask(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE}))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE})
 	if err != nil {
 		t.Fatalf("update service: %v", err)
 	}
-	if singleQueuedServiceActionTask(t, response.Msg).GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending update task, got %q", singleQueuedServiceActionTask(t, response.Msg).GetStatus())
+	if singleQueuedServiceActionTask(t, response).GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
+		t.Fatalf("expected pending update task, got %q", singleQueuedServiceActionTask(t, response).GetStatus())
 	}
 }
 
@@ -1162,32 +1148,30 @@ func TestServiceCommandServiceUpdateWithImageSelectionsReturnsRepoWriteResult(t 
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{
 		ServiceName:   "demo",
 		Action:        controllerv1.ServiceAction_SERVICE_ACTION_UPDATE,
 		ImageUpdates:  []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}},
 		BaseRevision:  baseRevision,
 		CommitMessage: "update images for demo",
-	}))
+	})
 	if err != nil {
 		t.Fatalf("update service with image selection: %v", err)
 	}
-	queuedTask := singleQueuedServiceActionTask(t, response.Msg)
+	queuedTask := singleQueuedServiceActionTask(t, response)
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending update task, got %q", queuedTask.GetStatus())
 	}
-	if response.Msg.GetRepoWrite() == nil || response.Msg.GetRepoWrite().GetCommitId() == "" {
-		t.Fatalf("expected repo write result, got %+v", response.Msg.GetRepoWrite())
+	if response.GetRepoWrite() == nil || response.GetRepoWrite().GetCommitId() == "" {
+		t.Fatalf("expected repo write result, got %+v", response.GetRepoWrite())
 	}
 	updatedEnv, err := secretutil.DecryptFile(filepath.Join(repoDir, "demo", ".env.enc"), secretsCfg)
 	if err != nil {
@@ -1234,41 +1218,38 @@ func TestServiceCommandServiceUpdateDNSCreatesPendingTaskWithoutOnlineNode(t *te
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{
-			db: db,
-			cfg: &config.ControllerConfig{
-				RepoDir: repoDir,
-				LogDir:  logDir,
-				Nodes:   []config.NodeConfig{{ID: "main"}},
-				DNS:     &config.ControllerDNSConfig{Cloudflare: &config.CloudflareDNSConfig{APIToken: "dns-token"}},
-			},
-			availableNodeIDs: map[string]struct{}{"main": {}},
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
+		db: db,
+		cfg: &config.ControllerConfig{
+			RepoDir: repoDir,
+			LogDir:  logDir,
+			Nodes:   []config.NodeConfig{{ID: "main"}},
+			DNS:     &config.ControllerDNSConfig{Cloudflare: &config.CloudflareDNSConfig{APIToken: "dns-token"}},
 		},
-		connect.WithInterceptors(interceptor),
-	)
+		availableNodeIDs: map[string]struct{}{"main": {}},
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	requestInterceptor := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("X-Composia-Source", "web")
-			return next(ctx, req)
-		}
-	})
-	client := controllerv1connect.NewServiceCommandServiceClient(
+	requestInterceptor, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor,
+	))
 
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DNS_UPDATE}))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "demo", Action: controllerv1.ServiceAction_SERVICE_ACTION_DNS_UPDATE})
 	if err != nil {
 		t.Fatalf("update service dns: %v", err)
 	}
-	queuedTask := singleQueuedServiceActionTask(t, response.Msg)
+	queuedTask := singleQueuedServiceActionTask(t, response)
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending dns update task, got %q", queuedTask.GetStatus())
 	}
@@ -1345,21 +1326,19 @@ func TestServiceCommandServiceBackupCreatesPendingTaskWithDefaultDataNames(t *te
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunServiceAction(ctx, connect.NewRequest(&controllerv1.RunServiceActionRequest{ServiceName: "alpha", Action: controllerv1.ServiceAction_SERVICE_ACTION_BACKUP}))
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "alpha", Action: controllerv1.ServiceAction_SERVICE_ACTION_BACKUP})
 	if err != nil {
 		t.Fatalf("backup service: %v", err)
 	}
-	queuedTask := singleQueuedServiceActionTask(t, response.Msg)
+	queuedTask := singleQueuedServiceActionTask(t, response)
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending backup task, got %q", queuedTask.GetStatus())
 	}
@@ -1450,30 +1429,26 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 		}
 		return "test-client", nil
 	})
-	path, handler := controllerv1connect.NewServiceCommandServiceHandler(
-		&serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	requestInterceptor := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("X-Composia-Source", "web")
-			return next(ctx, req)
-		}
-	})
-	client := controllerv1connect.NewServiceCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor))
-	response, err := client.MigrateService(ctx, connect.NewRequest(&controllerv1.MigrateServiceRequest{ServiceName: "alpha", SourceNodeId: "main", TargetNodeId: "edge"}))
+	requestInterceptor, err := rpcutil.NewStaticHeadersInterceptor(map[string]string{"X-Composia-Source": "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := controllerv1connect.NewServiceCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor))
+	response, err := client.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "alpha", SourceNodeId: "main", TargetNodeId: "edge"})
 	if err != nil {
 		t.Fatalf("migrate service: %v", err)
 	}
-	if response.Msg.GetTaskId() == "" {
+	if response.GetTaskId() == "" {
 		t.Fatalf("expected migrate task ID")
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get migrate task: %v", err)
 	}

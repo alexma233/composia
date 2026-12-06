@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -133,7 +133,7 @@ func loadTaskExecution(path string) (persistedTaskExecution, error) {
 func acknowledgeTaskExecution(ctx context.Context, client agentv1connect.AgentTaskServiceClient, taskID, executionID string) error {
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	_, err := client.AcknowledgeTask(callCtx, connect.NewRequest(&agentv1.AcknowledgeTaskRequest{TaskId: taskID, ExecutionId: executionID}))
+	_, err := client.AcknowledgeTask(callCtx, &agentv1.AcknowledgeTaskRequest{TaskId: taskID, ExecutionId: executionID})
 	if err != nil {
 		return fmt.Errorf("acknowledge task execution: %w", err)
 	}
@@ -184,7 +184,7 @@ func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClie
 	request := &agentv1.ReportTaskStateRequest{TaskId: state.TaskID, ExecutionId: state.ExecutionID, Status: protoAgentTaskStatus(state.Completion.Status), ErrorSummary: state.Completion.ErrorSummary, FinishedAt: timestamppb.New(state.Completion.FinishedAt)}
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	if _, err := reportClient.ReportTaskState(callCtx, connect.NewRequest(request)); err != nil {
+	if _, err := reportClient.ReportTaskState(callCtx, request); err != nil {
 		if isRejectedTaskExecution(err) {
 			archivePath, archiveErr := archiveTaskExecutionState(path)
 			if archiveErr != nil {
@@ -231,7 +231,7 @@ func renewTaskLease(ctx context.Context, client agentv1connect.AgentTaskServiceC
 			return
 		case <-ticker.C:
 			callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
-			_, err := client.RenewTaskLease(callCtx, connect.NewRequest(&agentv1.RenewTaskLeaseRequest{TaskId: taskID, ExecutionId: executionID}))
+			_, err := client.RenewTaskLease(callCtx, &agentv1.RenewTaskLeaseRequest{TaskId: taskID, ExecutionId: executionID})
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				log.Printf("renew task lease failed: task_id=%s error=%v", taskID, err)

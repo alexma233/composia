@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"github.com/gorilla/websocket"
 )
@@ -59,22 +60,22 @@ func (application *app) runContainerList(nodeID string, args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.docker.ListNodeContainers(application.ctx, newRequest(&controllerv1.ListNodeContainersRequest{
+	response, err := application.client.docker.ListNodeContainers(application.ctx, &controllerv1.ListNodeContainersRequest{
 		NodeId:   nodeID,
 		PageSize: pageSize,
 		Page:     page,
 		Search:   *search,
 		SortBy:   *sortBy,
 		SortDesc: *sortDesc,
-	}))
+	})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetContainers()))
-	for _, container := range response.Msg.GetContainers() {
+	rows := make([][]string, 0, len(response.GetContainers()))
+	for _, container := range response.GetContainers() {
 		rows = append(rows, []string{
 			container.GetId(),
 			container.GetName(),
@@ -88,7 +89,7 @@ func (application *app) runContainerList(nodeID string, args []string) error {
 	if err := application.writeTable([]string{"CONTAINER", "NAME", "IMAGE", "STATE", "STATUS", "PORTS", "NETWORKS"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runContainerGet(nodeID string, args []string) error {
@@ -99,14 +100,14 @@ func (application *app) runContainerGet(nodeID string, args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia container <node> get <container>"); err != nil {
 		return err
 	}
-	response, err := application.client.docker.InspectNodeContainer(application.ctx, newRequest(&controllerv1.InspectNodeContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0)}))
+	response, err := application.client.docker.InspectNodeContainer(application.ctx, &controllerv1.InspectNodeContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	_, err = fmt.Fprintln(application.out, response.Msg.GetRawJson())
+	_, err = fmt.Fprintln(application.out, response.GetRawJson())
 	return err
 }
 
@@ -120,22 +121,29 @@ func (application *app) runContainerLogs(nodeID string, args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia container <node> logs [--tail n|all] [--timestamps] <container>"); err != nil {
 		return err
 	}
-	stream, err := application.client.dockerCommands.GetContainerLogs(application.ctx, newRequest(&controllerv1.GetContainerLogsRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Tail: *tail, Timestamps: *timestamps}))
+	stream, err := application.client.dockerCommands.GetContainerLogs(application.ctx, &controllerv1.GetContainerLogsRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Tail: *tail, Timestamps: *timestamps})
 	if err != nil {
 		return err
 	}
-	for stream.Receive() {
+	defer func() { _ = stream.Close() }()
+	for {
+		msg, err := stream.Receive()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 		if application.isJSONOutput() {
-			if err := application.printMessage(stream.Msg()); err != nil {
+			if err := application.printMessage(msg); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := fmt.Fprint(application.out, stream.Msg().GetContent()); err != nil {
+		if _, err := fmt.Fprint(application.out, msg.GetContent()); err != nil {
 			return err
 		}
 	}
-	return stream.Err()
 }
 
 func (application *app) runContainerAction(nodeID string, actionName string, args []string) error {
@@ -152,11 +160,11 @@ func (application *app) runContainerAction(nodeID string, actionName string, arg
 	if err := requireArgs(fs.Args(), 1, usage); err != nil {
 		return err
 	}
-	response, err := application.client.dockerCommands.RunContainerAction(application.ctx, newRequest(&controllerv1.RunContainerActionRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Action: action}))
+	response, err := application.client.dockerCommands.RunContainerAction(application.ctx, &controllerv1.RunContainerActionRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Action: action})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runContainerRemove(nodeID string, args []string) error {
@@ -175,11 +183,11 @@ func (application *app) runContainerRemove(nodeID string, args []string) error {
 	if err := application.confirmDestructive(fmt.Sprintf("This will remove container %q on node %q.", fs.Arg(0), nodeID), yes); err != nil {
 		return err
 	}
-	response, err := application.client.dockerCommands.RemoveContainer(application.ctx, newRequest(&controllerv1.RemoveContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Force: *force, RemoveVolumes: *volumes}))
+	response, err := application.client.dockerCommands.RemoveContainer(application.ctx, &controllerv1.RemoveContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Force: *force, RemoveVolumes: *volumes})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runContainerExec(nodeID string, args []string) error {
@@ -222,34 +230,34 @@ func (application *app) runContainerExec(nodeID string, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(application.ctx, localExecWaitTimeout(*timeout))
 	defer cancel()
-	response, err := application.client.dockerCommands.RunContainerExec(ctx, newRequest(&controllerv1.RunContainerExecRequest{
+	response, err := application.client.dockerCommands.RunContainerExec(ctx, &controllerv1.RunContainerExecRequest{
 		NodeId:         nodeID,
 		ContainerId:    fs.Arg(0),
 		Command:        fs.Args()[1:],
 		Stdin:          stdin,
 		TimeoutSeconds: timeoutSeconds,
 		MaxOutputBytes: *maxOutput,
-	}))
+	})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		if err := application.printMessage(response.Msg); err != nil {
+		if err := application.printMessage(response); err != nil {
 			return err
 		}
 	} else {
-		if _, err := fmt.Fprint(application.out, response.Msg.GetStdout()); err != nil {
+		if _, err := fmt.Fprint(application.out, response.GetStdout()); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprint(application.errOut, response.Msg.GetStderr()); err != nil {
+		if _, err := fmt.Fprint(application.errOut, response.GetStderr()); err != nil {
 			return err
 		}
 	}
-	if response.Msg.GetTimedOut() {
+	if response.GetTimedOut() {
 		return fmt.Errorf("container exec timed out after %s", *timeout)
 	}
-	if response.Msg.GetExitCode() != 0 {
-		return fmt.Errorf("container exec exited with code %d", response.Msg.GetExitCode())
+	if response.GetExitCode() != 0 {
+		return fmt.Errorf("container exec exited with code %d", response.GetExitCode())
 	}
 	return nil
 }
@@ -263,22 +271,23 @@ func (application *app) runContainerExecTTY(nodeID, containerID string, command 
 	if err != nil {
 		return err
 	}
-	request := newRequest(&controllerv1.OpenContainerExecRequest{
+	request := &controllerv1.OpenContainerExecRequest{
 		NodeId:      strings.TrimSpace(nodeID),
 		ContainerId: containerID,
 		Command:     command,
 		Rows:        rows,
 		Cols:        cols,
-	})
-	request.Header().Set("X-Composia-Web-Origin", origin)
-	response, err := application.client.dockerCommands.OpenContainerExec(application.ctx, request)
+	}
+	ctx, info := connect.NewClientContext(application.ctx)
+	info.RequestHeader().Set("X-Composia-Web-Origin", origin)
+	response, err := application.client.dockerCommands.OpenContainerExec(ctx, request)
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	wsURL, err := containerExecWebsocketURL(application.cfg.addr, response.Msg.GetWebsocketPath())
+	wsURL, err := containerExecWebsocketURL(application.cfg.addr, response.GetWebsocketPath())
 	if err != nil {
 		return err
 	}

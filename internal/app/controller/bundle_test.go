@@ -17,7 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -68,13 +69,14 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	stream, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: "task-bundle"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle"})
 	if err != nil {
 		t.Fatalf("get service bundle: %v", err)
 	}
@@ -82,16 +84,20 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 
 	archive := bytes.Buffer{}
 	var relativeRoot string
-	for stream.Receive() {
-		message := stream.Msg()
+	for {
+		message, err := stream.Receive()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			t.Fatalf("receive service bundle: %v", err)
+		}
 		if relativeRoot == "" {
 			relativeRoot = message.GetRelativeRoot()
 		}
 		archive.Write(message.GetData())
 	}
-	if err := stream.Err(); err != nil {
-		t.Fatalf("receive service bundle: %v", err)
-	}
+
 	if relativeRoot != "demo" {
 		t.Fatalf("expected relative root demo, got %q", relativeRoot)
 	}
@@ -101,11 +107,9 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 		t.Fatalf("missing expected bundle entries: %+v", entries)
 	}
 
-	unauthorized, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: "task-bundle", ServiceDir: "other"}))
-	if err == nil {
-		for unauthorized.Receive() {
-		}
-		err = unauthorized.Err()
+	unauthorized, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle", ServiceDir: "other"})
+	for err == nil {
+		_, err = unauthorized.Receive()
 	}
 	if connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("expected unauthorized service_dir to be denied, got %v", err)
@@ -114,11 +118,9 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 	if err := db.CompleteTask(ctx, "task-bundle", task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 		t.Fatalf("complete task: %v", err)
 	}
-	notRunning, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: "task-bundle"}))
-	if err == nil {
-		for notRunning.Receive() {
-		}
-		err = notRunning.Err()
+	notRunning, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle"})
+	for err == nil {
+		_, err = notRunning.Receive()
 	}
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected completed task bundle to be rejected, got %v", err)
@@ -164,18 +166,19 @@ func TestServiceManifestForCaddySyncWithSingleServiceDir(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "task-caddy-bundle"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-bundle"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.Msg.GetRelativeRoot() != "demo" || len(response.Msg.GetFiles()) == 0 {
-		t.Fatalf("unexpected manifest: %v", response.Msg)
+	if response.GetRelativeRoot() != "demo" || len(response.GetFiles()) == 0 {
+		t.Fatalf("unexpected manifest: %v", response)
 	}
 }
 
@@ -282,20 +285,21 @@ func TestServiceManifestForFullCaddySync(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "bravo"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "bravo"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.Msg.GetRelativeRoot() != "bravo" || len(response.Msg.GetFiles()) != 2 {
-		t.Fatalf("unexpected related manifest: %v", response.Msg)
+	if response.GetRelativeRoot() != "bravo" || len(response.GetFiles()) != 2 {
+		t.Fatalf("unexpected related manifest: %v", response)
 	}
-	if _, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "unrelated"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "unrelated"}); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("unauthorized service manifest: %v", err)
 	}
 }
@@ -345,25 +349,31 @@ func TestBundleServiceInjectsDecryptedSecretEnv(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	stream, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: "task-secret-bundle"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-secret-bundle"})
 	if err != nil {
 		t.Fatalf("get service bundle: %v", err)
 	}
 	defer func() { _ = stream.Close() }()
 
 	archive := bytes.Buffer{}
-	for stream.Receive() {
-		archive.Write(stream.Msg().GetData())
+	for {
+		msg, err := stream.Receive()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			t.Fatalf("receive service bundle: %v", err)
+		}
+		archive.Write(msg.GetData())
 	}
-	if err := stream.Err(); err != nil {
-		t.Fatalf("receive service bundle: %v", err)
-	}
+
 	entries := untarGzContents(t, archive.Bytes())
 	if entries["demo/.secret.env"] != "TOKEN=secret\n" {
 		t.Fatalf("expected decrypted secret env in bundle, got %q", entries["demo/.secret.env"])
@@ -411,17 +421,18 @@ func TestServiceTaskRuntimeForBackup(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-bundle"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-bundle"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := response.Msg.GetConfigJson()
+	payload := response.GetConfigJson()
 	if payload == "" {
 		t.Fatalf("expected backup runtime config in bundle")
 	}
@@ -502,18 +513,19 @@ func TestServiceManifestIncludesRelatedRusticSecrets(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "task-backup-override", ServiceDir: "backup"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-backup-override", ServiceDir: "backup"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
-	for _, file := range response.Msg.GetFiles() {
+	for _, file := range response.GetFiles() {
 		if file.GetPath() == ".secret.env" {
 			found = true
 		}
@@ -573,17 +585,18 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	bundlePath, bundleHandler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}}, connect.WithInterceptors(interceptor))
-	mux.Handle(bundlePath, bundleHandler)
+	rpcBundleServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	connecthttp.Mount(mux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-revision-bundle"}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-revision-bundle"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload := response.Msg.GetConfigJson()
+	payload := response.GetConfigJson()
 	if payload == "" {
 		t.Fatalf("expected backup runtime config in bundle")
 	}

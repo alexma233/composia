@@ -2,13 +2,16 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
@@ -76,22 +79,25 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		active = id
 	}
 	mux := http.NewServeMux()
-	auth := connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil }))
-	path, handler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: cfg}, auth)
-	mux.Handle(path, handler)
-	path, handler = agentv1connect.NewAgentReportServiceHandler(&agentReportServer{db: db, cfg: cfg}, auth)
-	mux.Handle(path, handler)
+	auth := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil })
+	rpcServer := connect.NewServer(auth)
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, &bundleServer{db: db, cfg: cfg})
+	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, &agentReportServer{db: db, cfg: cfg})
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	bundles := agentv1connect.NewBundleServiceClient(server.Client(), server.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main")))
-	reports := agentv1connect.NewAgentReportServiceClient(server.Client(), server.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main")))
+	bundles := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
+	reports := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync, task.TypeStop, task.TypeRestart, task.TypeRusticInit, task.TypeRusticForget, task.TypeRusticPrune, task.TypeImageCheck, task.TypeDeploy, task.TypeUpdate} {
 		activate(string(kind))
-		stream, err := bundles.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]}))
+		stream, err := bundles.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]})
 		if err == nil {
-			for stream.Receive() {
+			for err == nil {
+				_, err = stream.Receive()
 			}
-			err = stream.Err()
+			if errors.Is(err, io.EOF) {
+				err = nil
+			}
 			_ = stream.Close()
 		}
 		if kind == task.TypeDeploy || kind == task.TypeUpdate {
@@ -104,15 +110,15 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore} {
 		activate(string(kind))
-		response, err := bundles.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]}))
+		response, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if response.Msg.GetRepoRevision() != revision || response.Msg.GetServiceDir() != "demo" {
+		if response.GetRepoRevision() != revision || response.GetServiceDir() != "demo" {
 			t.Fatal("runtime provenance mismatch")
 		}
 		var runtime backupcfg.RestoreConfig
-		if err := json.Unmarshal([]byte(response.Msg.GetConfigJson()), &runtime); err != nil {
+		if err := json.Unmarshal([]byte(response.GetConfigJson()), &runtime); err != nil {
 			t.Fatal(err)
 		}
 		if runtime.Rustic.ServiceDir != "backup" || len(runtime.Items) != 1 {
@@ -130,13 +136,13 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		if req.ExecutionId != "stale" {
 			req.ExecutionId = executions[req.GetTaskId()]
 		}
-		if _, err := bundles.GetServiceTaskRuntime(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, err := bundles.GetServiceTaskRuntime(ctx, req); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("invalid runtime request: %v", err)
 		}
 	}
 	activate(string(task.TypeBackup))
-	foreign := agentv1connect.NewBundleServiceClient(server.Client(), server.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("other")))
-	if _, err := foreign.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]})); err == nil {
+	foreign := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("other")))
+	if _, err := foreign.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]}); err == nil {
 		t.Fatal("foreign node obtained runtime parameters")
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync} {
@@ -146,8 +152,8 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, dir := range []string{"demo", "backup", "foreign", "../escape"} {
-			_, manifestErr := bundles.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir}))
-			_, reportErr := reports.ReportServiceConsistencyCheck(ctx, connect.NewRequest(&agentv1.ReportServiceConsistencyCheckRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}}))
+			_, manifestErr := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir})
+			_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
 			if dir == "demo" || dir == "backup" {
 				if manifestErr != nil || reportErr != nil {
 					t.Fatalf("authorized related service rejected: %v %v", manifestErr, reportErr)
@@ -168,7 +174,7 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	if err := db.CompleteTaskExecution(ctx, string(task.TypeBackup), executions[string(task.TypeBackup)], task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bundles.GetServiceTaskRuntime(ctx, connect.NewRequest(&agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("terminal runtime request accepted: %v", err)
 	}
 }

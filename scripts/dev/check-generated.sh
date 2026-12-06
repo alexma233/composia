@@ -26,11 +26,11 @@ trap 'rm -rf "$GOBIN_DIR"' EXIT
 
 BUF_VERSION=$(sed -n 's/^buf = "\([^"]*\)"$/\1/p' mise.toml)
 PROTOBUF_VERSION=$(go list -m -f '{{.Version}}' google.golang.org/protobuf)
-CONNECT_VERSION=$(go list -m -f '{{.Version}}' connectrpc.com/connect)
+CONNECT_VERSION=$(go list -m -f '{{.Version}}' connectrpc.com/connect/v2)
 
 GOBIN="$GOBIN_DIR" go install "github.com/bufbuild/buf/cmd/buf@v$BUF_VERSION"
 GOBIN="$GOBIN_DIR" go install "google.golang.org/protobuf/cmd/protoc-gen-go@$PROTOBUF_VERSION"
-GOBIN="$GOBIN_DIR" go install "connectrpc.com/connect/cmd/protoc-gen-connect-go@$CONNECT_VERSION"
+GOBIN="$GOBIN_DIR" go install "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@$CONNECT_VERSION"
 
 deno install --frozen
 PATH="$GOBIN_DIR:$ROOT_DIR/node_modules/.bin:$ROOT_DIR/web/node_modules/.bin:$PATH" buf generate

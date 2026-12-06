@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -66,41 +67,41 @@ func TestTaskServiceListTasks(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(
-		&taskServer{db: db},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.ListTasks(ctx, connect.NewRequest(&controllerv1.ListTasksRequest{ServiceName: []string{"alpha"}, PageSize: 1}))
+	response, err := client.ListTasks(ctx, &controllerv1.ListTasksRequest{ServiceName: []string{"alpha"}, PageSize: 1})
 	if err != nil {
 		t.Fatalf("list tasks: %v", err)
 	}
-	if len(response.Msg.GetTasks()) != 1 {
-		t.Fatalf("expected 1 task, got %d", len(response.Msg.GetTasks()))
+	if len(response.GetTasks()) != 1 {
+		t.Fatalf("expected 1 task, got %d", len(response.GetTasks()))
 	}
-	if response.Msg.GetTasks()[0].GetTaskId() != "task-2" {
-		t.Fatalf("expected newest task task-2, got %q", response.Msg.GetTasks()[0].GetTaskId())
+	if response.GetTasks()[0].GetTaskId() != "task-2" {
+		t.Fatalf("expected newest task task-2, got %q", response.GetTasks()[0].GetTaskId())
 	}
-	if response.Msg.GetTotalCount() != 2 {
-		t.Fatalf("expected total count 2, got %d", response.Msg.GetTotalCount())
+	if response.GetTotalCount() != 2 {
+		t.Fatalf("expected total count 2, got %d", response.GetTotalCount())
 	}
 
-	filtered, err := client.ListTasks(ctx, connect.NewRequest(&controllerv1.ListTasksRequest{NodeId: []string{"main"}, Type: []controllerv1.TaskType{controllerv1.TaskType_TASK_TYPE_DEPLOY}, PageSize: 10}))
+	filtered, err := client.ListTasks(ctx, &controllerv1.ListTasksRequest{NodeId: []string{"main"}, Type: []controllerv1.TaskType{controllerv1.TaskType_TASK_TYPE_DEPLOY}, PageSize: 10})
 	if err != nil {
 		t.Fatalf("list filtered tasks: %v", err)
 	}
-	if len(filtered.Msg.GetTasks()) != 1 || filtered.Msg.GetTasks()[0].GetTaskId() != "task-1" {
-		t.Fatalf("unexpected filtered task list: %+v", filtered.Msg.GetTasks())
+	if len(filtered.GetTasks()) != 1 || filtered.GetTasks()[0].GetTaskId() != "task-1" {
+		t.Fatalf("unexpected filtered task list: %+v", filtered.GetTasks())
 	}
 }
 
@@ -160,39 +161,39 @@ func TestTaskServiceGetTaskReturnsSteps(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(
-		&taskServer{db: db},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
-	response, err := client.GetTask(ctx, connect.NewRequest(&controllerv1.GetTaskRequest{TaskId: "task-detail"}))
+	response, err := client.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: "task-detail"})
 	if err != nil {
 		t.Fatalf("get task: %v", err)
 	}
-	if response.Msg.GetTaskId() != "task-detail" || response.Msg.GetRepoRevision() != "deadbeef" {
-		t.Fatalf("unexpected task detail response: %+v", response.Msg)
+	if response.GetTaskId() != "task-detail" || response.GetRepoRevision() != "deadbeef" {
+		t.Fatalf("unexpected task detail response: %+v", response)
 	}
-	if len(response.Msg.GetSteps()) != 1 || response.Msg.GetSteps()[0].GetStepName() != controllerv1.TaskStepName_TASK_STEP_NAME_RENDER {
-		t.Fatalf("unexpected task step response: %+v", response.Msg.GetSteps())
+	if len(response.GetSteps()) != 1 || response.GetSteps()[0].GetStepName() != controllerv1.TaskStepName_TASK_STEP_NAME_RENDER {
+		t.Fatalf("unexpected task step response: %+v", response.GetSteps())
 	}
-	if response.Msg.GetTriggeredBy() != "test-client" {
-		t.Fatalf("expected triggered_by test-client, got %q", response.Msg.GetTriggeredBy())
+	if response.GetTriggeredBy() != "test-client" {
+		t.Fatalf("expected triggered_by test-client, got %q", response.GetTriggeredBy())
 	}
-	if response.Msg.GetResultRevision() != "feedface" {
-		t.Fatalf("expected result_revision feedface, got %q", response.Msg.GetResultRevision())
+	if response.GetResultRevision() != "feedface" {
+		t.Fatalf("expected result_revision feedface, got %q", response.GetResultRevision())
 	}
-	if response.Msg.GetAttemptOfTaskId() != "task-origin" {
-		t.Fatalf("expected attempt_of_task_id task-origin, got %q", response.Msg.GetAttemptOfTaskId())
+	if response.GetAttemptOfTaskId() != "task-origin" {
+		t.Fatalf("expected attempt_of_task_id task-origin, got %q", response.GetAttemptOfTaskId())
 	}
 }
 
@@ -226,36 +227,40 @@ func TestTaskServiceTailTaskLogsStreamsExistingAndNewContent(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 	streamCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream, err := client.TailTaskLogs(streamCtx, connect.NewRequest(&controllerv1.TailTaskLogsRequest{TaskId: "task-log-tail"}))
+	stream, err := client.TailTaskLogs(streamCtx, &controllerv1.TailTaskLogsRequest{TaskId: "task-log-tail"})
 	if err != nil {
 		t.Fatalf("tail task logs: %v", err)
 	}
 	defer func() { _ = stream.Close() }()
 
-	if !stream.Receive() {
-		t.Fatalf("expected first log chunk, got err=%v", stream.Err())
+	msg, err := stream.Receive()
+	if err != nil {
+		t.Fatalf("expected first log chunk, got err=%v", err)
 	}
-	if stream.Msg().GetContent() != "hello\n" {
-		t.Fatalf("unexpected first log chunk %q", stream.Msg().GetContent())
+	if msg.GetContent() != "hello\n" {
+		t.Fatalf("unexpected first log chunk %q", msg.GetContent())
 	}
 
 	if err := os.WriteFile(logPath, []byte("hello\nworld\n"), 0o600); err != nil {
 		t.Fatalf("append log content: %v", err)
 	}
-	if !stream.Receive() {
-		t.Fatalf("expected second log chunk, got err=%v", stream.Err())
+	msg, err = stream.Receive()
+	if err != nil {
+		t.Fatalf("expected second log chunk, got err=%v", err)
 	}
-	if stream.Msg().GetContent() != "world\n" {
-		t.Fatalf("unexpected second log chunk %q", stream.Msg().GetContent())
+	if msg.GetContent() != "world\n" {
+		t.Fatalf("unexpected second log chunk %q", msg.GetContent())
 	}
 	cancel()
 }
@@ -295,24 +300,26 @@ func TestTaskServiceRunTaskAgainCreatesNewPendingTask(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunTaskAgain(ctx, connect.NewRequest(&controllerv1.RunTaskAgainRequest{TaskId: "task-old"}))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: "task-old"})
 	if err != nil {
 		t.Fatalf("run task again: %v", err)
 	}
-	if response.Msg.GetTaskId() == "" || response.Msg.GetTaskId() == "task-old" {
-		t.Fatalf("expected new task ID, got %q", response.Msg.GetTaskId())
+	if response.GetTaskId() == "" || response.GetTaskId() == "task-old" {
+		t.Fatalf("expected new task ID, got %q", response.GetTaskId())
 	}
-	if response.Msg.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending rerun task, got %q", response.Msg.GetStatus())
+	if response.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
+		t.Fatalf("expected pending rerun task, got %q", response.GetStatus())
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get rerun task: %v", err)
 	}
@@ -359,21 +366,23 @@ func TestTaskServiceRunTaskAgainSupportsBackup(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.RunTaskAgain(ctx, connect.NewRequest(&controllerv1.RunTaskAgainRequest{TaskId: "task-backup"}))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: "task-backup"})
 	if err != nil {
 		t.Fatalf("rerun backup task: %v", err)
 	}
-	if response.Msg.GetTaskId() == "" || response.Msg.GetTaskId() == "task-backup" {
-		t.Fatalf("expected new backup task ID, got %q", response.Msg.GetTaskId())
+	if response.GetTaskId() == "" || response.GetTaskId() == "task-backup" {
+		t.Fatalf("expected new backup task ID, got %q", response.GetTaskId())
 	}
-	backupDetail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	backupDetail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get rerun backup task: %v", err)
 	}
@@ -415,19 +424,21 @@ func TestTaskServiceResolveTaskConfirmationApproveRequeuesMigrateTask(t *testing
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db, taskQueue: newTaskQueueNotifier()}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, taskQueue: newTaskQueueNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ResolveTaskConfirmation(ctx, connect.NewRequest(&controllerv1.ResolveTaskConfirmationRequest{TaskId: "task-migrate", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE}))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ResolveTaskConfirmation(ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: "task-migrate", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
 	if err != nil {
 		t.Fatalf("resolve task confirmation: %v", err)
 	}
-	if response.Msg.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending status, got %q", response.Msg.GetStatus())
+	if response.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
+		t.Fatalf("expected pending status, got %q", response.GetStatus())
 	}
 	detail, err := db.GetTask(ctx, "task-migrate")
 	if err != nil {
@@ -478,19 +489,21 @@ func TestTaskServiceResolveTaskConfirmationRejectCancelsMigrateTask(t *testing.T
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db, taskQueue: newTaskQueueNotifier()}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, taskQueue: newTaskQueueNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.ResolveTaskConfirmation(ctx, connect.NewRequest(&controllerv1.ResolveTaskConfirmationRequest{TaskId: "task-migrate-reject", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_REJECT}))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.ResolveTaskConfirmation(ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: "task-migrate-reject", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_REJECT})
 	if err != nil {
 		t.Fatalf("resolve task confirmation: %v", err)
 	}
-	if response.Msg.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_CANCELLED {
-		t.Fatalf("expected cancelled status, got %q", response.Msg.GetStatus())
+	if response.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_CANCELLED {
+		t.Fatalf("expected cancelled status, got %q", response.GetStatus())
 	}
 	detail, err := db.GetTask(ctx, "task-migrate-reject")
 	if err != nil {
@@ -547,21 +560,23 @@ func TestTaskServiceCreateMigrationRollbackCreatesPendingTask(t *testing.T) {
 		return "test-client", nil
 	})
 
-	path, handler := controllerv1connect.NewTaskServiceHandler(&taskServer{db: db, cfg: &config.ControllerConfig{LogDir: logDir}, taskQueue: newTaskQueueNotifier()}, connect.WithInterceptors(interceptor))
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: &config.ControllerConfig{LogDir: logDir}, taskQueue: newTaskQueueNotifier()})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.CreateMigrationRollback(ctx, connect.NewRequest(&controllerv1.CreateMigrationRollbackRequest{TaskId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true}))
+	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	response, err := client.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{TaskId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true})
 	if err != nil {
 		t.Fatalf("create migration rollback: %v", err)
 	}
-	if response.Msg.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending status, got %q", response.Msg.GetStatus())
+	if response.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
+		t.Fatalf("expected pending status, got %q", response.GetStatus())
 	}
-	detail, err := db.GetTask(ctx, response.Msg.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetTaskId())
 	if err != nil {
 		t.Fatalf("get rollback task: %v", err)
 	}

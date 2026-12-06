@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -22,7 +23,7 @@ type localTaskBundleServer struct {
 	t *testing.T
 }
 
-func (server localTaskBundleServer) GetServiceBundle(context.Context, *connect.Request[agentv1.GetServiceBundleRequest], *connect.ServerStream[agentv1.GetServiceBundleResponse]) error {
+func (server localTaskBundleServer) GetServiceBundle(context.Context, *agentv1.GetServiceBundleRequest, agentv1connect.BundleServiceGetServiceBundleServerStream) error {
 	server.t.Error("non-deployment task attempted to install a bundle")
 	return errors.New("bundle installation forbidden")
 }
@@ -90,14 +91,16 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				bundles := localTaskBundleServer{t: t, bundleTestServer: bundleTestServer{bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: primary}, "backup": {bundle: related}}}}
 				reports := &imageCheckReportServer{}
 				mux := http.NewServeMux()
-				path, handler := agentv1connect.NewBundleServiceHandler(bundles)
-				mux.Handle(path, handler)
-				path, handler = agentv1connect.NewAgentReportServiceHandler(reports)
-				mux.Handle(path, handler)
+				rpcServer := connect.NewServer()
+				agentv1connect.RegisterBundleServiceHandler(rpcServer, bundles)
+				connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
+				rpcServer = connect.NewServer()
+				agentv1connect.RegisterAgentReportServiceHandler(rpcServer, reports)
+				connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 				server := httptest.NewServer(mux)
 				defer server.Close()
-				bundleClient := agentv1connect.NewBundleServiceClient(server.Client(), server.URL)
-				reportClient := agentv1connect.NewAgentReportServiceClient(server.Client(), server.URL)
+				bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
+				reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 				pulled := &agentv1.AgentTask{TaskId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", ServiceDir: "demo", RepoRevision: "deadbeef", NodeId: "main", DataNames: []string{"data"}}
 				if operation.kind == task.TypeCaddySync {
 					pulled.ParamsJson = `{"service_dirs":["demo","backup"],"full_rebuild":true}`

@@ -4,12 +4,7 @@ import type { Diagnostic } from "@codemirror/lint";
 import composiaMetaSchema from "$lib/schemas/composia-meta.json";
 import { yamlSchemaDiagnostics } from "$lib/codemirror/yaml-schema-lint";
 
-const metaFileName = "composia-meta.yaml";
 const validator = createComposiaMetaValidator();
-
-export function isComposiaMetaFilePath(filePath: string): boolean {
-  return (filePath.split("/").pop() ?? filePath) === metaFileName;
-}
 
 export function composiaMetaLinter() {
   return (view: { state: { doc: { toString(): string } } }): Diagnostic[] => {

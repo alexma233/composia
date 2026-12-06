@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -34,9 +34,9 @@ type repoCommandServer struct {
 	pushCurrentBranch func(repoDir, remoteURL, branch, authUsername, authToken string) error
 }
 
-func (server *repoCommandServer) SyncRepo(ctx context.Context, _ *connect.Request[controllerv1.SyncRepoRequest]) (*connect.Response[controllerv1.SyncRepoResponse], error) {
+func (server *repoCommandServer) SyncRepo(ctx context.Context, _ *controllerv1.SyncRepoRequest) (*controllerv1.SyncRepoResponse, error) {
 	if !server.hasConfiguredRemote() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("repo remote sync is not configured"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "repo remote sync is not configured")
 	}
 	if server.cfg.Git.LocalFirstEnabled() {
 		if _, _, err := server.syncLocalFirstRepo(ctx); err != nil {
@@ -56,23 +56,23 @@ func (server *repoCommandServer) SyncRepo(ctx context.Context, _ *connect.Reques
 	}
 	headRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	branch, err := repo.CurrentBranch(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	syncState, err := server.repoSyncState(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&controllerv1.SyncRepoResponse{
+	return &controllerv1.SyncRepoResponse{
 		HeadRevision:         headRevision,
 		Branch:               branch,
 		SyncStatus:           syncState.SyncStatus,
 		LastSyncError:        syncState.LastSyncError,
 		LastSuccessfulPullAt: syncState.LastSuccessfulPullAt,
-	}), nil
+	}, nil
 }
 
 func repoWriteResultMessage(result repoWriteResult) *controllerv1.RepoWriteResult {
@@ -84,93 +84,93 @@ func repoWriteResultMessage(result repoWriteResult) *controllerv1.RepoWriteResul
 	}
 }
 
-func (server *repoCommandServer) UpdateRepoFile(ctx context.Context, req *connect.Request[controllerv1.UpdateRepoFileRequest]) (*connect.Response[controllerv1.RepoWriteResult], error) {
-	if req.Msg == nil || req.Msg.GetPath() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+func (server *repoCommandServer) UpdateRepoFile(ctx context.Context, req *controllerv1.UpdateRepoFileRequest) (*controllerv1.RepoWriteResult, error) {
+	if req == nil || req.GetPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
 	}
-	if req.Msg.GetBaseRevision() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("base_revision is required"))
+	if req.GetBaseRevision() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	path, err := repo.NormalizePath(req.Msg.GetPath())
+	path, err := repo.NormalizePath(req.GetPath())
 	if err != nil || path == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
+		return nil, rpcError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
 	}
-	result, err := server.runRepoWrite(ctx, req.Msg.GetBaseRevision(), []string{path}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
-		return server.updateRepoFileTransaction(ctx, path, req.Msg.GetContent(), req.Msg.GetCommitMessage(), baseSyncState)
+	result, err := server.runRepoWrite(ctx, req.GetBaseRevision(), []string{path}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
+		return server.updateRepoFileTransaction(ctx, path, req.GetContent(), req.GetCommitMessage(), baseSyncState)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(repoWriteResultMessage(result)), nil
+	return repoWriteResultMessage(result), nil
 }
 
-func (server *repoCommandServer) CreateRepoDirectory(ctx context.Context, req *connect.Request[controllerv1.CreateRepoDirectoryRequest]) (*connect.Response[controllerv1.RepoWriteResult], error) {
-	if req.Msg == nil || req.Msg.GetPath() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+func (server *repoCommandServer) CreateRepoDirectory(ctx context.Context, req *controllerv1.CreateRepoDirectoryRequest) (*controllerv1.RepoWriteResult, error) {
+	if req == nil || req.GetPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
 	}
-	if req.Msg.GetBaseRevision() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("base_revision is required"))
+	if req.GetBaseRevision() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	path, err := repo.NormalizePath(req.Msg.GetPath())
+	path, err := repo.NormalizePath(req.GetPath())
 	if err != nil || path == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
+		return nil, rpcError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
 	}
 	if repo.IsEncryptedFilePath(path) || repo.HasEncryptedParent(path) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("directories must not use the .enc suffix"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "directories must not use the .enc suffix")
 	}
-	result, err := server.runRepoWrite(ctx, req.Msg.GetBaseRevision(), []string{path}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
-		return server.createRepoDirectoryTransaction(ctx, path, req.Msg.GetCommitMessage(), baseSyncState)
+	result, err := server.runRepoWrite(ctx, req.GetBaseRevision(), []string{path}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
+		return server.createRepoDirectoryTransaction(ctx, path, req.GetCommitMessage(), baseSyncState)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(repoWriteResultMessage(result)), nil
+	return repoWriteResultMessage(result), nil
 }
 
-func (server *repoCommandServer) MoveRepoPath(ctx context.Context, req *connect.Request[controllerv1.MoveRepoPathRequest]) (*connect.Response[controllerv1.RepoWriteResult], error) {
-	if req.Msg == nil || req.Msg.GetSourcePath() == "" || req.Msg.GetDestinationPath() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("source_path and destination_path are required"))
+func (server *repoCommandServer) MoveRepoPath(ctx context.Context, req *controllerv1.MoveRepoPathRequest) (*controllerv1.RepoWriteResult, error) {
+	if req == nil || req.GetSourcePath() == "" || req.GetDestinationPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "source_path and destination_path are required")
 	}
-	if req.Msg.GetBaseRevision() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("base_revision is required"))
+	if req.GetBaseRevision() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	sourcePath, sourceErr := repo.NormalizePath(req.Msg.GetSourcePath())
-	destinationPath, destinationErr := repo.NormalizePath(req.Msg.GetDestinationPath())
+	sourcePath, sourceErr := repo.NormalizePath(req.GetSourcePath())
+	destinationPath, destinationErr := repo.NormalizePath(req.GetDestinationPath())
 	if sourceErr != nil || destinationErr != nil || sourcePath == "" || destinationPath == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
+		return nil, rpcError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
 	}
 	if repo.HasEncryptedParent(sourcePath) || repo.HasEncryptedParent(destinationPath) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidEncryptedPath)
+		return nil, rpcError(connect.CodeInvalidArgument, errInvalidEncryptedPath)
 	}
 	if repo.IsEncryptedFilePath(sourcePath) != repo.IsEncryptedFilePath(destinationPath) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("moves must not cross the .enc storage boundary"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "moves must not cross the .enc storage boundary")
 	}
 	if repo.IsEncryptedFilePath(sourcePath) && (!repo.IsValidEncryptedFilePath(sourcePath) || !repo.IsValidEncryptedFilePath(destinationPath)) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errInvalidEncryptedPath)
+		return nil, rpcError(connect.CodeInvalidArgument, errInvalidEncryptedPath)
 	}
-	result, err := server.runRepoWrite(ctx, req.Msg.GetBaseRevision(), []string{sourcePath, destinationPath}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
-		return server.moveRepoPathTransaction(ctx, sourcePath, destinationPath, req.Msg.GetCommitMessage(), baseSyncState)
+	result, err := server.runRepoWrite(ctx, req.GetBaseRevision(), []string{sourcePath, destinationPath}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
+		return server.moveRepoPathTransaction(ctx, sourcePath, destinationPath, req.GetCommitMessage(), baseSyncState)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(repoWriteResultMessage(result)), nil
+	return repoWriteResultMessage(result), nil
 }
 
-func (server *repoCommandServer) DeleteRepoPath(ctx context.Context, req *connect.Request[controllerv1.DeleteRepoPathRequest]) (*connect.Response[controllerv1.RepoWriteResult], error) {
-	if req.Msg == nil || req.Msg.GetPath() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+func (server *repoCommandServer) DeleteRepoPath(ctx context.Context, req *controllerv1.DeleteRepoPathRequest) (*controllerv1.RepoWriteResult, error) {
+	if req == nil || req.GetPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
 	}
-	if req.Msg.GetBaseRevision() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("base_revision is required"))
+	if req.GetBaseRevision() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	result, err := server.runRepoWrite(ctx, req.Msg.GetBaseRevision(), []string{req.Msg.GetPath()}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
-		return server.deleteRepoPathTransaction(ctx, req.Msg.GetPath(), req.Msg.GetCommitMessage(), baseSyncState)
+	result, err := server.runRepoWrite(ctx, req.GetBaseRevision(), []string{req.GetPath()}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
+		return server.deleteRepoPathTransaction(ctx, req.GetPath(), req.GetCommitMessage(), baseSyncState)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(repoWriteResultMessage(result)), nil
+	return repoWriteResultMessage(result), nil
 }
 
 func (server *repoCommandServer) repoLock() *sync.Mutex {
@@ -184,7 +184,7 @@ func (server *repoCommandServer) runRepoWrite(ctx context.Context, baseRevision 
 	server.repoLock().Lock()
 	defer server.repoLock().Unlock()
 	if err := ctx.Err(); err != nil {
-		return repoWriteResult{}, connect.NewError(connect.CodeCanceled, err)
+		return repoWriteResult{}, rpcError(connect.CodeCanceled, err)
 	}
 
 	baseSyncState, err := server.prepareRepoWritePaths(ctx, baseRevision, relativePaths)
@@ -253,32 +253,32 @@ func (server *repoCommandServer) persistRepoSyncState(ctx context.Context, state
 func (server *repoCommandServer) ensureCleanWorktree() error {
 	cleanWorktree, err := repo.IsCleanWorkingTree(server.cfg.RepoDir)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if !cleanWorktree {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("repo working tree is not clean"))
+		return connect.NewError(connect.CodeFailedPrecondition, "repo working tree is not clean")
 	}
 	return nil
 }
 
 func (server *repoCommandServer) syncRepoLocked(ctx context.Context) (store.RepoSyncState, error) {
 	if !server.hasConfiguredRemote() {
-		return store.RepoSyncState{SyncStatus: store.RepoSyncStatusLocalOnly}, connect.NewError(connect.CodeFailedPrecondition, errors.New("repo remote sync is not configured"))
+		return store.RepoSyncState{SyncStatus: store.RepoSyncStatusLocalOnly}, connect.NewError(connect.CodeFailedPrecondition, "repo remote sync is not configured")
 	}
 	if err := server.ensureCleanWorktree(); err != nil {
 		return store.RepoSyncState{}, err
 	}
 	branch, err := server.configuredRemoteBranch()
 	if err != nil {
-		return store.RepoSyncState{}, connect.NewError(connect.CodeInternal, err)
+		return store.RepoSyncState{}, rpcError(connect.CodeInternal, err)
 	}
 	authToken, err := server.configuredGitAuthToken()
 	if err != nil {
-		return store.RepoSyncState{}, connect.NewError(connect.CodeInternal, err)
+		return store.RepoSyncState{}, rpcError(connect.CodeInternal, err)
 	}
 	previousState, err := server.repoSyncState(ctx)
 	if err != nil {
-		return store.RepoSyncState{}, connect.NewError(connect.CodeInternal, err)
+		return store.RepoSyncState{}, rpcError(connect.CodeInternal, err)
 	}
 	pulledAt := time.Now().UTC().Format(time.RFC3339)
 	if err := repo.FetchAndFastForward(server.cfg.RepoDir, strings.TrimSpace(server.cfg.Git.RemoteURL), branch, server.configuredGitAuthUsername(), authToken); err != nil {
@@ -288,9 +288,9 @@ func (server *repoCommandServer) syncRepoLocked(ctx context.Context) (store.Repo
 			LastSuccessfulPullAt: previousState.LastSuccessfulPullAt,
 		}
 		if persistErr := server.persistRepoSyncState(ctx, state); persistErr != nil {
-			return store.RepoSyncState{}, connect.NewError(connect.CodeInternal, persistErr)
+			return store.RepoSyncState{}, rpcError(connect.CodeInternal, persistErr)
 		}
-		return state, connect.NewError(connect.CodeFailedPrecondition, err)
+		return state, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	state := store.RepoSyncState{
 		SyncStatus:           store.RepoSyncStatusSynced,
@@ -298,7 +298,7 @@ func (server *repoCommandServer) syncRepoLocked(ctx context.Context) (store.Repo
 		LastSuccessfulPullAt: pulledAt,
 	}
 	if err := server.persistRepoSyncState(ctx, state); err != nil {
-		return store.RepoSyncState{}, connect.NewError(connect.CodeInternal, err)
+		return store.RepoSyncState{}, rpcError(connect.CodeInternal, err)
 	}
 	return state, nil
 }
@@ -327,10 +327,10 @@ func (server *repoCommandServer) syncRepoBeforeWrite(ctx context.Context) error 
 func (server *repoCommandServer) verifyRepoWriteBaseRevision(baseRevision string) error {
 	currentRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if currentRevision != baseRevision {
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("base_revision %q does not match current HEAD %q", baseRevision, currentRevision))
+		return connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current HEAD %q", baseRevision, currentRevision)
 	}
 	return nil
 }
@@ -348,14 +348,14 @@ func (server *repoCommandServer) refreshDeclaredServices(ctx context.Context) er
 	}
 	services, err := repo.DiscoverServices(server.cfg.RepoDir, server.availableNodeIDs)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	declaredServices := make(map[string][]string, len(services))
 	for _, service := range services {
 		declaredServices[service.Name] = append([]string(nil), service.TargetNodes...)
 	}
 	if err := server.db.SyncDeclaredServices(ctx, declaredServices); err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	return nil
 }
@@ -366,14 +366,14 @@ func (server *repoCommandServer) ensureRepoPathsUnlocked(ctx context.Context, re
 	}
 	services, err := repo.DiscoverServices(server.cfg.RepoDir, server.availableNodeIDs)
 	if err != nil {
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	for _, relativePath := range relativePaths {
 		cleanPath := filepath.ToSlash(filepath.Clean(relativePath))
 		for _, service := range services {
 			serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
 			if err != nil {
-				return connect.NewError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+				return rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 			}
 			serviceDir = filepath.ToSlash(filepath.Clean(serviceDir))
 			if !pathHitsServiceDir(cleanPath, serviceDir) {
@@ -381,10 +381,10 @@ func (server *repoCommandServer) ensureRepoPathsUnlocked(ctx context.Context, re
 			}
 			active, err := server.db.HasActiveServiceTask(ctx, service.Name)
 			if err != nil {
-				return connect.NewError(connect.CodeInternal, err)
+				return rpcError(connect.CodeInternal, err)
 			}
 			if active {
-				return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service %q has an active task", service.Name))
+				return connect.Errorf(connect.CodeFailedPrecondition, "service %q has an active task", service.Name)
 			}
 		}
 	}
@@ -402,12 +402,12 @@ func (server *repoCommandServer) updateRepoFileTransaction(ctx context.Context, 
 	storedContent, err := storedRepoFileContent(server.cfg, relativePath, content)
 	if err != nil {
 		if errors.Is(err, errSecretsNotConfigured) {
-			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, err)
+			return repoWriteResult{}, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		if errors.Is(err, errInvalidEncryptedPath) {
-			return repoWriteResult{}, connect.NewError(connect.CodeInvalidArgument, err)
+			return repoWriteResult{}, rpcError(connect.CodeInvalidArgument, err)
 		}
-		return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 	}
 	previous, readErr := repo.ReadFile(server.cfg.RepoDir, relativePath)
 	fileExisted := readErr == nil
@@ -415,22 +415,22 @@ func (server *repoCommandServer) updateRepoFileTransaction(ctx context.Context, 
 	if readErr != nil && !errors.Is(readErr, repo.ErrRepoPathNotFound) {
 		switch {
 		case errors.Is(readErr, repo.ErrRepoPathInvalid), errors.Is(readErr, repo.ErrRepoPathProtected):
-			return repoWriteResult{}, connect.NewError(connect.CodeInvalidArgument, readErr)
+			return repoWriteResult{}, rpcError(connect.CodeInvalidArgument, readErr)
 		case errors.Is(readErr, repo.ErrRepoPathNotFile):
-			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, readErr)
+			return repoWriteResult{}, rpcError(connect.CodeFailedPrecondition, readErr)
 		default:
-			return repoWriteResult{}, connect.NewError(connect.CodeInternal, readErr)
+			return repoWriteResult{}, rpcError(connect.CodeInternal, readErr)
 		}
 	}
 	writtenPath, err := repo.WriteFile(server.cfg.RepoDir, relativePath, storedContent)
 	if err != nil {
 		switch {
 		case errors.Is(err, repo.ErrRepoPathInvalid), errors.Is(err, repo.ErrRepoPathProtected):
-			return repoWriteResult{}, connect.NewError(connect.CodeInvalidArgument, err)
+			return repoWriteResult{}, rpcError(connect.CodeInvalidArgument, err)
 		case errors.Is(err, repo.ErrEncryptedFileConflict):
-			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, err)
+			return repoWriteResult{}, rpcError(connect.CodeFailedPrecondition, err)
 		default:
-			return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+			return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 		}
 	}
 	defer func() {
@@ -453,9 +453,9 @@ func (server *repoCommandServer) updateRepoFileTransaction(ctx context.Context, 
 	commitID, err := repo.CommitPath(server.cfg.RepoDir, writtenPath, commitMessage, authorName, authorEmail)
 	if err != nil {
 		if errors.Is(err, repo.ErrNoGitChanges) {
-			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, errors.New("repo file content did not change"))
+			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, "repo file content did not change")
 		}
-		return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 	}
 	committed = true
 	return server.finalizeRepoWrite(ctx, commitID, baseSyncState)
@@ -564,9 +564,9 @@ func (server *repoCommandServer) commitRepoPaths(primaryPath string, relativePat
 	commitID, err := repo.CommitPaths(server.cfg.RepoDir, relativePaths, commitMessage, authorName, authorEmail)
 	if err != nil {
 		if errors.Is(err, repo.ErrNoGitChanges) {
-			return "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("repo path %q did not change", primaryPath))
+			return "", connect.Errorf(connect.CodeFailedPrecondition, "repo path %q did not change", primaryPath)
 		}
-		return "", connect.NewError(connect.CodeInternal, err)
+		return "", rpcError(connect.CodeInternal, err)
 	}
 	return commitID, nil
 }
@@ -591,18 +591,18 @@ func (server *repoCommandServer) finalizeRepoGitState(ctx context.Context, commi
 	if server.cfg.Git.LocalFirstEnabled() {
 		baseSyncState.SyncStatus = store.RepoSyncStatusPendingSync
 		if err := server.persistRepoSyncState(ctx, baseSyncState); err != nil {
-			return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+			return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 		}
 		result.SyncStatus = baseSyncState.SyncStatus
 		return result, nil
 	}
 	branch, err := server.configuredRemoteBranch()
 	if err != nil {
-		return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 	}
 	authToken, err := server.configuredGitAuthToken()
 	if err != nil {
-		return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 	}
 	pushCurrentBranch := server.pushCurrentBranch
 	if pushCurrentBranch == nil {
@@ -615,7 +615,7 @@ func (server *repoCommandServer) finalizeRepoGitState(ctx context.Context, commi
 			LastSuccessfulPullAt: baseSyncState.LastSuccessfulPullAt,
 		}
 		if persistErr := server.persistRepoSyncState(ctx, state); persistErr != nil {
-			return repoWriteResult{}, connect.NewError(connect.CodeInternal, persistErr)
+			return repoWriteResult{}, rpcError(connect.CodeInternal, persistErr)
 		}
 		result.SyncStatus = state.SyncStatus
 		result.PushError = state.LastSyncError
@@ -628,7 +628,7 @@ func (server *repoCommandServer) finalizeRepoGitState(ctx context.Context, commi
 		LastSuccessfulPullAt: baseSyncState.LastSuccessfulPullAt,
 	}
 	if err := server.persistRepoSyncState(ctx, state); err != nil {
-		return repoWriteResult{}, connect.NewError(connect.CodeInternal, err)
+		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
 	}
 	result.SyncStatus = state.SyncStatus
 	result.LastSuccessfulPullAt = state.LastSuccessfulPullAt
@@ -638,13 +638,13 @@ func (server *repoCommandServer) finalizeRepoGitState(ctx context.Context, commi
 func mapRepoMutationError(err error) error {
 	switch {
 	case errors.Is(err, repo.ErrRepoPathInvalid), errors.Is(err, repo.ErrRepoPathProtected):
-		return connect.NewError(connect.CodeInvalidArgument, err)
+		return rpcError(connect.CodeInvalidArgument, err)
 	case errors.Is(err, repo.ErrEncryptedFileConflict):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
+		return rpcError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, repo.ErrRepoPathNotFound), errors.Is(err, repo.ErrRepoPathAlreadyExists), errors.Is(err, repo.ErrRepoPathNotFile), errors.Is(err, repo.ErrRepoPathNotDirectory):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
+		return rpcError(connect.CodeFailedPrecondition, err)
 	default:
-		return connect.NewError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 }
 

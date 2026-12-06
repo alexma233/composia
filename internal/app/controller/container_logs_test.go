@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
@@ -43,24 +45,24 @@ func TestDockerCommandServiceGetContainerLogsStreamsThroughAgentTunnel(t *testin
 		return "web-admin", nil
 	})
 
-	path, handler := controllerv1connect.NewDockerCommandServiceHandler(
-		&dockerCommandServer{
-			db:         db,
-			cfg:        &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
-			logManager: logManager,
-		},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+
+	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{
+		db:         db,
+		cfg:        &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
+		logManager: logManager,
+	})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewDockerCommandServiceClient(
+	client := controllerv1connect.NewDockerCommandServiceClient(connect.NewClient(connecthttp.NewTransport(
 		httpServer.Client(),
 		httpServer.URL,
-		connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)),
-	)
+		connecthttp.WithReadMaxBytes(0),
+	), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken),
+	))
 
 	agentErrCh := make(chan error, 1)
 	go func() {
@@ -92,30 +94,29 @@ func TestDockerCommandServiceGetContainerLogsStreamsThroughAgentTunnel(t *testin
 		agentErrCh <- nil
 	}()
 
-	stream, err := client.GetContainerLogs(context.Background(), connect.NewRequest(&controllerv1.GetContainerLogsRequest{NodeId: "main", ContainerId: "ctr", Tail: "2"}))
+	stream, err := client.GetContainerLogs(context.Background(), &controllerv1.GetContainerLogsRequest{NodeId: "main", ContainerId: "ctr", Tail: "2"})
 	if err != nil {
 		t.Fatalf("get container logs: %v", err)
 	}
 	defer func() { _ = stream.Close() }()
 
-	if !stream.Receive() {
-		t.Fatalf("expected first log chunk, got err=%v", stream.Err())
+	msg, err := stream.Receive()
+	if err != nil {
+		t.Fatalf("expected first log chunk, got err=%v", err)
 	}
-	if stream.Msg().GetContent() != "hello\n" {
-		t.Fatalf("unexpected first log chunk %q", stream.Msg().GetContent())
-	}
-
-	if !stream.Receive() {
-		t.Fatalf("expected second log chunk, got err=%v", stream.Err())
-	}
-	if stream.Msg().GetContent() != "world\n" {
-		t.Fatalf("unexpected second log chunk %q", stream.Msg().GetContent())
+	if msg.GetContent() != "hello\n" {
+		t.Fatalf("unexpected first log chunk %q", msg.GetContent())
 	}
 
-	if stream.Receive() {
-		t.Fatal("expected stream to close after agent closed the session")
+	msg, err = stream.Receive()
+	if err != nil {
+		t.Fatalf("expected second log chunk, got err=%v", err)
 	}
-	if err := stream.Err(); err != nil {
+	if msg.GetContent() != "world\n" {
+		t.Fatalf("unexpected second log chunk %q", msg.GetContent())
+	}
+
+	if _, err := stream.Receive(); !errors.Is(err, io.EOF) {
 		t.Fatalf("expected container log stream to close cleanly, got %v", err)
 	}
 

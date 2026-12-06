@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -20,22 +20,22 @@ type repoQueryServer struct {
 	repoMu           *sync.Mutex
 }
 
-func (server *repoQueryServer) GetRepoHead(ctx context.Context, _ *connect.Request[controllerv1.GetRepoHeadRequest]) (*connect.Response[controllerv1.GetRepoHeadResponse], error) {
+func (server *repoQueryServer) GetRepoHead(ctx context.Context, _ *controllerv1.GetRepoHeadRequest) (*controllerv1.GetRepoHeadResponse, error) {
 	headRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	branch, err := repo.CurrentBranch(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	cleanWorktree, err := repo.IsCleanWorkingTree(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	syncState, err := server.repoSyncState(ctx)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.GetRepoHeadResponse{
 		HeadRevision:         headRevision,
@@ -46,22 +46,22 @@ func (server *repoQueryServer) GetRepoHead(ctx context.Context, _ *connect.Reque
 		LastSyncError:        syncState.LastSyncError,
 		LastSuccessfulPullAt: syncState.LastSuccessfulPullAt,
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *repoQueryServer) ListRepoFiles(_ context.Context, req *connect.Request[controllerv1.ListRepoFilesRequest]) (*connect.Response[controllerv1.ListRepoFilesResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &controllerv1.ListRepoFilesRequest{}
+func (server *repoQueryServer) ListRepoFiles(_ context.Context, req *controllerv1.ListRepoFilesRequest) (*controllerv1.ListRepoFilesResponse, error) {
+	if req == nil {
+		req = &controllerv1.ListRepoFilesRequest{}
 	}
-	entries, err := repo.ListFiles(server.cfg.RepoDir, req.Msg.GetPath(), req.Msg.GetRecursive())
+	entries, err := repo.ListFiles(server.cfg.RepoDir, req.GetPath(), req.GetRecursive())
 	if err != nil {
 		switch {
 		case errors.Is(err, repo.ErrRepoPathInvalid):
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			return nil, rpcError(connect.CodeInvalidArgument, err)
 		case errors.Is(err, repo.ErrRepoPathNotFound), errors.Is(err, repo.ErrRepoPathNotDirectory):
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		default:
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return nil, rpcError(connect.CodeInternal, err)
 		}
 	}
 	response := &controllerv1.ListRepoFilesResponse{Entries: make([]*controllerv1.RepoFileEntry, 0, len(entries))}
@@ -73,54 +73,55 @@ func (server *repoQueryServer) ListRepoFiles(_ context.Context, req *connect.Req
 			Size:  entry.Size,
 		})
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *repoQueryServer) GetRepoFile(_ context.Context, req *connect.Request[controllerv1.GetRepoFileRequest]) (*connect.Response[controllerv1.GetRepoFileResponse], error) {
-	if req.Msg == nil || req.Msg.GetPath() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("path is required"))
+func (server *repoQueryServer) GetRepoFile(ctx context.Context, req *controllerv1.GetRepoFileRequest) (*controllerv1.GetRepoFileResponse, error) {
+	if req == nil || req.GetPath() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
 	}
-	file, err := repo.ReadFile(server.cfg.RepoDir, req.Msg.GetPath())
+	file, err := repo.ReadFile(server.cfg.RepoDir, req.GetPath())
 	if err != nil {
 		switch {
 		case errors.Is(err, repo.ErrRepoPathInvalid):
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			return nil, rpcError(connect.CodeInvalidArgument, err)
 		case errors.Is(err, repo.ErrRepoPathNotFound), errors.Is(err, repo.ErrRepoPathNotFile):
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		default:
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return nil, rpcError(connect.CodeInternal, err)
 		}
 	}
 	content, err := repoFileContent(server.cfg, file.Path, file.Content)
 	if err != nil {
 		if errors.Is(err, errSecretsNotConfigured) {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		if errors.Is(err, errInvalidEncryptedPath) {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			return nil, rpcError(connect.CodeInvalidArgument, err)
 		}
-		return nil, connect.NewError(connect.CodeDataLoss, err)
+		return nil, rpcError(connect.CodeDataLoss, err)
 	}
-	response := connect.NewResponse(&controllerv1.GetRepoFileResponse{
+	response := &controllerv1.GetRepoFileResponse{
 		Path:    file.Path,
 		Content: content,
 		Size:    int64(len(content)),
-	})
+	}
 	if repo.IsEncryptedFilePath(file.Path) {
-		response.Header().Set("Cache-Control", "private, no-store")
-		response.Header().Set("Pragma", "no-cache")
-		response.Header().Set("Expires", "0")
+		info, _ := connect.CallInfoForServerContext(ctx)
+		info.ResponseHeader().Set("Cache-Control", "private, no-store")
+		info.ResponseHeader().Set("Pragma", "no-cache")
+		info.ResponseHeader().Set("Expires", "0")
 	}
 	return response, nil
 }
 
-func (server *repoQueryServer) ListRepoCommits(_ context.Context, req *connect.Request[controllerv1.ListRepoCommitsRequest]) (*connect.Response[controllerv1.ListRepoCommitsResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &controllerv1.ListRepoCommitsRequest{}
+func (server *repoQueryServer) ListRepoCommits(_ context.Context, req *controllerv1.ListRepoCommitsRequest) (*controllerv1.ListRepoCommitsResponse, error) {
+	if req == nil {
+		req = &controllerv1.ListRepoCommitsRequest{}
 	}
-	commits, nextCursor, err := repo.ListCommits(server.cfg.RepoDir, req.Msg.GetCursor(), req.Msg.GetPageSize())
+	commits, nextCursor, err := repo.ListCommits(server.cfg.RepoDir, req.GetCursor(), req.GetPageSize())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.ListRepoCommitsResponse{
 		Commits:    make([]*controllerv1.RepoCommitSummary, 0, len(commits)),
@@ -133,10 +134,10 @@ func (server *repoQueryServer) ListRepoCommits(_ context.Context, req *connect.R
 			CommittedAt: commit.CommittedAt,
 		})
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *repoQueryServer) ValidateRepo(_ context.Context, _ *connect.Request[controllerv1.ValidateRepoRequest]) (*connect.Response[controllerv1.ValidateRepoResponse], error) {
+func (server *repoQueryServer) ValidateRepo(_ context.Context, _ *controllerv1.ValidateRepoRequest) (*controllerv1.ValidateRepoResponse, error) {
 	availableNodeIDs := make(map[string]struct{}, len(server.cfg.Nodes))
 	for _, node := range server.cfg.Nodes {
 		availableNodeIDs[node.ID] = struct{}{}
@@ -150,7 +151,7 @@ func (server *repoQueryServer) ValidateRepo(_ context.Context, _ *connect.Reques
 			Message: validationError.Message,
 		})
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
 func (server *repoQueryServer) hasConfiguredRemote() bool {

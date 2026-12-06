@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -76,39 +77,44 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 
 	mux := http.NewServeMux()
 	reportServer := &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(reportServer, connect.WithInterceptors(interceptor))
-	mux.Handle(reportPath, reportHandler)
-	taskPath, taskHandler := agentv1connect.NewAgentTaskServiceHandler(&agentTaskServer{db: db}, connect.WithInterceptors(interceptor))
-	mux.Handle(taskPath, taskHandler)
+	rpcReportServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
+	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
+	rpcTaskServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentTaskServiceHandler(rpcTaskServer, &agentTaskServer{db: db})
+	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	taskClient := agentv1connect.NewAgentTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 
-	pulled, err := taskClient.PullNextTask(ctx, connect.NewRequest(&agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1}))
+	pulled, err := taskClient.PullNextTask(ctx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1})
 	if err != nil {
 		t.Fatalf("pull next task: %v", err)
 	}
-	if !pulled.Msg.GetHasTask() || pulled.Msg.GetTask().GetTaskId() != "task-remote" {
-		t.Fatalf("unexpected pulled task: %+v", pulled.Msg)
+	if !pulled.GetHasTask() || pulled.GetTask().GetTaskId() != "task-remote" {
+		t.Fatalf("unexpected pulled task: %+v", pulled)
 	}
-	if pulled.Msg.GetTask().GetServiceDir() == "" {
+	if pulled.GetTask().GetServiceDir() == "" {
 		t.Fatalf("expected pulled task to include service_dir")
 	}
-	executionID := pulled.Msg.GetTask().GetExecutionId()
-	if _, err := taskClient.AcknowledgeTask(ctx, connect.NewRequest(&agentv1.AcknowledgeTaskRequest{TaskId: "task-remote", ExecutionId: executionID})); err != nil {
+	executionID := pulled.GetTask().GetExecutionId()
+	if _, err := taskClient.AcknowledgeTask(ctx, &agentv1.AcknowledgeTaskRequest{TaskId: "task-remote", ExecutionId: executionID}); err != nil {
 		t.Fatalf("acknowledge task: %v", err)
 	}
 
 	startedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 1, 0, 0, time.UTC))
 	finishedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 2, 0, 0, time.UTC))
-	if _, err := reportClient.ReportTaskStepState(ctx, connect.NewRequest(&agentv1.ReportTaskStepStateRequest{TaskId: "task-remote", ExecutionId: executionID, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, StartedAt: startedAt, FinishedAt: finishedAt})); err != nil {
+	if _, err := reportClient.ReportTaskStepState(ctx, &agentv1.ReportTaskStepStateRequest{TaskId: "task-remote", ExecutionId: executionID, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, StartedAt: startedAt, FinishedAt: finishedAt}); err != nil {
 		t.Fatalf("report task step state: %v", err)
 	}
-	logStream := reportClient.UploadTaskLogs(ctx)
+	logStream, err := reportClient.UploadTaskLogs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := logStream.Send(&agentv1.UploadTaskLogsRequest{TaskId: "task-remote", ExecutionId: executionID, Seq: 1, SentAt: finishedAt, Content: "hello from agent\n"}); err != nil {
 		t.Fatalf("send task logs: %v", err)
 	}
@@ -119,14 +125,17 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	if logAck.GetLastConfirmedSeq() != 1 {
 		t.Fatalf("expected last_confirmed_seq 1, got %d", logAck.GetLastConfirmedSeq())
 	}
-	if err := logStream.CloseRequest(); err != nil {
+	if err := logStream.CloseSend(); err != nil {
 		t.Fatalf("close log request: %v", err)
 	}
-	if err := logStream.CloseResponse(); err != nil {
+	if err := logStream.Close(); err != nil {
 		t.Fatalf("close log response: %v", err)
 	}
 	reportServer.logState = &taskLogAckState{confirmedBy: make(map[string]uint64)}
-	replayStream := reportClient.UploadTaskLogs(ctx)
+	replayStream, err := reportClient.UploadTaskLogs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := replayStream.Send(&agentv1.UploadTaskLogsRequest{TaskId: "task-remote", ExecutionId: executionID, Seq: 1, SentAt: finishedAt, Content: "hello from agent\n"}); err != nil {
 		t.Fatalf("send replayed task logs: %v", err)
 	}
@@ -147,16 +156,16 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	if secondAck.GetLastConfirmedSeq() != 2 {
 		t.Fatalf("expected second ack seq 2, got %d", secondAck.GetLastConfirmedSeq())
 	}
-	if err := replayStream.CloseRequest(); err != nil {
+	if err := replayStream.CloseSend(); err != nil {
 		t.Fatalf("close replay request: %v", err)
 	}
-	if err := replayStream.CloseResponse(); err != nil {
+	if err := replayStream.Close(); err != nil {
 		t.Fatalf("close replay response: %v", err)
 	}
-	if _, err := reportClient.ReportServiceInstanceStatus(ctx, connect.NewRequest(&agentv1.ReportServiceInstanceStatusRequest{ServiceName: "demo", NodeId: "main", TaskId: "task-remote", ExecutionId: executionID, RuntimeStatus: store.ServiceRuntimeRunning, ReportedAt: finishedAt})); err != nil {
+	if _, err := reportClient.ReportServiceInstanceStatus(ctx, &agentv1.ReportServiceInstanceStatusRequest{ServiceName: "demo", NodeId: "main", TaskId: "task-remote", ExecutionId: executionID, RuntimeStatus: store.ServiceRuntimeRunning, ReportedAt: finishedAt}); err != nil {
 		t.Fatalf("report service instance status: %v", err)
 	}
-	if _, err := reportClient.ReportTaskState(ctx, connect.NewRequest(&agentv1.ReportTaskStateRequest{TaskId: "task-remote", ExecutionId: executionID, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt})); err != nil {
+	if _, err := reportClient.ReportTaskState(ctx, &agentv1.ReportTaskStateRequest{TaskId: "task-remote", ExecutionId: executionID, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt}); err != nil {
 		t.Fatalf("report task state: %v", err)
 	}
 	event, err := db.NextTaskOutboxEvent(ctx, time.Now().UTC())
@@ -253,21 +262,22 @@ func TestReportServiceInstanceStatusRejectsMismatchedNode(t *testing.T) {
 	})
 
 	mux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(&agentReportServer{db: db}, connect.WithInterceptors(interceptor))
-	mux.Handle(reportPath, reportHandler)
+	rpcReportServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, &agentReportServer{db: db})
+	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 
-	_, err := reportClient.ReportServiceInstanceStatus(ctx, connect.NewRequest(&agentv1.ReportServiceInstanceStatusRequest{
+	_, err := reportClient.ReportServiceInstanceStatus(ctx, &agentv1.ReportServiceInstanceStatusRequest{
 		ServiceName:   "demo",
 		NodeId:        "other",
 		RuntimeStatus: store.ServiceRuntimeRunning,
 		ReportedAt:    timestamppb.New(time.Date(2026, 4, 4, 17, 2, 0, 0, time.UTC)),
-	}))
+	})
 	if err == nil {
 		t.Fatal("expected unauthenticated error")
 	}
@@ -306,26 +316,27 @@ func TestAgentPullNextTaskLongPollWaitsForNewTask(t *testing.T) {
 	notifier := newTaskQueueNotifier()
 
 	mux := http.NewServeMux()
-	taskPath, taskHandler := agentv1connect.NewAgentTaskServiceHandler(&agentTaskServer{db: db, taskQueue: notifier, maxWait: 700 * time.Millisecond, retryInterval: 500 * time.Millisecond}, connect.WithInterceptors(interceptor))
-	mux.Handle(taskPath, taskHandler)
+	rpcTaskServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentTaskServiceHandler(rpcTaskServer, &agentTaskServer{db: db, taskQueue: notifier, maxWait: 700 * time.Millisecond, retryInterval: 500 * time.Millisecond})
+	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	taskClient := agentv1connect.NewAgentTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	pullCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
 	responseCh := make(chan *agentv1.PullNextTaskResponse, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		response, err := taskClient.PullNextTask(pullCtx, connect.NewRequest(&agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1}))
+		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1})
 		if err != nil {
 			errCh <- err
 			return
 		}
-		responseCh <- response.Msg
+		responseCh <- response
 	}()
 
 	waitForTaskQueueSubscriber(t, notifier)
@@ -411,26 +422,27 @@ func TestAgentPullNextTaskDoesNotWaitForAnotherNodeTask(t *testing.T) {
 	notifier := newTaskQueueNotifier()
 
 	mux := http.NewServeMux()
-	taskPath, taskHandler := agentv1connect.NewAgentTaskServiceHandler(&agentTaskServer{db: db, taskQueue: notifier, maxWait: time.Second, retryInterval: 700 * time.Millisecond}, connect.WithInterceptors(interceptor))
-	mux.Handle(taskPath, taskHandler)
+	rpcTaskServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentTaskServiceHandler(rpcTaskServer, &agentTaskServer{db: db, taskQueue: notifier, maxWait: time.Second, retryInterval: 700 * time.Millisecond})
+	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	taskClient := agentv1connect.NewAgentTaskServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("node-2-token")))
+	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("node-2-token")))
 	pullCtx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 
 	responseCh := make(chan *agentv1.PullNextTaskResponse, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		response, err := taskClient.PullNextTask(pullCtx, connect.NewRequest(&agentv1.PullNextTaskRequest{NodeId: "node-2", ExecutionProtocol: 1}))
+		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "node-2", ExecutionProtocol: 1})
 		if err != nil {
 			errCh <- err
 			return
 		}
-		responseCh <- response.Msg
+		responseCh <- response
 	}()
 
 	select {
@@ -501,16 +513,17 @@ func TestAgentReportTaskStateSkipsCaddyReloadWhenServiceDoesNotUseCaddy(t *testi
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(&agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}, connect.WithInterceptors(interceptor))
-	mux.Handle(reportPath, reportHandler)
+	rpcReportServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
+	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	finishedAt := timestamppb.New(time.Date(2026, 4, 4, 18, 2, 0, 0, time.UTC))
-	if _, err := reportClient.ReportTaskState(ctx, connect.NewRequest(&agentv1.ReportTaskStateRequest{TaskId: "task-no-caddy", Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt})); err != nil {
+	if _, err := reportClient.ReportTaskState(ctx, &agentv1.ReportTaskStateRequest{TaskId: "task-no-caddy", Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt}); err != nil {
 		t.Fatalf("report task state: %v", err)
 	}
 
@@ -565,16 +578,17 @@ func TestAgentReportTaskStateQueuesCaddyReloadAfterStop(t *testing.T) {
 		return "main", nil
 	})
 	mux := http.NewServeMux()
-	reportPath, reportHandler := agentv1connect.NewAgentReportServiceHandler(&agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}, connect.WithInterceptors(interceptor))
-	mux.Handle(reportPath, reportHandler)
+	rpcReportServer := connect.NewServer(interceptor)
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
+	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	reportClient := agentv1connect.NewAgentReportServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main-token")))
+	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	finishedAt := timestamppb.New(time.Date(2026, 4, 4, 18, 2, 0, 0, time.UTC))
-	if _, err := reportClient.ReportTaskState(ctx, connect.NewRequest(&agentv1.ReportTaskStateRequest{TaskId: "task-stop-caddy", Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt})); err != nil {
+	if _, err := reportClient.ReportTaskState(ctx, &agentv1.ReportTaskStateRequest{TaskId: "task-stop-caddy", Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt}); err != nil {
 		t.Fatalf("report task state: %v", err)
 	}
 

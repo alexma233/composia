@@ -1,5 +1,5 @@
 import { json } from "@sveltejs/kit";
-import { env } from "$env/dynamic/private";
+import { WEB_BROWSER_CONTROLLER_ADDR } from "$app/env/private";
 import type { RequestHandler } from "./$types";
 
 import { svelteKitRouteParam } from "$lib/server/docker-route";
@@ -28,7 +28,7 @@ export const POST: RequestHandler = async ({ params, request, url }) => {
       url.origin,
     );
     const browserControllerBaseUrl =
-      env.WEB_BROWSER_CONTROLLER_ADDR?.trim() || config.baseUrl;
+      WEB_BROWSER_CONTROLLER_ADDR?.trim() || config.baseUrl;
     const controllerUrl = new URL(browserControllerBaseUrl);
     const wsProtocol = controllerUrl.protocol === "https:" ? "wss:" : "ws:";
     const websocketUrl = `${wsProtocol}//${controllerUrl.host}${session.websocketPath}`;

@@ -3,7 +3,7 @@
 # =============================================================================
 services:
   init-repo-controller:
-    image: alpine/git:v2.54.0
+    image: alpine/git:v2.54.1
     working_dir: /data/repo-controller
     entrypoint:
       - sh
@@ -20,7 +20,7 @@ services:
       - ${COMPOSIA_CONTROLLER_REPO_DIR}:/data/repo-controller
 
   init-perms-controller:
-    image: alpine:3.24
+    image: alpine:3.25
     depends_on:
       init-repo-controller:
         condition: service_completed_successfully
@@ -77,7 +77,7 @@ services:
 # =============================================================================
 
   init-config-perms:
-    image: alpine:3.24
+    image: alpine:3.25
     entrypoint:
       - sh
       - -ec
@@ -99,7 +99,7 @@ services:
 # =============================================================================
 
   init-perms-agent:
-    image: alpine:3.24
+    image: alpine:3.25
     environment:
       COMPOSIA_AGENT_REPO_DIR: ${COMPOSIA_AGENT_REPO_DIR}
     entrypoint:

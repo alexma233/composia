@@ -11,8 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
@@ -536,14 +537,14 @@ func writeExecWSEvent(conn *websocket.Conn, kind, sessionID, message string) err
 	return conn.WriteJSON(execWSEvent{Type: kind, Message: message, Session: sessionID})
 }
 
-func (server *agentReportServer) OpenExecTunnel(ctx context.Context, stream *connect.BidiStream[agentv1.OpenExecTunnelRequest, agentv1.OpenExecTunnelResponse]) error {
+func (server *agentReportServer) OpenExecTunnel(ctx context.Context, stream agentv1connect.AgentReportServiceOpenExecTunnelServerStream) error {
 	nodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || strings.TrimSpace(nodeID) == "" {
-		return connect.NewError(connect.CodeUnauthenticated, errors.New("missing bearer subject"))
+		return connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	manager := server.execManager
 	if manager == nil {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("exec manager is not configured"))
+		return connect.NewError(connect.CodeFailedPrecondition, "exec manager is not configured")
 	}
 	tunnel := manager.registerTunnel(nodeID)
 	defer manager.unregisterTunnel(nodeID, tunnel)
@@ -584,72 +585,73 @@ func (server *dockerCommandServer) openExecSession(ctx context.Context, nodeID, 
 	allowedOrigin, _ := ctx.Value(execOriginContextKey{}).(string)
 	allowedOrigin = strings.TrimSpace(allowedOrigin)
 	if allowedOrigin == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s is required", execWebOriginHeader))
+		return nil, connect.Errorf(connect.CodeInvalidArgument, "%s is required", execWebOriginHeader)
 	}
 	createdBy, ok := rpcutil.BearerSubject(ctx)
 	if !ok || strings.TrimSpace(createdBy) == "" {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("missing bearer subject"))
+		return nil, connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	if server.execManager == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("exec manager is not configured"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "exec manager is not configured")
 	}
 	if !server.execManager.hasTunnel(nodeID) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("node %q has no active exec tunnel", nodeID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "node %q has no active exec tunnel", nodeID)
 	}
 	return server.execManager.openSession(nodeID, containerID, command, rows, cols, allowedOrigin, createdBy)
 }
 
-func (server *dockerCommandServer) OpenContainerExec(ctx context.Context, req *connect.Request[controllerv1.OpenContainerExecRequest]) (*connect.Response[controllerv1.OpenContainerExecResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetContainerId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and container_id are required"))
+func (server *dockerCommandServer) OpenContainerExec(ctx context.Context, req *controllerv1.OpenContainerExecRequest) (*controllerv1.OpenContainerExecResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	if req == nil || req.GetNodeId() == "" || req.GetContainerId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
-	allowedOrigin, err := normalizeOrigin(req.Header().Get(execWebOriginHeader))
+	allowedOrigin, err := normalizeOrigin(info.RequestHeader().Get(execWebOriginHeader))
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("%s: %w", execWebOriginHeader, err))
+		return nil, rpcError(connect.CodeInvalidArgument, fmt.Errorf("%s: %w", execWebOriginHeader, err))
 	}
 	ctx = context.WithValue(ctx, execOriginContextKey{}, allowedOrigin)
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.Msg.GetNodeId(), task.TypeDockerStart); err != nil {
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetNodeId(), task.TypeDockerStart); err != nil {
 		return nil, err
 	}
-	command := req.Msg.GetCommand()
+	command := req.GetCommand()
 	if len(command) == 0 {
 		command = []string{defaultExecShell}
 	}
-	session, err := server.openExecSession(ctx, req.Msg.GetNodeId(), req.Msg.GetContainerId(), command, req.Msg.GetRows(), req.Msg.GetCols())
+	session, err := server.openExecSession(ctx, req.GetNodeId(), req.GetContainerId(), command, req.GetRows(), req.GetCols())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.OpenContainerExecResponse{
+	return &controllerv1.OpenContainerExecResponse{
 		SessionId:     session.id,
 		WebsocketPath: rpcutil.ControllerExecWSPath + session.attachToken,
-	}), nil
+	}, nil
 }
 
-func (server *dockerCommandServer) RunContainerExec(ctx context.Context, req *connect.Request[controllerv1.RunContainerExecRequest]) (*connect.Response[controllerv1.RunContainerExecResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetContainerId() == "" || len(req.Msg.GetCommand()) == 0 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id, container_id, and command are required"))
+func (server *dockerCommandServer) RunContainerExec(ctx context.Context, req *controllerv1.RunContainerExecRequest) (*controllerv1.RunContainerExecResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetContainerId() == "" || len(req.GetCommand()) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id, container_id, and command are required")
 	}
-	timeout := time.Duration(req.Msg.GetTimeoutSeconds()) * time.Second
-	result, err := executeDockerAgentQuery(ctx, server.db, server.cfg, server.dockerQueries, req.Msg.GetNodeId(), dockerAgentQuery{
+	timeout := time.Duration(req.GetTimeoutSeconds()) * time.Second
+	result, err := executeDockerAgentQuery(ctx, server.db, server.cfg, server.dockerQueries, req.GetNodeId(), dockerAgentQuery{
 		Action:    dockerActionExec,
 		Resource:  dockerResourceContainer,
-		ID:        req.Msg.GetContainerId(),
-		Command:   append([]string(nil), req.Msg.GetCommand()...),
-		Stdin:     append([]byte(nil), req.Msg.GetStdin()...),
+		ID:        req.GetContainerId(),
+		Command:   append([]string(nil), req.GetCommand()...),
+		Stdin:     append([]byte(nil), req.GetStdin()...),
 		Timeout:   timeout,
-		MaxOutput: req.Msg.GetMaxOutputBytes(),
+		MaxOutput: req.GetMaxOutputBytes(),
 	})
 	if err != nil {
 		return nil, err
 	}
 	var payload dockerListResult
 	if err := json.Unmarshal([]byte(result.PayloadJSON), &payload); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("decode docker exec result: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("decode docker exec result: %w", err))
 	}
 	if payload.Exec == nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("docker exec result is missing"))
+		return nil, connect.NewError(connect.CodeInternal, "docker exec result is missing")
 	}
-	return connect.NewResponse(&controllerv1.RunContainerExecResponse{
+	return &controllerv1.RunContainerExecResponse{
 		ExitCode:        payload.Exec.ExitCode,
 		Stdout:          payload.Exec.Stdout,
 		Stderr:          payload.Exec.Stderr,
@@ -659,7 +661,7 @@ func (server *dockerCommandServer) RunContainerExec(ctx context.Context, req *co
 		StartedAt:       protoTimestampFromString(payload.Exec.StartedAt),
 		FinishedAt:      protoTimestampFromString(payload.Exec.FinishedAt),
 		Duration:        payload.Exec.Duration,
-	}), nil
+	}, nil
 }
 
 func protoTimestampFromString(value string) *timestamppb.Timestamp {

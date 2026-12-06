@@ -1,6 +1,6 @@
 import type { ErrorObject, ValidateFunction } from "ajv";
 import type { Diagnostic } from "@codemirror/lint";
-import { pointerSegments as jsonPointerSegments } from "@hyperjump/json-pointer";
+import { pointerParse } from "@hyperjump/json-pointer";
 import {
   isMap,
   isPair,
@@ -87,7 +87,7 @@ function rangeForSchemaError(
   root: ParsedNode | null,
   error: ErrorObject,
 ): Range {
-  const pathSegments = pointerSegments(error.instancePath);
+  const pathSegments = pointerParse(error.instancePath);
 
   if (error.keyword === "additionalProperties" && root) {
     const parentNode = nodeAtPath(root, pathSegments);
@@ -214,8 +214,4 @@ function rangeFromPositions(
     from: Math.min(safeStart, upperBound - (upperBound > 0 ? 1 : 0)),
     to: Math.min(Math.max(safeStart + 1, safeEnd), Math.max(upperBound, 1)),
   };
-}
-
-function pointerSegments(pointer: string): string[] {
-  return [...jsonPointerSegments(pointer)];
 }

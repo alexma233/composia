@@ -6,16 +6,10 @@ import composeSchema from "$lib/schemas/compose-spec.json";
 import { collectEnvDefinitions, isEnvFilePath } from "$lib/codemirror/env-lint";
 import { yamlSchemaDiagnostics } from "$lib/codemirror/yaml-schema-lint";
 
-const composeFilePattern = /^(docker-)?compose(?:\.[^.]+)?\.ya?ml$/i;
 const interpolationPattern =
   /\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:-|-|:\?|\?|:\+|\+)([^}]*))?\}/g;
 
 const validator = createComposeValidator();
-
-export function isComposeFilePath(filePath: string): boolean {
-  const name = filePath.split("/").pop() ?? filePath;
-  return composeFilePattern.test(name);
-}
 
 export function composeLinter(
   filePath: string,

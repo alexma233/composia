@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -22,13 +22,13 @@ type backupServer struct {
 	taskQueue        *taskQueueNotifier
 }
 
-func (server *backupServer) ListBackups(ctx context.Context, req *connect.Request[controllerv1.ListBackupsRequest]) (*connect.Response[controllerv1.ListBackupsResponse], error) {
-	if req.Msg == nil {
-		req.Msg = &controllerv1.ListBackupsRequest{}
+func (server *backupServer) ListBackups(ctx context.Context, req *controllerv1.ListBackupsRequest) (*controllerv1.ListBackupsResponse, error) {
+	if req == nil {
+		req = &controllerv1.ListBackupsRequest{}
 	}
-	backups, totalCount, err := server.db.ListBackups(ctx, req.Msg.GetServiceName(), req.Msg.GetStatus(), req.Msg.GetDataName(), req.Msg.GetNodeId(), req.Msg.GetExcludeServiceName(), req.Msg.GetExcludeStatus(), req.Msg.GetExcludeDataName(), req.Msg.GetExcludeNodeId(), req.Msg.GetPage(), req.Msg.GetPageSize())
+	backups, totalCount, err := server.db.ListBackups(ctx, req.GetServiceName(), req.GetStatus(), req.GetDataName(), req.GetNodeId(), req.GetExcludeServiceName(), req.GetExcludeStatus(), req.GetExcludeDataName(), req.GetExcludeNodeId(), req.GetPage(), req.GetPageSize())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.ListBackupsResponse{
 		Backups:    make([]*controllerv1.BackupSummary, 0, len(backups)),
@@ -37,19 +37,19 @@ func (server *backupServer) ListBackups(ctx context.Context, req *connect.Reques
 	for _, backup := range backups {
 		response.Backups = append(response.Backups, backupSummaryMessage(backup))
 	}
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *backupServer) GetBackup(ctx context.Context, req *connect.Request[controllerv1.GetBackupRequest]) (*connect.Response[controllerv1.GetBackupResponse], error) {
-	if req.Msg == nil || req.Msg.GetBackupId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("backup_id is required"))
+func (server *backupServer) GetBackup(ctx context.Context, req *controllerv1.GetBackupRequest) (*controllerv1.GetBackupResponse, error) {
+	if req == nil || req.GetBackupId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "backup_id is required")
 	}
-	backup, err := server.db.GetBackup(ctx, req.Msg.GetBackupId())
+	backup, err := server.db.GetBackup(ctx, req.GetBackupId())
 	if err != nil {
 		if errors.Is(err, store.ErrBackupNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.GetBackupResponse{
 		BackupId:     backup.BackupID,
@@ -65,45 +65,45 @@ func (server *backupServer) GetBackup(ctx context.Context, req *connect.Request[
 	}
 	snapshotByNodeID, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response.Actions = buildBackupActionCapabilities(server.cfg, server.availableNodeIDs, snapshotByNodeID, backup)
-	return connect.NewResponse(response), nil
+	return response, nil
 }
 
-func (server *backupServer) RestoreBackup(ctx context.Context, req *connect.Request[controllerv1.RestoreBackupRequest]) (*connect.Response[controllerv1.TaskActionResponse], error) {
-	if req.Msg == nil || req.Msg.GetBackupId() == "" || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("backup_id and node_id are required"))
+func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1.RestoreBackupRequest) (*controllerv1.TaskActionResponse, error) {
+	if req == nil || req.GetBackupId() == "" || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "backup_id and node_id are required")
 	}
 	if server.cfg == nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("controller config is required"))
+		return nil, connect.NewError(connect.CodeInternal, "controller config is required")
 	}
-	backup, err := server.db.GetBackup(ctx, req.Msg.GetBackupId())
+	backup, err := server.db.GetBackup(ctx, req.GetBackupId())
 	if err != nil {
 		if errors.Is(err, store.ErrBackupNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, err)
+			return nil, rpcError(connect.CodeNotFound, err)
 		}
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if backup.Status != string(task.StatusSucceeded) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("backup %q is not in succeeded state", backup.BackupID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "backup %q is not in succeeded state", backup.BackupID)
 	}
 	if backup.ArtifactRef == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("backup %q does not have an artifact_ref", backup.BackupID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "backup %q does not have an artifact_ref", backup.BackupID)
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.Msg.GetNodeId(), task.TypeRestore); err != nil {
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetNodeId(), task.TypeRestore); err != nil {
 		return nil, err
 	}
-	active, err := server.db.HasActiveServiceInstanceTask(ctx, backup.ServiceName, req.Msg.GetNodeId())
+	active, err := server.db.HasActiveServiceInstanceTask(ctx, backup.ServiceName, req.GetNodeId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if active {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service instance %q@%q already has an active task", backup.ServiceName, req.Msg.GetNodeId()))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service instance %q@%q already has an active task", backup.ServiceName, req.GetNodeId())
 	}
 	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, backup.ServiceName)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeNotFound, err)
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
 	var restoreDefinition *repo.DataActionConfig
 	for _, item := range service.Meta.DataProtect.Data {
@@ -114,22 +114,22 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *connect.Requ
 		break
 	}
 	if restoreDefinition == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("service %q data %q does not declare restore", service.Name, backup.DataName))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q data %q does not declare restore", service.Name, backup.DataName)
 	}
 	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 	}
-	createdTask, err := createRestoreTask(ctx, server.db, server.cfg, server.availableNodeIDs, backup.ServiceName, req.Msg.GetNodeId(), repoRevision, serviceTaskParams{ServiceDir: serviceDir, RestoreItems: []restoreTaskItem{{DataName: backup.DataName, ArtifactRef: backup.ArtifactRef, SourceTaskID: backup.TaskID}}}, requestTaskSource(req.Header()))
+	createdTask, err := createRestoreTask(ctx, server.db, server.cfg, server.availableNodeIDs, backup.ServiceName, req.GetNodeId(), repoRevision, serviceTaskParams{ServiceDir: serviceDir, RestoreItems: []restoreTaskItem{{DataName: backup.DataName, ArtifactRef: backup.ArtifactRef, SourceTaskID: backup.TaskID}}}, requestTaskSource(ctx))
 	if err != nil {
 		return nil, err
 	}
 	notifyTaskQueue(server.taskQueue)
-	return connect.NewResponse(taskActionResponse(createdTask)), nil
+	return taskActionResponse(createdTask), nil
 }
 
 func backupSummaryMessage(backup store.BackupSummary) *controllerv1.BackupSummary {

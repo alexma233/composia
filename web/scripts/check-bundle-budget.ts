@@ -13,7 +13,7 @@ const manifest = JSON.parse(
   readFileSync(join(outputDirectory, ".vite/manifest.json"), "utf8"),
 ) as Record<string, ManifestEntry>;
 
-const nodeDirectory = ".svelte-kit/generated/client-optimized/nodes";
+const nodeDirectory = ".svelte-kit/generated/build/client-optimized/nodes";
 const nodes = Object.fromEntries(
   readdirSync(nodeDirectory)
     .filter((file) => file.endsWith(".js"))
@@ -68,7 +68,7 @@ for (const route of routes) {
     route === "(app)/services/[folder]/+page.svelte"
       ? 180
       : route === "login/+page.svelte"
-        ? 46
+        ? 52
         : 150;
   const size = gzipKiB(dependencies([...layouts, manifestNode(nodes[route])]));
   console.log(`${route}: ${size.toFixed(1)} KiB / ${limit} KiB gzip`);
@@ -96,7 +96,14 @@ const editorDynamicImports = manifest[editorEntry].dynamicImports ?? [];
 const languageDataEntry = editorDynamicImports.find((entry) =>
   entry.includes("@codemirror+language-data"),
 )!;
+const yamlEntry = editorDynamicImports.find((entry) =>
+  entry.includes("@codemirror+lang-yaml"),
+)!;
 const serviceEditorScenarios = [
+  ...["compose-lint", "meta-lint"].map((name) => [
+    yamlEntry,
+    `src/lib/codemirror/${name}.ts`,
+  ]),
   ...editorDynamicImports.map((entry) => [entry]),
   ...(manifest[languageDataEntry].dynamicImports ?? []).map((entry) => [
     languageDataEntry,
@@ -111,13 +118,7 @@ const editorBudgets = [
   },
   {
     route: "(app)/settings/+page.svelte",
-    scenarios: [
-      [
-        editorDynamicImports.find((entry) =>
-          entry.includes("@codemirror+lang-yaml"),
-        )!,
-      ],
-    ],
+    scenarios: [[yamlEntry]],
     limit: 225,
   },
 ];

@@ -10,7 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"filippo.io/age"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
@@ -65,36 +66,39 @@ func TestRepoServicesDecryptAndEncryptFiles(t *testing.T) {
 	})
 	repoMu := &sync.Mutex{}
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}
-	queryPath, queryHandler := controllerv1connect.NewRepoQueryServiceHandler(&repoQueryServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu}, connect.WithInterceptors(interceptor))
-	commandPath, commandHandler := controllerv1connect.NewRepoCommandServiceHandler(&repoCommandServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu}, connect.WithInterceptors(interceptor))
+	rpcQueryServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcQueryServer, &repoQueryServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
+	rpcCommandServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcCommandServer, &repoCommandServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
 	mux := http.NewServeMux()
-	mux.Handle(queryPath, queryHandler)
-	mux.Handle(commandPath, commandHandler)
+	connecthttp.Mount(mux, rpcQueryServer, connecthttp.WithReadMaxBytes(0))
+	connecthttp.Mount(mux, rpcCommandServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	queryClient := controllerv1connect.NewRepoQueryServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	commandClient := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	getResp, err := queryClient.GetRepoFile(ctx, connect.NewRequest(&controllerv1.GetRepoFileRequest{Path: "alpha/.secret.env.enc"}))
+	queryClient := controllerv1connect.NewRepoQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	commandClient := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	ctx, info := connect.NewClientContext(ctx)
+	getResp, err := queryClient.GetRepoFile(ctx, &controllerv1.GetRepoFileRequest{Path: "alpha/.secret.env.enc"})
 	if err != nil {
 		t.Fatalf("get secret: %v", err)
 	}
-	if getResp.Msg.GetContent() != "TOKEN=before\n" {
-		t.Fatalf("unexpected decrypted content %q", getResp.Msg.GetContent())
+	if getResp.GetContent() != "TOKEN=before\n" {
+		t.Fatalf("unexpected decrypted content %q", getResp.GetContent())
 	}
-	if getResp.Header().Get("Cache-Control") != "private, no-store" {
-		t.Fatalf("unexpected encrypted response cache policy %q", getResp.Header().Get("Cache-Control"))
+	if info.ResponseHeader().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("unexpected encrypted response cache policy %q", info.ResponseHeader().Get("Cache-Control"))
 	}
 	headRevision := mustCurrentRevision(t, repoDir)
-	updateResp, err := commandClient.UpdateRepoFile(ctx, connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=after\n", BaseRevision: headRevision}))
+	updateResp, err := commandClient.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=after\n", BaseRevision: headRevision})
 	if err != nil {
 		t.Fatalf("update service secret env: %v", err)
 	}
-	if updateResp.Msg.GetCommitId() == "" {
+	if updateResp.GetCommitId() == "" {
 		t.Fatalf("expected commit id in update response")
 	}
-	if updateResp.Msg.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
-		t.Fatalf("expected local_only sync status, got %q", updateResp.Msg.GetSyncStatus())
+	if updateResp.GetSyncStatus() != store.RepoSyncStatusLocalOnly {
+		t.Fatalf("expected local_only sync status, got %q", updateResp.GetSyncStatus())
 	}
 	plaintext, err := secretutil.DecryptFile(filepath.Join(repoDir, "alpha", ".secret.env.enc"), secretsCfg)
 	if err != nil {
@@ -121,15 +125,15 @@ func TestRepoServicesRequireSecretsConfigForEncryptedFiles(t *testing.T) {
 	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{cfg: cfg})
 	commandClient := newRepoCommandServiceClient(t, &repoCommandServer{cfg: cfg, repoMu: &sync.Mutex{}})
 
-	_, err := queryClient.GetRepoFile(context.Background(), connect.NewRequest(&controllerv1.GetRepoFileRequest{Path: "secret.enc"}))
+	_, err := queryClient.GetRepoFile(context.Background(), &controllerv1.GetRepoFileRequest{Path: "secret.enc"})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("encrypted read error = %v", err)
 	}
-	_, err = commandClient.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "secret.enc", Content: "plain", BaseRevision: mustCurrentRevision(t, repoDir)}))
+	_, err = commandClient.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{Path: "secret.enc", Content: "plain", BaseRevision: mustCurrentRevision(t, repoDir)})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("encrypted write error = %v", err)
 	}
-	_, err = commandClient.UpdateRepoFile(context.Background(), connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "secret.enc/.", Content: "plain", BaseRevision: mustCurrentRevision(t, repoDir)}))
+	_, err = commandClient.UpdateRepoFile(context.Background(), &controllerv1.UpdateRepoFileRequest{Path: "secret.enc/.", Content: "plain", BaseRevision: mustCurrentRevision(t, repoDir)})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("normalized encrypted write error = %v", err)
 	}
@@ -177,21 +181,19 @@ func TestRepoCommandEncryptsWithoutRecipientFile(t *testing.T) {
 		return "test-client", nil
 	})
 	repoMu := &sync.Mutex{}
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	updateResp, err := client.UpdateRepoFile(ctx, connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=after\n", BaseRevision: mustCurrentRevision(t, repoDir)}))
+	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	updateResp, err := client.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=after\n", BaseRevision: mustCurrentRevision(t, repoDir)})
 	if err != nil {
 		t.Fatalf("update service secret env without recipient file: %v", err)
 	}
-	if updateResp.Msg.GetCommitId() == "" {
+	if updateResp.GetCommitId() == "" {
 		t.Fatalf("expected commit id in update response")
 	}
 	plaintext, err := secretutil.DecryptFile(filepath.Join(repoDir, "alpha", ".secret.env.enc"), secretsCfg)
@@ -234,17 +236,15 @@ func TestRepoCommandEncryptedUpdateRejectsActiveServiceTask(t *testing.T) {
 		return "test-client", nil
 	})
 	repoMu := &sync.Mutex{}
-	path, handler := controllerv1connect.NewRepoCommandServiceHandler(
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu},
-		connect.WithInterceptors(interceptor),
-	)
+	rpcServer := connect.NewServer(interceptor)
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	client := controllerv1connect.NewRepoCommandServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	_, err = client.UpdateRepoFile(ctx, connect.NewRequest(&controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=x\n", BaseRevision: mustCurrentRevision(t, repoDir)}))
+	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	_, err = client.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "alpha/.secret.env.enc", Content: "TOKEN=x\n", BaseRevision: mustCurrentRevision(t, repoDir)})
 	if err == nil {
 		t.Fatalf("expected active task conflict")
 	}

@@ -67,7 +67,11 @@ func (tunnel *execTunnelClient) run(ctx context.Context) {
 }
 
 func (tunnel *execTunnelClient) runStream(ctx context.Context) error {
-	stream := tunnel.client.OpenExecTunnel(ctx)
+	stream, err := tunnel.client.OpenExecTunnel(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stream.Close() }()
 	sender := newExecTunnelSender(ctx, stream)
 	defer func() { _ = sender.close() }()
 	sessions := &runningExecSessions{sessions: make(map[string]*runningExecSession)}

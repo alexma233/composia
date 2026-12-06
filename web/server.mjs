@@ -1,18 +1,4 @@
-import rawDeployConfig from "./.deno-deploy/deploy.json" with { type: "json" };
-import rawSvelteData from "./.deno-deploy/svelte.json" with { type: "json" };
-import { prepareServer } from "./.deno-deploy/handler.ts";
-import { compressResponse, prepareCompressionRequest } from "./compression.mjs";
-
-const handler = prepareServer(rawSvelteData, rawDeployConfig, Deno.cwd());
-
-Deno.serve(
-  {
-    hostname: Deno.env.get("HOST") || "0.0.0.0",
-    port: Number(Deno.env.get("PORT") || 3000),
-  },
-  async (request, info) =>
-    compressResponse(
-      request,
-      await handler(prepareCompressionRequest(request), info),
-    ),
-);
+// The adapter defaults to 512 KiB, but workspace file uploads have no global size cap.
+if (!Deno.env.has("BODY_SIZE_LIMIT"))
+  Deno.env.set("BODY_SIZE_LIMIT", "Infinity");
+await import("./build/index.js");

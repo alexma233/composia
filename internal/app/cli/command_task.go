@@ -35,7 +35,7 @@ func (application *app) runTaskList(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, newRequest(&controllerv1.ListTasksRequest{
+	response, err := application.client.tasks.ListTasks(application.ctx, &controllerv1.ListTasksRequest{
 		Status:             taskStatusesFromTexts([]string(statuses)),
 		ServiceName:        []string(services),
 		NodeId:             []string(nodes),
@@ -46,15 +46,15 @@ func (application *app) runTaskList(args []string) error {
 		ExcludeType:        taskTypesFromTexts([]string(excludeTypes)),
 		PageSize:           pageSize,
 		Page:               page,
-	}))
+	})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetTasks()))
-	for _, task := range response.Msg.GetTasks() {
+	rows := make([][]string, 0, len(response.GetTasks()))
+	for _, task := range response.GetTasks() {
 		rows = append(rows, []string{
 			task.GetTaskId(),
 			taskTypeText(task.GetType()),
@@ -67,21 +67,21 @@ func (application *app) runTaskList(args []string) error {
 	if err := application.writeTable([]string{"TASK", "TYPE", "STATUS", "SERVICE", "NODE", "CREATED"}, rows); err != nil {
 		return err
 	}
-	return application.writeCount("total_count", response.Msg.GetTotalCount())
+	return application.writeCount("total_count", response.GetTotalCount())
 }
 
 func (application *app) runTaskGet(args []string) error {
 	if err := requireArgs(args, 1, "composia task get <task>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.GetTask(application.ctx, newRequest(&controllerv1.GetTaskRequest{TaskId: args[0]}))
+	response, err := application.client.tasks.GetTask(application.ctx, &controllerv1.GetTaskRequest{TaskId: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	return application.printTaskDetail(response.Msg)
+	return application.printTaskDetail(response)
 }
 
 func (application *app) runTaskLogs(args []string) error {
@@ -100,11 +100,11 @@ func (application *app) runTaskAgain(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia task run-again [--wait] [--follow] [--timeout duration] <task>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.RunTaskAgain(application.ctx, newRequest(&controllerv1.RunTaskAgainRequest{TaskId: fs.Arg(0)}))
+	response, err := application.client.tasks.RunTaskAgain(application.ctx, &controllerv1.RunTaskAgainRequest{TaskId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
-	return application.printTaskActionWithWait(response.Msg, waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runTaskFailLost(args []string) error {
@@ -116,11 +116,11 @@ func (application *app) runTaskFailLost(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia task fail-lost [--error-summary text] <task>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.FailLostTaskExecution(application.ctx, newRequest(&controllerv1.FailLostTaskExecutionRequest{TaskId: fs.Arg(0), ErrorSummary: *errorSummary}))
+	response, err := application.client.tasks.FailLostTaskExecution(application.ctx, &controllerv1.FailLostTaskExecutionRequest{TaskId: fs.Arg(0), ErrorSummary: *errorSummary})
 	if err != nil {
 		return err
 	}
-	return application.printTaskAction(response.Msg)
+	return application.printTaskAction(response)
 }
 
 func (application *app) runTaskWait(args []string) error {
@@ -145,11 +145,11 @@ func (application *app) runTaskResolve(decision string, args []string) error {
 	if err := requireArgs(fs.Args(), 1, fmt.Sprintf("composia task %s [--comment text] <task>", decision)); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.ResolveTaskConfirmation(application.ctx, newRequest(&controllerv1.ResolveTaskConfirmationRequest{TaskId: fs.Arg(0), Decision: taskDecisionFromText(decision), Comment: *comment}))
+	response, err := application.client.tasks.ResolveTaskConfirmation(application.ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: fs.Arg(0), Decision: taskDecisionFromText(decision), Comment: *comment})
 	if err != nil {
 		return err
 	}
-	return application.printTaskAction(response.Msg)
+	return application.printTaskAction(response)
 }
 
 func (application *app) printTaskDetail(task *controllerv1.GetTaskResponse) error {

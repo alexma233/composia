@@ -5,80 +5,41 @@ import (
 	"errors"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 )
 
 type bearerSubjectContextKey struct{}
 
-func NewServerBearerAuthInterceptor(validate func(token string) (string, error)) connect.Interceptor {
-	return bearerAuthInterceptor{
-		validate: validate,
+func NewServerBearerAuthInterceptor(validate func(token string) (string, error)) connect.ServerInterceptor {
+	return func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			info, _ := connect.CallInfoForServerContext(ctx)
+			token, err := bearerToken(info.RequestHeader().Get("Authorization"))
+			if err != nil {
+				return connect.NewError(connect.CodeUnauthenticated, err.Error()).WithCause(err)
+			}
+			subject, err := validate(token)
+			if err != nil {
+				return connect.NewError(connect.CodeUnauthenticated, err.Error()).WithCause(err)
+			}
+			return next(context.WithValue(ctx, bearerSubjectContextKey{}, subject), spec, stream)
+		}
 	}
 }
 
-func NewStaticBearerAuthInterceptor(token string) connect.Interceptor {
-	return bearerAuthInterceptor{staticToken: token}
+func NewStaticBearerAuthInterceptor(token string) connect.ClientInterceptor {
+	return func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			info, _ := connect.CallInfoForClientContext(ctx)
+			info.RequestHeader().Set("Authorization", "Bearer "+token)
+			return next(ctx, spec)
+		}
+	}
 }
 
 func BearerSubject(ctx context.Context) (string, bool) {
 	subject, ok := ctx.Value(bearerSubjectContextKey{}).(string)
 	return subject, ok
-}
-
-type bearerAuthInterceptor struct {
-	validate    func(token string) (string, error)
-	staticToken string
-}
-
-func (interceptor bearerAuthInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
-	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		if interceptor.validate == nil {
-			req.Header().Set("Authorization", "Bearer "+interceptor.staticToken)
-			return next(ctx, req)
-		}
-
-		authenticatedContext, err := interceptor.authenticatedContext(ctx, req.Header().Get("Authorization"))
-		if err != nil {
-			return nil, connect.NewError(connect.CodeUnauthenticated, err)
-		}
-		return next(authenticatedContext, req)
-	}
-}
-
-func (interceptor bearerAuthInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
-	if interceptor.validate != nil {
-		return next
-	}
-	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
-		conn := next(ctx, spec)
-		conn.RequestHeader().Set("Authorization", "Bearer "+interceptor.staticToken)
-		return conn
-	}
-}
-
-func (interceptor bearerAuthInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
-	if interceptor.validate == nil {
-		return next
-	}
-	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
-		authenticatedContext, err := interceptor.authenticatedContext(ctx, conn.RequestHeader().Get("Authorization"))
-		if err != nil {
-			return connect.NewError(connect.CodeUnauthenticated, err)
-		}
-		return next(authenticatedContext, conn)
-	}
-}
-
-func (interceptor bearerAuthInterceptor) authenticatedContext(ctx context.Context, authorizationHeader string) (context.Context, error) {
-	token, err := bearerToken(authorizationHeader)
-	if err != nil {
-		return nil, err
-	}
-	subject, err := interceptor.validate(token)
-	if err != nil {
-		return nil, err
-	}
-	return context.WithValue(ctx, bearerSubjectContextKey{}, subject), nil
 }
 
 func bearerToken(header string) (string, error) {

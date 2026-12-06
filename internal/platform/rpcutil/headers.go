@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 )
 
 var reservedStaticHeaderNames = map[string]struct{}{
@@ -20,12 +20,22 @@ var reservedStaticHeaderNames = map[string]struct{}{
 	"te":                       {},
 }
 
-func NewStaticHeadersInterceptor(headers map[string]string) (connect.Interceptor, error) {
+func NewStaticHeadersInterceptor(headers map[string]string) (connect.ClientInterceptor, error) {
 	normalized, err := NormalizeStaticHeaders(headers)
 	if err != nil {
 		return nil, err
 	}
-	return staticHeadersInterceptor{headers: normalized}, nil
+	return func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			info, _ := connect.CallInfoForClientContext(ctx)
+			for name, value := range normalized {
+				if info.RequestHeader().Get(name) == "" {
+					info.RequestHeader().Set(name, value)
+				}
+			}
+			return next(ctx, spec)
+		}
+	}, nil
 }
 
 func NormalizeStaticHeaders(headers map[string]string) (map[string]string, error) {
@@ -52,37 +62,6 @@ func NormalizeStaticHeaders(headers map[string]string) (map[string]string, error
 		normalized[canonicalName] = value
 	}
 	return normalized, nil
-}
-
-type staticHeadersInterceptor struct {
-	headers map[string]string
-}
-
-func (interceptor staticHeadersInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
-	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		setStaticHeaders(req.Header(), interceptor.headers)
-		return next(ctx, req)
-	}
-}
-
-func (interceptor staticHeadersInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
-	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
-		conn := next(ctx, spec)
-		setStaticHeaders(conn.RequestHeader(), interceptor.headers)
-		return conn
-	}
-}
-
-func (interceptor staticHeadersInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
-	return next
-}
-
-func setStaticHeaders(header http.Header, headers map[string]string) {
-	for name, value := range headers {
-		if header.Get(name) == "" {
-			header.Set(name, value)
-		}
-	}
 }
 
 func validHeaderName(name string) bool {

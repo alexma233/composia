@@ -183,7 +183,7 @@
 
   type PendingExit =
     | { kind: "tab"; path: string }
-    | { kind: "navigation"; url: URL; replaceState: boolean };
+    | { kind: "navigation"; url: URL; replace: boolean };
 
   $effect(() => {
     fileTree = data.fileTree;
@@ -363,7 +363,7 @@
     pendingExit = {
       kind: "navigation",
       url: to.url,
-      replaceState: type === "popstate",
+      replace: type === "popstate",
     };
     unsavedChangesDialogOpen = true;
   });
@@ -654,7 +654,7 @@
 
     allowingNavigation = true;
     try {
-      await goto(exit.url, { replaceState: exit.replaceState });
+      await goto(exit.url, { replace: exit.replace });
     } finally {
       allowingNavigation = false;
     }
@@ -2279,7 +2279,7 @@
                       buttonVariants(),
                       "rounded-l-none border-l-0 gap-1 px-3 shrink-0",
                     )}
-                    aria-label={$messages.services.operations.recreate.label}
+                    aria-label={`${deployRecreateLabel} — ${$messages.services.operations.recreate.label}`}
                     disabled={!!actionBusy || !workspace?.isDeclared}
                   >
                     <span class="max-w-32 truncate text-xs"
@@ -2324,7 +2324,7 @@
                       buttonVariants({ variant: "outline" }),
                       "rounded-l-none border-l-0 gap-1 px-3 shrink-0",
                     )}
-                    aria-label={$messages.services.operations.update}
+                    aria-label={`${updateOptionsLabel} — ${$messages.services.operations.update}`}
                     disabled={!!actionBusy || !workspace?.isDeclared}
                   >
                     <span class="max-w-40 truncate text-xs"

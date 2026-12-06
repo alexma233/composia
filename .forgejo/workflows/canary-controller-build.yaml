@@ -31,32 +31,32 @@ jobs:
   binary-controller:
     runs-on: docker-amd64-dind
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-go-releaser:2.18.1
+      image: forgejo.alexma.top/alexma233/ci-images-go-releaser:2.20.1
     steps:
       - name: Checkout
-        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.0
-        uses: https://forgejo.alexma.top/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        # renovate: datasource=git-refs depName=actions/checkout packageName=https://forgejo.alexma.top/actions/checkout currentValue=v7.0.1
+        uses: https://forgejo.alexma.top/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
 
       - name: Set up Docker Buildx
-        # renovate: datasource=git-refs depName=actions/docker-setup-buildx-action packageName=https://forgejo.alexma.top/actions/docker-setup-buildx-action currentValue=v4.2.0
-        uses: https://forgejo.alexma.top/actions/docker-setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c
+        # renovate: datasource=git-refs depName=actions/docker-setup-buildx-action packageName=https://forgejo.alexma.top/actions/docker-setup-buildx-action currentValue=v4.4.1
+        uses: https://forgejo.alexma.top/actions/docker-setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
         with:
           name: composia-publish
           cleanup: false
 
       - name: Login to Forgejo Registry
-        # renovate: datasource=git-refs depName=actions/docker-login-action packageName=https://forgejo.alexma.top/actions/docker-login-action currentValue=v4.4.0
-        uses: https://forgejo.alexma.top/actions/docker-login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0
+        # renovate: datasource=git-refs depName=actions/docker-login-action packageName=https://forgejo.alexma.top/actions/docker-login-action currentValue=v4.8.0
+        uses: https://forgejo.alexma.top/actions/docker-login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: forgejo-registry-raw.alexma.top
           username: ${{ secrets.OCI_IMAGES_FORGEJO_USERNAME }}
           password: ${{ secrets.OCI_IMAGES_FORGEJO_TOKEN }}
 
       - name: Login to GHCR
-        # renovate: datasource=git-refs depName=actions/docker-login-action packageName=https://forgejo.alexma.top/actions/docker-login-action currentValue=v4.4.0
-        uses: https://forgejo.alexma.top/actions/docker-login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0
+        # renovate: datasource=git-refs depName=actions/docker-login-action packageName=https://forgejo.alexma.top/actions/docker-login-action currentValue=v4.8.0
+        uses: https://forgejo.alexma.top/actions/docker-login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ secrets.OCI_IMAGES_GHCR_USERNAME }}

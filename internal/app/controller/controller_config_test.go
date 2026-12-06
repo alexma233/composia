@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"connectrpc.com/connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 )
@@ -60,17 +59,17 @@ func TestEditableControllerConfigUpdateIsAtomicAndValidated(t *testing.T) {
 	}
 	var reloads atomic.Int32
 	editor := &controllerConfigEditor{configPath: path, cfg: cfg, reload: func(context.Context) error { reloads.Add(1); return nil }}
-	get, err := editor.GetEditableConfig(context.Background(), connect.NewRequest(&controllerv1.GetEditableConfigRequest{}))
+	get, err := editor.GetEditableConfig(context.Background(), &controllerv1.GetEditableConfigRequest{})
 	if err != nil {
 		t.Fatalf("get editable config: %v", err)
 	}
-	updated := strings.Replace(get.Msg.GetYaml(), "services: false", "services: true", 1)
-	write, err := editor.UpdateEditableConfig(context.Background(), connect.NewRequest(&controllerv1.UpdateEditableConfigRequest{Yaml: updated, BaseRevision: get.Msg.GetRevision()}))
+	updated := strings.Replace(get.GetYaml(), "services: false", "services: true", 1)
+	write, err := editor.UpdateEditableConfig(context.Background(), &controllerv1.UpdateEditableConfigRequest{Yaml: updated, BaseRevision: get.GetRevision()})
 	if err != nil {
 		t.Fatalf("update editable config: %v", err)
 	}
-	if write.Msg.GetRevision() == get.Msg.GetRevision() || reloads.Load() != 1 {
-		t.Fatalf("expected a new revision and one reload, got revision=%q reloads=%d", write.Msg.GetRevision(), reloads.Load())
+	if write.GetRevision() == get.GetRevision() || reloads.Load() != 1 {
+		t.Fatalf("expected a new revision and one reload, got revision=%q reloads=%d", write.GetRevision(), reloads.Load())
 	}
 	content, err := os.ReadFile(path) //nolint:gosec // Test path.
 	if err != nil {

@@ -2,51 +2,50 @@ package controller
 
 import (
 	"context"
-	"errors"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Context, req *connect.Request[agentv1.ReportServiceConsistencyCheckRequest]) (*connect.Response[agentv1.ReportServiceConsistencyCheckResponse], error) {
-	nodeID, err := validateTaskExecutionRequest(ctx, req.Msg.GetTaskId(), req.Msg.GetExecutionId())
+func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Context, req *agentv1.ReportServiceConsistencyCheckRequest) (*agentv1.ReportServiceConsistencyCheckResponse, error) {
+	nodeID, err := validateTaskExecutionRequest(ctx, req.GetTaskId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}
-	files, compose := req.Msg.GetFiles(), req.Msg.GetCompose()
+	files, compose := req.GetFiles(), req.GetCompose()
 	if !store.IsValidConsistencyStatus(files.GetStatus()) || !store.IsValidConsistencyStatus(compose.GetStatus()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("files and compose require valid consistency statuses"))
+		return nil, connect.NewError(connect.CodeInvalidArgument, "files and compose require valid consistency statuses")
 	}
 	serviceName := ""
-	if req.Msg.GetServiceDir() != "" {
+	if req.GetServiceDir() != "" {
 		bundles := &bundleServer{db: server.db, cfg: server.cfg}
-		record, params, err := bundles.serviceTask(ctx, req.Msg.GetTaskId(), req.Msg.GetExecutionId())
+		record, params, err := bundles.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
 		if err != nil {
 			return nil, err
 		}
-		dir, err := authorizedBundleServiceDir(server.cfg, record, params, req.Msg.GetServiceDir())
+		dir, err := authorizedBundleServiceDir(server.cfg, record, params, req.GetServiceDir())
 		if err != nil {
 			return nil, err
 		}
 		service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, dir, configuredNodeIDs(server.cfg))
 		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		primaryDir, _ := cleanBundleServiceDir(params.ServiceDir)
 		if dir == primaryDir && service.Name != record.ServiceName {
-			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("service directory does not match task service"))
+			return nil, connect.NewError(connect.CodePermissionDenied, "service directory does not match task service")
 		}
 		serviceName = service.Name
 	}
-	err = server.db.RecordServiceConsistencyCheck(ctx, req.Msg.GetTaskId(), req.Msg.GetExecutionId(), nodeID, serviceName,
+	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetTaskId(), req.GetExecutionId(), nodeID, serviceName,
 		store.ServiceConsistencyOutcome{Status: files.GetStatus(), Reasons: files.GetReasons()},
 		store.ServiceConsistencyOutcome{Status: compose.GetStatus(), Reasons: compose.GetReasons()})
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	return connect.NewResponse(&agentv1.ReportServiceConsistencyCheckResponse{}), nil
+	return &agentv1.ReportServiceConsistencyCheckResponse{}, nil
 }
 
 func serviceConsistencyMessage(snapshot *store.ServiceConsistencyCheck) *agentv1.ServiceConsistencyCheck {

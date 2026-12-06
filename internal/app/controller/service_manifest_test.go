@@ -2,7 +2,9 @@ package controller
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -56,20 +59,24 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	path, handler := agentv1connect.NewBundleServiceHandler(&bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "other"}}}}, connect.WithInterceptors(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil })))
+	rpcServer := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil }))
+	agentv1connect.RegisterBundleServiceHandler(rpcServer, &bundleServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "other"}}}})
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
+	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
-	client := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("main")))
-	request := func(taskID string) (*connect.Response[agentv1.GetServiceManifestResponse], error) {
-		return client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: taskID}))
+	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
+	request := func(taskID string) (*agentv1.GetServiceManifestResponse, error) {
+		return client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: taskID})
 	}
-	stream, err := client.GetServiceBundle(ctx, connect.NewRequest(&agentv1.GetServiceBundleRequest{TaskId: "check"}))
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "check"})
 	if err == nil {
-		for stream.Receive() {
+		for err == nil {
+			_, err = stream.Receive()
 		}
-		err = stream.Err()
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
 		_ = stream.Close()
 	}
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
@@ -79,11 +86,11 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.Msg.GetRepoRevision() != revision || response.Msg.GetRelativeRoot() != "demo" {
-		t.Fatalf("unexpected response: %+v", response.Msg)
+	if response.GetRepoRevision() != revision || response.GetRelativeRoot() != "demo" {
+		t.Fatalf("unexpected response: %+v", response)
 	}
 	found := false
-	for _, file := range response.Msg.GetFiles() {
+	for _, file := range response.GetFiles() {
 		if file.GetPath() == ".env.enc" {
 			t.Fatal("manifest included encrypted source instead of deployed plaintext")
 		}
@@ -102,11 +109,11 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 			t.Fatalf("task %q: %v", tc.id, err)
 		}
 	}
-	other := agentv1connect.NewBundleServiceClient(httpServer.Client(), httpServer.URL, connect.WithInterceptors(rpcutil.NewStaticBearerAuthInterceptor("other")))
-	if _, err := other.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "check"})); err == nil {
+	other := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("other")))
+	if _, err := other.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "check"}); err == nil {
 		t.Fatal("another node could read secret hashes")
 	}
-	if _, err := client.GetServiceManifest(ctx, connect.NewRequest(&agentv1.GetServiceManifestRequest{TaskId: "check", ExecutionId: "stale"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "check", ExecutionId: "stale"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("stale execution accepted: %v", err)
 	}
 

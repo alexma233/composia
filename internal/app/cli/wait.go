@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"time"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
@@ -83,11 +84,11 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		response, err := application.client.tasks.GetTask(ctx, newRequest(&controllerv1.GetTaskRequest{TaskId: taskID}))
+		response, err := application.client.tasks.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: taskID})
 		if err != nil {
 			return err
 		}
-		status := response.Msg.GetStatus()
+		status := response.GetStatus()
 		if isTerminalStatus(status) {
 			if !application.isJSONOutput() {
 				if err := application.writeKV([][2]string{{"final_status", taskStatusText(status)}}); err != nil {
@@ -108,22 +109,29 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 }
 
 func (application *app) streamTaskLogs(ctx context.Context, taskID string) error {
-	stream, err := application.client.tasks.TailTaskLogs(ctx, newRequest(&controllerv1.TailTaskLogsRequest{TaskId: taskID}))
+	stream, err := application.client.tasks.TailTaskLogs(ctx, &controllerv1.TailTaskLogsRequest{TaskId: taskID})
 	if err != nil {
 		return err
 	}
-	for stream.Receive() {
+	defer func() { _ = stream.Close() }()
+	for {
+		msg, err := stream.Receive()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 		if application.isJSONOutput() {
-			if err := application.printMessage(stream.Msg()); err != nil {
+			if err := application.printMessage(msg); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := fmt.Fprint(application.out, stream.Msg().GetContent()); err != nil {
+		if _, err := fmt.Fprint(application.out, msg.GetContent()); err != nil {
 			return err
 		}
 	}
-	return stream.Err()
 }
 
 func isTerminalStatus(status controllerv1.TaskStatus) bool {

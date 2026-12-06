@@ -13,14 +13,13 @@ import (
 	"slices"
 	"strings"
 
-	"connectrpc.com/connect"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/distribution/reference"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"gopkg.in/yaml.v3"
 )
 
 type serviceImageObservation struct {
@@ -74,14 +73,14 @@ func reportServiceImageObservations(ctx context.Context, client agentv1connect.A
 			ErrorSummary:         observation.ErrorSummary,
 		})
 	}
-	_, err := client.ReportServiceImageStates(ctx, connect.NewRequest(&agentv1.ReportServiceImageStatesRequest{
+	_, err := client.ReportServiceImageStates(ctx, &agentv1.ReportServiceImageStatesRequest{
 		ServiceName: pulledTask.GetServiceName(),
 		NodeId:      pulledTask.GetNodeId(),
 		Images:      images,
 		ReportedAt:  timestamppb.Now(),
 		TaskId:      pulledTask.GetTaskId(),
 		ExecutionId: taskExecutionID(ctx),
-	}))
+	})
 	if err != nil {
 		return fmt.Errorf("report service image states: %w", err)
 	}
@@ -124,14 +123,14 @@ func reportServiceImageUpdateChecks(ctx context.Context, client agentv1connect.A
 	if len(checks) == 0 {
 		return uploadTaskLog(ctx, logUploader, "no selected image update checks found\n")
 	}
-	_, err = client.ReportServiceImageUpdateChecks(ctx, connect.NewRequest(&agentv1.ReportServiceImageUpdateChecksRequest{
+	_, err = client.ReportServiceImageUpdateChecks(ctx, &agentv1.ReportServiceImageUpdateChecksRequest{
 		ServiceName: pulledTask.GetServiceName(),
 		NodeId:      pulledTask.GetNodeId(),
 		Checks:      checks,
 		ReportedAt:  timestamppb.Now(),
 		TaskId:      pulledTask.GetTaskId(),
 		ExecutionId: taskExecutionID(ctx),
-	}))
+	})
 	if err != nil {
 		return fmt.Errorf("report service image update checks: %w", err)
 	}

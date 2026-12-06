@@ -13,10 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v4"
 )
 
 type editableControllerConfigFile struct {
@@ -94,49 +94,49 @@ type controllerConfigEditor struct {
 
 var errControllerConfigChanged = errors.New("controller config changed while reload was in progress")
 
-func (editor *controllerConfigEditor) GetEditableConfig(_ context.Context, _ *connect.Request[controllerv1.GetEditableConfigRequest]) (*connect.Response[controllerv1.GetEditableConfigResponse], error) {
+func (editor *controllerConfigEditor) GetEditableConfig(_ context.Context, _ *controllerv1.GetEditableConfigRequest) (*controllerv1.GetEditableConfigResponse, error) {
 	if err := editor.ensureAvailable(); err != nil {
 		return nil, err
 	}
 	unlock, err := lockControllerConfig(editor.configPath)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	defer unlock()
 	raw, err := os.ReadFile(editor.configPath) //nolint:gosec // The path is the configured controller config.
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("read controller config: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("read controller config: %w", err))
 	}
 	current, err := decodeControllerConfigBytes(raw)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	if err := ensureRemoteConfigEnabled(current); err != nil {
 		return nil, err
 	}
 	content, err := marshalEditableControllerConfig(current)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&controllerv1.GetEditableConfigResponse{Yaml: content, Revision: configRevision(raw)}), nil
+	return &controllerv1.GetEditableConfigResponse{Yaml: content, Revision: configRevision(raw)}, nil
 }
 
-func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, req *connect.Request[controllerv1.UpdateEditableConfigRequest]) (*connect.Response[controllerv1.UpdateEditableConfigResponse], error) {
+func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, req *controllerv1.UpdateEditableConfigRequest) (*controllerv1.UpdateEditableConfigResponse, error) {
 	if err := editor.ensureAvailable(); err != nil {
 		return nil, err
 	}
-	if req.Msg == nil || strings.TrimSpace(req.Msg.GetYaml()) == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("yaml is required"))
+	if req == nil || strings.TrimSpace(req.GetYaml()) == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "yaml is required")
 	}
-	if strings.TrimSpace(req.Msg.GetBaseRevision()) == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("base_revision is required"))
+	if strings.TrimSpace(req.GetBaseRevision()) == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	if len(req.Msg.GetYaml()) > 1<<20 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("yaml is too large"))
+	if len(req.GetYaml()) > 1<<20 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "yaml is too large")
 	}
 	unlock, err := lockControllerConfig(editor.configPath)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	locked := true
 	defer func() {
@@ -147,60 +147,60 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 
 	raw, err := os.ReadFile(editor.configPath) //nolint:gosec // The path is the configured controller config.
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("read controller config: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("read controller config: %w", err))
 	}
 	currentRevision := configRevision(raw)
-	if currentRevision != req.Msg.GetBaseRevision() {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("base_revision %q does not match current config revision %q", req.Msg.GetBaseRevision(), currentRevision))
+	if currentRevision != req.GetBaseRevision() {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current config revision %q", req.GetBaseRevision(), currentRevision)
 	}
 	current, err := decodeControllerConfigBytes(raw)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 	if err := ensureRemoteConfigEnabled(current); err != nil {
 		return nil, err
 	}
 
-	edited, err := decodeEditableControllerConfig(req.Msg.GetYaml())
+	edited, err := decodeEditableControllerConfig(req.GetYaml())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 	candidate, err := applyEditableControllerConfig(raw, edited)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 	mode, err := controllerConfigMode(editor.configPath)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
 	candidateCfg, err := validateControllerConfigBytes(editor.configPath, candidate, mode)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
 	if err := validateControllerReload(editor.cfg, candidateCfg); err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	if bytes.Equal(candidate, raw) {
-		return connect.NewResponse(&controllerv1.UpdateEditableConfigResponse{Revision: currentRevision}), nil
+		return &controllerv1.UpdateEditableConfigResponse{Revision: currentRevision}, nil
 	}
 	latestRaw, err := os.ReadFile(editor.configPath) //nolint:gosec // The path is the configured controller config.
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("read controller config before replace: %w", err))
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("read controller config before replace: %w", err))
 	}
 	if configRevision(latestRaw) != currentRevision {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("controller config changed while the edit was being validated"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "controller config changed while the edit was being validated")
 	}
 	reload := editor.reload
 	if editor.reloadRevision != nil {
 		reload = func(ctx context.Context) error { return editor.reloadRevision(ctx, configRevision(candidate)) }
 	}
 	if reload == nil {
-		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controller reload is not available"))
+		return nil, connect.NewError(connect.CodeUnimplemented, "controller reload is not available")
 	}
 	writeErr := atomicWriteControllerConfig(editor.configPath, candidate, mode)
 	if writeErr != nil {
 		if !controllerConfigWriteInstalled(writeErr) {
-			return nil, connect.NewError(connect.CodeInternal, writeErr)
+			return nil, rpcError(connect.CodeInternal, writeErr)
 		}
 		log.Printf("controller config replaced but directory sync failed: %v", writeErr)
 	}
@@ -209,19 +209,19 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 	locked = false
 	if queueErr != nil {
 		if restoreErr := restoreControllerConfigIfCurrent(editor.configPath, configRevision(candidate), raw); restoreErr != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("queue controller config reload: %w; restore failed: %w", queueErr, restoreErr))
+			return nil, rpcError(connect.CodeInternal, fmt.Errorf("queue controller config reload: %w; restore failed: %w", queueErr, restoreErr))
 		}
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("queue controller config reload: %w", queueErr))
+		return nil, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("queue controller config reload: %w", queueErr))
 	}
-	return connect.NewResponse(&controllerv1.UpdateEditableConfigResponse{Revision: configRevision(candidate)}), nil
+	return &controllerv1.UpdateEditableConfigResponse{Revision: configRevision(candidate)}, nil
 }
 
 func (editor *controllerConfigEditor) ensureAvailable() error {
 	if editor == nil || editor.cfg == nil || editor.configPath == "" || (editor.reload == nil && editor.reloadRevision == nil) {
-		return connect.NewError(connect.CodeUnimplemented, errors.New("remote controller config editing is not available"))
+		return connect.NewError(connect.CodeUnimplemented, "remote controller config editing is not available")
 	}
 	if editor.cfg.RemoteConfig == nil || !editor.cfg.RemoteConfig.Enabled {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("remote controller config editing is disabled"))
+		return connect.NewError(connect.CodeFailedPrecondition, "remote controller config editing is disabled")
 	}
 	return nil
 }
@@ -241,7 +241,7 @@ func decodeControllerConfigBytes(raw []byte) (*config.ControllerConfig, error) {
 
 func ensureRemoteConfigEnabled(cfg *config.ControllerConfig) error {
 	if cfg == nil || cfg.RemoteConfig == nil || !cfg.RemoteConfig.Enabled {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("remote controller config editing is disabled"))
+		return connect.NewError(connect.CodeFailedPrecondition, "remote controller config editing is disabled")
 	}
 	return nil
 }

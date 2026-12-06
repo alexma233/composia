@@ -2,9 +2,8 @@ package controller
 
 import (
 	"context"
-	"errors"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -17,124 +16,124 @@ type dockerQueryServer struct {
 	dockerQueries *dockerQueryBroker
 }
 
-func (server *dockerQueryServer) ListNodeContainers(ctx context.Context, req *connect.Request[controllerv1.ListNodeContainersRequest]) (*connect.Response[controllerv1.ListNodeContainersResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *dockerQueryServer) ListNodeContainers(ctx context.Context, req *controllerv1.ListNodeContainersRequest) (*controllerv1.ListNodeContainersResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	result, err := server.executeDockerListQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceContainers, req.Msg.GetPage(), req.Msg.GetPageSize(), req.Msg.GetSearch(), req.Msg.GetSortBy(), req.Msg.GetSortDesc(), false)
+	result, err := server.executeDockerListQuery(ctx, req.GetNodeId(), dockerResourceContainers, req.GetPage(), req.GetPageSize(), req.GetSearch(), req.GetSortBy(), req.GetSortDesc(), false)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.ListNodeContainersResponse{
+	return &controllerv1.ListNodeContainersResponse{
 		Containers: result.Containers,
 		TotalCount: result.TotalCount,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) InspectNodeContainer(ctx context.Context, req *connect.Request[controllerv1.InspectNodeContainerRequest]) (*connect.Response[controllerv1.InspectNodeContainerResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetContainerId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and container_id are required"))
+func (server *dockerQueryServer) InspectNodeContainer(ctx context.Context, req *controllerv1.InspectNodeContainerRequest) (*controllerv1.InspectNodeContainerResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetContainerId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
 
-	result, err := server.executeDockerInspectQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceContainer, req.Msg.GetContainerId())
+	result, err := server.executeDockerInspectQuery(ctx, req.GetNodeId(), dockerResourceContainer, req.GetContainerId())
 	if err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&controllerv1.InspectNodeContainerResponse{
+	return &controllerv1.InspectNodeContainerResponse{
 		RawJson: result.RawJSON,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) ListNodeNetworks(ctx context.Context, req *connect.Request[controllerv1.ListNodeNetworksRequest]) (*connect.Response[controllerv1.ListNodeNetworksResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *dockerQueryServer) ListNodeNetworks(ctx context.Context, req *controllerv1.ListNodeNetworksRequest) (*controllerv1.ListNodeNetworksResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	result, err := server.executeDockerListQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceNetworks, req.Msg.GetPage(), req.Msg.GetPageSize(), req.Msg.GetSearch(), req.Msg.GetSortBy(), req.Msg.GetSortDesc(), false)
+	result, err := server.executeDockerListQuery(ctx, req.GetNodeId(), dockerResourceNetworks, req.GetPage(), req.GetPageSize(), req.GetSearch(), req.GetSortBy(), req.GetSortDesc(), false)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.ListNodeNetworksResponse{
+	return &controllerv1.ListNodeNetworksResponse{
 		Networks:   result.Networks,
 		TotalCount: result.TotalCount,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) InspectNodeNetwork(ctx context.Context, req *connect.Request[controllerv1.InspectNodeNetworkRequest]) (*connect.Response[controllerv1.InspectNodeNetworkResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetNetworkId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and network_id are required"))
+func (server *dockerQueryServer) InspectNodeNetwork(ctx context.Context, req *controllerv1.InspectNodeNetworkRequest) (*controllerv1.InspectNodeNetworkResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetNetworkId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and network_id are required")
 	}
 
-	result, err := server.executeDockerInspectQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceNetwork, req.Msg.GetNetworkId())
+	result, err := server.executeDockerInspectQuery(ctx, req.GetNodeId(), dockerResourceNetwork, req.GetNetworkId())
 	if err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&controllerv1.InspectNodeNetworkResponse{
+	return &controllerv1.InspectNodeNetworkResponse{
 		RawJson: result.RawJSON,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) ListNodeVolumes(ctx context.Context, req *connect.Request[controllerv1.ListNodeVolumesRequest]) (*connect.Response[controllerv1.ListNodeVolumesResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *dockerQueryServer) ListNodeVolumes(ctx context.Context, req *controllerv1.ListNodeVolumesRequest) (*controllerv1.ListNodeVolumesResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	result, err := server.executeDockerListQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceVolumes, req.Msg.GetPage(), req.Msg.GetPageSize(), req.Msg.GetSearch(), req.Msg.GetSortBy(), req.Msg.GetSortDesc(), req.Msg.GetIncludeSizes())
+	result, err := server.executeDockerListQuery(ctx, req.GetNodeId(), dockerResourceVolumes, req.GetPage(), req.GetPageSize(), req.GetSearch(), req.GetSortBy(), req.GetSortDesc(), req.GetIncludeSizes())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.ListNodeVolumesResponse{
+	return &controllerv1.ListNodeVolumesResponse{
 		Volumes:    result.Volumes,
 		TotalCount: result.TotalCount,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) InspectNodeVolume(ctx context.Context, req *connect.Request[controllerv1.InspectNodeVolumeRequest]) (*connect.Response[controllerv1.InspectNodeVolumeResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetVolumeName() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and volume_name are required"))
+func (server *dockerQueryServer) InspectNodeVolume(ctx context.Context, req *controllerv1.InspectNodeVolumeRequest) (*controllerv1.InspectNodeVolumeResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetVolumeName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and volume_name are required")
 	}
 
-	result, err := server.executeDockerInspectQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceVolume, req.Msg.GetVolumeName())
+	result, err := server.executeDockerInspectQuery(ctx, req.GetNodeId(), dockerResourceVolume, req.GetVolumeName())
 	if err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&controllerv1.InspectNodeVolumeResponse{
+	return &controllerv1.InspectNodeVolumeResponse{
 		RawJson: result.RawJSON,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) ListNodeImages(ctx context.Context, req *connect.Request[controllerv1.ListNodeImagesRequest]) (*connect.Response[controllerv1.ListNodeImagesResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id is required"))
+func (server *dockerQueryServer) ListNodeImages(ctx context.Context, req *controllerv1.ListNodeImagesRequest) (*controllerv1.ListNodeImagesResponse, error) {
+	if req == nil || req.GetNodeId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 
-	result, err := server.executeDockerListQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceImages, req.Msg.GetPage(), req.Msg.GetPageSize(), req.Msg.GetSearch(), req.Msg.GetSortBy(), req.Msg.GetSortDesc(), false)
+	result, err := server.executeDockerListQuery(ctx, req.GetNodeId(), dockerResourceImages, req.GetPage(), req.GetPageSize(), req.GetSearch(), req.GetSortBy(), req.GetSortDesc(), false)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&controllerv1.ListNodeImagesResponse{
+	return &controllerv1.ListNodeImagesResponse{
 		Images:     result.Images,
 		TotalCount: result.TotalCount,
-	}), nil
+	}, nil
 }
 
-func (server *dockerQueryServer) InspectNodeImage(ctx context.Context, req *connect.Request[controllerv1.InspectNodeImageRequest]) (*connect.Response[controllerv1.InspectNodeImageResponse], error) {
-	if req.Msg == nil || req.Msg.GetNodeId() == "" || req.Msg.GetImageId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("node_id and image_id are required"))
+func (server *dockerQueryServer) InspectNodeImage(ctx context.Context, req *controllerv1.InspectNodeImageRequest) (*controllerv1.InspectNodeImageResponse, error) {
+	if req == nil || req.GetNodeId() == "" || req.GetImageId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id and image_id are required")
 	}
 
-	result, err := server.executeDockerInspectQuery(ctx, req.Header(), req.Msg.GetNodeId(), dockerResourceImage, req.Msg.GetImageId())
+	result, err := server.executeDockerInspectQuery(ctx, req.GetNodeId(), dockerResourceImage, req.GetImageId())
 	if err != nil {
 		return nil, err
 	}
 
-	return connect.NewResponse(&controllerv1.InspectNodeImageResponse{
+	return &controllerv1.InspectNodeImageResponse{
 		RawJson: result.RawJSON,
-	}), nil
+	}, nil
 }
 
 type dockerListResult struct {

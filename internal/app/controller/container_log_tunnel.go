@@ -7,8 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"github.com/google/uuid"
 )
@@ -185,14 +186,14 @@ func (session *containerLogSession) close() {
 	close(session.incoming)
 }
 
-func (server *agentReportServer) OpenContainerLogTunnel(ctx context.Context, stream *connect.BidiStream[agentv1.OpenContainerLogTunnelRequest, agentv1.OpenContainerLogTunnelResponse]) error {
+func (server *agentReportServer) OpenContainerLogTunnel(ctx context.Context, stream agentv1connect.AgentReportServiceOpenContainerLogTunnelServerStream) error {
 	nodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || nodeID == "" {
-		return connect.NewError(connect.CodeUnauthenticated, errors.New("missing bearer subject"))
+		return connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	manager := server.logManager
 	if manager == nil {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New("container log manager is not configured"))
+		return connect.NewError(connect.CodeFailedPrecondition, "container log manager is not configured")
 	}
 	tunnel := manager.registerTunnel(nodeID)
 	defer manager.unregisterTunnel(nodeID, tunnel)
@@ -231,25 +232,25 @@ func (server *agentReportServer) OpenContainerLogTunnel(ctx context.Context, str
 
 func (server *dockerCommandServer) openContainerLogSession(nodeID, containerID, tail string, timestamps bool) (*containerLogSession, error) {
 	if server.logManager == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("container log manager is not configured"))
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "container log manager is not configured")
 	}
 	if !server.logManager.hasTunnel(nodeID) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("node %q has no active container log tunnel", nodeID))
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "node %q has no active container log tunnel", nodeID)
 	}
 	session, err := server.logManager.openSession(nodeID, containerID, tail, timestamps)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	return session, nil
 }
 
 func containerLogStreamError(message *agentv1.OpenContainerLogTunnelRequest) error {
 	if message == nil {
-		return connect.NewError(connect.CodeInternal, errors.New("container log stream failed"))
+		return connect.NewError(connect.CodeInternal, "container log stream failed")
 	}
 	text := message.GetErrorMessage()
 	if text == "" {
 		text = "container log stream failed"
 	}
-	return connect.NewError(dockerQueryConnectCode(message.GetErrorCode()), errors.New(text))
+	return connect.NewError(dockerQueryConnectCode(message.GetErrorCode()), text)
 }

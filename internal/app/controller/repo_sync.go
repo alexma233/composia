@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
@@ -68,7 +68,7 @@ func (server *repoCommandServer) applyFetchedRevision(ctx context.Context, revis
 		return "", "", err
 	}
 	if err := repo.FastForwardRevision(server.cfg.RepoDir, revision); err != nil {
-		return previousRevision, "", connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("repo sync requires manual reconciliation: %w", err))
+		return previousRevision, "", rpcError(connect.CodeFailedPrecondition, fmt.Errorf("repo sync requires manual reconciliation: %w", err))
 	}
 	pulledRevision, err = repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {

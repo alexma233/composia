@@ -10,15 +10,15 @@ func (application *app) runInstanceList(args []string) error {
 	if err := requireArgs(args, 1, "composia instance list <service>"); err != nil {
 		return err
 	}
-	response, err := application.client.instances.ListServiceInstances(application.ctx, newRequest(&controllerv1.ListServiceInstancesRequest{ServiceName: args[0]}))
+	response, err := application.client.instances.ListServiceInstances(application.ctx, &controllerv1.ListServiceInstancesRequest{ServiceName: args[0]})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.Msg.GetInstances()))
-	for _, instance := range response.Msg.GetInstances() {
+	rows := make([][]string, 0, len(response.GetInstances()))
+	for _, instance := range response.GetInstances() {
 		rows = append(rows, []string{
 			instance.GetServiceName(),
 			instance.GetNodeId(),
@@ -39,17 +39,17 @@ func (application *app) runInstanceGet(args []string) error {
 	if err := requireArgs(fs.Args(), 2, "composia instance get [--containers] <service> <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.instances.GetServiceInstance(application.ctx, newRequest(&controllerv1.GetServiceInstanceRequest{ServiceName: fs.Arg(0), NodeId: fs.Arg(1), IncludeContainers: *includeContainers}))
+	response, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: fs.Arg(0), NodeId: fs.Arg(1), IncludeContainers: *includeContainers})
 	if err != nil {
 		return err
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(response.Msg)
+		return application.printMessage(response)
 	}
-	if response.Msg.GetInstance() == nil {
+	if response.GetInstance() == nil {
 		return fmt.Errorf("service instance %q on node %q was not found", fs.Arg(0), fs.Arg(1))
 	}
-	return application.printInstanceDetail(response.Msg.GetInstance())
+	return application.printInstanceDetail(response.GetInstance())
 }
 
 func (application *app) runInstanceAction(actionName string, args []string) error {
@@ -73,11 +73,11 @@ func (application *app) runInstanceAction(actionName string, args []string) erro
 	if err != nil {
 		return err
 	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, newRequest(&controllerv1.RunServiceActionRequest{ServiceName: fs.Arg(0), NodeIds: []string{fs.Arg(1)}, Action: action, ComposeRecreateMode: composeRecreateMode}))
+	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{ServiceName: fs.Arg(0), NodeIds: []string{fs.Arg(1)}, Action: action, ComposeRecreateMode: composeRecreateMode})
 	if err != nil {
 		return err
 	}
-	return application.printServiceActionWithWait(response.Msg, waitOptions)
+	return application.printServiceActionWithWait(response, waitOptions)
 }
 
 func (application *app) runInstanceBackup(args []string) error {
@@ -91,16 +91,16 @@ func (application *app) runInstanceBackup(args []string) error {
 	if err := requireArgs(fs.Args(), 2, "composia instance backup [--wait] [--follow] [--timeout duration] [--data name] <service> <node>"); err != nil {
 		return err
 	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, newRequest(&controllerv1.RunServiceActionRequest{
+	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
 		ServiceName: fs.Arg(0),
 		Action:      controllerv1.ServiceAction_SERVICE_ACTION_BACKUP,
 		NodeIds:     []string{fs.Arg(1)},
 		DataNames:   []string(dataNames),
-	}))
+	})
 	if err != nil {
 		return err
 	}
-	return application.printServiceActionWithWait(response.Msg, waitOptions)
+	return application.printServiceActionWithWait(response, waitOptions)
 }
 
 func (application *app) printInstanceDetail(instance *controllerv1.ServiceInstanceDetail) error {

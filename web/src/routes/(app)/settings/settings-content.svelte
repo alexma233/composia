@@ -85,7 +85,7 @@
   type EditableConfigErrorPayload = { errorCode?: string };
   type PendingConfigExit =
     | { kind: "dialog" }
-    | { kind: "navigation"; url: URL; replaceState: boolean };
+    | { kind: "navigation"; url: URL; replace: boolean };
 
   function editableConfigErrorMessage(
     payload: EditableConfigErrorPayload,
@@ -134,7 +134,7 @@
     pendingConfigExit = {
       kind: "navigation",
       url: to.url,
-      replaceState: type === "popstate",
+      replace: type === "popstate",
     };
     unsavedConfigDialogOpen = true;
   });
@@ -487,7 +487,7 @@
 
     allowingConfigNavigation = true;
     try {
-      await goto(exit.url, { replaceState: exit.replaceState });
+      await goto(exit.url, { replace: exit.replace });
     } finally {
       allowingConfigNavigation = false;
     }
