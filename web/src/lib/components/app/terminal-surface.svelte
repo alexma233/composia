@@ -12,7 +12,7 @@
     active?: boolean;
     content?: string;
     emptyText?: string;
-    fixedCols?: number;
+    fixedCols: number;
     heightClass?: string;
     interactive?: boolean;
     onData?: DataHandler;
@@ -23,7 +23,7 @@
     active = false,
     content = "",
     emptyText = "",
-    fixedCols = 0,
+    fixedCols,
     heightClass = "h-[360px]",
     interactive = false,
     onData,
@@ -31,13 +31,10 @@
   }: Props = $props();
 
   let host = $state<HTMLDivElement | null>(null);
-  let effectiveCols = $state(0);
-  let fixedResizeObserver: ResizeObserver | null = null;
 
   const TERMINAL_RESET = "\x1bc\x1b[3J\x1b[H\x1b[2J";
 
   let terminal: import("@wterm/dom").WTerm | null = null;
-  let scrollScheduled = false;
   let renderedText = "";
 
   function normalizeTerminalText(value: string): string {
@@ -73,145 +70,113 @@
     }
 
     renderedText = nextText;
-    scheduleReadOnlyScrollToBottom();
   }
 
-  function scheduleReadOnlyScrollToBottom() {
-    if (interactive || scrollScheduled) {
+  function copySelection(event: ClipboardEvent) {
+    const selection = document.getSelection();
+    if (
+      event.defaultPrevented ||
+      !event.clipboardData ||
+      selection?.rangeCount !== 1 ||
+      selection.isCollapsed
+    ) {
       return;
     }
 
-    scrollScheduled = true;
-    requestAnimationFrame(() => {
-      scrollScheduled = false;
-      if (terminal) {
-        terminal.element.scrollTop = terminal.element.scrollHeight;
-      }
-    });
-  }
-
-  // wterm ships its input aria-hidden while focusable, so expose it for interactive terminals
-  // and keep read-only terminals out of the tab order.
-  function normalizeTerminalInput() {
-    if (!host) {
+    const range = selection.getRangeAt(0);
+    if (!host?.contains(range.commonAncestorContainer)) {
       return;
     }
 
-    const input = host.querySelector("textarea");
-    if (!input) {
+    if (
+      event.target instanceof Element &&
+      !host.contains(event.target) &&
+      (event.target.closest("input, textarea") ||
+        (event.target instanceof HTMLElement && event.target.isContentEditable))
+    )
       return;
-    }
 
-    if (interactive) {
-      input.removeAttribute("aria-hidden");
-      input.setAttribute("aria-label", $messages.common.terminal);
-      return;
-    }
+    // WTerm trims complete rows, but a drag can end inside the last row's padding.
+    const end = range.endContainer;
+    const row = (end instanceof Element ? end : end.parentElement)?.closest(
+      ".term-row",
+    );
+    if (!row) return;
+    const remainder = document.createRange();
+    remainder.selectNodeContents(row);
+    remainder.setStart(end, range.endOffset);
+    if (/[^ ]/.test(remainder.toString())) return;
 
-    input.setAttribute("tabindex", "-1");
-    if (input instanceof HTMLTextAreaElement) {
-      input.blur();
+    const text = terminal?.getSelectionText();
+    if (text?.endsWith(" ")) {
+      event.clipboardData.setData("text/plain", text.replace(/ +$/, ""));
+      event.preventDefault();
     }
   }
 
-  function terminalRowsForHost(): number {
-    if (!terminal) {
-      return 24;
-    }
-
-    const style = getComputedStyle(terminal.element);
-    const rowHeight = Number.parseFloat(style.getPropertyValue("--term-row-height")) || 17;
-    const verticalPadding =
-      Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
-    return Math.max(1, Math.floor((terminal.element.clientHeight - verticalPadding) / rowHeight));
-  }
-
-  function terminalColumnsForHost(): number {
-    if (!terminal || !fixedCols) {
-      return 0;
-    }
-
-    const style = getComputedStyle(terminal.element);
-    const horizontalPadding =
-      Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
-    const probe = document.createElement("span");
-    probe.textContent = "0";
-    probe.style.cssText = "position:absolute;visibility:hidden;width:1ch";
-    terminal.element.append(probe);
-    const charWidth = probe.getBoundingClientRect().width;
-    probe.remove();
-    if (!charWidth) {
-      return fixedCols;
-    }
-
+  function visibleRows(element: HTMLElement) {
+    const style = getComputedStyle(element);
+    const rowHeight =
+      parseFloat(style.getPropertyValue("--term-row-height")) ||
+      parseFloat(style.lineHeight);
+    const padding =
+      parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
     return Math.max(
-      fixedCols,
-      Math.floor((terminal.element.clientWidth - horizontalPadding) / charWidth),
+      1,
+      Math.floor((element.clientHeight - padding) / rowHeight),
     );
   }
 
-  function resizeFixedTerminal() {
-    if (!terminal || !fixedCols) {
+  function resizeTerminal() {
+    if (!terminal) {
       return;
     }
 
-    const cols = terminalColumnsForHost();
-    const rows = terminalRowsForHost();
-    const colsChanged = terminal.cols !== cols;
+    const rows = visibleRows(terminal.element);
+    const colsChanged = terminal.cols !== fixedCols;
     if (colsChanged || terminal.rows !== rows) {
-      terminal.resize(cols, rows);
+      terminal.resize(fixedCols, rows);
     }
-    effectiveCols = cols;
     if (colsChanged && !interactive) {
-      renderedText = "";
       syncTerminal(true);
     }
   }
 
   onMount(() => {
     let disposed = false;
-    const stopReadOnlyFocus = (event: MouseEvent) => {
-      if (!interactive) {
-        event.stopImmediatePropagation();
-      }
-    };
+    let observer: ResizeObserver | undefined;
 
     async function setup() {
       const [{ WTerm }] = await Promise.all([
         import("@wterm/dom"),
-        import("@wterm/dom/css"),
+        import("./terminal.css"),
       ]);
       if (disposed || !host) {
         return;
       }
 
-      effectiveCols = fixedCols;
-
       terminal = new WTerm(host, {
-        cols: fixedCols || undefined,
-        autoResize: !fixedCols,
+        rows: visibleRows(host),
+        cols: fixedCols,
+        autoResize: false,
         cursorBlink: interactive,
         onData: interactive ? (data) => onData?.(data) : () => {},
         onResize: (cols, rows) => onResize?.(rows, cols),
       });
 
-      host.addEventListener("click", stopReadOnlyFocus, { capture: true });
       await terminal.init();
       if (disposed) {
-        terminal.destroy();
-        terminal = null;
         return;
       }
 
-      if (fixedCols) {
-        resizeFixedTerminal();
-        fixedResizeObserver = new ResizeObserver(() => {
-          resizeFixedTerminal();
-        });
-        fixedResizeObserver.observe(terminal.element);
+      if (!interactive) {
+        host.querySelector("textarea")!.disabled = true;
+        host.querySelector<HTMLElement>(".term-grid")!.tabIndex = 0;
       }
-
-      normalizeTerminalInput();
+      onResize?.(terminal.rows, terminal.cols);
+      resizeTerminal();
+      observer = new ResizeObserver(resizeTerminal);
+      observer.observe(host);
       syncTerminal(true);
     }
 
@@ -219,12 +184,9 @@
 
     return () => {
       disposed = true;
-      host?.removeEventListener("click", stopReadOnlyFocus, { capture: true });
+      observer?.disconnect();
       terminal?.destroy();
       terminal = null;
-      fixedResizeObserver?.disconnect();
-      fixedResizeObserver = null;
-      scrollScheduled = false;
       renderedText = "";
     };
   });
@@ -236,10 +198,8 @@
   });
 
   $effect(() => {
-    if (fixedCols) {
-      effectiveCols = fixedCols;
-      resizeFixedTerminal();
-    }
+    fixedCols;
+    resizeTerminal();
   });
 
   $effect(() => {
@@ -249,16 +209,15 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -- Keyboard users scroll read-only terminals, whose input is not focusable. -->
+<svelte:document oncopy={copySelection} />
+
 <div
   class={`terminal-surface ${heightClass}`}
-  data-fixed-cols={fixedCols || undefined}
-  tabindex={!interactive && fixedCols ? 0 : undefined}
-  style={fixedCols ? `--terminal-cols: ${effectiveCols}` : undefined}
+  style:--terminal-cols={fixedCols}
 >
   <div
     bind:this={host}
-    class="terminal-host h-full"
+    class="wterm h-full"
     aria-label={$messages.common.terminal}
   ></div>
 </div>

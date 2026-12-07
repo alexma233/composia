@@ -1,0 +1,38 @@
+@import "@wterm/dom/css";
+
+.terminal-surface .wterm {
+  --term-font-family: var(--code-font-family);
+  --term-font-size: var(--code-font-size);
+  --term-line-height: var(--code-line-height);
+  --term-row-height: calc(var(--code-font-size) * var(--code-line-height));
+  --term-bg: var(--code-background);
+  --term-fg: var(--code-foreground);
+  --term-cursor: var(--code-cursor);
+  --term-color-0: light-dark(#24292f, #484f58);
+  --term-color-1: light-dark(#a40e26, #ff7b72);
+  --term-color-2: light-dark(#116329, #7ee787);
+  --term-color-3: light-dark(#7d4e00, #d29922);
+  --term-color-4: light-dark(#0550ae, #79c0ff);
+  --term-color-5: light-dark(#6639ba, #d2a8ff);
+  --term-color-6: light-dark(#09636b, #76e3ea);
+  --term-color-7: light-dark(#57606a, #b1bac4);
+  --term-color-8: light-dark(#636c76, #8b949e);
+  --term-color-9: light-dark(#cf222e, #ffa198);
+  --term-color-10: light-dark(#1a7f37, #aff5b4);
+  --term-color-11: light-dark(#805b00, #e3b341);
+  --term-color-12: light-dark(#0969da, #a5d6ff);
+  --term-color-13: light-dark(#8250df, #e2c5ff);
+  --term-color-14: light-dark(#087582, #b3f0ff);
+  --term-color-15: light-dark(#424a53, #f0f6fc);
+
+  /* Fixed-column mode sets an inline height; the panel owns the viewport. */
+  height: 100% !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: none;
+}
+
+.terminal-surface .term-grid {
+  width: calc(var(--terminal-cols) * var(--term-cell-width, 1ch));
+  will-change: auto;
+}

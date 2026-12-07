@@ -80,7 +80,6 @@
   let terminalSessionId = $state("");
   let terminalSocket = $state<WebSocket | null>(null);
   let terminalRows = $state(32);
-  let terminalEffectiveCols = $state<number>($terminalColumns);
   let stopActionRefreshHandle = $state<null | (() => void)>(null);
   const terminalInputEncoder = new TextEncoder();
 
@@ -331,7 +330,7 @@
           body: JSON.stringify({
             command,
             rows: terminalRows,
-            cols: terminalEffectiveCols,
+            cols: $terminalColumns,
           }),
         },
       );
@@ -348,6 +347,7 @@
       terminalSessionId = payload.sessionId ?? "";
       const socket = new WebSocket(payload.websocketUrl);
       socket.binaryType = "arraybuffer";
+      socket.onopen = () => resizeTerminal(terminalRows, $terminalColumns);
       socket.onmessage = (event) => {
         if (typeof event.data === "string") {
           try {
@@ -399,7 +399,6 @@
 
   function resizeTerminal(rows: number, cols: number) {
     terminalRows = rows;
-    terminalEffectiveCols = cols;
 
     if (!terminalSocket || terminalSocket.readyState !== WebSocket.OPEN) {
       return;

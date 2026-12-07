@@ -380,27 +380,6 @@
     @apply min-w-0 max-w-full overflow-hidden rounded-lg border bg-background;
   }
 
-  .terminal-surface[data-fixed-cols] {
-    overflow-x: auto;
-  }
-
-  .terminal-surface[data-fixed-cols] .terminal-host {
-    width: max(100%, calc(var(--terminal-cols) * 1ch + 24px));
-    min-width: calc(var(--terminal-cols) * 1ch + 24px);
-  }
-
-  .terminal-surface[data-fixed-cols] .wterm {
-    width: 100%;
-    max-width: none;
-    height: 100% !important;
-    overflow-x: auto;
-  }
-
-  .terminal-surface[data-fixed-cols] .term-grid {
-    width: max(100%, calc(var(--terminal-cols) * 1ch));
-    min-width: calc(var(--terminal-cols) * 1ch);
-  }
-
   .task-log-accessible {
     position: absolute;
     width: 1px;
@@ -420,66 +399,6 @@
     overflow: auto;
     clip: auto;
     white-space: pre-wrap;
-  }
-
-  .terminal-surface .wterm {
-    --term-font-family: var(--code-font-family);
-    --term-font-size: var(--code-font-size);
-    --term-line-height: var(--code-line-height);
-    --term-bg: var(--code-background);
-    --term-fg: var(--code-foreground);
-    --term-cursor: var(--code-cursor);
-    --term-color-0: #3e3e3e;
-    --term-color-1: #970b16;
-    --term-color-2: #07962a;
-    --term-color-3: #c5bb94;
-    --term-color-4: #003e8a;
-    --term-color-5: #e94691;
-    --term-color-6: #7cc4df;
-    --term-color-7: #b2b2b2;
-    --term-color-8: #666666;
-    --term-color-9: #de0000;
-    --term-color-10: #7ac895;
-    --term-color-11: #d7b600;
-    --term-color-12: #2e6cba;
-    --term-color-13: #f29592;
-    --term-color-14: #00c7cb;
-    --term-color-15: #ffffff;
-    box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-    box-shadow: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .terminal-surface .term-grid {
-    min-height: 100%;
-    contain: layout style;
-    will-change: auto;
-  }
-
-  .dark .terminal-surface .wterm {
-    --term-color-0: #000000;
-    --term-color-1: #f78166;
-    --term-color-2: #56d364;
-    --term-color-3: #e3b341;
-    --term-color-4: #6ca4f8;
-    --term-color-5: #db61a2;
-    --term-color-6: #2b7489;
-    --term-color-7: #ffffff;
-    --term-color-8: #4d4d4d;
-    --term-color-9: #f78166;
-    --term-color-10: #56d364;
-    --term-color-11: #e3b341;
-    --term-color-12: #6ca4f8;
-    --term-color-13: #db61a2;
-    --term-color-14: #2b7489;
-    --term-color-15: #ffffff;
   }
 
   .toolbar-surface {
