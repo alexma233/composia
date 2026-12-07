@@ -1585,7 +1585,7 @@ func createGitRepoWithService(t *testing.T, repoDir, serviceName, nodeID string)
 	}
 	runGit(t, repoDir, "init")
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "initial")
+	runGit(t, repoDir, "commit", "-m", "initial")
 }
 
 func createGitRepoWithContent(t *testing.T, repoDir string, files map[string]string) {
@@ -1601,12 +1601,12 @@ func createGitRepoWithContent(t *testing.T, repoDir string, files map[string]str
 	}
 	runGit(t, repoDir, "init")
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "initial")
+	runGit(t, repoDir, "commit", "-m", "initial")
 }
 
 func runGit(t *testing.T, repoDir string, args ...string) {
 	t.Helper()
-	commandArgs := append([]string{"-C", repoDir, "-c", "commit.gpgsign=false"}, args...)
+	commandArgs := append([]string{"-C", repoDir, "-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)
 	output, err := exec.CommandContext(context.Background(), "git", commandArgs...).CombinedOutput() //nolint:gosec
 	if err != nil {
 		t.Fatalf("git %v failed: %v\n%s", args, err, string(output))

@@ -91,11 +91,14 @@ func loadEncryptionRecipients(cfg *config.ControllerSecretsConfig) ([]age.Recipi
 	}
 	recipients := make([]age.Recipient, 0, len(identities))
 	for _, identity := range identities {
-		x25519Identity, ok := identity.(*age.X25519Identity)
-		if !ok {
+		switch id := identity.(type) {
+		case *age.HybridIdentity:
+			recipients = append(recipients, id.Recipient())
+		case *age.X25519Identity:
+			recipients = append(recipients, id.Recipient())
+		default:
 			return nil, fmt.Errorf("derive age recipient from %q: unsupported identity type %T", cfg.IdentityFile, identity)
 		}
-		recipients = append(recipients, x25519Identity.Recipient())
 	}
 	if len(recipients) == 0 {
 		return nil, fmt.Errorf("age identity file %q did not contain any identities", cfg.IdentityFile)
@@ -129,20 +132,12 @@ func loadRecipients(filePath string) ([]age.Recipient, error) {
 		return nil, fmt.Errorf("read age recipient file %q: %w", filePath, err)
 	}
 	lines := strings.Split(string(content), "\n")
-	recipients := make([]age.Recipient, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		recipient, err := age.ParseX25519Recipient(line)
-		if err != nil {
-			return nil, fmt.Errorf("parse age recipient %q from %q: %w", line, filePath, err)
-		}
-		recipients = append(recipients, recipient)
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
 	}
-	if len(recipients) == 0 {
-		return nil, fmt.Errorf("age recipient file %q did not contain any recipients", filePath)
+	recipients, err := age.ParseRecipients(strings.NewReader(strings.Join(lines, "\n"))) //nolint:staticcheck // Existing installations use X25519 recipients as well as hybrid recipients.
+	if err != nil {
+		return nil, fmt.Errorf("parse age recipients from %q: %w", filePath, err)
 	}
 	return recipients, nil
 }

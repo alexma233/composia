@@ -1,5 +1,8 @@
 name: Backend CI
 
+env:
+  GOTOOLCHAIN: auto
+
 on:
   pull_request:
     paths:

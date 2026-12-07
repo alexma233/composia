@@ -47,7 +47,7 @@ func Run(ctx context.Context, configPath string) error {
 		if err, done := waitControllerRuntimeReady(ctx, runtimeReady, runtimeDone); err != nil {
 			cancelRuntime()
 			if !done {
-				<-runtimeDone
+				return errors.Join(err, <-runtimeDone)
 			}
 			return err
 		}
@@ -70,8 +70,7 @@ func Run(ctx context.Context, configPath string) error {
 					err := fmt.Errorf("read controller config: %w", readErr)
 					if request.expectedRevision != "" {
 						cancelRuntime()
-						<-runtimeDone
-						return err
+						return errors.Join(err, <-runtimeDone)
 					}
 					request.respond(err)
 					continue
@@ -86,8 +85,7 @@ func Run(ctx context.Context, configPath string) error {
 				if err != nil {
 					if rollbackErr := rollbackQueuedControllerConfig(configPath, request, currentRaw, activeRaw, err); rollbackErr != nil {
 						cancelRuntime()
-						<-runtimeDone
-						return rollbackErr
+						return errors.Join(rollbackErr, <-runtimeDone)
 					}
 					continue
 				}
@@ -96,8 +94,7 @@ func Run(ctx context.Context, configPath string) error {
 					err := fmt.Errorf("read controller config before reload: %w", readErr)
 					if rollbackErr := rollbackQueuedControllerConfig(configPath, request, currentRaw, activeRaw, err); rollbackErr != nil {
 						cancelRuntime()
-						<-runtimeDone
-						return rollbackErr
+						return errors.Join(rollbackErr, <-runtimeDone)
 					}
 					continue
 				}
@@ -127,7 +124,7 @@ func Run(ctx context.Context, configPath string) error {
 				if readyErr, done := waitControllerRuntimeReady(ctx, nextReady, nextDone); readyErr != nil {
 					cancelNext()
 					if !done {
-						<-nextDone
+						readyErr = errors.Join(readyErr, <-nextDone)
 					}
 					restoreErr := restoreControllerConfigIfCurrent(configPath, configRevision(currentRaw), activeRaw)
 					if restoreErr != nil {

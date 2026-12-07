@@ -130,11 +130,11 @@ type ServiceManifestFile struct {
 // ServiceManifest uses the deployment renderer so encrypted paths and permissions match installed files.
 func ServiceManifest(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string) ([]ServiceManifestFile, error) {
 	reader, writer := io.Pipe()
-	finished := make(chan error, 1)
+	finished := make(chan struct{})
 	go func() {
 		err := streamServiceTarWithExtras(ctx, repoDir, revision, serviceDir, extras, writer)
 		_ = writer.CloseWithError(err)
-		finished <- err
+		close(finished)
 	}()
 	defer func() {
 		_ = reader.Close()

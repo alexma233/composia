@@ -38,7 +38,7 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 		t.Fatalf("write compose file: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add compose")
+	runGit(t, repoDir, "commit", "-m", "add compose")
 	revision, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatalf("read current revision: %v", err)
@@ -319,7 +319,7 @@ func TestBundleServiceInjectsDecryptedSecretEnv(t *testing.T) {
 		t.Fatalf("write encrypted secret env: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add secret")
+	runGit(t, repoDir, "commit", "-m", "add secret")
 	revision, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatalf("read current revision: %v", err)
@@ -483,7 +483,7 @@ func TestServiceManifestIncludesRelatedRusticSecrets(t *testing.T) {
 		t.Fatalf("write backup meta: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add rustic secret")
+	runGit(t, repoDir, "commit", "-m", "add rustic secret")
 	revision, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatalf("read current revision: %v", err)
@@ -559,7 +559,7 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 		t.Fatalf("update backup meta: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "update runtime config")
+	runGit(t, repoDir, "commit", "-m", "update runtime config")
 
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()

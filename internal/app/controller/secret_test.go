@@ -39,7 +39,7 @@ func TestRepoServicesDecryptAndEncryptFiles(t *testing.T) {
 		t.Fatalf("write encrypted secret: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add encrypted secret")
+	runGit(t, repoDir, "commit", "-m", "add encrypted secret")
 
 	stateDir := filepath.Join(rootDir, "state")
 	if err := os.MkdirAll(stateDir, 0o750); err != nil {
@@ -155,7 +155,7 @@ func TestRepoCommandEncryptsWithoutRecipientFile(t *testing.T) {
 		t.Fatalf("write encrypted secret: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "add encrypted secret")
+	runGit(t, repoDir, "commit", "-m", "add encrypted secret")
 
 	stateDir := filepath.Join(rootDir, "state")
 	if err := os.MkdirAll(stateDir, 0o750); err != nil {
@@ -255,7 +255,7 @@ func TestRepoCommandEncryptedUpdateRejectsActiveServiceTask(t *testing.T) {
 
 func writeAgeTestConfig(t *testing.T, rootDir string) *config.ControllerSecretsConfig {
 	t.Helper()
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatalf("generate age identity: %v", err)
 	}
@@ -273,7 +273,7 @@ func writeAgeTestConfig(t *testing.T, rootDir string) *config.ControllerSecretsC
 
 func writeAgeTestConfigWithoutRecipient(t *testing.T, rootDir string) *config.ControllerSecretsConfig {
 	t.Helper()
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatalf("generate age identity: %v", err)
 	}

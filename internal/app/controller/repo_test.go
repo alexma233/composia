@@ -163,7 +163,7 @@ func TestRepoCommandServiceSyncRepoFastForwardsConfiguredRemote(t *testing.T) {
 		t.Fatalf("rewrite upstream README: %v", err)
 	}
 	runGit(t, upstreamDir, "add", ".")
-	runGit(t, upstreamDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "upstream")
+	runGit(t, upstreamDir, "commit", "-m", "upstream")
 	runGit(t, upstreamDir, "push", originDir, "HEAD:refs/heads/"+branch)
 
 	stateDir := filepath.Join(rootDir, "state")
@@ -216,7 +216,7 @@ func TestRepoQueryServiceListRepoCommitsReturnsPagedSummaries(t *testing.T) {
 		t.Fatalf("rewrite README: %v", err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "second")
+	runGit(t, repoDir, "commit", "-m", "second")
 
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != testAccessToken {

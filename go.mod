@@ -2,6 +2,8 @@ module forgejo.alexma.top/alexma233/composia
 
 go 1.26.0
 
+toolchain go1.27.4
+
 require (
 	connectrpc.com/connect/v2 v2.0.2
 	filippo.io/age v1.4.0
@@ -12,7 +14,7 @@ require (
 	github.com/distribution/reference v0.6.0
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/google/uuid v1.6.0
-	github.com/gorilla/websocket v1.5.3
+	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/libdns/alidns v1.0.7
 	github.com/libdns/cloudflare v0.2.2
 	github.com/libdns/huaweicloud v1.0.1
@@ -88,6 +90,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

@@ -36,7 +36,7 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "secret")
+	runGit(t, repoDir, "commit", "-m", "secret")
 	revision := currentRevision(t, repoDir)
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
@@ -121,7 +121,7 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "unrelated change")
+	runGit(t, repoDir, "commit", "-m", "unrelated change")
 	if _, err := request("check"); err != nil {
 		t.Fatalf("unrelated revision change blocked image check: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGit(t, repoDir, "add", ".")
-	runGit(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "service change")
+	runGit(t, repoDir, "commit", "-m", "service change")
 	if _, err := request("check"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("changed service configuration accepted: %v", err)
 	}
