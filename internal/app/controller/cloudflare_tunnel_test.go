@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +40,43 @@ func (runtimeStore fakeCloudflareTunnelRuntimeStore) GetServiceSnapshot(_ contex
 		return store.ServiceSnapshot{}, store.ErrServiceNotFound
 	}
 	return store.ServiceSnapshot{Name: serviceName, RunningCount: runningCount}, nil
+}
+
+type cloudflareTestTransport func(*http.Request) (*http.Response, error)
+
+func (transport cloudflareTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return transport(req)
+}
+
+func TestCloudflareTunnelDiscoversZonesWithItsOwnToken(t *testing.T) {
+	t.Parallel()
+
+	_, dns, err := newCloudflareTunnelClients(&config.ControllerConfig{
+		CloudflareTunnel: &config.ControllerCloudflareTunnelConfig{APIToken: "tunnel-token"},
+		DNS: &config.ControllerDNSConfig{Cloudflare: &config.CloudflareDNSConfig{
+			APIToken: "dns-token", Zones: []string{"other.net"},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, ok := dns.(*defaultCloudflareDNSClient)
+	if !ok {
+		t.Fatalf("unexpected Tunnel DNS client: %T", dns)
+	}
+	client.provider.HTTPClient = &http.Client{Transport: cloudflareTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.String() != cloudflareAPIBaseURL+"/zones" || req.Header.Get("Authorization") != "Bearer tunnel-token" {
+			t.Fatalf("unexpected Cloudflare zone discovery request: %s %s", req.Method, req.URL)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"success":true,"result":[{"name":"example.com"}]}`)),
+		}, nil
+	})}
+	zone, err := matchingZone(context.Background(), dns, "app.example.com")
+	if err != nil || zone != "example.com." {
+		t.Fatalf("match discovered zone: got %q, err %v", zone, err)
+	}
 }
 
 func TestSyncCloudflareTunnelsWritesRemoteConfigAndDNS(t *testing.T) {

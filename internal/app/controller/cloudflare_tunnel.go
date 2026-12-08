@@ -121,11 +121,7 @@ func newCloudflareTunnelClients(cfg *config.ControllerConfig) (cloudflareTunnelC
 		return nil, nil, errors.New("controller cloudflare_tunnel.api_token is empty")
 	}
 	tunnelClient := &defaultCloudflareTunnelClient{apiToken: token, apiBaseURL: cloudflareTunnelAPIBaseURL, httpClient: &http.Client{Timeout: 15 * time.Second}}
-	dnsClient, err := newCloudflareDNSClient(&config.CloudflareDNSConfig{APIToken: token, Zones: tunnelCfg.Zones})
-	if err != nil {
-		return nil, nil, err
-	}
-	return tunnelClient, dnsClient, nil
+	return tunnelClient, newCloudflareDNSClient(token, nil), nil
 }
 
 func syncCloudflareTunnels(ctx context.Context, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, client cloudflareTunnelClient, dnsClient dnsClient, runtimeStore cloudflareTunnelRuntimeStore, revision, excludedServiceDir, logPath string) error {

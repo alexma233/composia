@@ -67,7 +67,7 @@ func (factory fakeDNSProviderFactory) ForService(_ *config.ControllerConfig, _ s
 func TestCloudflareDNSClientUsesConfiguredZones(t *testing.T) {
 	t.Parallel()
 
-	client, err := newCloudflareDNSClient(&config.CloudflareDNSConfig{
+	client, err := newConfiguredCloudflareDNSClient(&config.CloudflareDNSConfig{
 		APIToken: "token",
 		Zones:    []string{"example.com", "sub.example.com."},
 	})
@@ -82,11 +82,7 @@ func TestCloudflareDNSClientUsesConfiguredZones(t *testing.T) {
 		t.Fatalf("unexpected Cloudflare zones: %+v", zones)
 	}
 
-	emptyClient, err := newCloudflareDNSClient(&config.CloudflareDNSConfig{APIToken: "token"})
-	if err != nil {
-		t.Fatalf("create Cloudflare DNS client without zones: %v", err)
-	}
-	if _, err := emptyClient.ListZones(context.Background()); err == nil {
+	if _, err := newConfiguredCloudflareDNSClient(&config.CloudflareDNSConfig{APIToken: "token"}); err == nil {
 		t.Fatal("expected Cloudflare zones to be required")
 	}
 }

@@ -26,8 +26,6 @@ controller:
   cloudflare_tunnel:
     account_id: "REPLACE"
     api_token_file: /run/secrets/cloudflare-api-token
-    zones:
-      - example.com
     tunnels:
       edge:
         tunnel_id: "c1744f8b-faa1-48a4-9e5c-02ac921467fa"
@@ -40,10 +38,11 @@ controller:
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
 | `account_id` | `string` | Yes | Cloudflare account ID. |
-| `api_token` / `api_token_file` | `string` | Yes | API token with Cloudflare Tunnel config and DNS write permissions. |
-| `zones` | `[]string` | Yes | Cloudflare zones this integration may manage. Hostnames outside these zones are rejected. |
+| `api_token` / `api_token_file` | `string` | Yes | API token with Cloudflare Tunnel config, Zone Read, and DNS Write permissions. |
 | `tunnels` | `map` | Yes | Tunnel aliases mapped to Cloudflare tunnel IDs. |
 | `nodes` | `map` | No | Default node-to-tunnel mapping used when a service does not specify `tunnel`. |
+
+Composia discovers DNS zones using the Tunnel token. Scope the token to the zones it should manage. Before upgrading, remove `controller.cloudflare_tunnel.zones` if present.
 
 The `tunnel_id` is not the connector secret, but it is still controller-level infrastructure metadata. Cloudflared connector tokens or credentials should stay in node/agent secrets used by the `cloudflared` service.
 

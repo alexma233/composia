@@ -154,8 +154,6 @@ controller:
     account_id: ""
     api_token: ""
     api_token_file: ""
-    zones:
-      - "example.com"
     tunnels:
       edge:
         tunnel_id: ""

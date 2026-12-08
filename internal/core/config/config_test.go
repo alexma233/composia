@@ -91,6 +91,37 @@ controller:
 	}
 }
 
+func TestLoadControllerCloudflareTunnelWithoutZones(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	content := `controller:
+  listen_addr: ":7001"
+  repo_dir: /srv/repo
+  state_dir: /srv/state
+  log_dir: /srv/logs
+  nodes: []
+  cloudflare_tunnel:
+    account_id: account
+    api_token: token
+    tunnels:
+      edge:
+        tunnel_id: tunnel
+`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadController(path); err != nil {
+		t.Fatalf("load Cloudflare Tunnel without zones: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content+"    zones: [example.com]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadController(path); err == nil || !strings.Contains(err.Error(), "field zones not found") {
+		t.Fatalf("expected removed Cloudflare Tunnel zones to be rejected, got %v", err)
+	}
+}
+
 func TestLoadControllerRejectsPhysicallySharedRepoDir(t *testing.T) {
 	t.Parallel()
 

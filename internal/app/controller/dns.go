@@ -511,7 +511,7 @@ func (defaultDNSProviderFactory) ForService(cfg *config.ControllerConfig, provid
 	}
 	switch providerName {
 	case "cloudflare":
-		return newCloudflareDNSClient(cfg.DNS.Cloudflare)
+		return newConfiguredCloudflareDNSClient(cfg.DNS.Cloudflare)
 	case "alidns":
 		return newAliDNSClient(cfg.DNS.AliDNS)
 	case "dnspod":
@@ -525,7 +525,7 @@ func (defaultDNSProviderFactory) ForService(cfg *config.ControllerConfig, provid
 	}
 }
 
-func newCloudflareDNSClient(cfg *config.CloudflareDNSConfig) (dnsClient, error) {
+func newConfiguredCloudflareDNSClient(cfg *config.CloudflareDNSConfig) (dnsClient, error) {
 	if cfg == nil {
 		return nil, errors.New("controller dns.cloudflare is not configured")
 	}
@@ -533,14 +533,21 @@ func newCloudflareDNSClient(cfg *config.CloudflareDNSConfig) (dnsClient, error) 
 	if token == "" {
 		return nil, errors.New("cloudflare api token is empty")
 	}
-	provider := &cloudflarelibdns.Provider{APIToken: token}
+	zones := normalizedDNSZones(cfg.Zones)
+	if len(zones) == 0 {
+		return nil, errors.New("controller dns.cloudflare.zones is required")
+	}
+	return newCloudflareDNSClient(token, zones), nil
+}
+
+func newCloudflareDNSClient(token string, zones []string) *defaultCloudflareDNSClient {
 	return &defaultCloudflareDNSClient{
-		provider:   provider,
-		zones:      normalizedDNSZones(cfg.Zones),
+		provider:   &cloudflarelibdns.Provider{APIToken: token},
+		zones:      zones,
 		apiToken:   token,
 		apiBaseURL: cloudflareAPIBaseURL,
 		httpClient: &http.Client{Timeout: 15 * time.Second},
-	}, nil
+	}
 }
 
 func newAliDNSClient(cfg *config.AliDNSConfig) (dnsClient, error) {
@@ -642,9 +649,10 @@ func (client *defaultDNSClient) ApplyRecordOptions(_ context.Context, _, _, _ st
 	return nil
 }
 
-func (client *defaultCloudflareDNSClient) ListZones(_ context.Context) ([]libdns.Zone, error) {
+func (client *defaultCloudflareDNSClient) ListZones(ctx context.Context) ([]libdns.Zone, error) {
 	if len(client.zones) == 0 {
-		return nil, errors.New("cloudflare zones are required")
+		// shortcut: libdns reads one page; paginate when Tunnel tokens need more zones.
+		return client.provider.ListZones(ctx)
 	}
 	zones := make([]libdns.Zone, 0, len(client.zones))
 	for _, zone := range client.zones {
