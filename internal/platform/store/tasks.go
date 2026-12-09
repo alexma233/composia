@@ -426,7 +426,7 @@ func claimNextPendingTaskForNode(ctx context.Context, tx *sql.Tx, nodeID string,
 		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at
 		FROM tasks
 		WHERE status = ? AND node_id = ? AND type NOT IN (?, ?)
-		ORDER BY created_at ASC, task_id ASC
+		ORDER BY created_at ASC, rowid ASC
 		LIMIT 1
 	`, string(task.StatusPending), nodeID, string(task.TypeDNSUpdate), string(task.TypeMigrate))
 	record, createdAt, err := scanPendingTaskRecord(row)

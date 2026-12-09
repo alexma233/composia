@@ -103,10 +103,15 @@ services:
           repo_dir: "/tmp/repo-controller"
           state_dir: "/tmp/state-controller"
           log_dir: "/tmp/logs"
+          remote_config:
+            enabled: true
           access_tokens:
-            - name: "web"
+            - name: "automation"
               token: "dev-admin-token"
               enabled: true
+            - name: "web"
+              token: "dev-web-key"
+              web_login: true
           secrets:
             provider: "age"
             identity_file: "/tmp/secrets/age.key"
@@ -155,10 +160,6 @@ services:
           repo_dir: "/tmp/repo-controller"
           state_dir: "/tmp/state-controller"
           log_dir: "/tmp/logs"
-          access_tokens:
-            - name: "web"
-              token: "dev-admin-token"
-              enabled: true
           nodes:
             - id: "main"
               display_name: "Main"

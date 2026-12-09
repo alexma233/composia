@@ -8,6 +8,7 @@ controller:
     - name: "dev-admin"
       token_file: "./dev/controller-access-token.txt"
       enabled: true
+      web_login: true
   nodes:
     - id: "main"
       display_name: "Main"

@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-このページではインストールレベルの設定（コントローラー設定、エージェント設定、Web 環境変数、age 鍵のセットアップ）を説明します。
+このページではインストールレベルの設定（コントローラー設定、エージェント設定、Web アクセス、age 鍵のセットアップ）を説明します。
 
 サービス定義は `composia-meta.yaml` に記述します。このファイルについては [サービスガイド](/docs/guide/service/) を参照してください。
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web UI アクセストークン"
 
   nodes:
@@ -305,6 +306,7 @@ secrets:
 | `token` | `string` | はい* | トークン値。 |
 | `token_file` | `string` | いいえ | ファイルからトークンを読み取ります。 |
 | `enabled` | `bool` | いいえ | 削除せずにトークンを無効化します。 |
+| `web_login` | `bool` | いいえ | Web UI へのサインインを許可します。デフォルトは `false` です。専用キーを使用してください。 |
 | `comment` | `string` | いいえ | 管理用メモ。 |
 
 アクセストークンはノードトークンや他のアクセストークンと重複してはいけません。
@@ -450,22 +452,13 @@ secrets:
 |-----|------|-------------|
 | `generated_dir` | `string` | 生成された Caddy 設定ディレクトリ。デフォルトは `<state_dir>/caddy/generated`。 |
 
-## Web 環境変数
+## Web アクセス
 
-Web サーバーは環境変数を読み取ります。Docker Compose ではこれらは `.env` を通じて設定されます。
+コントローラーは API と同じポートで Web UI を提供します。`controller.access_tokens` に `web_login: true` を指定した専用キーを追加してサインインします。CLI と自動化は引き続き別の Bearer トークンを使用します。セッションは 24 時間有効で、プロセスが再起動すると無効になります。
 
-| 変数 | 必須 | 説明 |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | はい | Web サーバープロセスからのコントローラーアドレス。Docker Compose では `http://controller:7001`。 |
-| `WEB_BROWSER_CONTROLLER_ADDR` | はい | ブラウザからのコントローラーアドレス。 |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | はい | コントローラーアクセストークン。`controller.access_tokens[].token` と一致する必要があります。 |
-| `WEB_CONTROLLER_HEADERS` | いいえ | Web サーバーがコントローラーを呼び出す際に送信する追加ヘッダーの JSON オブジェクト。 |
-| `WEB_LOGIN_USERNAME` | はい | Web ログインユーザー名。 |
-| `WEB_LOGIN_PASSWORD_HASH` | はい | Argon2 パスワードハッシュ。 |
-| `WEB_SESSION_SECRET` | はい | ランダムなセッション署名シークレット。 |
-| `ORIGIN` | デプロイ依存 | Web サーバーの公開オリジン。 |
-| `HOST` | いいえ | ホストバインドアドレス。 |
-| `PORT` | いいえ | Web サーバーポート。 |
+HTTP はループバック（`http://localhost:7001`）のみ対応します。リモートアクセスには、公開 `Host` と `Origin` を保持し、WebSocket とストリーミングに対応した HTTPS リバースプロキシを使用してください。
+
+[独立した Web UI からの移行](/docs/installation/migrate-web/)
 
 ## インライン値と `_file` 値
 

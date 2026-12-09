@@ -73,3 +73,15 @@ docker build --target dev -t composia-dev:local .
 ```
 
 The `dev` image includes Go, Air, Docker CLI, Docker Buildx, Docker Compose, and Git.
+
+## Embed the Web UI
+
+The Controller image and GoReleaser Controller binaries include the static Web UI. A plain `go build` is headless. To embed the UI in a source-built binary, build the assets first, then enable the `webui` build tag:
+
+```bash
+deno install --frozen
+deno task web:build
+go build -tags=webui -o composia-controller ./cmd/composia-controller
+```
+
+Deno is needed only at build time.

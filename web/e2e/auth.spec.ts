@@ -18,11 +18,11 @@ test("protected routes redirect through login and return to the original page", 
 test("invalid credentials show a login error", async ({ page }) => {
   await page.goto("/login");
 
-  await submitLoginForm(page, { password: "not-the-right-password" });
+  await submitLoginForm(page, "not-the-right-key");
 
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("alert")).toContainText(
-    "Invalid username or password.",
+    "Could not sign in. Check your Web API key.",
   );
 });
 

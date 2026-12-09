@@ -19,7 +19,7 @@
 </svelte:head>
 
 {#await data.content}
-  <DashboardSkeleton label={$messages.common.loadingWithDots} />
+  <DashboardSkeleton title={$messages.dashboard.title} label={$messages.common.loadingWithDots} />
 {:then content}
   <DashboardContent data={content} />
 {/await}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ActionData, PageData } from "./$types";
+  import type { PageData } from "./$types";
 
   import ListPageSkeleton from "$lib/components/app/list-page-skeleton.svelte";
   import { getMessages } from "$lib/i18n";
@@ -7,10 +7,9 @@
 
   interface Props {
     data: PageData;
-    form: ActionData;
   }
 
-  let { data, form }: Props = $props();
+  let { data }: Props = $props();
   const messages = getMessages();
 </script>
 
@@ -20,7 +19,7 @@
 </svelte:head>
 
 {#await data.content}
-  <ListPageSkeleton label={$messages.common.loadingWithDots} columns={5} />
+  <ListPageSkeleton title={$messages.services.title} label={$messages.common.loadingWithDots} columns={5} />
 {:then content}
-  <ServicesContent data={content} {form} />
+  <ServicesContent data={content} />
 {/await}

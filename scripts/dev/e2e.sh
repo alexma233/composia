@@ -30,7 +30,9 @@ trap cleanup EXIT
 
 if [ "$SUITE" = "all" ] || [ "$SUITE" = "web" ]; then
   deno install --frozen
-  deno task --cwd web e2e:install
+  if [ -z "${PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH:-}" ]; then
+    deno task --cwd web e2e:install
+  fi
 fi
 
 docker compose -f "$COMPOSE_FILE" up -d --build controller-dev agent-dev
@@ -69,14 +71,8 @@ if [ "$SUITE" = "all" ] || [ "$SUITE" = "controller" ]; then
 fi
 
 if [ "$SUITE" = "all" ] || [ "$SUITE" = "web" ]; then
-  WEB_CONTROLLER_ADDR="$CONTROLLER_ADDR" \
-  WEB_BROWSER_CONTROLLER_ADDR="$CONTROLLER_ADDR" \
-  WEB_CONTROLLER_ACCESS_TOKEN="$ACCESS_TOKEN" \
-  WEB_LOGIN_USERNAME="admin" \
-  WEB_LOGIN_PASSWORD_HASH='$argon2id$v=19$m=65536,t=3,p=4$/wh05hbH5ipiT42CK+GxVA$2unNmHbsRe5ZkFgIkHNekBGk6KH+79sZAPB9qmRrUlQ' \
-  WEB_SESSION_SECRET="e2e-session-secret" \
-  ORIGIN="http://127.0.0.1:4173" \
-  HOST="127.0.0.1" \
-  PORT="4173" \
-  deno task web:e2e
+  case "$CONTROLLER_HOST" in
+    localhost | 127.0.0.1) PLAYWRIGHT_BASE_URL="$CONTROLLER_ADDR" deno task web:e2e ;;
+    *) COMPOSIA_DEV_CONTROLLER_ADDR="$CONTROLLER_ADDR" deno task web:e2e ;;
+  esac
 fi

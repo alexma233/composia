@@ -4,7 +4,9 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 20
 ---
 
-The interactive installer can deploy the Web UI, Controller, or Agent independently, or deploy all three together. It uses the canonical [`docker-compose.yaml`](https://forgejo.alexma.top/alexma233/composia/src/branch/main/docker-compose.yaml).
+The interactive installer deploys the Controller (including the Web UI), the Agent, or both. It uses the canonical [`docker-compose.yaml`](https://forgejo.alexma.top/alexma233/composia/src/branch/main/docker-compose.yaml).
+
+Upgrading an existing `web` service? See [Migrate from the Standalone Web UI](../migrate-web/).
 
 ## Interactive installer
 
@@ -24,7 +26,7 @@ The installer:
 4. waits for one explicit confirmation;
 5. executes and labels every step.
 
-It does not install Docker, alter the firewall, or create system services. Generated secrets remain in mode-`600` configuration files. Web passwords are converted locally to Argon2id hashes by the published Web image in a container with networking disabled, and are never written in plaintext.
+It does not install Docker, alter the firewall, or create system services. Generated secrets, including the Web API key, remain in mode-`600` configuration files.
 
 The manual instructions below remain available if you prefer to create every file yourself.
 
@@ -81,6 +83,7 @@ controller:
     - name: "web"
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       enabled: true
+      web_login: true
   nodes:
     - id: "main"
       display_name: "Main"
@@ -94,15 +97,7 @@ agent:
   state_dir: "/data/state-agent"
 ```
 
-Set `WEB_CONTROLLER_ACCESS_TOKEN` in `.env` to the same value as `controller.access_tokens[0].token`.
-
-### Web password
-
-`WEB_LOGIN_PASSWORD_HASH` must be an Argon2id PHC hash. Generate a ready-to-paste `.env` entry below:
-
-{{< argon2-generator >}}
-
-Generate `WEB_SESSION_SECRET` with any cryptographically secure random generator, for example:
+Generate a dedicated Web API key and use it as the `token` on the `web_login: true` entry. Use a different token for CLI and automation.
 
 ```bash
 openssl rand -hex 32
@@ -115,28 +110,26 @@ docker compose up -d
 docker compose ps
 ```
 
-Open the web UI at `http://localhost:3000`.
+Open the Web UI at `http://localhost:7001` on the Controller host and sign in with the Web API key. For remote access, use an HTTPS reverse proxy that preserves the public `Host` header and supports WebSockets and streaming. See [Web access](../configuration/#web-access).
 
 ### Role split
 
 The compose file is sectioned by role:
 
 - **Controller stack**: `init-repo-controller`, `init-perms-controller`, `controller`.
-- **Web UI**: `web`.
 - **Shared init**: `init-config-perms`.
 - **Agent stack**: `init-perms-agent`, `agent`.
 
 Start a single role by naming its main service. Compose starts that role's initialization dependencies automatically:
 
 ```bash
-docker compose up -d web
 docker compose up -d controller
 docker compose up -d agent
 ```
 
-Run `docker compose up -d` for the all-in-one topology. A standalone Web UI or Agent must use a Controller URL reachable from its container. Each Agent node needs its own Docker socket access.
+Run `docker compose up -d` for the all-in-one topology. A standalone Agent must use a Controller URL reachable from its container. Each Agent node needs its own Docker socket access.
 
-For a split deployment, install the Controller first. Copy its generated Web access token and Agent node token from `config/config.yaml` into the corresponding prompts on the other nodes. The Controller initialization container may change that file's owner to UID `65532`, so reading it later can require `sudo`.
+For a split deployment, install the Controller first. Copy the generated Agent node token from `config/config.yaml` into the prompt on the corresponding Agent node. The Controller initialization container may change that file's owner to UID `65532`, so reading it later can require `sudo`.
 
 ## Images
 
@@ -147,7 +140,6 @@ Release images are published to Forgejo, GHCR, and Docker Hub:
 | CLI | `forgejo.alexma.top/alexma233/composia-cli` | `ghcr.io/alexma233/composia-cli` | `alexma233/composia-cli` |
 | Controller | `forgejo.alexma.top/alexma233/composia-controller` | `ghcr.io/alexma233/composia-controller` | `alexma233/composia-controller` |
 | Agent | `forgejo.alexma.top/alexma233/composia-agent` | `ghcr.io/alexma233/composia-agent` | `alexma233/composia-agent` |
-| Web | `forgejo.alexma.top/alexma233/composia-web` | `ghcr.io/alexma233/composia-web` | `alexma233/composia-web` |
 
 Canary images are published only to Forgejo and GHCR.
 
@@ -155,4 +147,4 @@ Canary images are published only to Forgejo and GHCR.
 
 - Controller cannot start: verify `config.yaml` exists under `COMPOSIA_CONFIG_DIR` and that required controller paths exist or can be created.
 - Agent cannot use Docker: verify `DOCKER_SOCK_GID` matches `/var/run/docker.sock` on the host.
-- Web cannot reach controller: `WEB_CONTROLLER_ADDR` is for the web server container, while `WEB_BROWSER_CONTROLLER_ADDR` is for the browser.
+- Web sign-in fails: use a key configured with `web_login: true`. For remote access, verify the browser is using HTTPS and the proxy preserves the public `Host`.

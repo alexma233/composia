@@ -22,7 +22,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, configPath string, reload func(context.Context) error, reloadRevision func(context.Context, string) error, ready chan<- error) error {
+func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, configPath string, reload func(context.Context) error, reloadRevision func(context.Context, string) error, ready chan<- error, sessionStore *webSessionStore) error {
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		return fmt.Errorf("create controller state_dir %q: %w", cfg.StateDir, err)
 	}
@@ -112,7 +112,15 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 		return nodeID, nil
 	})
 
-	accessInterceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
+	webSessions := newWebSessions(cfg, sessionStore)
+	accessInterceptor := rpcutil.NewServerAuthInterceptor(func(ctx context.Context, authorization string) (string, error) {
+		if name, ok := ctx.Value(webSessionContextKey{}).(string); ok {
+			return name, nil
+		}
+		token, err := rpcutil.BearerToken(authorization)
+		if err != nil {
+			return "", err
+		}
 		name, ok := accessTokens[token]
 		if !ok {
 			return "", errors.New("invalid access token")
@@ -120,10 +128,14 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 		return name, nil
 	})
 	registerAgentHandlers(mux, cfg, db, agentInterceptor, taskQueue, taskResults, dockerQueries, execManager, logManager, repoMu, notifier)
-	registerAccessHandlers(mux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, taskResults, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision, notifier)
+	accessMux := http.NewServeMux()
+	registerAccessHandlers(accessMux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, taskResults, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision, notifier)
+	mux.Handle(rpcutil.ControllerAPIBasePath+"/", webSessions.authenticateRPC(accessMux))
+	mux.HandleFunc(webSessionPath, webSessions.serveHTTP)
 	registerMetricsHandler(mux, db, accessTokens, controllerStartedAt)
 	registerAlertmanagerHandler(mux, cfg.Notifications, notifier)
 	mux.HandleFunc(rpcutil.ControllerExecWSPath, execManager.handleWebsocket)
+	registerWebUI(mux)
 
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)

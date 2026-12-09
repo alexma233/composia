@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"connectrpc.com/connect/v2"
 
@@ -19,6 +20,7 @@ import (
 )
 
 type dockerCommandServer struct {
+	admission     containerAdmission
 	db            *store.DB
 	cfg           *config.ControllerConfig
 	taskQueue     *taskQueueNotifier
@@ -26,6 +28,34 @@ type dockerCommandServer struct {
 	dockerQueries *dockerQueryBroker
 	execManager   *execTunnelManager
 	logManager    *containerLogTunnelManager
+}
+
+type containerAdmission struct {
+	mu    sync.Mutex
+	tails map[[2]string]chan struct{}
+}
+
+func (q *containerAdmission) enter(nodeID, containerID string) func() {
+	key := [2]string{nodeID, containerID}
+	done := make(chan struct{})
+	q.mu.Lock()
+	if q.tails == nil {
+		q.tails = make(map[[2]string]chan struct{})
+	}
+	previous := q.tails[key]
+	q.tails[key] = done
+	q.mu.Unlock()
+	if previous != nil {
+		<-previous
+	}
+	return func() {
+		q.mu.Lock()
+		if q.tails[key] == done {
+			delete(q.tails, key)
+		}
+		close(done)
+		q.mu.Unlock()
+	}
 }
 
 func (server *dockerCommandServer) RunContainerAction(ctx context.Context, req *controllerv1.RunContainerActionRequest) (*controllerv1.TaskActionResponse, error) {
@@ -165,33 +195,9 @@ func (server *dockerCommandServer) createContainerTask(ctx context.Context, node
 	if nodeID == "" || containerID == "" {
 		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id and container_id are required")
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, nodeID, taskType); err != nil {
-		return task.Record{}, err
-	}
-	paramsJSON, err := json.Marshal(params)
-	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("marshal params: %w", err))
-	}
-	triggeredBy, _ := rpcutil.BearerSubject(ctx)
-	taskID := uuid.NewString()
-	createdTask, err := server.db.CreateTask(ctx, task.Record{
-		TaskID:      taskID,
-		Type:        taskType,
-		Source:      requestTaskSource(ctx),
-		TriggeredBy: triggeredBy,
-		NodeID:      nodeID,
-		Status:      task.StatusPending,
-		ParamsJSON:  string(paramsJSON),
-		LogPath:     filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
-	})
-	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
-	}
-	notifyTaskQueue(server.taskQueue)
-	return createdTask, nil
+	leave := server.admission.enter(nodeID, containerID)
+	defer leave()
+	return server.createNodeDockerTask(ctx, nodeID, taskType, params)
 }
 
 func (server *dockerCommandServer) createNodeDockerTask(ctx context.Context, nodeID string, taskType task.Type, params map[string]any) (task.Record, error) {

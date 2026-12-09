@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { login } from "./helpers";
+import { expectPageReady, login } from "./helpers";
 
 const routes = [
   "/",
@@ -28,7 +28,7 @@ const detailSources = [
 ] as const;
 
 async function expectAccessible(page: Page, context: string) {
-  await expect(page.locator("[data-app-ready]")).toHaveCount(1);
+  await expectPageReady(page);
   const { violations } = await new AxeBuilder({ page })
     .withTags([
       "wcag2a",

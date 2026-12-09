@@ -1,11 +1,18 @@
 <script lang="ts">
+  import { getCommitPage } from "./commits/actions";
+  import { queueRepoSync } from "./sync/actions";
+  import { requestControllerReload } from "./reload/actions";
+  import { getEditableConfig, saveEditableConfig } from "./controller-config/actions";
+  import { initRustic } from "./init/actions";
+  import { forgetRustic } from "./forget/actions";
+  import { pruneRustic } from "./prune/actions";
   import { beforeNavigate, goto, invalidate } from "$app/navigation";
   import { RefreshCw } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
 
   import type { PageData } from "./$types";
-  import type { RepoCommitSummary } from "$lib/server/controller";
+  import type { RepoCommitSummary } from "$lib/api/controller";
   import { actionErrorMessage, globalCapability } from "$lib/capabilities";
   import { getMessages } from "$lib/i18n";
   import { startPolling } from "$lib/refresh";
@@ -97,7 +104,6 @@
       case "CONTROLLER_CONFIG_SAVE_FAILED":
         return $messages.settings.controller.configEditorSaveFailed;
       case "CONTROLLER_CONFIG_INVALID_REQUEST":
-      case "CONTROLLER_CONFIG_INVALID_ORIGIN":
         return $messages.settings.controller.configEditorFailed;
       default:
         return fallback;
@@ -219,7 +225,7 @@
         pageSize: String(perPage),
         cursor: lastPage.nextCursor,
       });
-      const response = await fetch(`/settings/commits?${params}`);
+      const response = await getCommitPage(params);
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(
@@ -257,7 +263,7 @@
 
     try {
       const params = new URLSearchParams({ pageSize: String(pageSize) });
-      const response = await fetch(`/settings/commits?${params}`);
+      const response = await getCommitPage(params);
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(
@@ -305,10 +311,7 @@
     syncResult = null;
 
     try {
-      const response = await fetch("/settings/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
+      const response = await queueRepoSync();
 
       const payload = await response.json();
       if (!response.ok) {
@@ -339,10 +342,7 @@
     reloadAccepted = null;
 
     try {
-      const response = await fetch("/settings/reload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
+      const response = await requestControllerReload();
 
       const payload = (await response.json()) as {
         accepted?: boolean;
@@ -379,7 +379,7 @@
     editableConfigError = "";
     try {
       const [response, { default: component }] = await Promise.all([
-        fetch("/settings/controller-config"),
+        getEditableConfig(),
         import("$lib/components/app/code-editor.svelte"),
       ]);
       const payload = (await response.json()) as {
@@ -411,14 +411,10 @@
     editableConfigBusy = true;
     editableConfigError = "";
     try {
-      const response = await fetch("/settings/controller-config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const response = await saveEditableConfig({
           yaml: editableConfigYaml,
           revision: editableConfigRevision,
-        }),
-      });
+        });
       const payload = (await response.json()) as {
         revision?: string;
         errorCode?: string;
@@ -529,10 +525,7 @@
     const actionLabel = rusticActionLabel(action);
 
     try {
-      const response = await fetch(`/settings/${action}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
+      const response = await ({ init: initRustic, forget: forgetRustic, prune: pruneRustic })[action]();
 
       const payload = (await response.json()) as {
         taskId?: string;

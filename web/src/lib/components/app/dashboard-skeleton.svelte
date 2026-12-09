@@ -2,13 +2,15 @@
   import { Skeleton } from "$lib/components/ui/skeleton";
 
   interface Props {
+    title: string;
     label: string;
   }
 
-  let { label }: Props = $props();
+  let { title, label }: Props = $props();
 </script>
 
 <div class="page-shell" role="status" aria-live="polite" aria-busy="true">
+  <h1 class="sr-only">{title}</h1>
   <span class="sr-only">{label}</span>
   <div class="page-stack">
     <Skeleton class="h-9 w-48" />

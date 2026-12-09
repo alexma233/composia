@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-Diese Seite behandelt die installationsbezogene Konfiguration: Controller-Konfiguration, Agent-Konfiguration, Web-Umgebungsvariablen und Age-Schlüssel-Einrichtung.
+Diese Seite behandelt die installationsbezogene Konfiguration: Controller-Konfiguration, Agent-Konfiguration, Web-Zugriff und Age-Schlüssel-Einrichtung.
 
 Dienstdefinitionen befinden sich in `composia-meta.yaml`. Siehe [Dienst-Leitfaden](/docs/guide/service/) für diese Datei.
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web-UI-Zugriffstoken"
 
   nodes:
@@ -305,6 +306,7 @@ secrets:
 | `token` | `string` | Ja* | Token-Wert. |
 | `token_file` | `string` | Nein | Liest das Token aus einer Datei. |
 | `enabled` | `bool` | Nein | Deaktiviert ein Token, ohne es zu entfernen. |
+| `web_login` | `bool` | Nein | Erlaubt die Anmeldung an der Web-UI. Standard: `false`. Verwende einen eigenen Schlüssel. |
 | `comment` | `string` | Nein | Administrativer Hinweis. |
 
 Zugriffstokens dürfen Node-Tokens oder andere Zugriffstokens nicht duplizieren.
@@ -450,22 +452,13 @@ Jeder Forge-Auth-Eintrag unterstützt:
 |-----|------|-------------|
 | `generated_dir` | `string` | Generiertes Caddy-Konfigurationsverzeichnis. Standardmäßig `<state_dir>/caddy/generated`. |
 
-## Web-Umgebungsvariablen
+## Web-Zugriff
 
-Der Webserver liest Umgebungsvariablen. In Docker Compose werden diese über `.env` gesetzt.
+Der Controller stellt die Web-UI am selben Port wie seine API bereit. Lege unter `controller.access_tokens` einen eigenen API-Schlüssel mit `web_login: true` an und verwende ihn zur Anmeldung. CLI und Automation verwenden weiterhin separate Bearer-Tokens. Sitzungen dauern 24 Stunden und enden beim Prozessneustart.
 
-| Variable | Erforderlich | Beschreibung |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | Ja | Controller-Adresse aus Sicht des Webserver-Prozesses. In Docker Compose: `http://controller:7001`. |
-| `WEB_BROWSER_CONTROLLER_ADDR` | Ja | Controller-Adresse aus Sicht des Browsers. |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | Ja | Controller-Zugriffstoken. Muss mit `controller.access_tokens[].token` übereinstimmen. |
-| `WEB_CONTROLLER_HEADERS` | Nein | JSON-Objekt mit zusätzlichen Headern, die der Webserver beim Aufruf des Controllers sendet. |
-| `WEB_LOGIN_USERNAME` | Ja | Web-Login-Benutzername. |
-| `WEB_LOGIN_PASSWORD_HASH` | Ja | Argon2-Passwort-Hash. |
-| `WEB_SESSION_SECRET` | Ja | Zufälliges Sitzungs-Signierungsgeheimnis. |
-| `ORIGIN` | Deployment-abhängig | Öffentlicher Ursprung des Webservers. |
-| `HOST` | Nein | Host-Bind-Adresse. |
-| `PORT` | Nein | Webserver-Port. |
+HTTP ist nur über Loopback zulässig (`http://localhost:7001`). Verwende für den Fernzugriff einen HTTPS-Reverse-Proxy, der den öffentlichen `Host` und den `Origin`-Header erhält und WebSockets sowie Streaming unterstützt.
+
+[Migration von der separaten Web-UI](/docs/installation/migrate-web/)
 
 ## Inline-Werte und `_file`-Werte
 

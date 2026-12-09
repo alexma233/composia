@@ -21,6 +21,13 @@
           themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode;
         root.dataset.themeMode = themeMode;
         root.dataset.accent = accent;
+        const previousLocale = document.cookie.match(
+          /(?:^|;\s*)composia\.locale=([\w-]+)/,
+        )?.[1];
+        root.lang =
+          window.localStorage.getItem("composia.locale") ??
+          previousLocale ??
+          root.lang;
         root.classList.toggle("dark", resolvedTheme === "dark");
         root.style.colorScheme = resolvedTheme;
       })();

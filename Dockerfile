@@ -1,4 +1,17 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM --platform=$BUILDPLATFORM denoland/deno:2.9.8@sha256:a0d88a7fcbd44f062cba2748e19df67d30290ad12aa203c7c1e0b12462c483f0 AS web-builder
+
+WORKDIR /src
+COPY deno.json deno.lock package.json ./
+COPY web/package.json ./web/package.json
+RUN --mount=type=cache,id=composia-web-deno-deps-v2,target=/deno-dir,sharing=locked \
+    deno install --frozen
+COPY web ./web
+RUN deno task web:build
+
+FROM scratch AS web-artifacts
+COPY --from=web-builder /src/web/build /
+
 FROM --platform=$BUILDPLATFORM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS backend-builder-base
 
 ARG TARGETOS
@@ -30,10 +43,13 @@ ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT
 
+COPY web/assets*.go ./web/
+COPY --from=web-artifacts / ./web/build/
+
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
-    go build -trimpath -ldflags="-s -w" -o /out/composia-controller ./cmd/composia-controller
+    go build -tags=webui -trimpath -ldflags="-s -w" -o /out/composia-controller ./cmd/composia-controller
 
 FROM backend-builder-base AS agent-builder
 ARG TARGETOS

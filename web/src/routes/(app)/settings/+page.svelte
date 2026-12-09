@@ -18,7 +18,7 @@
 </svelte:head>
 
 {#await data.content}
-  <ListPageSkeleton label={$messages.common.loadingWithDots} columns={3} />
+  <ListPageSkeleton title={$messages.settings.title} label={$messages.common.loadingWithDots} columns={3} />
 {:then content}
   <SettingsContent data={content} />
 {/await}

@@ -5,6 +5,7 @@ project_name: composia
 before:
   hooks:
     - scripts/build/completions.sh
+    - sh scripts/build/web.sh
 
 force_token: gitea
 
@@ -90,6 +91,8 @@ builds:
     ignore: *common_linux_ignore
     flags:
       - -trimpath
+    tags:
+      - webui
     ldflags:
       - -s -w -X forgejo.alexma.top/alexma233/composia/internal/version.Value={{ if (index .Env "COMPOSIA_CANARY_TARGET") }}canary-{{ .FullCommit }}{{ else }}{{ .Version }}{{ end }}
 

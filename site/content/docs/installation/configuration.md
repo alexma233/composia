@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-This page covers installation-level configuration: controller config, agent config, web environment variables, and age key setup.
+This page covers installation-level configuration: controller config, agent config, Web access, and age key setup.
 
 Service definitions live in `composia-meta.yaml`. See [Service Guide](/docs/guide/service/) for that file.
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web UI access token"
 
   nodes:
@@ -306,6 +307,7 @@ secrets:
 | `token` | `string` | Yes* | Token value. |
 | `token_file` | `string` | No | Read the token from a file. |
 | `enabled` | `bool` | No | Disable a token without removing it. |
+| `web_login` | `bool` | No | Allows this key to sign in to the Web UI. Defaults to `false`. Use a dedicated key. |
 | `comment` | `string` | No | Administrative note. |
 
 Access tokens must not duplicate node tokens or other access tokens.
@@ -454,22 +456,13 @@ Each forge auth entry supports:
 |-----|------|-------------|
 | `generated_dir` | `string` | Generated Caddy config directory. Defaults to `<state_dir>/caddy/generated`. |
 
-## Web environment variables
+## Web access
 
-The web server reads environment variables. In Docker Compose these are set through `.env`.
+The Controller serves the Web UI on the same listener as its API. Add a dedicated key under `controller.access_tokens` with `web_login: true` and use it on the sign-in page. Keep separate Bearer tokens for the CLI and automation. Controller sessions last 24 hours and are cleared on process restart.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | Yes | Controller address from the web server process. In Docker Compose: `http://controller:7001`. |
-| `WEB_BROWSER_CONTROLLER_ADDR` | Yes | Controller address from the browser. |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | Yes | Controller access token. Must match `controller.access_tokens[].token`. |
-| `WEB_CONTROLLER_HEADERS` | No | JSON object of extra headers sent by the web server when calling the controller. |
-| `WEB_LOGIN_USERNAME` | Yes | Web login username. |
-| `WEB_LOGIN_PASSWORD_HASH` | Yes | Argon2 password hash. |
-| `WEB_SESSION_SECRET` | Yes | Random session signing secret. |
-| `ORIGIN` | Deployment-dependent | Public origin of the web server. |
-| `HOST` | No | Host bind address. |
-| `PORT` | No | Web server port. |
+Plain HTTP is only supported on loopback (`http://localhost:7001`). For remote access, terminate HTTPS at a reverse proxy. Preserve the public `Host` and browser `Origin`, forward WebSocket upgrades, and allow streaming responses. No separate Web environment file is needed.
+
+[Migrate from the Standalone Web UI](/docs/installation/migrate-web/)
 
 ## Inline values and `_file` values
 

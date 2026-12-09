@@ -11,14 +11,20 @@ import (
 type bearerSubjectContextKey struct{}
 
 func NewServerBearerAuthInterceptor(validate func(token string) (string, error)) connect.ServerInterceptor {
+	return NewServerAuthInterceptor(func(_ context.Context, authorization string) (string, error) {
+		token, err := BearerToken(authorization)
+		if err != nil {
+			return "", err
+		}
+		return validate(token)
+	})
+}
+
+func NewServerAuthInterceptor(authenticate func(context.Context, string) (string, error)) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			info, _ := connect.CallInfoForServerContext(ctx)
-			token, err := bearerToken(info.RequestHeader().Get("Authorization"))
-			if err != nil {
-				return connect.NewError(connect.CodeUnauthenticated, err.Error()).WithCause(err)
-			}
-			subject, err := validate(token)
+			subject, err := authenticate(ctx, info.RequestHeader().Get("Authorization"))
 			if err != nil {
 				return connect.NewError(connect.CodeUnauthenticated, err.Error()).WithCause(err)
 			}
@@ -42,7 +48,7 @@ func BearerSubject(ctx context.Context) (string, bool) {
 	return subject, ok
 }
 
-func bearerToken(header string) (string, error) {
+func BearerToken(header string) (string, error) {
 	header = strings.TrimSpace(header)
 	if header == "" {
 		return "", errors.New("missing Authorization header")

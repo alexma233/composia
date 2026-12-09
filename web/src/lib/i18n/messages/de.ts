@@ -19,13 +19,12 @@ export const de = {
     login: {
       pageTitle: "Anmelden - Composia",
       title: "Anmelden",
-      description: "Mit dem lokalen Web-Konto die Composia-Konsole öffnen.",
-      username: "Benutzername",
-      password: "Passwort",
+      apiKey: "API-Schlüssel",
       submit: "Anmelden",
-      invalidCredentials: "Ungültiger Benutzername oder Passwort.",
-      hashHint:
-        "Passwort als Argon2-Hash in WEB_LOGIN_PASSWORD_HASH speichern.",
+      invalidCredentials:
+        "Anmeldung fehlgeschlagen. Prüfe den Web-API-Schlüssel.",
+      secureConnectionRequired:
+        "Verwende HTTPS oder öffne Composia auf localhost.",
     },
   },
   preferences: {

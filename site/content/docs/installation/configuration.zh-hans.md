@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-本页涵盖安装级别的配置：控制器配置、agent 配置、Web 环境变量和 age 密钥设置。
+本页涵盖安装级别的配置：控制器配置、agent 配置、Web 访问和 age 密钥设置。
 
 服务定义位于 `composia-meta.yaml` 中。请参阅[服务指南](/docs/guide/service/)了解该文件。
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web UI access token"
 
   nodes:
@@ -305,6 +306,7 @@ secrets:
 | `token` | `string` | 是* | 令牌值。 |
 | `token_file` | `string` | 否 | 从文件读取令牌。 |
 | `enabled` | `bool` | 否 | 禁用令牌而不删除配置。 |
+| `web_login` | `bool` | 否 | 允许使用此密钥登录 Web UI。默认为 `false`。请使用专用密钥。 |
 | `comment` | `string` | 否 | 管理备注。 |
 
 访问令牌不能与节点令牌或其他访问令牌重复。
@@ -450,22 +452,13 @@ secrets:
 |-----|------|-------------|
 | `generated_dir` | `string` | 生成的 Caddy 配置目录。默认为 `<state_dir>/caddy/generated`。 |
 
-## Web 环境变量
+## Web 访问
 
-Web 服务器读取环境变量。在 Docker Compose 中，这些通过 `.env` 设置。
+控制器在 API 的同一端口提供 Web UI。在 `controller.access_tokens` 下添加一个设置了 `web_login: true` 的专用密钥，用它登录。CLI 和自动化继续使用各自的 Bearer 令牌。会话有效期为 24 小时，控制器进程重启后需重新登录。
 
-| 变量 | 必填 | 描述 |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | 是 | 从 Web 服务器进程访问的控制器地址。在 Docker Compose 中：`http://controller:7001`。 |
-| `WEB_BROWSER_CONTROLLER_ADDR` | 是 | 从浏览器访问的控制器地址。 |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | 是 | 控制器访问令牌。必须与 `controller.access_tokens[].token` 匹配。 |
-| `WEB_CONTROLLER_HEADERS` | 否 | Web 服务器调用控制器时发送的额外 HTTP 头的 JSON 对象。 |
-| `WEB_LOGIN_USERNAME` | 是 | Web 登录用户名。 |
-| `WEB_LOGIN_PASSWORD_HASH` | 是 | Argon2 密码哈希。 |
-| `WEB_SESSION_SECRET` | 是 | 随机会话签名密钥。 |
-| `ORIGIN` | 视部署而定 | Web 服务器的公开来源。 |
-| `HOST` | 否 | 主机绑定地址。 |
-| `PORT` | 否 | Web 服务器端口。 |
+明文 HTTP 仅支持环回访问（`http://localhost:7001`）。远程访问请使用 HTTPS 反向代理，保留公开的 `Host` 和浏览器的 `Origin`，转发 WebSocket 和流式响应。无需单独配置 Web 环境变量。
+
+[从独立 Web UI 迁移](/docs/installation/migrate-web/)
 
 ## 内联值与 `_file` 值
 

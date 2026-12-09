@@ -6,6 +6,8 @@ weight: 20
 
 Docker Compose 堆栈使用官方的 [`docker-compose.yaml`](https://forgejo.alexma.top/alexma233/composia/src/branch/main/docker-compose.yaml) 运行控制器、一个本地 agent 和 Web UI。
 
+[从独立 Web UI 迁移](/docs/installation/migrate-web/)
+
 ## 下载文件
 
 您无需克隆整个仓库来进行 Docker Compose 安装。下载 compose 文件和环境模板：
@@ -57,6 +59,7 @@ controller:
     - name: "web"
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       enabled: true
+      web_login: true
   nodes:
     - id: "main"
       display_name: "Main"
@@ -70,19 +73,7 @@ agent:
   state_dir: "/data/state-agent"
 ```
 
-在 `.env` 中将 `WEB_CONTROLLER_ACCESS_TOKEN` 设置为与 `controller.access_tokens[0].token` 相同的值。
-
-## Web 密码
-
-`WEB_LOGIN_PASSWORD_HASH` 必须是 Argon2id PHC 哈希。请在下方生成可直接粘贴的 `.env` 配置：
-
-{{< argon2-generator >}}
-
-使用任何密码学安全的随机生成器生成 `WEB_SESSION_SECRET`，例如：
-
-```bash
-openssl rand -hex 32
-```
+用 `openssl rand -hex 32` 生成专用 Web API 密钥，填入设置了 `web_login: true` 的 `token` 字段。
 
 ## 启动
 
@@ -91,18 +82,17 @@ docker compose up -d
 docker compose ps
 ```
 
-在 `http://localhost:3000` 打开 Web UI。
+在控制器所在机器打开 `http://localhost:7001`，使用 Web API 密钥登录。远程访问请使用 HTTPS 反向代理。
 
 ## 角色拆分
 
 Compose 文件按角色分段：
 
 - **控制器堆栈**: `init-repo-controller`、`init-perms-controller`、`controller`。
-- **Web UI**: `web`。
 - **共享初始化**: `init-config-perms`。
 - **Agent 堆栈**: `init-perms-agent`、`agent`。
 
-对于一体化部署以外的场景，请根据您的拓扑显式拆分这些部分。控制器和 Web 可以一起运行，也可以分开运行。每个 agent 节点保留 agent 堆栈及其自己的 Docker 套接字访问。
+用 `docker compose up -d controller` 启动带 Web UI 的控制器，在每个 Docker 节点执行 `docker compose up -d agent`。每个 agent 都需要访问自己的 Docker 套接字。
 
 ## 镜像
 
@@ -113,7 +103,6 @@ Compose 文件按角色分段：
 | CLI | `forgejo.alexma.top/alexma233/composia-cli` | `ghcr.io/alexma233/composia-cli` | `alexma233/composia-cli` |
 | Controller | `forgejo.alexma.top/alexma233/composia-controller` | `ghcr.io/alexma233/composia-controller` | `alexma233/composia-controller` |
 | Agent | `forgejo.alexma.top/alexma233/composia-agent` | `ghcr.io/alexma233/composia-agent` | `alexma233/composia-agent` |
-| Web | `forgejo.alexma.top/alexma233/composia-web` | `ghcr.io/alexma233/composia-web` | `alexma233/composia-web` |
 
 Canary 镜像仅发布到 Forgejo 和 GHCR。
 
@@ -121,4 +110,4 @@ Canary 镜像仅发布到 Forgejo 和 GHCR。
 
 - 控制器无法启动：验证 `config.yaml` 是否存在于 `COMPOSIA_CONFIG_DIR` 下，以及所需的控制器路径是否存在或可以创建。
 - Agent 无法使用 Docker：验证 `DOCKER_SOCK_GID` 与主机上 `/var/run/docker.sock` 的组 ID 匹配。
-- Web 无法连接控制器：`WEB_CONTROLLER_ADDR` 用于 Web 服务器容器，而 `WEB_BROWSER_CONTROLLER_ADDR` 用于浏览器。
+- Web 登录失败：检查密钥是否配置了 `web_login: true`，并确认远程访问使用 HTTPS 且代理保留公开的 `Host`。

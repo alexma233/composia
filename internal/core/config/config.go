@@ -133,6 +133,7 @@ type AccessTokenConfig struct {
 	Token     string `yaml:"token" validate:"required"`
 	TokenFile string `yaml:"token_file"`
 	Enabled   *bool  `yaml:"enabled"`
+	WebLogin  bool   `yaml:"web_login,omitempty"`
 	Comment   string `yaml:"comment"`
 }
 

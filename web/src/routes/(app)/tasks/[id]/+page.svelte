@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { rerunTask } from "./rerun/actions";
+  import { confirmTask } from "./confirmation/actions";
+  import { rollbackTask } from "./rollback/actions";
   import { onDestroy } from 'svelte';
   import { RotateCcw } from '@lucide/svelte';
   import { toast } from 'svelte-sonner';
@@ -174,10 +177,7 @@
     rerunning = true;
 
     try {
-      const response = await fetch(`/tasks/${data.task.taskId}/rerun`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const response = await rerunTask(data.task.taskId);
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
@@ -201,11 +201,7 @@
     resolvingConfirmation = true;
 
     try {
-      const response = await fetch(`/tasks/${data.task.taskId}/confirmation`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision }),
-      });
+      const response = await confirmTask(data.task.taskId, { decision });
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
@@ -233,16 +229,12 @@
     creatingRollback = true;
 
     try {
-      const response = await fetch(`/tasks/${data.task.taskId}/rollback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const response = await rollbackTask(data.task.taskId, {
           rollbackDns,
           deploySource,
           stopTarget,
           cleanupTarget: false,
-        }),
-      });
+        });
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
@@ -287,7 +279,6 @@
   async function startLogStream(taskId: string) {
     stopLogStream();
     const controller = new AbortController();
-    const decoder = new TextDecoder();
     logStreamController = controller;
     logStreamTaskId = taskId;
     logContent = '';
@@ -296,28 +287,10 @@
     resetAccessibleLog();
 
     try {
-      const response = await fetch(`/tasks/${taskId}/logs`, {
-        signal: controller.signal
-      });
-      if (!response.ok || !response.body) {
-        throw new Error(`${$messages.error.logStreamFailed}: ${response.status}`);
-      }
-
-      logState = 'streaming';
-      const reader = response.body.getReader();
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        if (value) {
-          appendLogContent(decoder.decode(value, { stream: true }));
-        }
-      }
-      const trailing = decoder.decode();
-      if (trailing) {
-        appendLogContent(trailing);
+      const { streamTaskLogs } = await import('$lib/api/log-stream');
+      for await (const message of streamTaskLogs(taskId, controller.signal)) {
+        logState = 'streaming';
+        if (message.content) appendLogContent(message.content);
       }
       flushAccessibleLogUpdate();
       logState = 'completed';

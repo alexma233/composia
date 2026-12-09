@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: "./e2e",
   // A saturated runner makes navigation and screenshot steps flake on the 30s test timeout.
   retries: 1,
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? "list" : "html",
   use: {
     baseURL,
@@ -16,10 +17,12 @@ export default defineConfig({
     },
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: `deno task build && deno task preview --host ${host} --port ${port}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 600_000,
-    url: baseURL,
-  },
+  webServer: process.env.PLAYWRIGHT_BASE_URL
+    ? undefined
+    : {
+        command: `deno task build && deno task preview --host ${host} --port ${port}`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 600_000,
+        url: baseURL,
+      },
 });

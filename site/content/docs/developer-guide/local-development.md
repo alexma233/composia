@@ -26,6 +26,8 @@ mise run dev
 - Controller: <http://127.0.0.1:7001>
 - Web UI: <http://127.0.0.1:5173>
 
+Sign in with the key in `dev/controller-access-token.txt`. If you already have a local Controller config, set `web_login: true` on that development token. Vite proxies the API and terminal WebSocket to the Controller; `COMPOSIA_DEV_CONTROLLER_ADDR` overrides its upstream when running Vite outside the dev stack.
+
 Follow logs or stop the stack:
 
 ```bash

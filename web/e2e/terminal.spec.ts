@@ -17,6 +17,43 @@ async function selectColumns(page: Page, columns: number) {
     .click();
 }
 
+test("the browser session can stream logs and open a real terminal", async ({
+  page,
+}) => {
+  await openContainer(page);
+  const terminal = page.getByRole("group", { name: "Terminal", exact: true });
+
+  await page.getByRole("tab", { name: "Logs" }).click();
+  await expect(terminal).toContainText("composia-e2e-fixture");
+
+  await page.getByRole("tab", { name: "Terminal" }).click();
+  // A line-oriented command proves stdin/stdout without racing the shell's prompt negotiation.
+  await page.getByRole("combobox", { name: "Shell" }).click();
+  await page.getByRole("option", { name: "Custom" }).click();
+  await page
+    .getByPlaceholder("Enter command...")
+    .fill("awk {print(toupper($0));fflush()}");
+  const connected = page
+    .waitForEvent("websocket", {
+      predicate: (socket) =>
+        new URL(socket.url()).pathname.startsWith(
+          "/api/controller/ws/container-exec/",
+        ),
+    })
+    .then((socket) =>
+      socket.waitForEvent("framereceived", {
+        predicate: ({ payload }) =>
+          typeof payload === "string" && JSON.parse(payload).type === "ready",
+      }),
+    );
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await connected;
+  await terminal.getByRole("textbox").focus();
+  await page.keyboard.insertText("terminal-ok");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("TERMINAL-OK");
+});
+
 test.describe("mobile terminal", () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -30,14 +67,21 @@ test.describe("mobile terminal", () => {
     await page.addInitScript(() => {
       const fetch = window.fetch;
       window.fetch = (input, options) => {
-        if (!String(input).includes("/logs?tail="))
+        if (!String(input).includes("/GetContainerLogs"))
           return fetch(input, options);
         return Promise.resolve(
           new Response(
             new ReadableStream({
               start(controller) {
-                const write = (text: string) =>
-                  controller.enqueue(new TextEncoder().encode(text));
+                const write = (text: string) => {
+                  const payload = new TextEncoder().encode(
+                    JSON.stringify({ content: text }),
+                  );
+                  const frame = new Uint8Array(payload.length + 5);
+                  new DataView(frame.buffer).setUint32(1, payload.length);
+                  frame.set(payload, 5);
+                  controller.enqueue(frame);
+                };
                 write(
                   [
                     "first",
@@ -50,6 +94,7 @@ test.describe("mobile terminal", () => {
                 );
               },
             }),
+            { headers: { "Content-Type": "application/connect+json" } },
           ),
         );
       };
@@ -124,16 +169,16 @@ test("a wide viewport does not override the chosen shell width", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(term).toHaveCSS("background-color", "rgb(13, 17, 23)");
 
-  await page.route("**/exec", (route) =>
-    route.fulfill({ json: { websocketUrl: "ws://localhost/terminal" } }),
+  await page.route("**/OpenContainerExec", (route) =>
+    route.fulfill({ json: { websocketPath: "/terminal-test" } }),
   );
   const sizes: number[] = [];
-  await page.routeWebSocket("ws://localhost/terminal", (socket) => {
+  await page.routeWebSocket("**/terminal-test", (socket) => {
     socket.onMessage((message) => {
       if (typeof message === "string") sizes.push(JSON.parse(message).cols);
     });
   });
-  const request = page.waitForRequest("**/exec");
+  const request = page.waitForRequest("**/OpenContainerExec");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   expect((await request).postDataJSON().cols).toBe(80);
   await selectColumns(page, 120);

@@ -1,15 +1,15 @@
 <script lang="ts">
-  import type { ActionData, PageData } from "./$types";
+  import { goto } from "$app/navigation";
+  import type { PageData } from "./$types";
 
   import { getMessages } from "$lib/i18n";
+  import { signIn } from "$lib/api/session";
 
-  const messages = getMessages();
-  import { Alert, AlertDescription, AlertTitle } from "$lib/components/ui/alert";
+  import { Alert, AlertTitle } from "$lib/components/ui/alert";
   import { Button } from "$lib/components/ui/button";
   import {
     Card,
     CardContent,
-    CardDescription,
     CardHeader,
     CardTitle,
   } from "$lib/components/ui/card";
@@ -17,10 +17,34 @@
   import { Label } from "$lib/components/ui/label";
   interface Props {
     data: PageData;
-    form?: ActionData;
   }
 
-  let { data, form }: Props = $props();
+  let { data }: Props = $props();
+  const messages = getMessages();
+  let key = $state("");
+  let failed = $state(false);
+  let pending = $state(false);
+  const secureConnection = window.isSecureContext;
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (pending || !secureConnection) return;
+    pending = true;
+    failed = false;
+    try {
+      const response = await signIn(key.trim());
+      if (!response.ok) {
+        failed = true;
+        return;
+      }
+      key = "";
+      await goto(data.next, { invalidateAll: true, replaceState: true });
+    } catch {
+      failed = true;
+    } finally {
+      pending = false;
+    }
+  }
 </script>
 
 <svelte:head>
@@ -30,49 +54,39 @@
 <main class="flex min-h-screen items-center justify-center px-4 py-10">
   <Card class="w-full max-w-md border-border/70 bg-background/95 shadow-lg backdrop-blur">
     <CardHeader class="space-y-2 text-center">
-      <CardTitle class="text-2xl font-semibold tracking-tight" level="1">{$messages.auth.login.title}</CardTitle>
-      <CardDescription>{$messages.auth.login.description}</CardDescription>
+      <CardTitle class="text-2xl font-semibold tracking-tight" level="1">
+        {$messages.auth.login.title}
+      </CardTitle>
     </CardHeader>
     <CardContent>
-      {#if !data.ready}
-        <Alert variant="destructive">
-          <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
-        </Alert>
-      {:else}
-        <form method="POST" class="space-y-4">
-          <input type="hidden" name="next" value={data.next} />
+      <form onsubmit={submit} class="space-y-4">
+        <div class="space-y-2">
+          <Label for="key">{$messages.auth.login.apiKey}</Label>
+          <Input
+            id="key"
+            name="key"
+            type="password"
+            autocomplete="off"
+            bind:value={key}
+            disabled={!secureConnection}
+            required
+          />
+        </div>
 
-          <div class="space-y-2">
-            <Label for="username">{$messages.auth.login.username}</Label>
-            <Input id="username" name="username" type="text" autocomplete="username" required />
-          </div>
+        {#if !secureConnection || failed}
+          <Alert variant="destructive">
+            <AlertTitle>
+              {!secureConnection
+                ? $messages.auth.login.secureConnectionRequired
+                : $messages.auth.login.invalidCredentials}
+            </AlertTitle>
+          </Alert>
+        {/if}
 
-          <div class="space-y-2">
-            <Label for="password">{$messages.auth.login.password}</Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
-          </div>
-
-          {#if form?.invalid}
-            <Alert variant="destructive">
-              <AlertTitle>{$messages.auth.login.invalidCredentials}</AlertTitle>
-            </Alert>
-          {:else if form?.error}
-            <Alert variant="destructive">
-              <AlertTitle>{$messages.auth.login.invalidCredentials}</AlertTitle>
-              <AlertDescription>{form.error}</AlertDescription>
-            </Alert>
-          {/if}
-
-          <Button type="submit" class="w-full">{$messages.auth.login.submit}</Button>
-        </form>
-      {/if}
+        <Button type="submit" disabled={pending || !secureConnection} class="w-full">
+          {$messages.auth.login.submit}
+        </Button>
+      </form>
     </CardContent>
   </Card>
 </main>

@@ -4,7 +4,7 @@
 
   const messages = getMessages();
   import { formatTimestamp, taskStatusLabel, taskStatusTone, taskTypeLabel } from '$lib/presenters';
-  import type { TaskSummary } from '$lib/server/controller';
+  import type { TaskSummary } from '$lib/api/controller';
   interface Props {
     task: TaskSummary;
     showService?: boolean;

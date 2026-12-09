@@ -17,6 +17,8 @@ weight: 30
 
 Linux 软件包和归档会安装 Composia 二进制文件和可选的 systemd 单元文件。它们不会为您安装 Docker、Docker Compose 或 Git。
 
+控制器的官方发布归档和基于归档的 DEB 包内置 Web UI。未使用 `webui` 标签的源码构建不包含 UI。参见[嵌入 Web UI](/docs/developer-guide/source-build/#embed-the-web-ui)。
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

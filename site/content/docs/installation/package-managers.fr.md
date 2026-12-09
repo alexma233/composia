@@ -17,6 +17,8 @@ Les images de conteneur incluent déjà ces outils. Les installations sans conte
 
 Les paquets et archives Linux installent les binaires Composia et des unités systemd facultatives. Ils n'installent pas Docker, Docker Compose ou Git pour vous.
 
+Les archives officielles du contrôleur et les paquets DEB qui en découlent embarquent l’interface web. Une compilation sans le tag `webui` est sans interface. Voir [Intégrer l’interface web](/docs/developer-guide/source-build/#embed-the-web-ui).
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

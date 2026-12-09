@@ -2,14 +2,16 @@
   import { Skeleton } from "$lib/components/ui/skeleton";
 
   interface Props {
+    title: string;
     label: string;
     columns?: number;
   }
 
-  let { label, columns = 4 }: Props = $props();
+  let { title, label, columns = 4 }: Props = $props();
 </script>
 
 <div class="page-shell" role="status" aria-live="polite" aria-busy="true">
+  <h1 class="sr-only">{title}</h1>
   <span class="sr-only">{label}</span>
   <div class="rounded-xl border bg-card p-6">
     <div class="mb-8 flex items-center justify-between gap-4">

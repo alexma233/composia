@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-Cette page couvre la configuration au niveau de l'installation : configuration du contrôleur, configuration de l'agent, variables d'environnement web et configuration des clés age.
+Cette page couvre la configuration au niveau de l'installation : configuration du contrôleur, configuration de l'agent, accès web et configuration des clés age.
 
 Les définitions de service résident dans `composia-meta.yaml`. Voir le [Guide des services](/docs/guide/service/) pour ce fichier.
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web UI access token"
 
   nodes:
@@ -305,6 +306,7 @@ secrets:
 | `token` | `string` | Oui* | Valeur du jeton. |
 | `token_file` | `string` | Non | Lire le jeton depuis un fichier. |
 | `enabled` | `bool` | Non | Désactiver un jeton sans le supprimer. |
+| `web_login` | `bool` | Non | Autorise la connexion à l’interface web. Valeur par défaut : `false`. Utilisez une clé dédiée. |
 | `comment` | `string` | Non | Note administrative. |
 
 Les jetons d'accès ne doivent pas dupliquer les jetons de nœud ou d'autres jetons d'accès.
@@ -450,22 +452,13 @@ Chaque entrée d'authentification forge prend en charge :
 |-----|------|-------------|
 | `generated_dir` | `string` | Répertoire de configuration Caddy généré. Par défaut `<state_dir>/caddy/generated`. |
 
-## Variables d'environnement web
+## Accès web
 
-Le serveur web lit les variables d'environnement. Dans Docker Compose, celles-ci sont définies via `.env`.
+Le contrôleur sert l’interface web sur le même port que son API. Ajoutez une clé dédiée sous `controller.access_tokens` avec `web_login: true` et utilisez-la pour vous connecter. La CLI et les automatisations conservent leurs propres jetons Bearer. Les sessions durent 24 heures et expirent au redémarrage du processus.
 
-| Variable | Requise | Description |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | Oui | Adresse du contrôleur depuis le processus du serveur web. Dans Docker Compose : `http://controller:7001`. |
-| `WEB_BROWSER_CONTROLLER_ADDR` | Oui | Adresse du contrôleur depuis le navigateur. |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | Oui | Jeton d'accès au contrôleur. Doit correspondre à `controller.access_tokens[].token`. |
-| `WEB_CONTROLLER_HEADERS` | Non | Objet JSON d'en-têtes supplémentaires envoyés par le serveur web lors des appels au contrôleur. |
-| `WEB_LOGIN_USERNAME` | Oui | Nom d'utilisateur de connexion web. |
-| `WEB_LOGIN_PASSWORD_HASH` | Oui | Hachage de mot de passe Argon2. |
-| `WEB_SESSION_SECRET` | Oui | Secret aléatoire de signature de session. |
-| `ORIGIN` | Dépend du déploiement | Origine publique du serveur web. |
-| `HOST` | Non | Adresse de liaison de l'hôte. |
-| `PORT` | Non | Port du serveur web. |
+HTTP est limité à l’interface loopback (`http://localhost:7001`). Pour un accès distant, utilisez un proxy inverse HTTPS qui conserve les en-têtes publics `Host` et `Origin` et relaie WebSockets et flux.
+
+[Migrer depuis l’interface web autonome](/docs/installation/migrate-web/)
 
 ## Valeurs en ligne et valeurs `_file`
 

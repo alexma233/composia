@@ -5,7 +5,7 @@
 
   const messages = getMessages();
   import { formatTimestamp, onlineStatusTone } from '$lib/presenters';
-  import type { NodeSummary } from '$lib/server/controller';
+  import type { NodeSummary } from '$lib/api/controller';
   interface Props {
     node: NodeSummary;
   }

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
+  import { goto, invalidate } from "$app/navigation";
   import { onMount } from "svelte";
-  import type { ActionData, PageData } from "./$types";
+  import type { PageData } from "./$types";
+  import { createServiceFolder } from "./actions";
 
   import { Plus } from "@lucide/svelte";
 
@@ -35,17 +36,29 @@
   import ServiceRow from "$lib/components/app/service-row.svelte";
   interface Props {
     data: Awaited<PageData["content"]>;
-    form: ActionData;
   }
 
-  let { data, form }: Props = $props();
+  let { data }: Props = $props();
 
   let showDialog = $state(false);
   let newFolder = $state("");
 
-  $effect(() => {
-    newFolder = form?.folder ?? "";
-  });
+  let createError = $state("");
+  let creating = $state(false);
+
+  async function createService(event: SubmitEvent) {
+    event.preventDefault();
+    if (creating || !(event.currentTarget instanceof HTMLFormElement)) return;
+    creating = true;
+    createError = "";
+    try {
+      const result = await createServiceFolder(new FormData(event.currentTarget));
+      if (result.redirectTo) await goto(result.redirectTo);
+      else createError = result.error ?? $messages.error.createFailed;
+    } finally {
+      creating = false;
+    }
+  }
 
   onMount(() =>
     startPolling(() => invalidate("app:services"), { intervalMs: 15000 }),
@@ -79,7 +92,7 @@
                 role="dialog"
                 aria-label={$messages.services.createService}
               >
-                <form method="POST" action="?/create">
+                <form onsubmit={createService}>
                   <div class="space-y-4">
                     <p class="text-sm font-medium">
                       {$messages.services.createService}
@@ -101,14 +114,14 @@
                           .newServiceFolderPlaceholder}
                       />
                     </div>
-                    {#if form?.error}
+                    {#if createError}
                       <Alert variant="destructive">
                         <AlertTitle>{$messages.error.createFailed}</AlertTitle>
-                        <AlertDescription>{form.error}</AlertDescription>
+                        <AlertDescription>{createError}</AlertDescription>
                       </Alert>
                     {/if}
                     <div class="flex justify-end gap-2">
-                      <Button type="submit" size="sm"
+                      <Button type="submit" size="sm" disabled={creating}
                         >{$messages.common.create}</Button
                       >
                     </div>

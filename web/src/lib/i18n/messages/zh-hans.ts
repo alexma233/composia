@@ -19,12 +19,11 @@ export const zhHans = {
     login: {
       pageTitle: "登录 - Composia",
       title: "登录",
-      description: "使用本地 Web 账号进入 Composia 控制台。",
-      username: "用户名",
-      password: "密码",
+      apiKey: "API 密钥",
       submit: "登录",
-      invalidCredentials: "用户名或密码错误。",
-      hashHint: "请将密码的 Argon2 哈希放到 WEB_LOGIN_PASSWORD_HASH 中。",
+      invalidCredentials: "无法登录，请检查 Web API 密钥。",
+      secureConnectionRequired:
+        "请使用 HTTPS，或通过 localhost 打开 Composia。",
     },
   },
   preferences: {

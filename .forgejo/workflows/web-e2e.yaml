@@ -16,6 +16,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "dev/docker-compose.e2e.yaml"
+      - "scripts/dev/e2e.sh"
       - ".forgejo/workflows/web-e2e.yaml"
   push:
     branches: ["main"]
@@ -33,6 +34,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "dev/docker-compose.e2e.yaml"
+      - "scripts/dev/e2e.sh"
       - ".forgejo/workflows/web-e2e.yaml"
   workflow_dispatch:
 

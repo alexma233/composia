@@ -125,27 +125,3 @@ jobs:
           copr-cli build composia \
             --nowait \
             dist/copr-rpmbuild/SRPMS/*.src.rpm
-
-  docker-web:
-    uses: ./.forgejo/workflows/reusable-docker-publish.yaml
-    secrets: inherit
-    with:
-      dockerfile: ./web/Dockerfile
-      target: final
-      platforms: linux/amd64,linux/arm64
-      images: |
-        forgejo-registry-raw.alexma.top/alexma233/composia-web
-        ghcr.io/alexma233/composia-web
-        alexma233/composia-web
-      tags: |
-        type=semver,pattern={{version}},enable=true
-        type=semver,pattern={{major}}.{{minor}},enable=true
-        type=semver,pattern={{major}},enable=true
-      labels: |
-        org.opencontainers.image.description=Composia web interface image
-        org.opencontainers.image.documentation=https://composia.xyz
-        org.opencontainers.image.vendor=alexma233
-        org.opencontainers.image.ref.name=${{ github.ref_name }}
-      cache_ref: forgejo-registry-raw.alexma.top/alexma233/composia-web:buildcache
-      latest: true
-      login_dockerhub: true

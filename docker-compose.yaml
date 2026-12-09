@@ -58,21 +58,6 @@ services:
     restart: unless-stopped
 
 # =============================================================================
-# Web UI — keep on controller node
-# =============================================================================
-
-  web:
-    image: forgejo.alexma.top/alexma233/composia-web:latest
-    # A standalone Web UI can target a remote controller.
-    env_file:
-      - ./.env
-    ports:
-      - "3000:3000"
-    networks:
-      - composia
-    restart: unless-stopped
-
-# =============================================================================
 # Shared init — needed on both controller and agent nodes
 # =============================================================================
 

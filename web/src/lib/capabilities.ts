@@ -5,7 +5,7 @@ import type {
   GlobalCapabilities,
   NodeActionCapabilities,
   ServiceActionCapabilities,
-} from "$lib/server/controller";
+} from "$lib/api/controller";
 
 export function capabilityReasonMessage(
   reasonCode: string | null | undefined,

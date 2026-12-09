@@ -17,6 +17,8 @@ weight: 30
 
 Linux パッケージとアーカイブは Composia バイナリと任意の systemd ユニットファイルをインストールします。Docker、Docker Compose、Git はインストールされません。
 
+コントローラーのリリースアーカイブと、それを基にした DEB パッケージには Web UI が含まれます。`webui` タグなしでビルドした場合は UI を含みません。[Web UI の組み込み](/docs/developer-guide/source-build/#embed-the-web-ui)を参照してください。
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

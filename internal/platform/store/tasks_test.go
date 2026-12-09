@@ -76,6 +76,25 @@ func TestClaimNextPendingTaskForNodeAllowsDifferentNodesToRun(t *testing.T) {
 	}
 }
 
+func TestNodeClaimsSameSecondContainerTasksInAdmissionOrder(t *testing.T) {
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, id := range []string{"z-first", "a-second"} {
+		if _, err := db.CreateTask(ctx, task.Record{TaskID: id, NodeID: "main", Type: task.TypeDockerRestart, Source: task.SourceWeb, CreatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
+	if err != nil || first.TaskID != "z-first" {
+		t.Fatalf("first task = %q, err = %v", first.TaskID, err)
+	}
+}
+
 func TestClaimNextPendingTaskForNodeClaimsDifferentNodesConcurrently(t *testing.T) {
 	t.Parallel()
 

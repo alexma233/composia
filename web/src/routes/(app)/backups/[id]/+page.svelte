@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { queueRestore } from "./restore/actions";
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
 
@@ -8,7 +9,7 @@
     capabilityReasonMessage,
   } from "$lib/capabilities";
   import type { PageData } from "./$types";
-  import type { NodeSummary } from "$lib/server/controller";
+  import type { NodeSummary } from "$lib/api/controller";
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
@@ -110,11 +111,7 @@
     restoring = true;
 
     try {
-      const response = await fetch(`/backups/${data.backup.backupId}/restore`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nodeId: targetNodeId }),
-      });
+      const response = await queueRestore(data.backup.backupId, { nodeId: targetNodeId });
       const payload = (await response.json()) as {
         taskId?: string;
         error?: string;

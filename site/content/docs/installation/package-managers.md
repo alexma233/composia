@@ -17,6 +17,8 @@ Container images already include these tools. Non-container installs must provid
 
 Linux packages and archives install Composia binaries and optional systemd unit files. They do not install Docker, Docker Compose, or Git for you.
 
+Controller release archives and the DEB packages built from them include the Web UI. Source builds without the `webui` tag are headless; see [Embed the Web UI](/docs/developer-guide/source-build/#embed-the-web-ui).
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

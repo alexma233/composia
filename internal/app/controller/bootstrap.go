@@ -32,6 +32,7 @@ func Run(ctx context.Context, configPath string) error {
 	reloadRequests := make(chan reloadRequest, 1)
 	stopReloadSignals := watchControllerReloadSignals(ctx, reloadRequests)
 	defer stopReloadSignals()
+	webSessionStore := &webSessionStore{sessions: make(map[string]webSession)}
 
 	for {
 		runtimeCtx, cancelRuntime := context.WithCancel(ctx)
@@ -42,7 +43,7 @@ func Run(ctx context.Context, configPath string) error {
 				return requestControllerReload(reloadCtx, reloadRequests)
 			}, func(reloadCtx context.Context, revision string) error {
 				return requestControllerReloadRevision(reloadCtx, reloadRequests, revision)
-			}, runtimeReady)
+			}, runtimeReady, webSessionStore)
 		}()
 		if err, done := waitControllerRuntimeReady(ctx, runtimeReady, runtimeDone); err != nil {
 			cancelRuntime()
@@ -119,7 +120,7 @@ func Run(ctx context.Context, configPath string) error {
 						return requestControllerReload(reloadCtx, reloadRequests)
 					}, func(reloadCtx context.Context, revision string) error {
 						return requestControllerReloadRevision(reloadCtx, reloadRequests, revision)
-					}, nextReady)
+					}, nextReady, webSessionStore)
 				}()
 				if readyErr, done := waitControllerRuntimeReady(ctx, nextReady, nextDone); readyErr != nil {
 					cancelNext()

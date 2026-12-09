@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { submitContainerAction } from "./[cid]/actions/[action]/actions";
+  import { removeContainer } from "./[cid]/remove/actions";
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
@@ -156,10 +158,7 @@
     actionBusyId = `${containerId}:${action}`;
     const label = actionLabel(action);
     try {
-      const response = await fetch(`/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(containerId)}/actions/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
+      const response = await submitContainerAction(data.nodeId, containerId, action);
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(actionErrorMessage(payload, $messages, $messages.docker.containers.actionFailed.replace('{action}', label)));
@@ -193,14 +192,7 @@
     removeBusyId = container.id;
     removeDialogOpen = false;
     try {
-      const response = await fetch(
-        `/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(container.id)}/remove`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ force, removeVolumes })
-        },
-      );
+      const response = await removeContainer(data.nodeId, container.id, { force, removeVolumes });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(actionErrorMessage(payload, $messages, $messages.docker.containers.removeFailed));

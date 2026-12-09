@@ -19,7 +19,7 @@
 </svelte:head>
 
 {#await data.content}
-  <ListPageSkeleton label={$messages.common.loadingWithDots} columns={5} />
+  <ListPageSkeleton title={$messages.tasks.title} label={$messages.common.loadingWithDots} columns={5} />
 {:then content}
   <TasksContent data={content} />
 {/await}

@@ -129,7 +129,6 @@ function applyLocale(locale: Locale, setLocale: (locale: Locale) => void) {
   }
   document.documentElement.lang = locale;
   window.localStorage.setItem(storageKeys.locale, locale);
-  document.cookie = `composia.locale=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
   setLocale(locale);
 }
 

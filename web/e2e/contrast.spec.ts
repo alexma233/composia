@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-import { login } from "./helpers";
+import { expectPageReady, login } from "./helpers";
 
 const themes = ["light", "dark"] as const;
 const accents = ["blue", "emerald", "violet", "rose", "amber"] as const;
@@ -47,7 +47,7 @@ async function expectOpaqueFocusRing(page: import("@playwright/test").Page) {
 }
 
 async function waitForHydratedPage(page: import("@playwright/test").Page) {
-  await expect(page.locator("[data-app-ready]")).toHaveCount(1);
+  await expectPageReady(page);
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {

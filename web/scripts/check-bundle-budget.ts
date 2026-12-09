@@ -64,12 +64,13 @@ for (const route of routes) {
   const layouts = route.startsWith("(app)/")
     ? [rootLayout, appLayout]
     : [rootLayout];
+  // SPA navigation and Controller response mapping now run in the browser.
   const limit =
     route === "(app)/services/[folder]/+page.svelte"
-      ? 180
+      ? 190
       : route === "login/+page.svelte"
-        ? 52
-        : 150;
+        ? 74
+        : 160;
   const size = gzipKiB(dependencies([...layouts, manifestNode(nodes[route])]));
   console.log(`${route}: ${size.toFixed(1)} KiB / ${limit} KiB gzip`);
   if (size > limit) failed = true;
@@ -82,6 +83,8 @@ const initialEntries = dependencies([
 ]);
 for (const pattern of [
   "src/lib/components/app/code-editor.svelte",
+  "src/lib/api/log-stream.ts",
+  "src/lib/api/vscode-material-icons.ts",
   "@wterm+dom",
   "src/lib/i18n/messages/",
 ]) {

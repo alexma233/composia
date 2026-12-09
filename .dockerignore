@@ -5,6 +5,9 @@ docs/.vitepress/dist
 docs/.vitepress/cache
 web/.svelte-kit
 web/build
+web/.deno-deploy
+web/playwright-report
+web/test-results
 dist
 bin
 state

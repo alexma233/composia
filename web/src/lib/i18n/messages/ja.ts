@@ -19,14 +19,12 @@ export const ja = {
     login: {
       pageTitle: "サインイン - Composia",
       title: "サインイン",
-      description:
-        "ローカル Web アカウントを使用して Composia コンソールを開きます。",
-      username: "ユーザー名",
-      password: "パスワード",
+      apiKey: "API キー",
       submit: "サインイン",
-      invalidCredentials: "ユーザー名またはパスワードが無効です。",
-      hashHint:
-        "WEB_LOGIN_PASSWORD_HASH に Argon2 ハッシュとしてパスワードを保存してください。",
+      invalidCredentials:
+        "サインインできません。Web API キーを確認してください。",
+      secureConnectionRequired:
+        "HTTPS または localhost で Composia を開いてください。",
     },
   },
   preferences: {

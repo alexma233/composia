@@ -19,14 +19,11 @@ export const fr = {
     login: {
       pageTitle: "Connexion - Composia",
       title: "Connexion",
-      description:
-        "Utilisez le compte web local pour ouvrir la console Composia.",
-      username: "Nom d'utilisateur",
-      password: "Mot de passe",
+      apiKey: "Clé API",
       submit: "Se connecter",
-      invalidCredentials: "Nom d'utilisateur ou mot de passe invalide.",
-      hashHint:
-        "Stockez le mot de passe en tant que hash Argon2 dans WEB_LOGIN_PASSWORD_HASH.",
+      invalidCredentials: "Connexion impossible. Vérifiez la clé API Web.",
+      secureConnectionRequired:
+        "Utilisez HTTPS ou ouvrez Composia sur localhost.",
     },
   },
   preferences: {

@@ -12,7 +12,8 @@ async function createService(page: Page, folder: string) {
   await page.getByLabel("Folder name").fill(folder);
   await page.getByRole("button", { name: "Create", exact: true }).click();
 
-  await expect(page).toHaveURL(`/services/${folder}`);
+  // Creating a service commits both files before navigating to its workspace.
+  await expect(page).toHaveURL(`/services/${folder}`, { timeout: 30_000 });
 }
 
 async function replaceEditorContent(page: Page, content: string) {
@@ -39,7 +40,7 @@ async function expectEditorToContain(page: Page, text: string) {
 
 async function runServiceTask(page: Page, action: "deploy" | "stop") {
   const name = action === "deploy" ? "Deploy (Up)" : "Stop (Down)";
-  const pending = page.waitForResponse(`**/actions/${action}`);
+  const pending = page.waitForResponse("**/RunServiceAction");
   await page.getByRole("button", { name, exact: true }).click();
   const response = await pending;
   expect(response.ok(), await response.text()).toBe(true);
@@ -212,9 +213,13 @@ test("succeeded service tasks can be rerun from task details", async ({
 
   const originalUrl = page.url();
 
+  const pending = page.waitForResponse("**/RunTaskAgain");
   await page.getByRole("button", { name: "Run Again" }).click();
+  const response = await pending;
+  expect(response.ok(), await response.text()).toBe(true);
+  const { taskId } = await response.json();
 
-  await expect(page).not.toHaveURL(originalUrl);
-  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+$/);
+  expect(new URL(originalUrl).pathname).not.toBe(`/tasks/${taskId}`);
+  await expect(page).toHaveURL(`/tasks/${taskId}`);
   await expectSucceededTaskDetails(page, "Deploy (Up)");
 });

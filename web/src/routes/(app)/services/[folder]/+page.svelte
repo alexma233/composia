@@ -1,4 +1,12 @@
 <script lang="ts">
+  import { getInstance } from "./instances/[nodeId]/actions";
+  import { getWorkspace } from "./workspace/actions";
+  import { saveWorkspaceFile } from "./workspace/file/actions";
+  import { createWorkspaceDirectory } from "./workspace/directories/actions";
+  import { moveWorkspacePath, deleteWorkspacePath } from "./workspace/path/actions";
+  import { queueServiceAction } from "./actions/[action]/actions";
+  import { queueMigration } from "./actions/migrate/actions";
+  import { renameServiceRoot as moveRoot, deleteServiceRoot as deleteRoot } from "./root/actions";
   import { beforeNavigate, goto } from "$app/navigation";
   import { onMount } from "svelte";
   import {
@@ -98,7 +106,7 @@
     ServiceInstanceDetail,
     TaskActionResult,
     TaskSummary,
-  } from "$lib/server/controller";
+  } from "$lib/api/controller";
   import type { ServiceFileNode, WorkspaceFile } from "$lib/service-workspace";
   import {
     findNode,
@@ -504,9 +512,7 @@
     instanceLoadError = { ...instanceLoadError, [nodeId]: "" };
 
     try {
-      const response = await fetch(
-        `/services/${workspace.folder}/instances/${encodeURIComponent(nodeId)}`,
-      );
+      const response = await getInstance(workspace.folder, nodeId);
       const payload = (await response.json()) as {
         instance?: ServiceInstanceDetail;
         error?: string;
@@ -578,9 +584,7 @@
         return;
       }
 
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace?path=${encodeURIComponent(normalized)}`,
-      );
+      const response = await getWorkspace(workspace?.folder ?? "", new URLSearchParams({ path: normalized }));
       const payload = await response.json();
       if (!response.ok) {
         errorMessage = actionErrorMessage(
@@ -690,18 +694,11 @@
     errorMessage = "";
 
     try {
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace/file`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await saveWorkspaceFile(workspace?.folder ?? "", {
             path: tab.path,
             content: tab.content,
             baseRevision: headRevision,
-          }),
-        },
-      );
+          });
       const payload = (await response.json()) as {
         error?: string;
         file?: WorkspaceFile;
@@ -805,18 +802,11 @@
       saving = true;
       errorMessage = "";
 
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace/file`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await saveWorkspaceFile(workspace?.folder ?? "", {
             path: normalized,
             content: "",
             baseRevision: headRevision,
-          }),
-        },
-      );
+          });
       const payload = (await response.json()) as {
         error?: string;
         file?: WorkspaceFile;
@@ -871,17 +861,10 @@
 
     try {
       const normalized = normalizeServiceRelativePath(newFolderPath);
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace/directories`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await createWorkspaceDirectory(workspace?.folder ?? "", {
             path: normalized,
             baseRevision: headRevision,
-          }),
-        },
-      );
+          });
       const payload = await response.json();
       if (!response.ok || !payload.write) {
         throw new Error(
@@ -920,18 +903,11 @@
 
     try {
       const destination = normalizeServiceRelativePath(renamePath);
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace/path`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await moveWorkspacePath(workspace?.folder ?? "", {
             sourcePath: selectedNodePath,
             destinationPath: destination,
             baseRevision: headRevision,
-          }),
-        },
-      );
+          });
       const payload = await response.json();
       if (!response.ok || !payload.write) {
         throw new Error(
@@ -994,17 +970,10 @@
 
     try {
       const deletedPath = selectedNodePath;
-      const response = await fetch(
-        `/services/${workspace?.folder}/workspace/path`,
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await deleteWorkspacePath(workspace?.folder ?? "", {
             path: deletedPath,
             baseRevision: headRevision,
-          }),
-        },
-      );
+          });
       const payload = await response.json();
       if (!response.ok || !payload.write) {
         throw new Error(
@@ -1072,7 +1041,7 @@
   }
 
   async function refreshServiceSummary() {
-    const response = await fetch(`/services/${workspace?.folder}/workspace`);
+    const response = await getWorkspace(workspace?.folder ?? "");
     const payload = await response.json();
     if (!response.ok) {
       throw new Error(
@@ -1251,14 +1220,7 @@
         }
       }
 
-      const response = await fetch(
-        `/services/${workspace?.folder}/actions/${action}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        },
-      );
+      const response = await queueServiceAction(workspace?.folder ?? "", action, body);
       const payload = (await response.json()) as ServiceActionResult & {
         error?: string;
         reasonCode?: string;
@@ -1356,17 +1318,10 @@
     errorMessage = "";
 
     try {
-      const response = await fetch(
-        `/services/${workspace.folder}/actions/migrate`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+      const response = await queueMigration(workspace.folder, {
             sourceNodeId: migrateSourceNode,
             targetNodeId: migrateTargetNode.trim(),
-          }),
-        },
-      );
+          });
       const payload = (await response.json()) as TaskActionResult & {
         error?: string;
         reasonCode?: string;
@@ -1416,14 +1371,10 @@
     errorMessage = "";
 
     try {
-      const response = await fetch(`/services/${workspace?.folder}/root`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const response = await moveRoot(workspace?.folder ?? "", {
           folder: renameServiceFolder,
           baseRevision: headRevision,
-        }),
-      });
+        });
       const payload = await response.json();
       if (!response.ok || !payload.redirectTo) {
         throw new Error(
@@ -1454,13 +1405,9 @@
     errorMessage = "";
 
     try {
-      const response = await fetch(`/services/${workspace.folder}/root`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const response = await deleteRoot(workspace.folder, {
           baseRevision: headRevision,
-        }),
-      });
+        });
       const payload = await response.json();
       if (!response.ok || !payload.redirectTo) {
         throw new Error(

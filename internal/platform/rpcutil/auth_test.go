@@ -56,7 +56,7 @@ func TestServerBearerAuthInterceptor(t *testing.T) {
 func TestBearerToken(t *testing.T) {
 	t.Parallel()
 
-	token, err := bearerToken(" Bearer secret-token ")
+	token, err := BearerToken(" Bearer secret-token ")
 	if err != nil {
 		t.Fatalf("bearerToken returned error: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestBearerToken(t *testing.T) {
 	for _, header := range []string{"", "Basic token", "Bearer   "} {
 		t.Run(header, func(t *testing.T) {
 			t.Parallel()
-			if _, err := bearerToken(header); err == nil {
+			if _, err := BearerToken(header); err == nil {
 				t.Fatalf("expected error for %q", header)
 			}
 		})

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import type { Snippet } from "svelte";
 
@@ -13,6 +13,8 @@
   import { getMessages } from "$lib/i18n";
   import { cn } from "$lib/utils";
   import { Menu } from "@lucide/svelte";
+  import { toast } from "svelte-sonner";
+  import { signOut } from "$lib/api/session";
 
   type NavKey = keyof Dictionary["nav"];
 
@@ -21,19 +23,11 @@
     children?: Snippet;
   }
 
-  type LayoutUser = {
-    name: string;
-  };
-
   let { data, children }: Props = $props();
   const messages = getMessages();
   let capabilities = $state<Awaited<LayoutData["capabilities"]>>(null);
   let capabilitiesResolved = $state(false);
   let pathname = $derived(String(page.url.pathname));
-  let currentUser = $derived(
-    ((data as LayoutData & { user?: LayoutUser | null }).user ??
-      null) as LayoutUser | null,
-  );
   let backupNavEnabled = $derived(
     capabilitiesResolved && capabilities?.global.backup.enabled !== false,
   );
@@ -85,6 +79,15 @@
 
   function isActive(href: string, pathname: string) {
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  }
+
+  async function logout() {
+    try {
+      await signOut();
+      await goto("/login", { invalidateAll: true, replaceState: true });
+    } catch {
+      toast.error($messages.error.loadFailed);
+    }
   }
 </script>
 
@@ -142,15 +145,10 @@
         </nav>
 
         <div class="ml-auto hidden min-w-0 shrink-0 items-center gap-3 md:flex">
-          {#if currentUser}
-            <span class="text-sm text-muted-foreground">{currentUser.name}</span
-            >
-            <form method="POST" action="/logout">
-              <button type="submit" class="nav-pill nav-pill-inactive"
-                >{$messages.nav.logout}</button
-              >
-            </form>
-          {/if}
+          <span class="text-sm text-muted-foreground">{data.user.name}</span>
+          <button type="button" onclick={logout} class="nav-pill nav-pill-inactive">
+            {$messages.nav.logout}
+          </button>
         </div>
 
         <Sheet.Root bind:open={mobileNavOpen}>
@@ -193,20 +191,16 @@
                 </a>
               {/each}
             </nav>
-            {#if currentUser}
-              <Sheet.Footer class="border-t px-4 py-4">
-                <span class="truncate text-sm text-muted-foreground"
-                  >{currentUser.name}</span
-                >
-                <form method="POST" action="/logout">
-                  <button
-                    type="submit"
-                    class="nav-pill nav-pill-inactive h-10 w-full justify-start px-4 text-sm"
-                    >{$messages.nav.logout}</button
-                  >
-                </form>
-              </Sheet.Footer>
-            {/if}
+            <Sheet.Footer class="border-t px-4 py-4">
+              <span class="truncate text-sm text-muted-foreground">{data.user.name}</span>
+              <button
+                type="button"
+                onclick={logout}
+                class="nav-pill nav-pill-inactive h-10 w-full justify-start px-4 text-sm"
+              >
+                {$messages.nav.logout}
+              </button>
+            </Sheet.Footer>
           </Sheet.Content>
         </Sheet.Root>
       </div>

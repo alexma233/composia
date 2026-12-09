@@ -6,6 +6,8 @@ weight: 20
 
 La pile Docker Compose exécute le contrôleur, un agent local et l'interface web à partir du fichier [`docker-compose.yaml`](https://forgejo.alexma.top/alexma233/composia/src/branch/main/docker-compose.yaml) canonique.
 
+[Migrer depuis l’interface web autonome](/docs/installation/migrate-web/)
+
 ## Télécharger les fichiers
 
 Vous n'avez pas besoin de cloner tout le dépôt pour une installation Docker Compose. Téléchargez le fichier Compose et le modèle d'environnement :
@@ -57,6 +59,7 @@ controller:
     - name: "web"
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       enabled: true
+      web_login: true
   nodes:
     - id: "main"
       display_name: "Main"
@@ -70,19 +73,7 @@ agent:
   state_dir: "/data/state-agent"
 ```
 
-Définissez `WEB_CONTROLLER_ACCESS_TOKEN` dans `.env` à la même valeur que `controller.access_tokens[0].token`.
-
-## Mot de passe web
-
-`WEB_LOGIN_PASSWORD_HASH` doit être un hash PHC Argon2id. Générez ci-dessous une entrée `.env` prête à coller :
-
-{{< argon2-generator >}}
-
-Générez `WEB_SESSION_SECRET` avec n'importe quel générateur aléatoire cryptographiquement sécurisé, par exemple :
-
-```bash
-openssl rand -hex 32
-```
+Générez une clé dédiée avec `openssl rand -hex 32` et renseignez-la dans le champ `token` de l’entrée configurée avec `web_login: true`.
 
 ## Démarrage
 
@@ -91,18 +82,17 @@ docker compose up -d
 docker compose ps
 ```
 
-Ouvrez l'interface web à `http://localhost:3000`.
+Ouvrez `http://localhost:7001` sur l’hôte du contrôleur et connectez-vous avec la clé API web. Pour un accès distant, utilisez un proxy inverse HTTPS.
 
 ## Séparation des rôles
 
 Le fichier Compose est sectionné par rôle :
 
 - **Pile contrôleur** : `init-repo-controller`, `init-perms-controller`, `controller`.
-- **Interface web** : `web`.
 - **Initialisation partagée** : `init-config-perms`.
 - **Pile agent** : `init-perms-agent`, `agent`.
 
-Pour tout déploiement au-delà du tout-en-un, séparez explicitement ces sections pour votre topologie. Le contrôleur et le web peuvent s'exécuter ensemble ou séparément. Chaque nœud agent conserve la pile agent et son propre accès au socket Docker.
+Démarrez `docker compose up -d controller` pour le contrôleur et son interface web, puis `docker compose up -d agent` sur chaque nœud Docker. Chaque agent doit pouvoir accéder à son socket Docker.
 
 ## Images
 
@@ -113,7 +103,6 @@ Les images de release sont publiées sur Forgejo, GHCR et Docker Hub :
 | CLI | `forgejo.alexma.top/alexma233/composia-cli` | `ghcr.io/alexma233/composia-cli` | `alexma233/composia-cli` |
 | Contrôleur | `forgejo.alexma.top/alexma233/composia-controller` | `ghcr.io/alexma233/composia-controller` | `alexma233/composia-controller` |
 | Agent | `forgejo.alexma.top/alexma233/composia-agent` | `ghcr.io/alexma233/composia-agent` | `alexma233/composia-agent` |
-| Web | `forgejo.alexma.top/alexma233/composia-web` | `ghcr.io/alexma233/composia-web` | `alexma233/composia-web` |
 
 Les images canary sont publiées uniquement sur Forgejo et GHCR.
 
@@ -121,4 +110,4 @@ Les images canary sont publiées uniquement sur Forgejo et GHCR.
 
 - Le contrôleur ne peut pas démarrer : vérifiez que `config.yaml` existe dans `COMPOSIA_CONFIG_DIR` et que les chemins requis du contrôleur existent ou peuvent être créés.
 - L'agent ne peut pas utiliser Docker : vérifiez que `DOCKER_SOCK_GID` correspond à `/var/run/docker.sock` sur l'hôte.
-- Le web ne peut pas atteindre le contrôleur : `WEB_CONTROLLER_ADDR` est pour le conteneur du serveur web, tandis que `WEB_BROWSER_CONTROLLER_ADDR` est pour le navigateur.
+- Échec de la connexion web : vérifiez `web_login: true`, HTTPS et l’en-tête public `Host`.

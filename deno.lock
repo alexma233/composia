@@ -14,7 +14,7 @@
     "npm:@codemirror/lint@6.9.8": "6.9.8",
     "npm:@codemirror/state@6.7.6": "6.7.6",
     "npm:@codemirror/view@6.44.2": "6.44.2",
-    "npm:@connectrpc/connect-node@2.3.0": "2.3.0_@bufbuild+protobuf@2.17.0_@connectrpc+connect@2.3.0",
+    "npm:@connectrpc/connect-web@2.3.0": "2.3.0_@bufbuild+protobuf@2.17.0_@connectrpc+connect@2.3.0",
     "npm:@connectrpc/connect@2.3.0": "2.3.0_@bufbuild+protobuf@2.17.0",
     "npm:@fsegurai/codemirror-theme-github-dark@6.5.0": "6.5.0_@codemirror+language@6.13.1_@codemirror+state@6.7.6_@codemirror+view@6.44.2_@lezer+highlight@1.2.5",
     "npm:@fsegurai/codemirror-theme-github-light@6.5.0": "6.5.0_@codemirror+language@6.13.1_@codemirror+state@6.7.6_@codemirror+view@6.44.2_@lezer+highlight@1.2.5",
@@ -24,7 +24,8 @@
     "npm:@lezer/lr@1.4.13": "1.4.13",
     "npm:@lucide/svelte@1.88.0": "1.88.0_svelte@5.60.2",
     "npm:@playwright/test@1.65.2": "1.65.2",
-    "npm:@sveltejs/adapter-node@6.0.6": "6.0.6_@sveltejs+kit@3.5.0_@sveltejs+vite-plugin-svelte@7.3.3_svelte@5.60.2_typescript@6.0.3_vite@8.4.1",
+    "npm:@sveltejs/adapter-static@4.0.1": "4.0.1_@sveltejs+kit@3.5.0",
+    "npm:@sveltejs/adapter-static@latest": "4.0.1_@sveltejs+kit@3.5.0",
     "npm:@sveltejs/kit@3.5.0": "3.5.0_@sveltejs+vite-plugin-svelte@7.3.3_svelte@5.60.2_typescript@6.0.3_vite@8.4.1",
     "npm:@sveltejs/vite-plugin-svelte@7.3.3": "7.3.3_svelte@5.60.2_vite@8.4.1",
     "npm:@tailwindcss/vite@4.3.5": "4.3.5_vite@8.4.1_@types+node@26.6.11_yaml@2.9.1",
@@ -37,6 +38,7 @@
     "npm:envfile@7.1.0": "7.1.0",
     "npm:mode-watcher@1.1.0": "1.1.0_svelte@5.60.2",
     "npm:prettier-plugin-svelte@4.2.0": "4.2.0_prettier@3.10.2_svelte@5.60.2",
+    "npm:prettier@*": "3.10.2",
     "npm:prettier@3.10.2": "3.10.2",
     "npm:shadcn-svelte@1.8.2": "1.8.2_svelte@5.60.2",
     "npm:svelte-check@4.7.9": "4.7.9_svelte@5.60.2_typescript@6.0.3",
@@ -408,8 +410,8 @@
         "w3c-keyname"
       ]
     },
-    "@connectrpc/connect-node@2.3.0_@bufbuild+protobuf@2.17.0_@connectrpc+connect@2.3.0": {
-      "integrity": "sha512-kcQgV4GqFIESsl0MOHInC9/wNYU4aJDvG1OfGR5Lq6/l0gqycSGqEk+fixXGcUtPLc8vJBgS4V1nTmWlh4o9gw==",
+    "@connectrpc/connect-web@2.3.0_@bufbuild+protobuf@2.17.0_@connectrpc+connect@2.3.0": {
+      "integrity": "sha512-JPXOiWaVsj+ZwaXOQjwvhc0ORnkl0a1w36Qyl3j1WTuak6/VYyuWGl1Aq8I60gQfQRjsjLLFGr64tO0sjwstcg==",
       "dependencies": [
         "@bufbuild/protobuf",
         "@connectrpc/connect"
@@ -744,17 +746,10 @@
         "acorn"
       ]
     },
-    "@sveltejs/adapter-node@6.0.6_@sveltejs+kit@3.5.0_@sveltejs+vite-plugin-svelte@7.3.3_svelte@5.60.2_typescript@6.0.3_vite@8.4.1": {
-      "integrity": "sha512-Jlmv6N83kES+Y+dLBq2hU7vPdsNGcCG0uQeEPiNAHZqjMQdV1sXSiU0WMXfuEFJAkOGF9YvafraavMrIXg6qGA==",
+    "@sveltejs/adapter-static@4.0.1_@sveltejs+kit@3.5.0": {
+      "integrity": "sha512-svOU1OcBiJ9Kn1cdxHDmJIsBy1/iQe9STPvUFkO2/iinxPFS7r8fc9TiCaWWUgbrE+7ox6Bt4MURv3RPi7sunQ==",
       "dependencies": [
-        "@sveltejs/adapter-server",
         "@sveltejs/kit"
-      ]
-    },
-    "@sveltejs/adapter-server@0.2.0_vite@8.4.1": {
-      "integrity": "sha512-ybwc7XrrTL5adVYQPoK5y/xiR3MNeRq5koAWfW+yPyi5fPzCFJ/kNDWWgp6JBACB8MV2ET6DhB97q7MMlEL+2A==",
-      "dependencies": [
-        "vite"
       ]
     },
     "@sveltejs/kit@3.5.0_@sveltejs+vite-plugin-svelte@7.3.3_svelte@5.60.2_typescript@6.0.3_vite@8.4.1": {
@@ -1486,7 +1481,7 @@
             "npm:@codemirror/lint@6.9.8",
             "npm:@codemirror/state@6.7.6",
             "npm:@codemirror/view@6.44.2",
-            "npm:@connectrpc/connect-node@2.3.0",
+            "npm:@connectrpc/connect-web@2.3.0",
             "npm:@connectrpc/connect@2.3.0",
             "npm:@fsegurai/codemirror-theme-github-dark@6.5.0",
             "npm:@fsegurai/codemirror-theme-github-light@6.5.0",
@@ -1496,7 +1491,7 @@
             "npm:@lezer/lr@1.4.13",
             "npm:@lucide/svelte@1.88.0",
             "npm:@playwright/test@1.65.2",
-            "npm:@sveltejs/adapter-node@6.0.6",
+            "npm:@sveltejs/adapter-static@4.0.1",
             "npm:@sveltejs/kit@3.5.0",
             "npm:@sveltejs/vite-plugin-svelte@7.3.3",
             "npm:@tailwindcss/vite@4.3.5",

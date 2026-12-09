@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getContainerDetails } from "./actions";
+  import { getTask } from "../../../../../tasks/[id]/actions";
+  import { submitContainerAction } from "./actions/[action]/actions";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount, untrack } from "svelte";
@@ -32,6 +35,7 @@
 
   const messages = getMessages();
   import { actionErrorMessage } from "$lib/capabilities";
+  import { openContainerExec, controllerErrorMessage } from "$lib/api/controller";
   import {
     containerStateTone,
     formatBytes,
@@ -140,41 +144,16 @@
   async function startLogStream() {
     stopLogStream();
     const controller = new AbortController();
-    const decoder = new TextDecoder();
     logStreamController = controller;
     logs = "";
     logsError = "";
     logsState = "connecting";
 
     try {
-      const response = await fetch(
-        `/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(data.containerId)}/logs?tail=${encodeURIComponent(logTail)}`,
-        {
-          signal: controller.signal,
-        },
-      );
-      if (!response.ok || !response.body) {
-        throw new Error(
-          `${$messages.docker.containers.logs.loadFailed}: ${response.status}`,
-        );
-      }
-
-      logsState = "streaming";
-      const reader = response.body.getReader();
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        if (value) {
-          logs += decoder.decode(value, { stream: true });
-        }
-      }
-
-      const trailing = decoder.decode();
-      if (trailing) {
-        logs += trailing;
+      const { streamContainerLogs } = await import("$lib/api/log-stream");
+      for await (const message of streamContainerLogs(data.nodeId, data.containerId, logTail, controller.signal)) {
+        logsState = "streaming";
+        logs += message.content;
       }
       logsState = "completed";
     } catch (error) {
@@ -199,9 +178,7 @@
   }
 
   async function refreshContainerDetails() {
-    const response = await fetch(
-      `/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(data.containerId)}`,
-    );
+    const response = await getContainerDetails(data.nodeId, data.containerId);
     const payload = await response.json();
     if (!response.ok) {
       throw new Error(
@@ -228,7 +205,7 @@
 
     stopActionRefreshHandle = startPolling(
       async () => {
-        const response = await fetch(`/tasks/${encodeURIComponent(taskId)}`);
+        const response = await getTask(taskId);
         const payload = await response.json();
         if (!response.ok) {
           throw new Error(actionErrorMessage(payload, $messages, $messages.error.loadFailed));
@@ -252,13 +229,7 @@
   async function queueContainerAction(action: "start" | "stop" | "restart") {
     actionBusy = action;
     try {
-      const response = await fetch(
-        `/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(data.containerId)}/actions/${action}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-        },
-      );
+      const response = await submitContainerAction(data.nodeId, data.containerId, action);
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(
@@ -322,30 +293,11 @@
       const command = commandText
         ? commandText.split(/\s+/)
         : [];
-      const response = await fetch(
-        `/nodes/${encodeURIComponent(data.nodeId)}/docker/containers/${encodeURIComponent(data.containerId)}/exec`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            command,
-            rows: terminalRows,
-            cols: $terminalColumns,
-          }),
-        },
+      const payload = await openContainerExec(
+        data.nodeId, data.containerId, command, terminalRows, $terminalColumns,
       );
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.docker.containers.terminal.connectionFailed,
-          ),
-        );
-      }
       terminalSessionId = payload.sessionId ?? "";
-      const socket = new WebSocket(payload.websocketUrl);
+      const socket = new WebSocket(payload.websocketPath);
       socket.binaryType = "arraybuffer";
       socket.onopen = () => resizeTerminal(terminalRows, $terminalColumns);
       socket.onmessage = (event) => {
@@ -381,10 +333,11 @@
       };
       terminalSocket = socket;
     } catch (error) {
-      terminalError =
-        error instanceof Error
-          ? error.message
-          : $messages.docker.containers.terminal.connectionFailed;
+      terminalError = actionErrorMessage(
+        { error: controllerErrorMessage(error, "") },
+        $messages,
+        $messages.docker.containers.terminal.connectionFailed,
+      );
     } finally {
       terminalConnecting = false;
     }

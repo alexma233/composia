@@ -17,6 +17,8 @@ weight: 30
 
 Linux 套件和壓縮檔會安裝 Composia 二進位檔與可選的 systemd 單元檔。它們不會為您安裝 Docker、Docker Compose 或 Git。
 
+控制器的官方發行封存檔及以其建立的 DEB 套件內建 Web UI。未使用 `webui` 標籤的原始碼建置不包含 UI。請參閱[嵌入 Web UI](/docs/developer-guide/source-build/#embed-the-web-ui)。
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

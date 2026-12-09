@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { removeImage } from "./[img]/remove/actions";
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
@@ -153,11 +154,7 @@
     removeDialogOpen = false;
 
     try {
-      const response = await fetch(`/nodes/${encodeURIComponent(data.nodeId)}/docker/images/${encodeURIComponent(image.id)}/remove`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force })
-      });
+      const response = await removeImage(data.nodeId, image.id, { force });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(actionErrorMessage(payload, $messages, $messages.docker.images.removeFailed));

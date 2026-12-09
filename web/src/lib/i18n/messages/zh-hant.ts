@@ -19,12 +19,11 @@ export const zhHant = {
     login: {
       pageTitle: "登入 - Composia",
       title: "登入",
-      description: "使用本機 Web 帳號進入 Composia 控制台。",
-      username: "使用者名稱",
-      password: "密碼",
+      apiKey: "API 金鑰",
       submit: "登入",
-      invalidCredentials: "使用者名稱或密碼錯誤。",
-      hashHint: "請將密碼的 Argon2 雜湊放到 WEB_LOGIN_PASSWORD_HASH 中。",
+      invalidCredentials: "無法登入，請檢查 Web API 金鑰。",
+      secureConnectionRequired:
+        "請使用 HTTPS，或透過 localhost 開啟 Composia。",
     },
   },
   preferences: {

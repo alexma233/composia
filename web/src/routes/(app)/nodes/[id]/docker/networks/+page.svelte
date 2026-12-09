@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { removeNetwork } from "./[nid]/remove/actions";
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
@@ -152,9 +153,7 @@
     removeBusyId = network.id;
     removeDialogOpen = false;
     try {
-      const response = await fetch(`/nodes/${encodeURIComponent(data.nodeId)}/docker/networks/${encodeURIComponent(network.id)}/remove`, {
-        method: 'POST'
-      });
+      const response = await removeNetwork(data.nodeId, network.id);
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(actionErrorMessage(payload, $messages, $messages.docker.networks.removeFailed));

@@ -6,6 +6,8 @@ weight: 20
 
 Docker Compose スタックは、公式の [`docker-compose.yaml`](https://forgejo.alexma.top/alexma233/composia/src/branch/main/docker-compose.yaml) からコントローラー、1 つのローカルエージェント、Web UI を実行します。
 
+[独立した Web UI からの移行](/docs/installation/migrate-web/)
+
 ## ファイルのダウンロード
 
 Docker Compose インストールのためにリポジトリ全体をクローンする必要はありません。Compose ファイルと環境テンプレートをダウンロードします:
@@ -57,6 +59,7 @@ controller:
     - name: "web"
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       enabled: true
+      web_login: true
   nodes:
     - id: "main"
       display_name: "Main"
@@ -70,19 +73,7 @@ agent:
   state_dir: "/data/state-agent"
 ```
 
-`.env` の `WEB_CONTROLLER_ACCESS_TOKEN` を `controller.access_tokens[0].token` と同じ値に設定します。
-
-## Web パスワード
-
-`WEB_LOGIN_PASSWORD_HASH` には Argon2id PHC ハッシュが必要です。貼り付け可能な `.env` エントリーを以下で生成します：
-
-{{< argon2-generator >}}
-
-`WEB_SESSION_SECRET` は暗号論的に安全な乱数生成器で生成します。例:
-
-```bash
-openssl rand -hex 32
-```
+`openssl rand -hex 32` で専用 API キーを生成し、`web_login: true` のエントリーの `token` に設定します。
 
 ## 起動
 
@@ -91,18 +82,17 @@ docker compose up -d
 docker compose ps
 ```
 
-`http://localhost:3000` で Web UI を開きます。
+コントローラーホストで `http://localhost:7001` を開き、Web API キーでサインインします。リモートアクセスには HTTPS リバースプロキシを使用します。
 
 ## ロール分割
 
 Compose ファイルはロールごとにセクション分けされています:
 
 - **コントローラースタック**: `init-repo-controller`、`init-perms-controller`、`controller`。
-- **Web UI**: `web`。
 - **共有初期化**: `init-config-perms`。
 - **エージェントスタック**: `init-perms-agent`、`agent`。
 
-オールインワンデプロイ以外の場合は、トポロジに合わせてこれらのセクションを明示的に分割します。コントローラーと Web は一緒にまたは別々に実行できます。各エージェントノードはエージェントスタックと独自の Docker ソケットアクセスを保持します。
+`docker compose up -d controller` で Web UI を含むコントローラーを起動し、各 Docker ノードで `docker compose up -d agent` を実行します。各エージェントには Docker ソケットへのアクセスが必要です。
 
 ## イメージ
 
@@ -113,7 +103,6 @@ Compose ファイルはロールごとにセクション分けされています
 | CLI | `forgejo.alexma.top/alexma233/composia-cli` | `ghcr.io/alexma233/composia-cli` | `alexma233/composia-cli` |
 | コントローラー | `forgejo.alexma.top/alexma233/composia-controller` | `ghcr.io/alexma233/composia-controller` | `alexma233/composia-controller` |
 | エージェント | `forgejo.alexma.top/alexma233/composia-agent` | `ghcr.io/alexma233/composia-agent` | `alexma233/composia-agent` |
-| Web | `forgejo.alexma.top/alexma233/composia-web` | `ghcr.io/alexma233/composia-web` | `alexma233/composia-web` |
 
 Canary イメージは Forgejo と GHCR にのみ公開されています。
 
@@ -121,4 +110,4 @@ Canary イメージは Forgejo と GHCR にのみ公開されています。
 
 - コントローラーが起動できない: `config.yaml` が `COMPOSIA_CONFIG_DIR` 以下に存在し、必要なコントローラーパスが存在するか作成可能であることを確認します。
 - エージェントが Docker を使用できない: `DOCKER_SOCK_GID` がホストの `/var/run/docker.sock` と一致することを確認します。
-- Web がコントローラーに到達できない: `WEB_CONTROLLER_ADDR` は Web サーバーコンテナ用で、`WEB_BROWSER_CONTROLLER_ADDR` はブラウザ用です。
+- Web サインインが失敗する場合は、`web_login: true`、HTTPS、公開 `Host` ヘッダーを確認してください。

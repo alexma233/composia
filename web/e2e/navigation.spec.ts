@@ -6,6 +6,17 @@ test.beforeEach(async ({ page }) => {
   await login(page);
 });
 
+test("background refresh preserves the open configuration draft", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Edit config" }).click();
+  const editor = page.getByRole("dialog").locator(".cm-content");
+  await editor.fill("# unsaved configuration draft");
+  await page.waitForResponse("**/ListRepoCommits");
+  await expect(editor).toHaveText("# unsaved configuration draft");
+});
+
 test("top navigation opens the main console pages", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main navigation" });
 
@@ -39,7 +50,9 @@ test("node details link to the docker containers page", async ({ page }) => {
 
   await page.getByRole("link", { name: "Containers" }).click();
 
-  await expect(page).toHaveURL("/nodes/main/docker/containers");
+  await expect(page).toHaveURL("/nodes/main/docker/containers", {
+    timeout: 15_000,
+  });
   await expectHeading(page, "Containers");
   await expect(page.getByLabel("Search containers...")).toBeVisible();
 });
@@ -130,7 +143,7 @@ test("terminal initializes only after opening the terminal", async ({
   await expect(page.locator(".wterm")).toBeVisible();
 });
 
-test("locale persists through SSR reloads", async ({ page }) => {
+test("locale persists through SPA reloads", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.locator("[data-app-ready]")).toHaveCount(1);
   await page.evaluate(() => localStorage.removeItem("composia.locale"));

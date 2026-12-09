@@ -17,6 +17,8 @@ Container-Images enthalten diese Werkzeuge bereits. Nicht-Container-Installation
 
 Linux-Pakete und -Archive installieren Composia-Binärdateien und optionale systemd-Unit-Dateien. Sie installieren Docker, Docker Compose oder Git nicht für dich.
 
+Controller-Release-Archive und darauf basierende DEB-Pakete enthalten die Web-UI. Builds ohne das Tag `webui` sind headless. Siehe [Web-UI einbetten](/docs/developer-guide/source-build/#embed-the-web-ui).
+
 {{< tabs >}}
 
 {{< tab name="APT" >}}

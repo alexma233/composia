@@ -5,7 +5,7 @@
 
   const messages = getMessages();
   import { formatTimestamp, runtimeStatusLabel, runtimeStatusTone } from '$lib/presenters';
-  import type { ServiceWorkspaceSummary } from '$lib/server/controller';
+  import type { ServiceWorkspaceSummary } from '$lib/api/controller';
   interface Props {
     service: ServiceWorkspaceSummary;
   }

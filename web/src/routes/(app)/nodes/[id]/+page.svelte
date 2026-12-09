@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invalidate } from "$app/navigation";
-  import type { PageData, ActionData } from "./$types";
-  import { enhance } from "$app/forms";
+  import type { PageData } from "./$types";
+  import { nodeActions } from "./actions";
   import { onMount } from "svelte";
 
   import {
@@ -58,7 +58,6 @@
   } from "$lib/components/ui/table";
   interface Props {
     data: PageData;
-    form: ActionData;
   }
 
   type PruneTarget =
@@ -71,13 +70,13 @@
     | "system_all"
     | "system_all_volumes";
 
-  let { data, form }: Props = $props();
+  let { data }: Props = $props();
+  let form = $state<{ success: boolean; error?: string; errorCode?: string } | null>(null);
+  let actionPending = $state(false);
   let imagePruneTarget = $state<"images_all" | "images">("images_all");
   let systemPruneTarget = $state<"system_all_volumes" | "system_all" | "all">(
     "system_all_volumes",
   );
-  let pruneForm = $state<HTMLFormElement | null>(null);
-  let pruneTargetInput = $state<PruneTarget>("images_all");
   let pruneDialogOpen = $state(false);
   let pendingPruneTarget = $state<PruneTarget | null>(null);
   let caddySyncCapability = $derived(
@@ -143,9 +142,16 @@
     );
   }
 
-  function submitPrune(target: PruneTarget) {
-    pruneTargetInput = target;
-    pruneForm?.requestSubmit();
+  async function runAction(action: keyof typeof nodeActions, target = "all") {
+    if (!data.node || actionPending) return;
+    actionPending = true;
+    form = null;
+    try {
+      form = await nodeActions[action](data.node.nodeId, target);
+      if (form.success) await invalidate("app:node-detail");
+    } finally {
+      actionPending = false;
+    }
   }
 
   function requestPrune(target: PruneTarget) {
@@ -154,7 +160,7 @@
       pruneDialogOpen = true;
       return;
     }
-    submitPrune(target);
+    void runAction("prune", target);
   }
 
   function confirmPrune() {
@@ -162,7 +168,7 @@
       return;
     }
     pruneDialogOpen = false;
-    submitPrune(pendingPruneTarget);
+    void runAction("prune", pendingPruneTarget);
     pendingPruneTarget = null;
   }
 
@@ -325,42 +331,26 @@
               </Alert>
             {/if}
 
-            <form
-              bind:this={pruneForm}
-              method="POST"
-              action="?/prune"
-              use:enhance
-              class="hidden"
-            >
-              <input
-                type="hidden"
-                name="target"
-                bind:value={pruneTargetInput}
-              />
-            </form>
-
             {#if data.node?.isOnline}
               <div class="flex flex-wrap gap-2">
-                <form method="POST" action="?/syncCaddyFiles" use:enhance>
-                  <DisabledReasonButton
-                    reason={caddySyncReason}
-                    variant="outline"
-                    size="sm"
-                    type="submit"
-                    disabled={!caddySyncCapability.enabled}
-                    >{$messages.nodes.docker.rebuildCaddy}</DisabledReasonButton
-                  >
-                </form>
-                <form method="POST" action="?/reloadCaddy" use:enhance>
-                  <DisabledReasonButton
-                    reason={caddyReloadReason}
-                    variant="outline"
-                    size="sm"
-                    type="submit"
-                    disabled={!caddyReloadCapability.enabled}
-                    >{$messages.nodes.docker.reloadCaddy}</DisabledReasonButton
-                  >
-                </form>
+                <DisabledReasonButton
+                  reason={caddySyncReason}
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onclick={() => runAction("syncCaddyFiles")}
+                  disabled={actionPending || !caddySyncCapability.enabled}
+                  >{$messages.nodes.docker.rebuildCaddy}</DisabledReasonButton
+                >
+                <DisabledReasonButton
+                  reason={caddyReloadReason}
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onclick={() => runAction("reloadCaddy")}
+                  disabled={actionPending || !caddyReloadCapability.enabled}
+                  >{$messages.nodes.docker.reloadCaddy}</DisabledReasonButton
+                >
                 <Button
                   variant="outline"
                   size="sm"

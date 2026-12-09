@@ -5,7 +5,7 @@
 
   const messages = getMessages();
   import { formatTimestamp, taskStatusLabel, taskStatusTone } from '$lib/presenters';
-  import type { BackupSummary } from '$lib/server/controller';
+  import type { BackupSummary } from '$lib/api/controller';
   interface Props {
     backup: BackupSummary;
   }

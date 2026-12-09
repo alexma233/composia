@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 40
 ---
 
-此頁面涵蓋安裝層級的設定：控制器設定、代理設定、Web 環境變數與 age 金鑰設定。
+此頁面涵蓋安裝層級的設定：控制器設定、代理設定、Web 存取與 age 金鑰設定。
 
 服務定義位於 `composia-meta.yaml` 中。請參見[服務指南](/docs/guide/service/)了解該檔案。
 
@@ -52,6 +52,7 @@ controller:
       token: "REPLACE_WITH_WEB_ACCESS_TOKEN"
       token_file: ""
       enabled: true
+      web_login: true
       comment: "Web UI 存取權杖"
 
   nodes:
@@ -305,6 +306,7 @@ secrets:
 | `token` | `string` | 是* | 權杖值。 |
 | `token_file` | `string` | 否 | 從檔案讀取權杖。 |
 | `enabled` | `bool` | 否 | 不移除權杖而停用它。 |
+| `web_login` | `bool` | 否 | 允許使用這個金鑰登入 Web UI。預設為 `false`。請使用專用金鑰。 |
 | `comment` | `string` | 否 | 管理備註。 |
 
 存取權杖不得與節點權杖或其他存取權杖重複。
@@ -450,22 +452,13 @@ secrets:
 |-----|------|-------------|
 | `generated_dir` | `string` | 產生的 Caddy 設定目錄。預設為 `<state_dir>/caddy/generated`。 |
 
-## Web 環境變數
+## Web 存取
 
-Web 伺服器讀取環境變數。在 Docker Compose 中，這些透過 `.env` 設定。
+控制器在 API 的同一連接埠提供 Web UI。在 `controller.access_tokens` 中加入 `web_login: true` 的專用金鑰以登入。CLI 和自動化繼續使用各自的 Bearer 權杖。工作階段有效期為 24 小時，控制器程序重新啟動後需再次登入。
 
-| 變數 | 必要 | 說明 |
-|----------|----------|-------------|
-| `WEB_CONTROLLER_ADDR` | 是 | 從 Web 伺服器處理程序看到的控制器位址。在 Docker Compose 中：`http://controller:7001`。 |
-| `WEB_BROWSER_CONTROLLER_ADDR` | 是 | 從瀏覽器看到的控制器位址。 |
-| `WEB_CONTROLLER_ACCESS_TOKEN` | 是 | 控制器存取權杖。必須與 `controller.access_tokens[].token` 匹配。 |
-| `WEB_CONTROLLER_HEADERS` | 否 | Web 伺服器呼叫控制器時發送的額外標頭的 JSON 物件。 |
-| `WEB_LOGIN_USERNAME` | 是 | Web 登入使用者名稱。 |
-| `WEB_LOGIN_PASSWORD_HASH` | 是 | Argon2 密碼雜湊。 |
-| `WEB_SESSION_SECRET` | 是 | 隨機的會話簽名密鑰。 |
-| `ORIGIN` | 取決於部署 | Web 伺服器的公開來源。 |
-| `HOST` | 否 | 主機繫結位址。 |
-| `PORT` | 否 | Web 伺服器連接埠。 |
+明文 HTTP 僅支援迴路存取（`http://localhost:7001`）。遠端存取請使用 HTTPS 反向代理，保留公開的 `Host` 和瀏覽器的 `Origin`，並轉送 WebSocket 和串流回應。無需獨立的 Web 環境變數。
+
+[從獨立 Web UI 遷移](/docs/installation/migrate-web/)
 
 ## 內聯值與 `_file` 值
 

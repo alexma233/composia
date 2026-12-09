@@ -125,7 +125,6 @@ main_agent_token=$(read_first_line "$DEV_DIR/main-agent-token.txt")
 copy_if_missing "$DEV_DIR/.env.example" "$DEV_DIR/.env"
 replace_placeholder "$DEV_DIR/.env" "DEV_BUN_CACHE_DIR" "DEV_DENO_CACHE_DIR"
 replace_placeholder "$DEV_DIR/.env" "./.bun-cache-user" "./.deno-cache-user"
-replace_placeholder "$DEV_DIR/.env" "$CONTROLLER_TOKEN_PLACEHOLDER" "$controller_token"
 
 copy_if_missing "$DEV_DIR/config.controller.container.yaml.example" "$DEV_DIR/config.controller.container.yaml"
 migrate_container_config "$DEV_DIR/config.controller.container.yaml"

@@ -41,7 +41,7 @@
   }: Props = $props();
 
   function materialIconUrl(iconName: string) {
-    return `/material-icons/${encodeURIComponent(iconName)}`;
+    return `/material-icons/${encodeURIComponent(iconName)}.svg`;
   }
 
   function nodeIconName(node: ServiceFileNode, expanded = false) {

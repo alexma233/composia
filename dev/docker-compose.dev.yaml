@@ -72,8 +72,8 @@ services:
         condition: service_started
     working_dir: /workspace
     command: deno install && deno task web:dev -- --host 0.0.0.0 --port 5173
-    env_file:
-      - ./.env
+    environment:
+      COMPOSIA_DEV_CONTROLLER_ADDR: http://controller-dev:7001
     ports:
       - "5173:5173"
     volumes:
