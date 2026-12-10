@@ -45,21 +45,21 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
     url.searchParams.getAll("excludeDataName"),
   );
 
+  const filters = {
+    status,
+    excludeStatus,
+    serviceName,
+    excludeServiceName,
+    nodeId,
+    excludeNodeId,
+    dataName,
+    excludeDataName,
+  };
+
   const content = Promise.all([
     loadServices(1, 200),
     loadNodes(),
-    loadBackups(page, 20, {
-      status: status.length ? status : undefined,
-      serviceName: serviceName.length ? serviceName : undefined,
-      nodeId: nodeId.length ? nodeId : undefined,
-      dataName: dataName.length ? dataName : undefined,
-      excludeStatus: excludeStatus.length ? excludeStatus : undefined,
-      excludeServiceName: excludeServiceName.length
-        ? excludeServiceName
-        : undefined,
-      excludeNodeId: excludeNodeId.length ? excludeNodeId : undefined,
-      excludeDataName: excludeDataName.length ? excludeDataName : undefined,
-    }),
+    loadBackups(page, 20, filters),
   ])
     .then(([servicesResult, nodes, result]) => ({
       ready: true,
@@ -69,14 +69,7 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
       backups: result.items,
       totalCount: result.totalCount,
       page,
-      status,
-      serviceName,
-      nodeId,
-      dataName,
-      excludeStatus,
-      excludeServiceName,
-      excludeNodeId,
-      excludeDataName,
+      filters,
     }))
     .catch((error: unknown) => ({
       ready: true,
@@ -86,14 +79,7 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
       backups: [],
       totalCount: 0,
       page: 1,
-      status,
-      serviceName,
-      nodeId,
-      dataName,
-      excludeStatus,
-      excludeServiceName,
-      excludeNodeId,
-      excludeDataName,
+      filters,
     }));
 
   return loadPageContent(route.id, content);

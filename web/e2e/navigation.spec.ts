@@ -85,6 +85,33 @@ test("mobile navigation keeps every destination reachable", async ({
     .toBe(true);
 });
 
+test("a long account name does not push navigation off screen", async ({
+  page,
+}) => {
+  const name = "release-automation-europe@example.test".repeat(3);
+  await page.route("**/api/controller/session", (route) =>
+    route.fulfill({ json: { name } }),
+  );
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Main navigation" }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: "Tasks" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(
+    page.getByRole("link", { name: "Composia", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Log out" })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test("interactive controls hydrate without nested targets", async ({
   page,
 }) => {

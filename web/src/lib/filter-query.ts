@@ -1,4 +1,3 @@
-import { dequal } from "dequal";
 import * as v from "valibot";
 
 const pageSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
@@ -33,22 +32,6 @@ export function buildFilterPageUrl(
   page: number,
   filters: QueryFilterValues,
 ): string {
-  const params = buildFilterSearchParams(page, filters);
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
-}
-
-export function filterQuerySignature(
-  page: number,
-  filters: QueryFilterValues,
-): string {
-  return buildFilterSearchParams(page, filters).toString();
-}
-
-function buildFilterSearchParams(
-  page: number,
-  filters: QueryFilterValues,
-): URLSearchParams {
   const params = new URLSearchParams();
   if (page > 1) {
     params.set("page", page.toString());
@@ -60,12 +43,6 @@ function buildFilterSearchParams(
     }
   }
 
-  return params;
-}
-
-export function filterValuesEqual(
-  left: readonly unknown[],
-  right: readonly unknown[],
-): boolean {
-  return dequal(left, right);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }

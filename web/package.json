@@ -60,7 +60,6 @@
     "@wterm/dom": "0.6.1",
     "ajv": "8.20.0",
     "codemirror": "6.0.2",
-    "dequal": "2.0.3",
     "envfile": "7.1.0",
     "svelte-sonner": "1.2.3",
     "valibot": "1.6.0",

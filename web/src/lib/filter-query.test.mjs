@@ -1,14 +1,15 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
 
-import { filterQuerySignature } from "./filter-query.ts";
+import { buildFilterPageUrl } from "./filter-query.ts";
 
-Deno.test("filter query signatures change only when URL filters change", () => {
+Deno.test("pagination preserves filters and omits the default page", () => {
+  assertEquals(buildFilterPageUrl("/tasks", 1, {}), "/tasks");
   assertEquals(
-    filterQuerySignature(1, { status: ["running"], nodeId: ["n1"] }),
-    "status=running&nodeId=n1",
+    buildFilterPageUrl("/tasks", 1, { status: ["running"], nodeId: ["n1"] }),
+    "/tasks?status=running&nodeId=n1",
   );
   assertEquals(
-    filterQuerySignature(2, { status: ["running"], nodeId: ["n1"] }),
-    "page=2&status=running&nodeId=n1",
+    buildFilterPageUrl("/tasks", 2, { status: ["running"], nodeId: ["n1"] }),
+    "/tasks?page=2&status=running&nodeId=n1",
   );
 });

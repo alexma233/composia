@@ -41,26 +41,25 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
   const excludeNodeId = parseTextFilterValues(
     url.searchParams.getAll("excludeNodeId"),
   );
-  const rawExcludeType = parseTextFilterValues(
+  const excludeType = parseTextFilterValues(
     url.searchParams.getAll("excludeType"),
   );
-  const excludeType = rawExcludeType;
+
+  const filters = {
+    status,
+    excludeStatus,
+    serviceName,
+    excludeServiceName,
+    nodeId,
+    excludeNodeId,
+    type,
+    excludeType,
+  };
 
   const content = Promise.all([
     loadServices(1, 200),
     loadNodes(),
-    loadTasks(page, 20, {
-      status: status.length ? status : undefined,
-      serviceName: serviceName.length ? serviceName : undefined,
-      nodeId: nodeId.length ? nodeId : undefined,
-      type: type.length ? type : undefined,
-      excludeStatus: excludeStatus.length ? excludeStatus : undefined,
-      excludeServiceName: excludeServiceName.length
-        ? excludeServiceName
-        : undefined,
-      excludeNodeId: excludeNodeId.length ? excludeNodeId : undefined,
-      excludeType: excludeType.length ? excludeType : undefined,
-    }),
+    loadTasks(page, 20, filters),
   ])
     .then(([servicesResult, nodes, result]) => ({
       ready: true,
@@ -70,14 +69,7 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
       tasks: result.items,
       totalCount: result.totalCount,
       page,
-      status,
-      serviceName,
-      nodeId,
-      type,
-      excludeStatus,
-      excludeServiceName,
-      excludeNodeId,
-      excludeType,
+      filters,
     }))
     .catch((error: unknown) => ({
       ready: true,
@@ -87,14 +79,7 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
       tasks: [],
       totalCount: 0,
       page: 1,
-      status,
-      serviceName,
-      nodeId,
-      type,
-      excludeStatus,
-      excludeServiceName,
-      excludeNodeId,
-      excludeType,
+      filters,
     }));
 
   return loadPageContent(route.id, content);

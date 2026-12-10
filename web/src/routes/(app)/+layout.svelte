@@ -110,7 +110,7 @@
       <div class="flex items-center gap-3">
         <a
           href="/"
-          class="flex min-w-0 items-center gap-2 text-xl font-semibold tracking-tight text-primary sm:text-2xl"
+          class="flex shrink-0 items-center gap-2 text-xl font-semibold tracking-tight text-primary sm:text-2xl"
         >
           <img
             src="/favicon.svg"
@@ -123,7 +123,7 @@
         </a>
 
         <nav
-          class="ml-2 hidden shrink-0 gap-2 text-sm whitespace-nowrap md:flex"
+          class="ml-2 hidden shrink-0 gap-2 text-sm whitespace-nowrap lg:flex"
           aria-label={$messages.nav.navLabel}
         >
           {#each visibleLinks as link}
@@ -144,8 +144,8 @@
           {/each}
         </nav>
 
-        <div class="ml-auto hidden min-w-0 shrink-0 items-center gap-3 md:flex">
-          <span class="text-sm text-muted-foreground">{data.user.name}</span>
+        <div class="ml-auto hidden min-w-0 items-center gap-3 lg:flex">
+          <span class="truncate text-sm text-muted-foreground" title={data.user.name}>{data.user.name}</span>
           <button type="button" onclick={logout} class="nav-pill nav-pill-inactive">
             {$messages.nav.logout}
           </button>
@@ -159,7 +159,7 @@
                 type="button"
                 variant="outline"
                 size="icon"
-                class="ml-auto md:hidden"
+                class="ml-auto lg:hidden"
                 aria-label={$messages.nav.navLabel}
               >
                 <Menu class="size-4" aria-hidden="true" />

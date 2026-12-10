@@ -10,7 +10,6 @@
   import { beforeNavigate, goto } from "$app/navigation";
   import { onMount } from "svelte";
   import {
-    Check,
     ChevronDown,
     ChevronsUpDown,
     Columns2,
@@ -1499,6 +1498,7 @@
                       <Command.Group>
                         {#each serviceOptions as service (service.value)}
                           <Command.Item
+                            aria-checked={service.value === workspace?.folder}
                             value={`${service.label} ${service.secondary}`}
                             onSelect={() => {
                               void selectService(service.value);
@@ -1512,13 +1512,6 @@
                                 {service.secondary}
                               </div>
                             </div>
-                            <Check
-                              class={cn(
-                                "ml-auto size-4",
-                                service.value !== workspace?.folder &&
-                                  "text-transparent",
-                              )}
-                            />
                           </Command.Item>
                         {/each}
                       </Command.Group>

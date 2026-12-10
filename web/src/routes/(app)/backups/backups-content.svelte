@@ -4,7 +4,7 @@
   import { page } from "$app/state";
   import { buttonVariants } from "$lib/components/ui/button";
   import { onMount, tick } from "svelte";
-  import { Check, ChevronsUpDown, Filter } from "@lucide/svelte";
+  import { ChevronsUpDown, Filter } from "@lucide/svelte";
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
@@ -43,12 +43,7 @@
   } from "$lib/components/ui/table";
   import { hasActiveOperations, startPolling } from "$lib/refresh";
   import { taskStatusLabel } from "$lib/presenters";
-  import { cn } from "$lib/utils";
-  import {
-    buildFilterPageUrl,
-    filterQuerySignature,
-    filterValuesEqual,
-  } from "$lib/filter-query";
+  import { buildFilterPageUrl } from "$lib/filter-query";
   import BackupRow from "$lib/components/app/backup-row.svelte";
   interface Props {
     data: Awaited<PageData["content"]>;
@@ -87,7 +82,6 @@
     data.totalCount > 0 ? Math.ceil(data.totalCount / pageSize) : 0,
   );
   let currentPath = $derived(page.url.pathname);
-  let currentPage = $state(1);
   let currentStatuses = $state<BackupStatusFilter[]>([]);
   let excludedStatuses = $state<BackupStatusFilter[]>([]);
   let currentServiceNames = $state<string[]>([]);
@@ -111,14 +105,13 @@
   let serviceTriggerRef = $state<HTMLButtonElement | null>(null);
   let nodeTriggerRef = $state<HTMLButtonElement | null>(null);
   let dataTriggerRef = $state<HTMLButtonElement | null>(null);
-  let appliedDataFilterSignature = $state("");
 
   const activeFilterCount = $derived(
     [
-      currentStatuses.length > 0 || excludedStatuses.length > 0,
-      currentServiceNames.length > 0 || excludedServiceNames.length > 0,
-      currentNodeIds.length > 0 || excludedNodeIds.length > 0,
-      currentDataNames.length > 0 || excludedDataNames.length > 0,
+      data.filters.status.length || data.filters.excludeStatus.length,
+      data.filters.serviceName.length || data.filters.excludeServiceName.length,
+      data.filters.nodeId.length || data.filters.excludeNodeId.length,
+      data.filters.dataName.length || data.filters.excludeDataName.length,
     ].filter(Boolean).length,
   );
 
@@ -187,23 +180,17 @@
       : $messages.backups.noBackupsForFilter,
   );
 
-  $effect(() => {
-    const nextSignature = dataFilterSignature();
-    if (nextSignature === appliedDataFilterSignature) {
-      return;
-    }
-
-    appliedDataFilterSignature = nextSignature;
-    currentPage = data.page;
-    currentStatuses = [...data.status] as BackupStatusFilter[];
-    excludedStatuses = [...data.excludeStatus] as BackupStatusFilter[];
-    currentServiceNames = [...data.serviceName];
-    excludedServiceNames = [...data.excludeServiceName];
-    currentNodeIds = [...data.nodeId];
-    excludedNodeIds = [...data.excludeNodeId];
-    currentDataNames = [...data.dataName];
-    excludedDataNames = [...data.excludeDataName];
-  });
+  function prepareFilters(open: boolean) {
+    if (!open) return;
+    currentStatuses = [...data.filters.status] as BackupStatusFilter[];
+    excludedStatuses = [...data.filters.excludeStatus] as BackupStatusFilter[];
+    currentServiceNames = [...data.filters.serviceName];
+    excludedServiceNames = [...data.filters.excludeServiceName];
+    currentNodeIds = [...data.filters.nodeId];
+    excludedNodeIds = [...data.filters.excludeNodeId];
+    currentDataNames = [...data.filters.dataName];
+    excludedDataNames = [...data.filters.excludeDataName];
+  }
 
   onMount(() =>
     startPolling(() => invalidate("app:backups"), {
@@ -423,95 +410,24 @@
       : $messages.tasks.filters.exclude;
   }
 
-  function dataFilterSignature(): string {
-    return filterQuerySignature(data.page, {
-      status: data.status,
-      excludeStatus: data.excludeStatus,
-      serviceName: data.serviceName,
-      excludeServiceName: data.excludeServiceName,
-      nodeId: data.nodeId,
-      excludeNodeId: data.excludeNodeId,
-      dataName: data.dataName,
-      excludeDataName: data.excludeDataName,
-    });
-  }
-
-  function pageUrl(
-    page: number,
-    statuses: string[],
-    excludeStatuses: string[],
-    serviceNames: string[],
-    excludeServiceNames: string[],
-    nodeIds: string[],
-    excludeNodeIds: string[],
-    dataNames: string[],
-    excludeDataNames: string[],
-  ): string {
-    return buildFilterPageUrl(currentPath, page, {
-      status: statuses,
-      excludeStatus: excludeStatuses,
-      serviceName: serviceNames,
-      excludeServiceName: excludeServiceNames,
-      nodeId: nodeIds,
-      excludeNodeId: excludeNodeIds,
-      dataName: dataNames,
-      excludeDataName: excludeDataNames,
-    });
-  }
-
-  function currentFilterUrl(page: number): string {
-    return pageUrl(
-      page,
-      currentStatuses,
-      excludedStatuses,
-      currentServiceNames,
-      excludedServiceNames,
-      currentNodeIds,
-      excludedNodeIds,
-      currentDataNames,
-      excludedDataNames,
-    );
-  }
-
   function applyFilters() {
-    currentPage = 1;
     filterOpen = false;
-    void goto(currentFilterUrl(1));
+    void goto(buildFilterPageUrl(currentPath, 1, {
+      status: currentStatuses,
+      excludeStatus: excludedStatuses,
+      serviceName: currentServiceNames,
+      excludeServiceName: excludedServiceNames,
+      nodeId: currentNodeIds,
+      excludeNodeId: excludedNodeIds,
+      dataName: currentDataNames,
+      excludeDataName: excludedDataNames,
+    }));
   }
 
   function resetFilters() {
-    currentStatuses = [];
-    excludedStatuses = [];
-    currentServiceNames = [];
-    excludedServiceNames = [];
-    currentNodeIds = [];
-    excludedNodeIds = [];
-    currentDataNames = [];
-    excludedDataNames = [];
-    currentPage = 1;
     filterOpen = false;
     void goto(currentPath);
   }
-
-  $effect(() => {
-    if (
-      currentPage === data.page &&
-      filterValuesEqual(currentStatuses, data.status) &&
-      filterValuesEqual(excludedStatuses, data.excludeStatus) &&
-      filterValuesEqual(currentServiceNames, data.serviceName) &&
-      filterValuesEqual(excludedServiceNames, data.excludeServiceName) &&
-      filterValuesEqual(currentNodeIds, data.nodeId) &&
-      filterValuesEqual(excludedNodeIds, data.excludeNodeId) &&
-      filterValuesEqual(currentDataNames, data.dataName) &&
-      filterValuesEqual(excludedDataNames, data.excludeDataName)
-    ) {
-      return;
-    }
-
-    if (currentPage !== data.page) {
-      void goto(currentFilterUrl(currentPage));
-    }
-  });
 </script>
 
 <div class="page-shell">
@@ -524,7 +440,7 @@
           >
         </div>
         <div class="flex items-center gap-2">
-          <Popover.Root bind:open={filterOpen}>
+          <Popover.Root bind:open={filterOpen} onOpenChange={prepareFilters}>
             <Popover.Trigger class="inline-flex">
               {#snippet child({ props })}
                 <Button
@@ -546,6 +462,7 @@
               class="w-[min(92vw,52rem)] p-4"
               align="end"
               sideOffset={8}
+              aria-label={$messages.common.filter}
             >
               <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <div class="space-y-2">
@@ -601,6 +518,7 @@
                           >
                           <Command.Group>
                             <Command.Item
+                              aria-checked={!hasModeValues("status", statusMode)}
                               value="__all__"
                               onSelect={() => {
                                 clearModeValues("status", statusMode);
@@ -612,17 +530,12 @@
                                   ? $messages.tasks.filters.clearIncluded
                                   : $messages.tasks.filters.clearExcluded}</span
                               >
-                              <Check
-                                class={cn(
-                                  "ml-auto size-4",
-                                  hasModeValues("status", statusMode) &&
-                                    "text-transparent",
-                                )}
-                              />
                             </Command.Item>
                             {#each statusOptions as status}
                               <Command.Item
+                                aria-checked={isSelected("status", statusMode, status)}
                                 value={status}
+                                keywords={[statusLabel(status)]}
                                 onSelect={() => {
                                   toggleFilterSelection(
                                     "status",
@@ -632,13 +545,6 @@
                                 }}
                               >
                                 <span>{statusLabel(status)}</span>
-                                <Check
-                                  class={cn(
-                                    "ml-auto size-4",
-                                    !isSelected("status", statusMode, status) &&
-                                      "text-transparent",
-                                  )}
-                                />
                               </Command.Item>
                             {/each}
                           </Command.Group>
@@ -701,6 +607,7 @@
                           >
                           <Command.Group>
                             <Command.Item
+                              aria-checked={!hasModeValues("service", serviceMode)}
                               value="__all__"
                               onSelect={() => {
                                 clearModeValues("service", serviceMode);
@@ -712,16 +619,10 @@
                                   ? $messages.tasks.filters.clearIncluded
                                   : $messages.tasks.filters.clearExcluded}</span
                               >
-                              <Check
-                                class={cn(
-                                  "ml-auto size-4",
-                                  hasModeValues("service", serviceMode) &&
-                                    "text-transparent",
-                                )}
-                              />
                             </Command.Item>
                             {#each serviceOptions as service (service.value)}
                               <Command.Item
+                                aria-checked={isSelected("service", serviceMode, service.value)}
                                 value={service.value}
                                 onSelect={() => {
                                   toggleFilterSelection(
@@ -732,16 +633,6 @@
                                 }}
                               >
                                 <span class="truncate">{service.label}</span>
-                                <Check
-                                  class={cn(
-                                    "ml-auto size-4",
-                                    !isSelected(
-                                      "service",
-                                      serviceMode,
-                                      service.value,
-                                    ) && "text-transparent",
-                                  )}
-                                />
                               </Command.Item>
                             {/each}
                           </Command.Group>
@@ -800,6 +691,7 @@
                           >
                           <Command.Group>
                             <Command.Item
+                              aria-checked={!hasModeValues("node", nodeMode)}
                               value="__all__"
                               onSelect={() => {
                                 clearModeValues("node", nodeMode);
@@ -811,16 +703,10 @@
                                   ? $messages.tasks.filters.clearIncluded
                                   : $messages.tasks.filters.clearExcluded}</span
                               >
-                              <Check
-                                class={cn(
-                                  "ml-auto size-4",
-                                  hasModeValues("node", nodeMode) &&
-                                    "text-transparent",
-                                )}
-                              />
                             </Command.Item>
                             {#each nodeOptions as node (node.value)}
                               <Command.Item
+                                aria-checked={isSelected("node", nodeMode, node.value)}
                                 value={`${node.label} ${node.secondary ?? ""}`}
                                 onSelect={() => {
                                   toggleFilterSelection(
@@ -840,13 +726,6 @@
                                     </div>
                                   {/if}
                                 </div>
-                                <Check
-                                  class={cn(
-                                    "ml-auto size-4",
-                                    !isSelected("node", nodeMode, node.value) &&
-                                      "text-transparent",
-                                  )}
-                                />
                               </Command.Item>
                             {/each}
                           </Command.Group>
@@ -905,6 +784,7 @@
                           >
                           <Command.Group>
                             <Command.Item
+                              aria-checked={!hasModeValues("data", dataMode)}
                               value="__all__"
                               onSelect={() => {
                                 clearModeValues("data", dataMode);
@@ -916,16 +796,10 @@
                                   ? $messages.tasks.filters.clearIncluded
                                   : $messages.tasks.filters.clearExcluded}</span
                               >
-                              <Check
-                                class={cn(
-                                  "ml-auto size-4",
-                                  hasModeValues("data", dataMode) &&
-                                    "text-transparent",
-                                )}
-                              />
                             </Command.Item>
                             {#each dataOptions as dataName (dataName.value)}
                               <Command.Item
+                                aria-checked={isSelected("data", dataMode, dataName.value)}
                                 value={dataName.value}
                                 onSelect={() => {
                                   toggleFilterSelection(
@@ -936,16 +810,6 @@
                                 }}
                               >
                                 <span class="truncate">{dataName.label}</span>
-                                <Check
-                                  class={cn(
-                                    "ml-auto size-4",
-                                    !isSelected(
-                                      "data",
-                                      dataMode,
-                                      dataName.value,
-                                    ) && "text-transparent",
-                                  )}
-                                />
                               </Command.Item>
                             {/each}
                           </Command.Group>
@@ -1002,7 +866,12 @@
           </TableBody>
         </Table>
       {:else}
-        <div class="empty-state">{emptyMessage}</div>
+        <div class="empty-state">
+          {emptyMessage}
+          {#if activeFilterCount}
+            <Button variant="link" size="sm" onclick={resetFilters}>{$messages.common.reset}</Button>
+          {/if}
+        </div>
       {/if}
 
       {#if totalPages > 1}
@@ -1010,7 +879,8 @@
           <Pagination
             count={data.totalCount}
             perPage={pageSize}
-            bind:page={currentPage}
+            page={data.page}
+            onPageChange={(next) => void goto(buildFilterPageUrl(currentPath, next, data.filters))}
           >
             {#snippet children({ pages, currentPage })}
               <PaginationContent>
