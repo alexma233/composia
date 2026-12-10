@@ -65,7 +65,6 @@ export const ja = {
     description: "説明",
     type: "種類",
     created: "作成日時",
-    updated: "更新日時",
     finished: "完了日時",
     started: "開始日時",
     unknown: "不明",
@@ -273,8 +272,6 @@ export const ja = {
     folderPlaceholder: "my-service",
     noMeta: "no meta",
     metaDraft: "meta draft",
-    metaExistsNotDeclared: "メタファイルは存在しますが未宣言です",
-    noMetaFile: "メタファイルがまだありません",
     noServices: "サービスが読み込まれていません",
     pageDescription:
       "すべてのサービスを閲覧・管理し、リアルタイムの実行状態、操作、ファイル編集を行います。",

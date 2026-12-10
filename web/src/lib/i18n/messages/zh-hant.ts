@@ -64,7 +64,6 @@ export const zhHant = {
     description: "描述",
     type: "類型",
     created: "建立時間",
-    updated: "更新時間",
     finished: "完成時間",
     started: "開始時間",
     unknown: "未知",
@@ -263,8 +262,6 @@ export const zhHant = {
     folderPlaceholder: "my-service",
     noMeta: "no meta",
     metaDraft: "meta draft",
-    metaExistsNotDeclared: "meta 檔案存在但未宣告",
-    noMetaFile: "暫無 meta 檔案",
     noServices: "暫無服務資料",
     pageDescription:
       "瀏覽和管理所有服務，檢視即時執行狀態、執行操作和編輯檔案。",

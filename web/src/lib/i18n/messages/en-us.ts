@@ -69,7 +69,6 @@ export const enUS = {
     description: "Description",
     type: "Type",
     created: "Created",
-    updated: "Updated",
     finished: "Finished",
     started: "Started",
     unknown: "Unknown",
@@ -274,8 +273,6 @@ export const enUS = {
     folderPlaceholder: "my-service",
     noMeta: "no meta",
     metaDraft: "meta draft",
-    metaExistsNotDeclared: "Meta exists, not declared yet",
-    noMetaFile: "No meta file yet",
     noServices: "No services loaded",
     pageDescription:
       "Browse and manage all services with live runtime status, operations, and file editing.",

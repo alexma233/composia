@@ -64,7 +64,6 @@ export const fr = {
     description: "Description",
     type: "Type",
     created: "Créé",
-    updated: "Mis à jour",
     finished: "Terminé",
     started: "Démarré",
     unknown: "Inconnu",
@@ -274,8 +273,6 @@ export const fr = {
     folderPlaceholder: "my-service",
     noMeta: "pas de meta",
     metaDraft: "brouillon meta",
-    metaExistsNotDeclared: "Meta existe, pas encore déclaré",
-    noMetaFile: "Pas encore de fichier meta",
     noServices: "Aucun service chargé",
     pageDescription:
       "Parcourir et gérer tous les services avec le statut d'exécution en direct, les opérations et l'édition de fichiers.",

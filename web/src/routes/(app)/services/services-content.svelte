@@ -156,7 +156,6 @@
               <TableHead>{$messages.services.folder}</TableHead>
               <TableHead>{$messages.nodes.node}</TableHead>
               <TableHead>{$messages.common.status}</TableHead>
-              <TableHead class="w-52">{$messages.common.updated}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

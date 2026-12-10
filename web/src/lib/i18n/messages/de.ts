@@ -65,7 +65,6 @@ export const de = {
     description: "Beschreibung",
     type: "Typ",
     created: "Erstellt",
-    updated: "Aktualisiert",
     finished: "Abgeschlossen",
     started: "Gestartet",
     unknown: "Unbekannt",
@@ -273,8 +272,6 @@ export const de = {
     folderPlaceholder: "my-service",
     noMeta: "kein Meta",
     metaDraft: "Meta-Entwurf",
-    metaExistsNotDeclared: "Meta existiert, noch nicht deklariert",
-    noMetaFile: "Noch keine Meta-Datei",
     noServices: "Keine Dienste geladen",
     pageDescription:
       "Alle Dienste durchsuchen und verwalten, mit Live-Laufzeitstatus, Operationen und Dateibearbeitung.",

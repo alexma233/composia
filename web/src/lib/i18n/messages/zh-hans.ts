@@ -64,7 +64,6 @@ export const zhHans = {
     description: "描述",
     type: "类型",
     created: "创建时间",
-    updated: "更新时间",
     finished: "完成时间",
     started: "开始时间",
     unknown: "未知",
@@ -263,8 +262,6 @@ export const zhHans = {
     folderPlaceholder: "my-service",
     noMeta: "no meta",
     metaDraft: "meta draft",
-    metaExistsNotDeclared: "meta 文件存在但未声明",
-    noMetaFile: "暂无 meta 文件",
     noServices: "暂无服务数据",
     pageDescription:
       "浏览和管理所有服务，查看实时运行状态、执行操作和编辑文件。",

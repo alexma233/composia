@@ -4,7 +4,7 @@
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
-  import { formatTimestamp, runtimeStatusLabel, runtimeStatusTone } from '$lib/presenters';
+  import { runtimeStatusLabel, runtimeStatusTone } from '$lib/presenters';
   import type { ServiceWorkspaceSummary } from '$lib/api/controller';
   interface Props {
     service: ServiceWorkspaceSummary;
@@ -37,14 +37,5 @@
     <Badge variant={statusTone(service.hasMeta, service.runtimeStatus)}>
       {statusText(service.hasMeta, service.runtimeStatus)}
     </Badge>
-  </TableCell>
-  <TableCell class="text-muted-foreground">
-    {#if service.updatedAt}
-      {formatTimestamp(service.updatedAt)}
-    {:else if service.hasMeta}
-      {$messages.services.metaExistsNotDeclared}
-    {:else}
-      {$messages.services.noMetaFile}
-    {/if}
   </TableCell>
 </TableRow>
