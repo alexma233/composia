@@ -17,6 +17,40 @@ async function selectColumns(page: Page, columns: number) {
     .click();
 }
 
+test("task logs render ANSI colors in both themes", async ({ page }) => {
+  await page.route("**/api/controller/session", (route) =>
+    route.fulfill({ json: { name: "operator" } }),
+  );
+  await page.route("**/GetCapabilities", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/GetTask", (route) =>
+    route.fulfill({
+      json: { type: "TASK_TYPE_DEPLOY", status: "TASK_STATUS_SUCCEEDED" },
+    }),
+  );
+  await page.route("**/TailTaskLogs", (route) => {
+    const payload = Buffer.from(
+      JSON.stringify({ content: "Container probe \x1b[32mStarted\x1b[0m\n" }),
+    );
+    const header = Buffer.alloc(5);
+    header.writeUInt32BE(payload.length, 1);
+    return route.fulfill({
+      contentType: "application/connect+json",
+      body: Buffer.concat([header, payload, Buffer.from("\x02\0\0\0\x02{}")]),
+    });
+  });
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/tasks/ansi-test");
+  const status = page
+    .getByRole("group", { name: "Terminal", exact: true })
+    .getByText("Started", { exact: true });
+  await expect(status).toHaveCSS("color", "rgb(17, 99, 41)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(status).toHaveCSS("color", "rgb(126, 231, 135)");
+});
+
 test("the browser session can stream logs and open a real terminal", async ({
   page,
 }) => {
