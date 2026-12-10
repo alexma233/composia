@@ -68,20 +68,6 @@ func TestServiceImageUpdatesNeedBackupUsesSelectionsAndPlans(t *testing.T) {
 	}
 }
 
-func TestRunBackupsBeforeUpdateSkipsServiceWithoutBackupConfig(t *testing.T) {
-	t.Parallel()
-
-	server := &serviceCommandServer{}
-	for _, service := range []repo.Service{
-		{Name: "app"},
-		{Name: "app", Meta: repo.ServiceMeta{Backup: &repo.BackupConfig{Data: []repo.BackupItem{{Name: "config", Enabled: boolPtr(false)}}}}},
-	} {
-		if err := server.runBackupsBeforeUpdate(context.Background(), service, []string{"main"}, task.SourceCLI, ""); err != nil {
-			t.Fatalf("run backups before update: %v", err)
-		}
-	}
-}
-
 func TestRunServiceUpdateValidatesRepoWriteBeforeBackup(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

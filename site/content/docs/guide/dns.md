@@ -4,11 +4,11 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 20
 ---
 
-Composia manages DNS records for services that declare `network.dns`. DNS updates run as controller-side tasks.
+Composia manages DNS records for services that declare `network.dns`. The controller runs DNS updates without sending provider credentials to the agent.
 
 ## How it works
 
-When a service is deployed or a DNS update is triggered manually, the controller creates a `dns_update` task. The controller worker executes it:
+Deploy includes a DNS update step. A manual DNS update creates a standalone `dns_update` task. In both cases, the controller:
 
 1. Read the service meta at the repo revision recorded in the task.
 2. Build desired DNS records from `network.dns`.

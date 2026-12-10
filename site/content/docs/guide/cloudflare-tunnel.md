@@ -4,11 +4,11 @@ date: '2026-05-31T00:00:00+08:00'
 weight: 25
 ---
 
-Composia can manage remotely configured Cloudflare Tunnel ingress rules for services that declare `network.cloudflare_tunnel`. Tunnel sync runs as a controller-side task because Cloudflare's remote tunnel configuration is global state.
+Composia can manage remotely configured Cloudflare Tunnel ingress rules for services that declare `network.cloudflare_tunnel`. Tunnel sync runs on the controller because Cloudflare's remote tunnel configuration is global state.
 
 ## How it works
 
-When a service is deployed, updated, stopped, or manually synced, the controller creates a `cloudflare_tunnel_sync` task. The controller worker executes it:
+Deploy, Update, and Stop include a tunnel sync step. Manual sync creates a standalone `cloudflare_tunnel_sync` task. In both cases, the controller:
 
 1. Read all service metadata at the task repo revision.
 2. Build tunnel ingress rules from services that declare `network.cloudflare_tunnel`.
@@ -79,7 +79,7 @@ Composia resolves the tunnel for each service with these rules:
 
 ## Stop behavior
 
-When a stopped service declared `network.cloudflare_tunnel`, the follow-up tunnel sync excludes that service and deletes its CNAME. Later syncs only include services with running instances, so deploying the service again adds it back.
+When a stopped service declared `network.cloudflare_tunnel`, Stop includes tunnel sync to remove the route and its CNAME if the service no longer has running instances. Deploying the service again adds it back.
 
 ## Manual sync
 

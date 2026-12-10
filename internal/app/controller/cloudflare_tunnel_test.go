@@ -107,7 +107,7 @@ func TestSyncCloudflareTunnelsWritesRemoteConfigAndDNS(t *testing.T) {
 		},
 	}
 
-	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "", logPath); err != nil {
+	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "", logPath, nil); err != nil {
 		t.Fatalf("sync cloudflare tunnel: %v", err)
 	}
 
@@ -166,7 +166,7 @@ func TestSyncCloudflareTunnelsIgnoresNonTopLevelServiceMeta(t *testing.T) {
 		},
 	}
 
-	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "", logPath); err != nil {
+	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "", logPath, nil); err != nil {
 		t.Fatalf("sync cloudflare tunnel: %v", err)
 	}
 	if len(tunnelClient.updates) != 1 {
@@ -210,7 +210,7 @@ func TestSyncCloudflareTunnelsExcludesStoppedServiceAndDeletesDNS(t *testing.T) 
 		},
 	}
 
-	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "app", logPath); err != nil {
+	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, nil, currentRevision(t, repoDir), "app", logPath, nil); err != nil {
 		t.Fatalf("sync cloudflare tunnel: %v", err)
 	}
 	if len(tunnelClient.updates) != 1 || len(tunnelClient.updates[0].ingress) != 1 || tunnelClient.updates[0].ingress[0].Service != defaultTunnelFallbackService {
@@ -219,6 +219,22 @@ func TestSyncCloudflareTunnelsExcludesStoppedServiceAndDeletesDNS(t *testing.T) 
 	expectedOps := []string{"delete example.com. CNAME app"}
 	if strings.Join(dnsClient.operations, "|") != strings.Join(expectedOps, "|") {
 		t.Fatalf("unexpected DNS operations: %+v", dnsClient.operations)
+	}
+}
+
+func TestCloudflareTunnelUsesMigrationTargetBeforeRepoChanges(t *testing.T) {
+	t.Parallel()
+	repoDir := t.TempDir()
+	createGitRepoWithContent(t, repoDir, map[string]string{
+		"app/composia-meta.yaml": "name: app\nnodes: [main]\nnetwork:\n  cloudflare_tunnel:\n    hostname: app.example.com\n    service: http://app:8080\n",
+	})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, CloudflareTunnel: &config.ControllerCloudflareTunnelConfig{
+		Tunnels: map[string]config.ControllerCloudflareTunnel{"main": {}, "edge": {}},
+		Nodes:   map[string]config.ControllerCloudflareTunnelNodeMap{"main": {Tunnel: "main"}, "edge": {Tunnel: "edge"}},
+	}}
+	services, err := cloudflareTunnelServicesAtRevision(cfg, map[string]struct{}{"main": {}, "edge": {}}, currentRevision(t, repoDir), map[string][]string{"app": {"edge"}})
+	if err != nil || len(services) != 1 || services[0].Tunnel != "edge" {
+		t.Fatalf("expected the migration routing to use the target tunnel, got %+v, %v", services, err)
 	}
 }
 
@@ -252,7 +268,7 @@ func TestSyncCloudflareTunnelsSkipsServicesWithoutRunningInstances(t *testing.T)
 	}
 	runtimeStore := fakeCloudflareTunnelRuntimeStore{runningCounts: map[string]uint32{"api": 1, "app": 0}}
 
-	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, runtimeStore, currentRevision(t, repoDir), "", logPath); err != nil {
+	if err := syncCloudflareTunnels(context.Background(), cfg, map[string]struct{}{"main": {}}, tunnelClient, dnsClient, runtimeStore, currentRevision(t, repoDir), "", logPath, nil); err != nil {
 		t.Fatalf("sync cloudflare tunnel: %v", err)
 	}
 	if len(tunnelClient.updates) != 1 {

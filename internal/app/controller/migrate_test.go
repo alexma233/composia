@@ -190,16 +190,14 @@ migrate:
 					t.Fatal("migration did not create backup, restore, and deploy children")
 				case <-ticker.C:
 				}
-				records, _, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"app"}, nil, nil, nil, nil, nil, nil, 1, 10)
+				records, err := db.ListTaskChildren(ctx, detail.Record.TaskID)
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, summary := range records {
-					childDetail, err := db.GetTask(ctx, summary.TaskID)
-					if err != nil {
-						t.Fatal(err)
+				for _, child := range records {
+					if child.Status != task.StatusPending || seen[child.Type] {
+						continue
 					}
-					child := childDetail.Record
 					if child.RepoRevision != detail.Record.RepoRevision {
 						t.Fatalf("child revision %s != pinned %s", child.RepoRevision, detail.Record.RepoRevision)
 					}
@@ -236,6 +234,12 @@ migrate:
 						if child.NodeID != "edge" || !seen[task.TypeRestore] {
 							t.Fatalf("target deployment must follow restore: %+v", child)
 						}
+						if !params.PublishService || !params.SkipDNS || !slices.Equal(params.TunnelTargetNodes, []string{"edge"}) {
+							t.Fatalf("migration must own DNS and wait for the child's publication: %+v", params)
+						}
+						if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: child.TaskID, StepName: task.StepRender, Status: task.StatusSucceeded}); err != nil {
+							t.Fatal(err)
+						}
 					default:
 						t.Fatalf("unexpected child type: %s", child.Type)
 					}
@@ -253,6 +257,20 @@ migrate:
 			finished, err := db.GetTask(ctx, detail.Record.TaskID)
 			if err != nil || finished.Record.Status != task.StatusAwaitingConfirmation {
 				t.Fatalf("migration did not reach confirmation: %+v, %v", finished.Record, err)
+			}
+			page, err := (&taskServer{db: db}).GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: detail.Record.TaskID})
+			if err != nil || !slices.ContainsFunc(page.GetSteps(), func(step *controllerv1.TaskStepSummary) bool {
+				return step.GetStepName() == protoTaskStepName(task.StepComposeUp) && len(step.GetSteps()) == 1 && step.GetSteps()[0].GetStepName() == protoTaskStepName(task.StepRender)
+			}) {
+				t.Fatalf("target deployment steps not visible on migration: %+v, %v", page, err)
+			}
+			_, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
+			want := uint32(1)
+			if withBackup {
+				want += 2
+			}
+			if err != nil || count != want {
+				t.Fatalf("migration children must not appear in task history: count=%d, want %d, err=%v", count, want, err)
 			}
 		})
 	}
@@ -347,6 +365,81 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 			t.Fatalf("rejected admission leaked a target instance: %v", err)
 		}
 	})
+}
+
+func TestRollbackOwnsChildAfterMigrationIngressFailure(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db, cfg := newMigrateAdmissionFixture(t)
+	nodes := configuredNodeIDs(cfg)
+	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: nodes}
+	migration, err := commands.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localStop, err := db.CreateTask(ctx, task.Record{ParentTaskID: migration.GetTaskId(), Type: task.TypeStop, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", Status: task.StatusFailed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []task.StepRecord{
+		{TaskID: migration.GetTaskId(), StepName: task.StepComposeDown, Status: task.StatusFailed},
+		{TaskID: localStop.TaskID, StepName: task.StepComposeDown, Status: task.StatusSucceeded},
+		{TaskID: localStop.TaskID, StepName: task.StepCloudflareTunnelSync, Status: task.StatusFailed},
+	} {
+		if err := db.UpsertTaskStep(ctx, step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.CompleteTask(ctx, migration.GetTaskId(), task.StatusFailed, time.Now().UTC(), "tunnel sync failed"); err != nil {
+		t.Fatal(err)
+	}
+	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: nodes}
+	rollback, err := api.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{TaskId: migration.GetTaskId(), DeploySource: true})
+	if err != nil {
+		t.Fatalf("source must remain recoverable after ingress failure: %v", err)
+	}
+	parent, err := db.ClaimNextPendingTaskOfType(ctx, task.TypeMigrateRollback, time.Now().UTC())
+	if err != nil || parent.TaskID != rollback.GetTaskId() {
+		t.Fatalf("claim rollback: %+v, %v", parent, err)
+	}
+	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: nodes, taskResults: newTaskResultNotifier()}
+	done := make(chan struct{})
+	var rollbackErr error
+	go func() {
+		rollbackErr = executor.executeMigrateRollbackTask(ctx, parent)
+		close(done)
+	}()
+	defer func() { cancel(); <-done }()
+	for {
+		child, err := db.GetTaskChild(ctx, parent.TaskID, task.TypeDeploy)
+		if err == nil {
+			if child.NodeID != "main" || !mustTaskParams(t, child.ParamsJSON).SkipDNS {
+				t.Fatalf("unexpected rollback deploy: %+v", child)
+			}
+			if err := db.CompleteTask(ctx, child.TaskID, task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
+				t.Fatal(err)
+			}
+			notifyTaskResult(executor.taskResults, child.TaskID)
+			break
+		}
+		if !errors.Is(err, store.ErrTaskNotFound) {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	<-done
+	if rollbackErr != nil {
+		t.Fatal(rollbackErr)
+	}
+	detail, err := db.GetTask(ctx, parent.TaskID)
+	if err != nil || detail.Record.Status != task.StatusSucceeded {
+		t.Fatalf("rollback did not finish after the deploy: %+v, %v", detail.Record, err)
+	}
 }
 
 func newMigrateAdmissionFixture(t *testing.T) (*store.DB, *config.ControllerConfig) {

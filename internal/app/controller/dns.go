@@ -59,8 +59,10 @@ type controllerTaskExecutor struct {
 	taskQueue        *taskQueueNotifier
 	taskResults      *taskResultNotifier
 	dnsProviders     dnsProviderFactory
-	repoMu           *sync.Mutex
-	notifier         *appnotify.Notifier
+	// A deploy handoff and a standalone task must not reconcile shared network state concurrently.
+	networkMu sync.Mutex
+	repoMu    *sync.Mutex
+	notifier  *appnotify.Notifier
 }
 
 type desiredServiceDNS struct {
@@ -392,6 +394,9 @@ func desiredDNSRecordSetsForNode(relativeName string, ttl time.Duration, recordT
 }
 
 func (executor *controllerTaskExecutor) syncServiceDNSForService(ctx context.Context, service repo.Service, logPath string) error {
+	executor.networkMu.Lock()
+	defer executor.networkMu.Unlock()
+
 	if service.Meta.Network == nil || service.Meta.Network.DNS == nil {
 		return fmt.Errorf("service %q does not declare network.dns", service.Name)
 	}

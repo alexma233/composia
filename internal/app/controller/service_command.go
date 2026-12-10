@@ -28,12 +28,13 @@ import (
 )
 
 type serviceCommandServer struct {
-	db               *store.DB
-	cfg              *config.ControllerConfig
-	availableNodeIDs map[string]struct{}
-	taskQueue        *taskQueueNotifier
-	taskResults      *taskResultNotifier
-	repoMu           *sync.Mutex
+	db                     *store.DB
+	cfg                    *config.ControllerConfig
+	availableNodeIDs       map[string]struct{}
+	taskQueue              *taskQueueNotifier
+	taskResults            *taskResultNotifier
+	repoMu                 *sync.Mutex
+	startUpdatePreparation func(func(context.Context))
 }
 
 func (server *serviceCommandServer) RunServiceAction(ctx context.Context, req *controllerv1.RunServiceActionRequest) (*controllerv1.RunServiceActionResponse, error) {
@@ -114,20 +115,14 @@ func (server *serviceCommandServer) RunServiceAction(ctx context.Context, req *c
 		return runServiceActionResponse(createdTasks, repoWrite), nil
 	}
 
-	if taskType == task.TypeUpdate && effectiveBackupBeforeUpdate(server.cfg, service.Meta.Update, nil, req.BackupBeforeUpdate) {
-		targetNodeIDs, err := resolveTargetNodeIDs(service, nodeIDs)
+	options := serviceTaskCreateOptions{Source: requestTaskSource(ctx), ComposeRecreateMode: composeRecreateModeParam(taskType, req.GetComposeRecreateMode())}
+	if taskType == task.TypeUpdate && effectiveBackupBeforeUpdate(server.cfg, service.Meta.Update, nil, req.BackupBeforeUpdate) && len(repo.EnabledBackupDataNames(service)) > 0 {
+		updates, err := server.prepareUpdateWithBackups(ctx, service, nodeIDs, options, nil)
 		if err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
-		}
-		if len(targetNodeIDs) == 0 {
-			return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not have any target nodes", service.Name)
-		}
-		if err := server.runBackupsBeforeUpdate(ctx, service, targetNodeIDs, requestTaskSource(ctx), ""); err != nil {
 			return nil, err
 		}
+		return runServiceActionResponse(updates, nil), nil
 	}
-
-	options := serviceTaskCreateOptions{Source: requestTaskSource(ctx), ComposeRecreateMode: composeRecreateModeParam(taskType, req.GetComposeRecreateMode())}
 	if taskType == task.TypeImageCheck {
 		options.SemverAllow = effectiveControllerSemverAllow(server.cfg)
 	}
@@ -150,6 +145,8 @@ type serviceTaskCreateOptions struct {
 	ForgeCandidates       map[string][]string
 	ForgeCandidateSources map[string]map[string][]string
 	DedupeKey             string
+	PrepareUpdate         bool
+	PrepareRepoEdit       bool
 }
 
 func composeRecreateModeParam(taskType task.Type, mode controllerv1.ComposeRecreateMode) string {
@@ -236,22 +233,34 @@ func (server *serviceCommandServer) runServiceUpdateWithImageSelections(ctx cont
 			return nil, nil, connect.NewError(connect.CodeInvalidArgument, "commit_message is required for repo-backed image updates")
 		}
 	}
-	if serviceImageUpdatesNeedBackup(server.cfg, service.Meta.Update, service.Meta.Update.Images, planned, selections, backupBeforeUpdateOverride) {
-		if err := server.runBackupsBeforeUpdate(ctx, service, targetNodeIDs, source, dedupeKey); err != nil {
-			return nil, nil, err
-		}
-	}
 	var repoWrite *repoWriteResult
-	if len(repoBackedPlanned) > 0 {
+	applySelections := func(ctx context.Context) (*repoWriteResult, error) {
+		if len(repoBackedPlanned) == 0 {
+			return nil, nil
+		}
 		result, err := server.applyPlannedServiceImageUpdates(ctx, service, repoBackedPlanned, baseRevision, commitMessage, dedupeKey != "")
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if result.CommitID != "" {
-			repoWrite = result
+			return result, nil
 		}
+		return nil, nil
 	}
-	createdTasks, err := server.createServiceTasksWithOptions(ctx, service.Name, targetNodeIDs, task.TypeUpdate, nil, serviceTaskCreateOptions{Source: source, ComposeRecreateMode: composeRecreateMode, ImageNames: imageUpdateSelectionNames(selections), DedupeKey: dedupeKey})
+	options := serviceTaskCreateOptions{Source: source, ComposeRecreateMode: composeRecreateMode, ImageNames: imageUpdateSelectionNames(selections), DedupeKey: dedupeKey}
+	if serviceImageUpdatesNeedBackup(server.cfg, service.Meta.Update, service.Meta.Update.Images, planned, selections, backupBeforeUpdateOverride) && len(repo.EnabledBackupDataNames(service)) > 0 {
+		var apply func(context.Context) (*repoWriteResult, error)
+		if len(repoBackedPlanned) > 0 {
+			apply = applySelections
+		}
+		updates, err := server.prepareUpdateWithBackups(ctx, service, targetNodeIDs, options, apply)
+		return updates, nil, err
+	}
+	repoWrite, err = applySelections(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	createdTasks, err := server.createServiceTasksWithOptions(ctx, service.Name, targetNodeIDs, task.TypeUpdate, nil, options)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -557,34 +566,6 @@ func resolveUpdateBackupDataNames(service repo.Service) ([]string, error) {
 	return repo.ValidateRequestedBackupDataNames(service, requested)
 }
 
-func (server *serviceCommandServer) runBackupsBeforeUpdate(ctx context.Context, service repo.Service, targetNodeIDs []string, source task.Source, dedupeKey string) error {
-	if len(repo.EnabledBackupDataNames(service)) == 0 {
-		return nil
-	}
-	dataNames, err := resolveUpdateBackupDataNames(service)
-	if err != nil {
-		return rpcError(connect.CodeFailedPrecondition, err)
-	}
-	backupTasks := make([]task.Record, 0, len(targetNodeIDs))
-	for _, nodeID := range targetNodeIDs {
-		backupDedupeKey := ""
-		if dedupeKey != "" {
-			backupDedupeKey = dedupeKey + ":backup"
-		}
-		backupTask, err := server.createServiceTaskWithOptions(ctx, service.Name, []string{nodeID}, task.TypeBackup, dataNames, serviceTaskCreateOptions{Source: source, DedupeKey: backupDedupeKey})
-		if err != nil {
-			return err
-		}
-		backupTasks = append(backupTasks, backupTask)
-	}
-	for _, backupTask := range backupTasks {
-		if err := server.waitTask(ctx, backupTask.TaskID, 10*time.Minute); err != nil {
-			return rpcError(connect.CodeFailedPrecondition, err)
-		}
-	}
-	return nil
-}
-
 func (server *serviceCommandServer) waitTask(ctx context.Context, taskID string, timeout time.Duration) error {
 	return waitTask(ctx, server.db, server.taskResults, taskID, timeout, 5*time.Second)
 }
@@ -752,7 +733,15 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 	if taskType == task.TypeImageCheck && options.ImageCheckBatchID == "" {
 		options.ImageCheckBatchID = uuid.NewString()
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, DataNames: dataNames, ImageNames: options.ImageNames, ImageCheckBatchID: options.ImageCheckBatchID, SemverAllow: options.SemverAllow, ForgeCandidates: options.ForgeCandidates, ForgeCandidateSources: options.ForgeCandidateSources, ComposeRecreateMode: options.ComposeRecreateMode})
+	params := serviceTaskParams{ServiceDir: serviceDir, DataNames: dataNames, ImageNames: options.ImageNames, ImageCheckBatchID: options.ImageCheckBatchID, SemverAllow: options.SemverAllow, ForgeCandidates: options.ForgeCandidates, ForgeCandidateSources: options.ForgeCandidateSources, ComposeRecreateMode: options.ComposeRecreateMode, UpdateBackup: options.PrepareUpdate, UpdateRepoEdit: options.PrepareRepoEdit}
+	if publishesService(taskType) {
+		params.PublishService = true
+		params.CaddyReloadDir, err = caddyReloadDir(server.cfg, server.availableNodeIDs, service)
+		if err != nil {
+			return nil, err
+		}
+	}
+	paramsJSON, err := json.Marshal(params)
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
 	}
@@ -777,10 +766,15 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 			LogPath:         filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
 			DedupeKey:       dedupeTaskKey(options.DedupeKey, nodeID),
 		})
+		if options.PrepareUpdate {
+			pending := &pendingTasks[len(pendingTasks)-1]
+			now := time.Now().UTC()
+			pending.Status, pending.ExecutionState, pending.StartedAt = task.StatusRunning, task.ExecutionPreparing, &now
+		}
 	}
 	createdTasks, err := server.db.CreateTasksIfNoActiveServiceInstanceTasks(ctx, pendingTasks)
 	if err != nil {
-		if options.DedupeKey != "" {
+		if options.DedupeKey != "" && !options.PrepareUpdate {
 			existing := make([]task.Record, 0, len(targetNodeIDs))
 			for _, nodeID := range targetNodeIDs {
 				record, lookupErr := server.db.GetTaskByDedupeKey(ctx, dedupeTaskKey(options.DedupeKey, nodeID))
@@ -796,12 +790,14 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 		}
 		return nil, connectTaskAdmissionError(err)
 	}
-	for _, createdTask := range createdTasks {
-		if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-			return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+	if !options.PrepareUpdate {
+		for _, createdTask := range createdTasks {
+			if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
+				return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+			}
 		}
 	}
-	if taskType == task.TypeDeploy || taskType == task.TypeUpdate {
+	if taskType == task.TypeDeploy || (taskType == task.TypeUpdate && !options.PrepareUpdate) {
 		if err := server.db.ClearServicePendingDeploy(ctx, serviceName); err != nil {
 			log.Printf("clear pending deploy for %q failed: %v", serviceName, err)
 		}

@@ -135,8 +135,8 @@ func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, 
 
 	restoreItems := append([]restoreTaskItem(nil), params.RestoreItems...)
 	if !stepSucceeded(task.StepComposeDown) {
-		if err := executor.runMigrateStep(ctx, record, task.StepComposeDown, func() error {
-			stopTask, err := executor.createServiceInstanceTask(ctx, record.ServiceName, params.SourceNodeID, task.TypeStop, serviceTaskParams{ServiceDir: params.ServiceDir}, record.RepoRevision, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepComposeDown, func() error {
+			stopTask, err := executor.createMigrationChild(ctx, record, service, params.SourceNodeID, task.TypeStop, serviceTaskParams{ServiceDir: params.ServiceDir})
 			if err != nil {
 				return err
 			}
@@ -147,8 +147,8 @@ func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, 
 	}
 
 	if len(params.DataNames) > 0 && !stepSucceeded(task.StepBackup) {
-		if err := executor.runMigrateStep(ctx, record, task.StepBackup, func() error {
-			backupTask, err := executor.createServiceInstanceTask(ctx, record.ServiceName, params.SourceNodeID, task.TypeBackup, serviceTaskParams{ServiceDir: params.ServiceDir, DataNames: params.DataNames}, record.RepoRevision, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepBackup, func() error {
+			backupTask, err := executor.createMigrationChild(ctx, record, service, params.SourceNodeID, task.TypeBackup, serviceTaskParams{ServiceDir: params.ServiceDir, DataNames: params.DataNames})
 			if err != nil {
 				return err
 			}
@@ -187,8 +187,8 @@ func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, 
 	}
 
 	if len(restoreItems) > 0 && !stepSucceeded(task.StepRestore) {
-		if err := executor.runMigrateStep(ctx, record, task.StepRestore, func() error {
-			restoreTask, err := createRestoreTask(ctx, executor.db, executor.cfg, executor.availableNodeIDs, record.ServiceName, params.TargetNodeID, record.RepoRevision, serviceTaskParams{ServiceDir: params.ServiceDir, RestoreItems: restoreItems}, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepRestore, func() error {
+			restoreTask, err := executor.createMigrationChild(ctx, record, service, params.TargetNodeID, task.TypeRestore, serviceTaskParams{ServiceDir: params.ServiceDir, RestoreItems: restoreItems})
 			if err != nil {
 				return err
 			}
@@ -200,31 +200,19 @@ func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, 
 	}
 
 	if !stepSucceeded(task.StepComposeUp) {
-		if err := executor.runMigrateStep(ctx, record, task.StepComposeUp, func() error {
-			deployTask, err := executor.createServiceInstanceTask(ctx, record.ServiceName, params.TargetNodeID, task.TypeDeploy, serviceTaskParams{ServiceDir: params.ServiceDir}, record.RepoRevision, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepComposeUp, func() error {
+			deployTask, err := executor.createMigrationChild(ctx, record, service, params.TargetNodeID, task.TypeDeploy, serviceTaskParams{ServiceDir: params.ServiceDir, TunnelTargetNodes: migrateTargetNodes(service.TargetNodes, params.SourceNodeID, params.TargetNodeID)})
 			if err != nil {
 				return err
 			}
-			if err := executor.waitTask(ctx, deployTask.TaskID, 5*time.Minute); err != nil {
-				return err
-			}
-			if repo.CaddyManaged(service) {
-				reloadTask, err := createNodeCaddyReloadTask(ctx, executor.db, executor.cfg, executor.availableNodeIDs, params.TargetNodeID, record.Source)
-				if err != nil {
-					return err
-				}
-				if err := executor.waitTask(ctx, reloadTask.TaskID, 2*time.Minute); err != nil {
-					return err
-				}
-			}
-			return nil
+			return executor.waitTask(ctx, deployTask.TaskID, 10*time.Minute)
 		}); err != nil {
 			return executor.failControllerTask(ctx, record, task.StepComposeUp, err)
 		}
 	}
 
 	if service.Meta.Network != nil && service.Meta.Network.DNS != nil && len(service.Meta.Network.DNS.Entries()) > 0 && !stepSucceeded(task.StepDNSUpdate) {
-		if err := executor.runMigrateStep(ctx, record, task.StepDNSUpdate, func() error {
+		if err := executor.runControllerStep(ctx, record, task.StepDNSUpdate, func() error {
 			migratedService := service
 			migratedService.TargetNodes = migrateTargetNodes(service.TargetNodes, params.SourceNodeID, params.TargetNodeID)
 			return executor.syncServiceDNSForService(ctx, migratedService, record.LogPath)
@@ -241,7 +229,7 @@ func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, 
 	}
 
 	if !stepSucceeded(task.StepPersistRepo) {
-		if err := executor.runMigrateStep(ctx, record, task.StepPersistRepo, func() error {
+		if err := executor.runControllerStep(ctx, record, task.StepPersistRepo, func() error {
 			return executor.persistMigratedTargetNodes(ctx, record, service, params.SourceNodeID, params.TargetNodeID)
 		}); err != nil {
 			return executor.failControllerTask(ctx, record, task.StepPersistRepo, err)
@@ -320,7 +308,7 @@ func (executor *controllerTaskExecutor) waitTask(ctx context.Context, taskID str
 	return waitTask(ctx, executor.db, executor.taskResults, taskID, timeout, 0)
 }
 
-func (executor *controllerTaskExecutor) runMigrateStep(ctx context.Context, record task.Record, stepName task.StepName, run func() error) error {
+func (executor *controllerTaskExecutor) runControllerStep(ctx context.Context, record task.Record, stepName task.StepName, run func() error) error {
 	startedAt := time.Now().UTC()
 	logControllerTaskStepStarted(record, stepName)
 	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: stepName, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {

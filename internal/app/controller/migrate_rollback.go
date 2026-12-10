@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -51,7 +52,7 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *cont
 	if params.ServiceDir == "" || params.SourceNodeID == "" || params.TargetNodeID == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "migrate task is missing service_dir or source/target node ids")
 	}
-	if err := validateMigrationRollbackActions(req, detail); err != nil {
+	if err := validateMigrationRollbackActions(ctx, server.db, req, detail); err != nil {
 		return nil, err
 	}
 
@@ -99,18 +100,40 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *cont
 	return taskActionResponse(createdTask), nil
 }
 
-func validateMigrationRollbackActions(req *controllerv1.CreateMigrationRollbackRequest, detail store.TaskDetail) error {
-	stepSucceeded := func(stepName task.StepName) bool {
-		return hasTaskStepStatus(detail.Steps, stepName, task.StatusSucceeded)
-	}
-	if req.GetRollbackDns() && !stepSucceeded(task.StepDNSUpdate) {
+func validateMigrationRollbackActions(ctx context.Context, db *store.DB, req *controllerv1.CreateMigrationRollbackRequest, detail store.TaskDetail) error {
+	if req.GetRollbackDns() && !hasTaskStepStatus(detail.Steps, task.StepDNSUpdate, task.StatusSucceeded) {
 		return connect.NewError(connect.CodeFailedPrecondition, "rollback_dns requires a succeeded dns_update step")
 	}
-	if req.GetDeploySource() && !stepSucceeded(task.StepComposeDown) {
-		return connect.NewError(connect.CodeFailedPrecondition, "deploy_source requires a succeeded compose_down step")
-	}
-	if req.GetStopTarget() && !stepSucceeded(task.StepComposeUp) {
-		return connect.NewError(connect.CodeFailedPrecondition, "stop_target requires a succeeded compose_up step")
+	for _, action := range []struct {
+		requested bool
+		kind      task.Type
+		message   string
+	}{
+		{req.GetDeploySource(), task.TypeStop, "deploy_source requires the source to have stopped"},
+		{req.GetStopTarget(), task.TypeDeploy, "stop_target requires the target to have been deployed"},
+	} {
+		name := workflowStepForChild(action.kind)
+		if !action.requested || hasTaskStepStatus(detail.Steps, name, task.StatusSucceeded) {
+			continue
+		}
+		child, err := db.GetTaskChild(ctx, detail.Record.TaskID, action.kind)
+		if errors.Is(err, store.ErrTaskNotFound) {
+			return connect.NewError(connect.CodeFailedPrecondition, action.message)
+		}
+		if err != nil {
+			return rpcError(connect.CodeInternal, err)
+		}
+		steps, err := db.ListTaskSteps(ctx, child.TaskID)
+		if err != nil {
+			return rpcError(connect.CodeInternal, err)
+		}
+		// Ingress can fail after the runtime changed, including for infra.config without Compose.
+		if !hasTaskStepStatus(steps, name, task.StatusSucceeded) &&
+			!slices.ContainsFunc(steps, func(step task.StepRecord) bool {
+				return step.StepName == task.StepCaddySync || step.StepName == task.StepCaddyReload || step.StepName == task.StepCloudflareTunnelSync
+			}) {
+			return connect.NewError(connect.CodeFailedPrecondition, action.message)
+		}
 	}
 	return nil
 }
@@ -151,7 +174,7 @@ func (executor *controllerTaskExecutor) executeMigrateRollbackTask(ctx context.C
 	}
 
 	if params.RollbackDNS {
-		if err := executor.runMigrateStep(ctx, record, task.StepDNSUpdate, func() error {
+		if err := executor.runControllerStep(ctx, record, task.StepDNSUpdate, func() error {
 			if service.Meta.Network == nil || service.Meta.Network.DNS == nil || len(service.Meta.Network.DNS.Entries()) == 0 {
 				return errors.New("service does not declare network.dns")
 			}
@@ -162,44 +185,24 @@ func (executor *controllerTaskExecutor) executeMigrateRollbackTask(ctx context.C
 	}
 
 	if params.DeploySource {
-		if err := executor.runMigrateStep(ctx, record, task.StepComposeUp, func() error {
-			deployTask, err := executor.createServiceInstanceTask(ctx, record.ServiceName, params.SourceNodeID, task.TypeDeploy, serviceTaskParams{ServiceDir: params.ServiceDir}, record.RepoRevision, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepComposeUp, func() error {
+			deployTask, err := executor.createMigrationChild(ctx, record, service, params.SourceNodeID, task.TypeDeploy, serviceTaskParams{ServiceDir: params.ServiceDir})
 			if err != nil {
 				return err
 			}
-			if err := executor.waitTask(ctx, deployTask.TaskID, 5*time.Minute); err != nil {
-				return err
-			}
-			if repo.CaddyManaged(service) {
-				reloadTask, err := createNodeCaddyReloadTask(ctx, executor.db, executor.cfg, executor.availableNodeIDs, params.SourceNodeID, record.Source)
-				if err != nil {
-					return err
-				}
-				return executor.waitTask(ctx, reloadTask.TaskID, 2*time.Minute)
-			}
-			return nil
+			return executor.waitTask(ctx, deployTask.TaskID, 10*time.Minute)
 		}); err != nil {
 			return executor.failControllerTask(ctx, record, task.StepComposeUp, err)
 		}
 	}
 
 	if params.StopTarget {
-		if err := executor.runMigrateStep(ctx, record, task.StepComposeDown, func() error {
-			stopTask, err := executor.createServiceInstanceTask(ctx, record.ServiceName, params.TargetNodeID, task.TypeStop, serviceTaskParams{ServiceDir: params.ServiceDir}, record.RepoRevision, record.Source)
+		if err := executor.runControllerStep(ctx, record, task.StepComposeDown, func() error {
+			stopTask, err := executor.createMigrationChild(ctx, record, service, params.TargetNodeID, task.TypeStop, serviceTaskParams{ServiceDir: params.ServiceDir})
 			if err != nil {
 				return err
 			}
-			if err := executor.waitTask(ctx, stopTask.TaskID, 5*time.Minute); err != nil {
-				return err
-			}
-			if repo.CaddyManaged(service) {
-				reloadTask, err := createNodeCaddyReloadTask(ctx, executor.db, executor.cfg, executor.availableNodeIDs, params.TargetNodeID, record.Source)
-				if err != nil {
-					return err
-				}
-				return executor.waitTask(ctx, reloadTask.TaskID, 2*time.Minute)
-			}
-			return nil
+			return executor.waitTask(ctx, stopTask.TaskID, 10*time.Minute)
 		}); err != nil {
 			return executor.failControllerTask(ctx, record, task.StepComposeDown, err)
 		}

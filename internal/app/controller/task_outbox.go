@@ -46,6 +46,8 @@ func (server *agentReportServer) processTaskOutboxEvent(ctx context.Context, eve
 		return err
 	}
 	switch event.EventType {
+	case store.ServicePublicationEvent:
+		return server.executor.publishService(ctx, detail)
 	case "task_completed":
 		if !event.FollowupsCompleted {
 			if err := server.queuePostTaskFollowups(ctx, detail.Record); err != nil {
@@ -55,7 +57,7 @@ func (server *agentReportServer) processTaskOutboxEvent(ctx context.Context, eve
 				return err
 			}
 		}
-		if !event.NotificationDispatched {
+		if detail.Record.ParentTaskID == "" && !event.NotificationDispatched {
 			if eventType, ok := taskEventTypeForStatus(detail.Record.Status); ok {
 				if err := sendTaskRecordNotification(ctx, server.notifier, eventType, detail.Record); err != nil {
 					return err

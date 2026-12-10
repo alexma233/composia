@@ -3,18 +3,20 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"connectrpc.com/connect/v2"
+	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/google/uuid"
 )
 
-func (executor *controllerTaskExecutor) createServiceInstanceTask(ctx context.Context, serviceName, nodeID string, taskType task.Type, params serviceTaskParams, repoRevision string, source task.Source) (task.Record, error) {
-	if serviceName == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
+func (executor *controllerTaskExecutor) createMigrationChild(ctx context.Context, parent task.Record, service repo.Service, nodeID string, kind task.Type, params serviceTaskParams) (task.Record, error) {
+	if child, err := executor.db.GetTaskChild(ctx, parent.TaskID, kind); !errors.Is(err, store.ErrTaskNotFound) {
+		return child, err
 	}
 	if nodeID == "" {
 		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
@@ -22,34 +24,42 @@ func (executor *controllerTaskExecutor) createServiceInstanceTask(ctx context.Co
 	if params.ServiceDir == "" {
 		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "service_dir is required")
 	}
-	if err := validateTaskTargetNode(ctx, executor.db, executor.cfg, nodeID, taskType); err != nil {
+	if err := validateTaskTargetNode(ctx, executor.db, executor.cfg, nodeID, kind); err != nil {
 		return task.Record{}, err
+	}
+	if publishesService(kind) {
+		params.PublishService = true
+		// The migration updates DNS itself using the intended source or target topology.
+		params.SkipDNS = true
+		dir, err := caddyReloadDir(executor.cfg, executor.availableNodeIDs, service)
+		if err != nil {
+			return task.Record{}, err
+		}
+		params.CaddyReloadDir = dir
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
 		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
 	}
-	taskSource := source
+	taskSource := parent.Source
 	if taskSource == "" {
 		taskSource = task.SourceSystem
 	}
 	taskID := uuid.NewString()
 	createdTask, err := executor.db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{
 		TaskID:       taskID,
-		Type:         taskType,
+		Type:         kind,
 		Source:       taskSource,
-		ServiceName:  serviceName,
+		ServiceName:  parent.ServiceName,
 		NodeID:       nodeID,
 		Status:       task.StatusPending,
 		ParamsJSON:   string(paramsJSON),
-		RepoRevision: repoRevision,
+		RepoRevision: parent.RepoRevision,
+		ParentTaskID: parent.TaskID,
 		LogPath:      filepath.Join(executor.cfg.LogDir, "tasks", taskID+".log"),
 	})
 	if err != nil {
 		return task.Record{}, connectTaskAdmissionError(err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
 	}
 	notifyTaskQueue(executor.taskQueue)
 	return createdTask, nil

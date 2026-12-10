@@ -56,6 +56,7 @@ const (
 type ExecutionState string
 
 const (
+	ExecutionPreparing ExecutionState = "preparing"
 	ExecutionOffered   ExecutionState = "offered"
 	ExecutionAccepted  ExecutionState = "accepted"
 	ExecutionLeaseLost ExecutionState = "lease_lost"
@@ -75,6 +76,7 @@ type Record struct {
 	RepoRevision         string
 	ResultRevision       string
 	AttemptOfTaskID      string
+	ParentTaskID         string
 	CreatedAt            time.Time
 	StartedAt            *time.Time
 	FinishedAt           *time.Time

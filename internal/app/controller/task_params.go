@@ -24,11 +24,18 @@ type serviceTaskParams struct {
 	TargetNodeID          string                         `json:"target_node_id,omitempty"`
 	RestoreItems          []restoreTaskItem              `json:"restore_items,omitempty"`
 	ComposeRecreateMode   string                         `json:"compose_recreate_mode,omitempty"`
-	OriginalMigrateTaskID string                         `json:"original_migrate_task_id,omitempty"`
-	RollbackDNS           bool                           `json:"rollback_dns,omitempty"`
-	DeploySource          bool                           `json:"deploy_source,omitempty"`
-	StopTarget            bool                           `json:"stop_target,omitempty"`
-	CleanupTarget         bool                           `json:"cleanup_target,omitempty"`
+	// Preserve the wire key for deploys already in flight.
+	PublishService        bool     `json:"publish_deploy,omitempty"`
+	CaddyReloadDir        string   `json:"caddy_reload_dir,omitempty"`
+	SkipDNS               bool     `json:"skip_dns,omitempty"`
+	TunnelTargetNodes     []string `json:"tunnel_target_nodes,omitempty"`
+	UpdateBackup          bool     `json:"update_backup,omitempty"`
+	UpdateRepoEdit        bool     `json:"update_repo_edit,omitempty"`
+	OriginalMigrateTaskID string   `json:"original_migrate_task_id,omitempty"`
+	RollbackDNS           bool     `json:"rollback_dns,omitempty"`
+	DeploySource          bool     `json:"deploy_source,omitempty"`
+	StopTarget            bool     `json:"stop_target,omitempty"`
+	CleanupTarget         bool     `json:"cleanup_target,omitempty"`
 }
 
 type restoreTaskItem struct {

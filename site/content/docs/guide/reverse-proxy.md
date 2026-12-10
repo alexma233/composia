@@ -74,15 +74,16 @@ app.example.com {
 
 ## How sync works
 
-During a deploy or update task, the agent runs a Caddy sync step after `compose up`:
+During Deploy or Update, the agent syncs files after Compose, if applicable:
 
 1. Read `network.caddy.source` from the service's `composia-meta.yaml`.
 2. Copy the source file to `<agent_state_dir>/caddy/generated/<service_dir>.caddy`.
-3. Run `docker compose exec <caddy_service> caddy reload --config <Caddyfile> --adapter caddyfile`.
+
+Deploy and Update then reload Caddy in a separate step of the same task. Sync writes the generated file; reload applies it to the running Caddy process.
 
 The generated file name is derived from the service directory name. For `my-app`, the file is `my-app.caddy`. The `.caddy` suffix is a Composia convention for generated files, not a Caddy requirement; the main Caddyfile must import the matching `*.caddy` glob.
 
-During a stop task, the generated Caddy file is removed.
+Stop removes the generated Caddy file and reloads Caddy as part of the same task.
 
 ## Caddy sync task
 

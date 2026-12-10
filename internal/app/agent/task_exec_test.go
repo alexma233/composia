@@ -108,7 +108,7 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 		t.Fatalf("create bin dir: %v", err)
 	}
 	dockerPath := filepath.Join(binDir, "docker")
-	script := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$TEST_DOCKER_LOG_FILE\"\nexit 97\n"
+	script := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$TEST_DOCKER_LOG_FILE\"\ncase \" $* \" in *' caddy reload '*) exit 0;; esac\nexit 97\n"
 	if err := os.WriteFile(dockerPath, []byte(script), 0o750); err != nil { //nolint:gosec
 		t.Fatalf("write fake docker script: %v", err)
 	}
@@ -124,6 +124,12 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 	}
 	if err := os.MkdirAll(cfg.CaddyGeneratedDir(), 0o750); err != nil {
 		t.Fatalf("create caddy generated dir: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(cfg.RepoDir, "edge"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.RepoDir, "edge", "composia-meta.yaml"), []byte("name: proxy\nnodes: [main]\ninfra:\n  caddy:\n    compose_service: caddy\n    config_dir: /etc/caddy\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	bundle := buildBundleArchive(t, map[string]string{
@@ -162,13 +168,14 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 	logUploader := newTaskLogUploader(reportClient, "task-config")
 	defer func() { _ = logUploader.Close() }()
 
-	pulledTask := &agentv1.AgentTask{TaskId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "host-service"}
+	pulledTask := &agentv1.AgentTask{TaskId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "host-service", ParamsJson: `{"caddy_reload_dir":"edge"}`}
 	if err := executeDeployTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
 		t.Fatalf("execute infra.config deploy task: %v", err)
 	}
 
-	if _, err := os.Stat(dockerLogFile); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected docker command to be skipped, got stat err=%v", err)
+	commands, err := os.ReadFile(dockerLogFile) //nolint:gosec
+	if err != nil || strings.Count(string(commands), "\n") != 1 || !strings.Contains(string(commands), "--project-name proxy") || !strings.Contains(string(commands), "exec -T caddy caddy reload") {
+		t.Fatalf("expected only Caddy reload, got %q, %v", commands, err)
 	}
 	generated, err := os.ReadFile(filepath.Join(cfg.CaddyGeneratedDir(), "host-service.caddy"))
 	if err != nil {
@@ -186,7 +193,7 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 	if reportServer.runtimeStatus != store.ServiceRuntimeRunning {
 		t.Fatalf("expected running runtime status, got %q", reportServer.runtimeStatus)
 	}
-	if reportServer.stepStatuses[task.StepComposeUp] != string(task.StatusSucceeded) || reportServer.stepStatuses[task.StepCaddySync] != string(task.StatusSucceeded) {
+	if _, recorded := reportServer.stepStatuses[task.StepComposeUp]; recorded || reportServer.stepStatuses[task.StepCaddySync] != string(task.StatusSucceeded) || reportServer.stepStatuses[task.StepCaddyReload] != string(task.StatusSucceeded) {
 		t.Fatalf("unexpected step statuses %+v", reportServer.stepStatuses)
 	}
 }

@@ -117,4 +117,5 @@ type controllerTaskParams struct {
 	ForgeCandidateSources map[string]map[string][]string `json:"forge_candidate_sources,omitempty"`
 	FullRebuild           bool                           `json:"full_rebuild,omitempty"`
 	ComposeRecreateMode   string                         `json:"compose_recreate_mode,omitempty"`
+	CaddyReloadDir        string                         `json:"caddy_reload_dir,omitempty"`
 }

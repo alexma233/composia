@@ -17,18 +17,20 @@ import (
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
+	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
 type taskServer struct {
-	db               *store.DB
-	cfg              *config.ControllerConfig
-	availableNodeIDs map[string]struct{}
-	taskQueue        *taskQueueNotifier
-	taskResults      *taskResultNotifier
-	notifier         *appnotify.Notifier
+	db                     *store.DB
+	cfg                    *config.ControllerConfig
+	availableNodeIDs       map[string]struct{}
+	taskQueue              *taskQueueNotifier
+	taskResults            *taskResultNotifier
+	notifier               *appnotify.Notifier
+	startUpdatePreparation func(func(context.Context))
 }
 
 const (
@@ -101,16 +103,43 @@ func (server *taskServer) GetTask(ctx context.Context, req *controllerv1.GetTask
 		LeaseExpiresAt:  protoNullableTaskTime(detail.Record.LeaseExpiresAt),
 		Steps:           make([]*controllerv1.TaskStepSummary, 0, len(detail.Steps)),
 	}
+	children, err := server.db.ListTaskChildren(ctx, detail.Record.TaskID)
+	if err != nil {
+		return nil, rpcError(connect.CodeInternal, err)
+	}
+	childSteps := make(map[task.StepName][]*controllerv1.TaskStepSummary, len(children))
+	for _, child := range children {
+		steps, err := server.db.ListTaskSteps(ctx, child.TaskID)
+		if err != nil {
+			return nil, rpcError(connect.CodeInternal, err)
+		}
+		name := workflowStepForChild(child.Type)
+		for _, step := range steps {
+			childSteps[name] = append(childSteps[name], taskStepSummaryMessage(step))
+		}
+	}
 	for _, step := range detail.Steps {
-		response.Steps = append(response.Steps, &controllerv1.TaskStepSummary{
-			StepName:   protoTaskStepName(step.StepName),
-			Status:     protoTaskStatus(step.Status),
-			StartedAt:  protoNullableTaskTime(step.StartedAt),
-			FinishedAt: protoNullableTaskTime(step.FinishedAt),
-		})
+		summary := taskStepSummaryMessage(step)
+		summary.Steps = childSteps[step.StepName]
+		response.Steps = append(response.Steps, summary)
 	}
 
 	return response, nil
+}
+
+func taskStepSummaryMessage(step task.StepRecord) *controllerv1.TaskStepSummary {
+	return &controllerv1.TaskStepSummary{StepName: protoTaskStepName(step.StepName), Status: protoTaskStatus(step.Status), StartedAt: protoNullableTaskTime(step.StartedAt), FinishedAt: protoNullableTaskTime(step.FinishedAt)}
+}
+
+func workflowStepForChild(kind task.Type) task.StepName {
+	switch kind {
+	case task.TypeDeploy:
+		return task.StepComposeUp
+	case task.TypeStop:
+		return task.StepComposeDown
+	default:
+		return task.StepName(kind)
+	}
 }
 
 func (server *taskServer) FailLostTaskExecution(ctx context.Context, req *controllerv1.FailLostTaskExecutionRequest) (*controllerv1.TaskActionResponse, error) {
@@ -158,20 +187,39 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 		return connect.NewError(connect.CodeFailedPrecondition, "task does not have a log file")
 	}
 
-	var offset int64
+	offsets := make(map[string]int64)
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 
 	for {
-		content, nextOffset, err := readNewLogContent(detail.Record.LogPath, offset)
+		children, err := server.db.ListTaskChildren(ctx, detail.Record.TaskID)
 		if err != nil {
 			return rpcError(connect.CodeInternal, err)
 		}
-		offset = nextOffset
-		if content != "" {
-			if err := stream.Send(&controllerv1.TailTaskLogsResponse{Content: content}); err != nil {
-				return err
+		active, sent := false, false
+		for _, record := range append([]task.Record{detail.Record}, children...) {
+			active = active || !isTerminalTaskStatus(record.Status)
+			offset := offsets[record.TaskID]
+			content, nextOffset, err := readNewLogContent(record.LogPath, offset)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
 			}
+			if err != nil {
+				return rpcError(connect.CodeInternal, err)
+			}
+			offsets[record.TaskID] = nextOffset
+			if content != "" {
+				if offset == 0 && record.ParentTaskID != "" {
+					content = fmt.Sprintf("\n--- %s on %s (task %s) ---\n", record.Type, record.NodeID, record.TaskID) + content
+				}
+				if err := stream.Send(&controllerv1.TailTaskLogsResponse{Content: content}); err != nil {
+					return err
+				}
+				sent = true
+			}
+		}
+		if !sent && !active {
+			return nil
 		}
 		refreshedDetail, err := server.db.GetTask(ctx, req.GetTaskId())
 		if err != nil {
@@ -181,9 +229,6 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 			return rpcError(connect.CodeInternal, err)
 		}
 		detail = refreshedDetail
-		if content == "" && isTerminalTaskStatus(detail.Record.Status) {
-			return nil
-		}
 
 		select {
 		case <-ctx.Done():
@@ -224,7 +269,23 @@ func (server *taskServer) RunTaskAgain(ctx context.Context, req *controllerv1.Ru
 	if detail.Record.NodeID != "" {
 		targetNodeIDs = []string{detail.Record.NodeID}
 	}
-	createdTask, err := createServiceTaskWithOptions(ctx, server.db, server.cfg, server.availableNodeIDs, detail.Record.ServiceName, targetNodeIDs, rerunType, params.DataNames, serviceTaskCreateOptions{AttemptOfTaskID: detail.Record.TaskID, Source: requestTaskSource(ctx), ComposeRecreateMode: params.ComposeRecreateMode})
+	options := serviceTaskCreateOptions{AttemptOfTaskID: detail.Record.TaskID, Source: requestTaskSource(ctx), ComposeRecreateMode: params.ComposeRecreateMode}
+	if rerunType == task.TypeUpdate && params.UpdateBackup {
+		if params.UpdateRepoEdit && !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, "the image selection was not applied; start a new update from the service page")
+		}
+		service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, detail.Record.ServiceName)
+		if err != nil {
+			return nil, rpcError(connect.CodeNotFound, err)
+		}
+		commands := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, startUpdatePreparation: server.startUpdatePreparation}
+		updates, err := commands.prepareUpdateWithBackups(ctx, service, targetNodeIDs, options, nil)
+		if err != nil {
+			return nil, err
+		}
+		return taskActionResponse(updates[0]), nil
+	}
+	createdTask, err := createServiceTaskWithOptions(ctx, server.db, server.cfg, server.availableNodeIDs, detail.Record.ServiceName, targetNodeIDs, rerunType, params.DataNames, options)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +392,7 @@ func readNewLogContent(logPath string, offset int64) (string, int64, error) {
 	if err != nil {
 		return "", offset, fmt.Errorf("read task log %q: %w", logPath, err)
 	}
-	return string(content), stat.Size(), nil
+	return string(content), offset + int64(len(content)), nil
 }
 
 func isTerminalTaskStatus(status task.Status) bool {

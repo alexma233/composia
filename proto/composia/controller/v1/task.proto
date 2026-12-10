@@ -176,6 +176,8 @@ message TaskStepSummary {
   google.protobuf.Timestamp started_at = 3;
   // finished_at is unset until the step finishes.
   google.protobuf.Timestamp finished_at = 4;
+  // steps contains the operation's own steps when this step delegates to another executor.
+  repeated TaskStepSummary steps = 5;
 }
 
 // GetTaskResponse describes one task, including step state and log metadata.

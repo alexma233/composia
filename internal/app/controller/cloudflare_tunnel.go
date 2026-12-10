@@ -84,11 +84,7 @@ func (executor *controllerTaskExecutor) executeCloudflareTunnelSyncTask(ctx cont
 	if err != nil {
 		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
 	}
-	client, dnsClient, err := newCloudflareTunnelClients(executor.cfg)
-	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-	if err := syncCloudflareTunnels(ctx, executor.cfg, executor.availableNodeIDs, client, dnsClient, executor.db, record.RepoRevision, params.ExcludedServiceDir, record.LogPath); err != nil {
+	if err := executor.syncTaskCloudflareTunnels(ctx, record, params.ExcludedServiceDir, nil); err != nil {
 		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
 	}
 
@@ -111,6 +107,21 @@ func (executor *controllerTaskExecutor) executeCloudflareTunnelSyncTask(ctx cont
 	return nil
 }
 
+func (executor *controllerTaskExecutor) syncTaskCloudflareTunnels(ctx context.Context, record task.Record, excludedServiceDir string, targetNodes []string) error {
+	executor.networkMu.Lock()
+	defer executor.networkMu.Unlock()
+
+	client, dnsClient, err := newCloudflareTunnelClients(executor.cfg)
+	if err != nil {
+		return err
+	}
+	var topology map[string][]string
+	if len(targetNodes) > 0 {
+		topology = map[string][]string{record.ServiceName: targetNodes}
+	}
+	return syncCloudflareTunnels(ctx, executor.cfg, executor.availableNodeIDs, client, dnsClient, executor.db, record.RepoRevision, excludedServiceDir, record.LogPath, topology)
+}
+
 func newCloudflareTunnelClients(cfg *config.ControllerConfig) (cloudflareTunnelClient, dnsClient, error) {
 	if cfg == nil || cfg.CloudflareTunnel == nil {
 		return nil, nil, errors.New("controller cloudflare_tunnel is not configured")
@@ -124,8 +135,8 @@ func newCloudflareTunnelClients(cfg *config.ControllerConfig) (cloudflareTunnelC
 	return tunnelClient, newCloudflareDNSClient(token, nil), nil
 }
 
-func syncCloudflareTunnels(ctx context.Context, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, client cloudflareTunnelClient, dnsClient dnsClient, runtimeStore cloudflareTunnelRuntimeStore, revision, excludedServiceDir, logPath string) error {
-	services, err := cloudflareTunnelServicesAtRevision(cfg, availableNodeIDs, revision)
+func syncCloudflareTunnels(ctx context.Context, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, client cloudflareTunnelClient, dnsClient dnsClient, runtimeStore cloudflareTunnelRuntimeStore, revision, excludedServiceDir, logPath string, topology map[string][]string) error {
+	services, err := cloudflareTunnelServicesAtRevision(cfg, availableNodeIDs, revision, topology)
 	if err != nil {
 		return err
 	}
@@ -196,7 +207,7 @@ func cloudflareTunnelServiceIsRoutable(ctx context.Context, runtimeStore cloudfl
 	return snapshot.RunningCount > 0, nil
 }
 
-func cloudflareTunnelServicesAtRevision(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, revision string) ([]desiredCloudflareTunnelService, error) {
+func cloudflareTunnelServicesAtRevision(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, revision string, topology map[string][]string) ([]desiredCloudflareTunnelService, error) {
 	if cfg == nil || cfg.CloudflareTunnel == nil {
 		return nil, errors.New("controller cloudflare_tunnel is not configured")
 	}
@@ -214,6 +225,9 @@ func cloudflareTunnelServicesAtRevision(cfg *config.ControllerConfig, availableN
 		}
 		if !repo.CloudflareTunnelManaged(service) {
 			continue
+		}
+		if nodes, ok := topology[service.Name]; ok {
+			service.TargetNodes = nodes
 		}
 		tunnel, err := resolveCloudflareTunnelName(cfg, service)
 		if err != nil {

@@ -27,17 +27,19 @@ import (
 var errImageCheckBatchIncomplete = errors.New("image check batch is incomplete")
 
 type agentReportServer struct {
-	db               *store.DB
-	cfg              *config.ControllerConfig
-	availableNodeIDs map[string]struct{}
-	logState         *taskLogAckState
-	taskQueue        *taskQueueNotifier
-	taskResults      *taskResultNotifier
-	dockerQueries    *dockerQueryBroker
-	execManager      *execTunnelManager
-	logManager       *containerLogTunnelManager
-	repoMu           *sync.Mutex
-	notifier         *appnotify.Notifier
+	db                     *store.DB
+	cfg                    *config.ControllerConfig
+	availableNodeIDs       map[string]struct{}
+	logState               *taskLogAckState
+	taskQueue              *taskQueueNotifier
+	taskResults            *taskResultNotifier
+	dockerQueries          *dockerQueryBroker
+	execManager            *execTunnelManager
+	logManager             *containerLogTunnelManager
+	repoMu                 *sync.Mutex
+	notifier               *appnotify.Notifier
+	executor               *controllerTaskExecutor
+	startUpdatePreparation func(func(context.Context))
 }
 
 func (server *agentReportServer) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
@@ -121,7 +123,23 @@ func (server *agentReportServer) ReportTaskState(ctx context.Context, req *agent
 		return nil, err
 	}
 	finishedAt := time.Now().UTC()
-	if err := server.db.CompleteTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId(), status, finishedAt, req.GetErrorSummary()); err != nil {
+	completeExecution := server.db.CompleteTaskExecution
+	if req.GetExecutionId() != "" {
+		detail, err := server.db.GetTask(ctx, req.GetTaskId())
+		if err != nil {
+			return nil, rpcError(connect.CodeInternal, err)
+		}
+		if publishesService(detail.Record.Type) {
+			params, err := taskParams(detail.Record.ParamsJSON)
+			if err != nil {
+				return nil, rpcError(connect.CodeInternal, err)
+			}
+			if params.PublishService {
+				completeExecution = server.db.CompleteServiceExecution
+			}
+		}
+	}
+	if err := completeExecution(ctx, req.GetTaskId(), req.GetExecutionId(), status, finishedAt, req.GetErrorSummary()); err != nil {
 		if errors.Is(err, store.ErrTaskExecutionMismatch) || errors.Is(err, store.ErrTaskExecutionConflict) {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
@@ -135,7 +153,7 @@ func (server *agentReportServer) ReportTaskState(ctx context.Context, req *agent
 		if err := server.queuePostTaskFollowups(ctx, detail.Record); err != nil {
 			return nil, rpcError(connect.CodeInternal, err)
 		}
-		if eventType, ok := taskEventTypeForStatus(detail.Record.Status); ok {
+		if eventType, ok := taskEventTypeForStatus(detail.Record.Status); ok && detail.Record.ParentTaskID == "" {
 			dispatchTaskRecordNotification(server.notifier, eventType, detail.Record)
 		}
 	}
@@ -160,6 +178,12 @@ func (server *agentReportServer) ensureCurrentTaskExecution(ctx context.Context,
 func (server *agentReportServer) queuePostTaskFollowups(ctx context.Context, record task.Record) error {
 	if record.Status != task.StatusSucceeded {
 		return nil
+	}
+	if publishesService(record.Type) {
+		params, err := taskParams(record.ParamsJSON)
+		if err != nil || params.PublishService {
+			return err
+		}
 	}
 	switch record.Type {
 	case task.TypeDeploy:
@@ -321,7 +345,7 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if len(selections) == 0 {
 		return nil
 	}
-	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu}
+	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu, startUpdatePreparation: server.startUpdatePreparation}
 	baseRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
 		return fmt.Errorf("read repo revision for image update auto apply: %w", err)
@@ -331,8 +355,13 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if err != nil {
 		return err
 	}
-	if len(createdTasks) == 0 {
+	if len(createdTasks) == 0 || slices.ContainsFunc(createdTasks, func(record task.Record) bool { return record.Status == task.StatusFailed }) {
 		return nil
+	}
+	for _, update := range createdTasks {
+		if update.ExecutionState == task.ExecutionPreparing {
+			return errImageCheckBatchIncomplete
+		}
 	}
 	return server.db.EnqueueTaskOutboxEvent(ctx, batch.CoordinatorTaskID, "image_update_applied", time.Now().UTC())
 }

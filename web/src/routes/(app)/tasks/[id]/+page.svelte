@@ -8,6 +8,7 @@
   import { goto, invalidate } from '$app/navigation';
 
   import type { PageData } from './$types';
+  import type { TaskStepSummary } from '$lib/api/controller';
   import { getMessages } from '$lib/i18n';
   import { logLiveMode } from '$lib/log-accessibility';
 
@@ -155,11 +156,28 @@
   }
 
   function canDeploySource(): boolean {
-    return hasSucceededStep('compose_down');
+    return migrationRuntimeChanged('compose_down');
   }
 
   function canStopTarget(): boolean {
-    return hasSucceededStep('compose_up');
+    return migrationRuntimeChanged('compose_up');
+  }
+
+  function migrationRuntimeChanged(stepName: string): boolean {
+    const operation = data.task?.steps.find((step) => step.stepName === stepName);
+    return operation?.status === 'succeeded' || (operation?.steps.some((step) =>
+      (step.stepName === stepName && step.status === 'succeeded') ||
+      ['caddy_sync', 'caddy_reload', 'cloudflare_tunnel_sync'].includes(step.stepName),
+    ) ?? false);
+  }
+
+  function stepLabel(stepName: string, topLevel: boolean): string {
+    const kind = data.task?.type;
+    if (topLevel && (kind === 'migrate' || kind === 'migrate_rollback')) {
+      if (stepName === 'compose_up') return taskTypeLabel('deploy', $messages);
+      if (stepName === 'compose_down') return taskTypeLabel('stop', $messages);
+    }
+    return taskStepNameLabel(stepName, $messages);
   }
 
   function openRollbackDialog() {
@@ -432,6 +450,16 @@
       {/if}
     </Card>
 
+    {#snippet stepLine(step: TaskStepSummary, topLevel: boolean)}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="text-sm font-medium">{stepLabel(step.stepName, topLevel)}</div>
+        <Badge variant={taskStatusTone(step.status)}>{taskStatusLabel(step.status, $messages)}</Badge>
+      </div>
+      <div class="mt-2 text-sm text-muted-foreground">
+        {formatTimestamp(step.startedAt)} {$messages.common.to} {formatTimestamp(step.finishedAt)}
+      </div>
+    {/snippet}
+
 		<Card>
       <CardHeader>
         <CardTitle class="section-title" level="2">{$messages.tasks.taskSteps}</CardTitle>
@@ -440,13 +468,14 @@
         <div class="space-y-3">
           {#each data.task?.steps ?? [] as step}
             <div class="inset-card">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="text-sm font-medium">{taskStepNameLabel(step.stepName, $messages)}</div>
-                <Badge variant={taskStatusTone(step.status)}>{taskStatusLabel(step.status, $messages)}</Badge>
-              </div>
-              <div class="mt-2 text-sm text-muted-foreground">
-                {formatTimestamp(step.startedAt)} {$messages.common.to} {formatTimestamp(step.finishedAt)}
-              </div>
+              {@render stepLine(step, true)}
+              {#if step.steps.length}
+                <ul class="mt-3 space-y-3 border-l border-border pl-3">
+                  {#each step.steps as child}
+                    <li>{@render stepLine(child, false)}</li>
+                  {/each}
+                </ul>
+              {/if}
             </div>
           {/each}
           {#if !(data.task?.steps?.length ?? 0)}

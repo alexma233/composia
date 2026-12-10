@@ -193,6 +193,12 @@ Web instances and `composia service <service>` (including JSON output, without r
 
 The most recent snapshot includes its server-recorded check time, target repository revision, source task, and stage-specific reasons. It remains historical evidence until the next check replaces it, even if runtime state or repository configuration changes afterward. Running state and image digest availability are separate observations: a stopped container can have consistent configuration while image observation fails. A later registry or image-observation error does not overwrite the recorded configuration outcomes.
 
+### Service task results
+
+Deploy, Update, and Stop report their applicable steps in one task. Update includes any required pre-update backup; Stop includes ingress cleanup. The task succeeds only after all applicable steps succeed. A failed publication step does not undo container changes that already succeeded. Services that declare `infra.config` have no Compose step in these tasks.
+
+An Update that requires a backup is returned before the backup finishes. Any image revision committed afterward is recorded in the task details and logs. If the controller restarts during preparation, the Update fails instead of applying changes without a confirmed backup.
+
 ### Local configuration for non-deployment tasks
 
 Only Deploy and Update install service bundles. All other tasks leave the installed service directory in place:
@@ -204,7 +210,7 @@ Only Deploy and Update install service bundles. All other tasks leave the instal
 
 Missing or divergent files cause Backup, Restore, and Caddy sync to fail before their data or generated-file operations; they do not repair or replace files implicitly. Containers need not exist for these file-only checks, so backup after Compose down remains supported. A restore target must have matching service and Rustic configuration provisioned beforehand, even when it has never run containers. This also applies to migration targets: migration no longer bootstraps missing configuration through its Restore step. Review the difference and explicitly prepare the configuration before retrying; do not deploy an empty application over data that still needs recovery.
 
-Controller and agents must be upgraded together. Older agents cannot use bundle installation for non-deployment tasks against the new controller. No additional database migration beyond consistency schema 13 is required for this change.
+Controller and agents must be upgraded together. Older agents cannot use bundle installation for non-deployment tasks against the new controller.
 
 ### `update`
 

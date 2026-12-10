@@ -4,7 +4,7 @@ date: '2026-05-26T00:00:00+08:00'
 weight: 45
 ---
 
-Migrate a service from one node to another while preserving data integrity. The migration task orchestrates backup, stop, restore, start, and DNS update steps across source and target nodes.
+Migrate a service from one node to another while preserving data integrity. The migration task orchestrates backup, stop, restore, deploy, and DNS updates across the source and target nodes. Migration and rollback each show their delegated steps and logs in the same task details.
 
 ## Configuration
 

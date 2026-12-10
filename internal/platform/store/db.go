@@ -15,7 +15,7 @@ import (
 
 const DatabaseFileName = "composia.db"
 
-const sqliteSchemaVersion = 13
+const sqliteSchemaVersion = 14
 
 const sqliteForeignKeysOn = `PRAGMA foreign_keys = ON;`
 
@@ -1519,6 +1519,15 @@ func (db *DB) migrate(ctx context.Context) error {
 	}, {
 		version:    13,
 		statements: []string{`ALTER TABLE service_instances ADD COLUMN consistency_json TEXT CHECK (consistency_json IS NULL OR json_valid(consistency_json));`},
+	}, {
+		version: 14,
+		statements: []string{
+			`ALTER TABLE tasks ADD COLUMN parent_task_id TEXT REFERENCES tasks(task_id);`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_child_type ON tasks(parent_task_id, type) WHERE parent_task_id IS NOT NULL;`,
+			`DROP INDEX IF EXISTS idx_tasks_active_service_instance;`,
+			// An update holds the instance lock while its linked backup runs on the same instance.
+			`CREATE UNIQUE INDEX idx_tasks_active_service_instance ON tasks(service_name, node_id) WHERE service_name IS NOT NULL AND node_id IS NOT NULL AND type IN ('deploy', 'update', 'stop', 'restart', 'backup', 'restore', 'dns_update', 'caddy_sync', 'caddy_reload', 'image_check') AND status IN ('pending', 'running', 'awaiting_confirmation') AND (parent_task_id IS NULL OR type != 'backup');`,
+		},
 	}}
 
 	tx, err := db.sql.BeginTx(ctx, nil)

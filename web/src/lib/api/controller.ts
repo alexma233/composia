@@ -170,6 +170,7 @@ export type TaskStepSummary = {
   status: string;
   startedAt: string;
   finishedAt: string;
+  steps: TaskStepSummary[];
 };
 
 export type TaskDetail = {
@@ -2112,6 +2113,27 @@ export async function removeNodeImage(
   );
 }
 
+type TaskStepResponse = {
+  stepName?: unknown;
+  step_name?: unknown;
+  status?: unknown;
+  startedAt?: string;
+  started_at?: string;
+  finishedAt?: string;
+  finished_at?: string;
+  steps?: TaskStepResponse[];
+};
+
+function normalizeTaskStep(step: TaskStepResponse): TaskStepSummary {
+  return {
+    stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
+    status: normalizeTaskStatus(step.status),
+    startedAt: step.startedAt ?? step.started_at ?? "",
+    finishedAt: step.finishedAt ?? step.finished_at ?? "",
+    steps: (step.steps ?? []).map(normalizeTaskStep),
+  };
+}
+
 export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
   const response = await rpcCall<{
     taskId?: string;
@@ -2139,15 +2161,7 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
     result_revision?: string;
     attemptOfTaskId?: string;
     attempt_of_task_id?: string;
-    steps?: Array<{
-      stepName?: unknown;
-      step_name?: unknown;
-      status?: unknown;
-      startedAt?: string;
-      started_at?: string;
-      finishedAt?: string;
-      finished_at?: string;
-    }>;
+    steps?: TaskStepResponse[];
   }>(controllerProcedure("/composia.controller.v1.TaskService/GetTask"), {
     taskId,
   });
@@ -2167,12 +2181,7 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
     resultRevision: response.resultRevision ?? response.result_revision ?? "",
     attemptOfTaskId:
       response.attemptOfTaskId ?? response.attempt_of_task_id ?? "",
-    steps: (response.steps ?? []).map((step) => ({
-      stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
-      status: normalizeTaskStatus(step.status),
-      startedAt: step.startedAt ?? step.started_at ?? "",
-      finishedAt: step.finishedAt ?? step.finished_at ?? "",
-    })),
+    steps: (response.steps ?? []).map(normalizeTaskStep),
   };
 }
 

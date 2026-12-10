@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
+	"github.com/libdns/libdns"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -49,7 +52,7 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 		t.Fatalf("sync declared services: %v", err)
 	}
 	revision := currentRevision(t, repoDir)
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo"})
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", PublishService: true, CaddyReloadDir: "edge"})
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
@@ -76,7 +79,11 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	})
 
 	mux := http.NewServeMux()
-	reportServer := &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}
+	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main", PublicIPv4: "203.0.113.10"}}}
+	nodes := configuredNodeIDs(cfg)
+	dns := &fakeDNSClient{zones: []libdns.Zone{{Name: "example.com."}}}
+	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: nodes, dnsProviders: fakeDNSProviderFactory{client: dns}}
+	reportServer := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: nodes, executor: executor, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}
 	rpcReportServer := connect.NewServer(interceptor)
 	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reportServer)
 	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
@@ -108,8 +115,10 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 
 	startedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 1, 0, 0, time.UTC))
 	finishedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 2, 0, 0, time.UTC))
-	if _, err := reportClient.ReportTaskStepState(ctx, &agentv1.ReportTaskStepStateRequest{TaskId: "task-remote", ExecutionId: executionID, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, StartedAt: startedAt, FinishedAt: finishedAt}); err != nil {
-		t.Fatalf("report task step state: %v", err)
+	for _, step := range []agentv1.AgentTaskStepName{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_SYNC, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_RELOAD} {
+		if _, err := reportClient.ReportTaskStepState(ctx, &agentv1.ReportTaskStepStateRequest{TaskId: "task-remote", ExecutionId: executionID, StepName: step, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, StartedAt: startedAt, FinishedAt: finishedAt}); err != nil {
+			t.Fatalf("report task step state: %v", err)
+		}
 	}
 	logStream, err := reportClient.UploadTaskLogs(ctx)
 	if err != nil {
@@ -165,18 +174,36 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	if _, err := reportClient.ReportServiceInstanceStatus(ctx, &agentv1.ReportServiceInstanceStatusRequest{ServiceName: "demo", NodeId: "main", TaskId: "task-remote", ExecutionId: executionID, RuntimeStatus: store.ServiceRuntimeRunning, ReportedAt: finishedAt}); err != nil {
 		t.Fatalf("report service instance status: %v", err)
 	}
-	if _, err := reportClient.ReportTaskState(ctx, &agentv1.ReportTaskStateRequest{TaskId: "task-remote", ExecutionId: executionID, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt}); err != nil {
+	completion := &agentv1.ReportTaskStateRequest{TaskId: "task-remote", ExecutionId: executionID, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, FinishedAt: finishedAt}
+	if _, err := reportClient.ReportTaskState(ctx, completion); err != nil {
 		t.Fatalf("report task state: %v", err)
 	}
+	publishing, err := db.GetTask(ctx, "task-remote")
+	if err != nil || publishing.Record.Status != task.StatusRunning || publishing.Record.ExecutionState != task.ExecutionCompleted || publishing.Record.FinishedAt != nil {
+		t.Fatalf("expected active Deploy after agent completion, got %+v, %v", publishing.Record, err)
+	}
 	event, err := db.NextTaskOutboxEvent(ctx, time.Now().UTC())
-	if err != nil {
-		t.Fatalf("read task outbox: %v", err)
+	if err != nil || event.EventType != store.ServicePublicationEvent {
+		t.Fatalf("expected deploy publication event, got %+v, %v", event, err)
 	}
 	if err := reportServer.processTaskOutboxEvent(ctx, event); err != nil {
 		t.Fatalf("process task outbox: %v", err)
 	}
 	if err := reportServer.processTaskOutboxEvent(ctx, event); err != nil {
 		t.Fatalf("reprocess task outbox idempotently: %v", err)
+	}
+	if err := db.CompleteTaskOutboxEvent(ctx, event.EventID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	completedEvent, err := db.NextTaskOutboxEvent(ctx, time.Now())
+	if err != nil || completedEvent.EventType != "task_completed" {
+		t.Fatalf("expected final task notification event, got %+v, %v", completedEvent, err)
+	}
+	if err := reportServer.processTaskOutboxEvent(ctx, completedEvent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reportClient.ReportTaskState(ctx, completion); err != nil {
+		t.Fatalf("replay agent completion: %v", err)
 	}
 
 	detail, err := db.GetTask(ctx, "task-remote")
@@ -186,49 +213,25 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	if detail.Record.Status != task.StatusSucceeded {
 		t.Fatalf("expected succeeded task, got %q", detail.Record.Status)
 	}
-	reloadTasks, totalCount, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"edge"}, []string{"main"}, []string{string(task.TypeCaddyReload)}, nil, nil, nil, nil, 1, 10)
-	if err != nil {
-		t.Fatalf("list caddy reload tasks: %v", err)
+	tasks, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
+	if err != nil || count != 1 || len(tasks) != 1 || tasks[0].TaskID != "task-remote" {
+		t.Fatalf("expected only the Deploy task, got %+v, %v", tasks, err)
 	}
-	if totalCount != 1 || len(reloadTasks) != 1 {
-		t.Fatalf("expected one queued caddy reload task, got total=%d tasks=%+v", totalCount, reloadTasks)
+	var steps []task.StepName
+	for _, step := range detail.Steps {
+		if step.Status != task.StatusSucceeded {
+			t.Fatalf("unexpected step status: %+v", step)
+		}
+		steps = append(steps, step.StepName)
 	}
-	dnsTasks, dnsCount, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"demo"}, []string{"main"}, []string{string(task.TypeDNSUpdate)}, nil, nil, nil, nil, 1, 10)
-	if err != nil {
-		t.Fatalf("list dns update tasks: %v", err)
-	}
-	if dnsCount != 1 || len(dnsTasks) != 1 {
-		t.Fatalf("expected one queued dns update task, got total=%d tasks=%+v", dnsCount, dnsTasks)
-	}
-	dnsDetail, err := db.GetTask(ctx, dnsTasks[0].TaskID)
-	if err != nil {
-		t.Fatalf("get dns update task: %v", err)
-	}
-	if dnsDetail.Record.RepoRevision != revision || dnsDetail.Record.Source != task.SourceWeb {
-		t.Fatalf("unexpected dns update task: %+v", dnsDetail.Record)
-	}
-	reloadDetail, err := db.GetTask(ctx, reloadTasks[0].TaskID)
-	if err != nil {
-		t.Fatalf("get caddy reload task: %v", err)
-	}
-	if reloadDetail.Record.Source != task.SourceWeb {
-		t.Fatalf("expected caddy reload source web, got %q", reloadDetail.Record.Source)
-	}
-	syncTasks, syncCount, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"edge"}, []string{"main"}, []string{string(task.TypeCaddySync)}, nil, nil, nil, nil, 1, 10)
-	if err != nil {
-		t.Fatalf("list caddy sync tasks: %v", err)
-	}
-	if syncCount != 0 || len(syncTasks) != 0 {
-		t.Fatalf("expected no separate caddy sync tasks, got total=%d tasks=%+v", syncCount, syncTasks)
-	}
-	if len(detail.Steps) != 1 || detail.Steps[0].StepName != task.StepRender {
+	if !slices.Equal(steps, []task.StepName{task.StepRender, task.StepCaddySync, task.StepCaddyReload, task.StepDNSUpdate}) {
 		t.Fatalf("unexpected task steps: %+v", detail.Steps)
 	}
 	content, err := os.ReadFile(logPath) //nolint:gosec
 	if err != nil {
 		t.Fatalf("read task log: %v", err)
 	}
-	if string(content) != "hello from agent\nsecond line\n" {
+	if !strings.HasPrefix(string(content), "hello from agent\nsecond line\nstep dns_update started\n") || strings.Count(string(content), "step dns_update succeeded\n") != 1 || !strings.HasSuffix(string(content), "deploy task finished successfully\n") {
 		t.Fatalf("unexpected task log content %q", string(content))
 	}
 	snapshot, err := db.GetServiceSnapshot(ctx, "demo")

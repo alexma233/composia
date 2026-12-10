@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -216,8 +217,12 @@ func TestTaskServiceTailTaskLogsStreamsExistingAndNewContent(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-log-tail", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", LogPath: logPath, CreatedAt: time.Date(2026, 4, 4, 16, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-log-tail", Type: task.TypeUpdate, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", LogPath: logPath, CreatedAt: time.Date(2026, 4, 4, 16, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task log tail fixture: %v", err)
+	}
+	childLog := filepath.Join(logDir, "backup.log")
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup-log", ParentTaskID: "task-log-tail", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", LogPath: childLog}); err != nil {
+		t.Fatal(err)
 	}
 
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
@@ -261,6 +266,13 @@ func TestTaskServiceTailTaskLogsStreamsExistingAndNewContent(t *testing.T) {
 	}
 	if msg.GetContent() != "world\n" {
 		t.Fatalf("unexpected second log chunk %q", msg.GetContent())
+	}
+	if err := os.WriteFile(childLog, []byte("backup output\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	msg, err = stream.Receive()
+	if err != nil || !strings.Contains(msg.GetContent(), "backup output\n") {
+		t.Fatalf("expected child output in the same stream, got %q, %v", msg.GetContent(), err)
 	}
 	cancel()
 }

@@ -281,9 +281,11 @@ func insertTaskRecord(ctx context.Context, execer sqlTaskExecer, record task.Rec
 			started_at,
 			finished_at,
 			error_summary,
-			dedupe_key
+			dedupe_key,
+			parent_task_id,
+			execution_state
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		record.TaskID,
 		string(record.Type),
@@ -302,6 +304,8 @@ func insertTaskRecord(ctx context.Context, execer sqlTaskExecer, record task.Rec
 		nullableTime(record.FinishedAt),
 		nullableString(record.ErrorSummary),
 		nullableString(record.DedupeKey),
+		nullableString(record.ParentTaskID),
+		nullableString(string(record.ExecutionState)),
 	)
 	if err != nil {
 		if record.DedupeKey != "" && strings.Contains(strings.ToLower(err.Error()), "tasks.dedupe_key") {
@@ -411,7 +415,7 @@ func claimNextPendingTask(ctx context.Context, tx *sql.Tx, startedAt time.Time) 
 	return claimPendingTaskByQuery(ctx, tx, startedAt, "query next pending task", `
 		SELECT task_id, type, source, COALESCE(triggered_by, ''), COALESCE(service_name, ''), COALESCE(node_id, ''),
 		       status, COALESCE(params_json, ''), COALESCE(log_path, ''), COALESCE(repo_revision, ''),
-		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at
+		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at, COALESCE(parent_task_id, '')
 		FROM tasks
 		WHERE status = ?
 		ORDER BY created_at ASC, task_id ASC
@@ -423,7 +427,7 @@ func claimNextPendingTaskForNode(ctx context.Context, tx *sql.Tx, nodeID string,
 	row := tx.QueryRowContext(ctx, `
 		SELECT task_id, type, source, COALESCE(triggered_by, ''), COALESCE(service_name, ''), COALESCE(node_id, ''),
 		       status, COALESCE(params_json, ''), COALESCE(log_path, ''), COALESCE(repo_revision, ''),
-		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at
+		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at, COALESCE(parent_task_id, '')
 		FROM tasks
 		WHERE status = ? AND node_id = ? AND type NOT IN (?, ?)
 		ORDER BY created_at ASC, rowid ASC
@@ -466,7 +470,7 @@ func claimNextPendingTaskOfType(ctx context.Context, tx *sql.Tx, taskType task.T
 	return claimPendingTaskByQuery(ctx, tx, startedAt, fmt.Sprintf("query next pending task of type %q", taskType), `
 		SELECT task_id, type, source, COALESCE(triggered_by, ''), COALESCE(service_name, ''), COALESCE(node_id, ''),
 		       status, COALESCE(params_json, ''), COALESCE(log_path, ''), COALESCE(repo_revision, ''),
-		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at
+		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at, COALESCE(parent_task_id, '')
 		FROM tasks
 		WHERE status = ? AND type = ?
 		ORDER BY created_at ASC, task_id ASC
@@ -515,6 +519,7 @@ func scanPendingTaskRecord(row *sql.Row) (task.Record, time.Time, error) {
 		&record.ResultRevision,
 		&record.AttemptOfTaskID,
 		&createdAt,
+		&record.ParentTaskID,
 	); err != nil {
 		return task.Record{}, time.Time{}, err
 	}
@@ -614,7 +619,7 @@ func (db *DB) CompleteTask(ctx context.Context, taskID string, status task.Statu
 	result, err := tx.ExecContext(ctx, `
 		UPDATE tasks
 		SET status = ?, finished_at = ?, error_summary = ?,
-		    execution_state = CASE WHEN execution_id IS NULL THEN execution_state ELSE ? END,
+		    execution_state = CASE WHEN execution_id IS NULL THEN NULL ELSE ? END,
 		    lease_expires_at = NULL
 		WHERE task_id = ? AND status IN (?, ?, ?)
 	`, string(status), finishedAt.UTC().Format(time.RFC3339), nullableString(errorSummary), string(task.ExecutionCompleted), taskID, string(task.StatusPending), string(task.StatusRunning), string(task.StatusAwaitingConfirmation))
@@ -627,6 +632,16 @@ func (db *DB) CompleteTask(ctx context.Context, taskID string, status task.Statu
 	}
 	if affected == 0 {
 		return fmt.Errorf("complete task %q: task is missing or already terminal", taskID)
+	}
+	if status == task.StatusFailed {
+		// A backup that has not been leased must not start for an abandoned update.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET status = ?, finished_at = ?
+			WHERE parent_task_id = ? AND type = ? AND status = ?
+			  AND EXISTS (SELECT 1 FROM tasks parent WHERE parent.task_id = ? AND parent.type = ?)
+		`, task.StatusCancelled, finishedAt.UTC().Format(time.RFC3339), taskID, task.TypeBackup, task.StatusPending, taskID, task.TypeUpdate); err != nil {
+			return fmt.Errorf("cancel unstarted update backup: %w", err)
+		}
 	}
 	if err := updateServiceFromCompletedTask(ctx, tx, taskID, status, finishedAt); err != nil {
 		return err
@@ -737,6 +752,16 @@ func (db *DB) ValidateTaskExecution(ctx context.Context, taskID, executionID, no
 }
 
 func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID string, status task.Status, finishedAt time.Time, errorSummary string) error {
+	return db.completeTaskExecution(ctx, taskID, executionID, status, finishedAt, errorSummary, false)
+}
+
+const ServicePublicationEvent = "deploy_publication"
+
+func (db *DB) CompleteServiceExecution(ctx context.Context, taskID, executionID string, status task.Status, finishedAt time.Time, errorSummary string) error {
+	return db.completeTaskExecution(ctx, taskID, executionID, status, finishedAt, errorSummary, true)
+}
+
+func (db *DB) completeTaskExecution(ctx context.Context, taskID, executionID string, status task.Status, finishedAt time.Time, errorSummary string, publishService bool) error {
 	if status != task.StatusSucceeded && status != task.StatusFailed && status != task.StatusCancelled {
 		return fmt.Errorf("invalid terminal task status %q", status)
 	}
@@ -765,6 +790,15 @@ func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID str
 	if currentExecutionID != executionID || executionID == "" {
 		return ErrTaskExecutionMismatch
 	}
+	if publishService && status == task.StatusSucceeded && task.ExecutionState(currentExecutionState) == task.ExecutionCompleted {
+		var handedOff bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_outbox WHERE task_id = ? AND event_type = ?)`, taskID, ServicePublicationEvent).Scan(&handedOff); err != nil {
+			return err
+		}
+		if handedOff {
+			return nil
+		}
+	}
 	if task.Status(currentStatus) != task.StatusRunning {
 		if task.Status(currentStatus) == status && currentErrorSummary == errorSummary {
 			return nil
@@ -774,11 +808,16 @@ func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID str
 	if task.ExecutionState(currentExecutionState) != task.ExecutionAccepted && task.ExecutionState(currentExecutionState) != task.ExecutionLeaseLost {
 		return ErrTaskExecutionMismatch
 	}
+	finalStatus, finalTime, eventType := status, &finishedAt, "task_completed"
+	if publishService && status == task.StatusSucceeded {
+		// The local execution lease ends before the controller-side steps.
+		finalStatus, finalTime, eventType = task.StatusRunning, nil, ServicePublicationEvent
+	}
 	result, err := tx.ExecContext(ctx, `
 		UPDATE tasks
 		SET status = ?, finished_at = ?, error_summary = ?, execution_state = ?, lease_expires_at = NULL
 		WHERE task_id = ? AND execution_id = ? AND status = ?
-	`, string(status), finishedAt.UTC().Format(time.RFC3339), nullableString(errorSummary), string(task.ExecutionCompleted), taskID, executionID, string(task.StatusRunning))
+	`, string(finalStatus), nullableTime(finalTime), nullableString(errorSummary), string(task.ExecutionCompleted), taskID, executionID, string(task.StatusRunning))
 	if err != nil {
 		return fmt.Errorf("complete task execution %q: %w", taskID, err)
 	}
@@ -789,10 +828,22 @@ func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID str
 	if affected == 0 {
 		return ErrTaskExecutionConflict
 	}
-	if err := updateServiceFromCompletedTask(ctx, tx, taskID, status, finishedAt); err != nil {
-		return err
+	if isTerminalStatus(finalStatus) {
+		if err := updateServiceFromCompletedTask(ctx, tx, taskID, status, finishedAt); err != nil {
+			return err
+		}
 	}
-	if err := updateRuntimeFromAgentTask(ctx, tx, taskID, status, finishedAt); err != nil {
+	runtimeStatus := status
+	if publishService && status == task.StatusFailed {
+		var publishing bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_steps WHERE task_id = ? AND step_name IN (?, ?))`, taskID, task.StepCaddySync, task.StepCaddyReload).Scan(&publishing); err != nil {
+			return err
+		}
+		if publishing {
+			runtimeStatus = task.StatusSucceeded
+		}
+	}
+	if err := updateRuntimeFromAgentTask(ctx, tx, taskID, runtimeStatus, finishedAt); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -803,9 +854,9 @@ func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID str
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO task_outbox (event_id, task_id, event_type, next_attempt_at, created_at)
-		VALUES (?, ?, 'task_completed', ?, ?)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(task_id, event_type) DO NOTHING
-	`, uuid.NewString(), taskID, finishedAt.UTC().Format(time.RFC3339), finishedAt.UTC().Format(time.RFC3339)); err != nil {
+	`, uuid.NewString(), taskID, eventType, finishedAt.UTC().Format(time.RFC3339), finishedAt.UTC().Format(time.RFC3339)); err != nil {
 		return fmt.Errorf("enqueue completed task %q: %w", taskID, err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -993,7 +1044,7 @@ func (db *DB) ListTasks(
 		page = 1
 	}
 
-	whereClause := "WHERE 1 = 1"
+	whereClause := "WHERE parent_task_id IS NULL"
 	args := make([]any, 0, 20)
 
 	whereClause, args = appendTaskFilterInClause(whereClause, args, "status", statusFilters)
@@ -1062,7 +1113,7 @@ func (db *DB) ListTaskSteps(ctx context.Context, taskID string) ([]task.StepReco
 		SELECT step_name, status, COALESCE(started_at, ''), COALESCE(finished_at, '')
 		FROM task_steps
 		WHERE task_id = ?
-		ORDER BY started_at ASC, step_name ASC
+		ORDER BY started_at ASC, rowid ASC
 	`, taskID)
 	if err != nil {
 		return nil, fmt.Errorf("list task steps for %q: %w", taskID, err)
@@ -1164,7 +1215,7 @@ func (db *DB) getTaskRecord(ctx context.Context, taskID string) (task.Record, er
 		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at,
 		       COALESCE(started_at, ''), COALESCE(finished_at, ''), COALESCE(error_summary, ''),
 		       COALESCE(execution_id, ''), COALESCE(execution_state, ''), COALESCE(lease_expires_at, ''),
-		       COALESCE(execution_accepted_at, ''), COALESCE(execution_heartbeat_at, '')
+		       COALESCE(execution_accepted_at, ''), COALESCE(execution_heartbeat_at, ''), COALESCE(parent_task_id, '')
 		FROM tasks
 		WHERE task_id = ?
 	`, taskID)
@@ -1199,6 +1250,7 @@ func (db *DB) getTaskRecord(ctx context.Context, taskID string) (task.Record, er
 		&leaseExpiresAt,
 		&executionAcceptedAt,
 		&executionHeartbeatAt,
+		&record.ParentTaskID,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return task.Record{}, ErrTaskNotFound
@@ -1271,22 +1323,15 @@ func parseNullableRFC3339(value, label string) (*time.Time, error) {
 }
 
 func updateServiceFromCompletedTask(ctx context.Context, tx *sql.Tx, taskID string, status task.Status, finishedAt time.Time) error {
-	var serviceName string
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(service_name, '') FROM tasks WHERE task_id = ?`, taskID).Scan(&serviceName); err != nil {
+	var serviceName, nodeID, parentID string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(service_name, ''), COALESCE(node_id, ''), COALESCE(parent_task_id, '') FROM tasks WHERE task_id = ?`, taskID).Scan(&serviceName, &nodeID, &parentID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTaskNotFound
 		}
 		return fmt.Errorf("read completed task %q for service refresh: %w", taskID, err)
 	}
-	if serviceName == "" {
+	if serviceName == "" || parentID != "" {
 		return nil
-	}
-	var nodeID string
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(node_id, '') FROM tasks WHERE task_id = ?`, taskID).Scan(&nodeID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrTaskNotFound
-		}
-		return fmt.Errorf("read completed task %q node for service refresh: %w", taskID, err)
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE services
