@@ -482,7 +482,12 @@ func (server *repoCommandServer) writeRepoFilesTransaction(ctx context.Context, 
 	}
 
 	written := 0
+	committed := false
+	var createdDirs []string
 	defer func() {
+		if committed {
+			return
+		}
 		for i := written - 1; i >= 0; i-- {
 			path := paths[i]
 			var err error
@@ -495,15 +500,22 @@ func (server *repoCommandServer) writeRepoFilesTransaction(ctx context.Context, 
 				retErr = errors.Join(retErr, fmt.Errorf("restore %q: %w", path, err))
 			}
 		}
+		for i := len(createdDirs) - 1; i >= 0; i-- {
+			if err := os.Remove(createdDirs[i]); err != nil && !errors.Is(err, os.ErrNotExist) {
+				retErr = errors.Join(retErr, fmt.Errorf("remove new directory: %w", err))
+			}
+		}
 	}()
 	for i, path := range paths {
-		write := repo.CreateFile
+		var err error
 		if _, exists := previous[path]; exists {
-			write = repo.WriteFile
 			// A failed write can already have truncated the previous file.
 			written = i + 1
+			_, err = repo.WriteFile(dir, path, contents[path])
+		} else {
+			_, err = repo.CreateFileTrackingParents(dir, path, contents[path], &createdDirs)
 		}
-		if _, err := write(dir, path, contents[path]); err != nil {
+		if err != nil {
 			return repoWriteResult{}, mapRepoMutationError(err)
 		}
 		written = i + 1
@@ -512,7 +524,7 @@ func (server *repoCommandServer) writeRepoFilesTransaction(ctx context.Context, 
 	if err != nil {
 		return repoWriteResult{}, err
 	}
-	written = 0
+	committed = true
 	return server.finalizeRepoWrite(ctx, commitID, baseSyncState)
 }
 

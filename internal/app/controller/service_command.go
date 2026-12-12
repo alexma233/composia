@@ -42,6 +42,11 @@ func (server *serviceCommandServer) RunServiceAction(ctx context.Context, req *c
 		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
 
+	if req.GetAction() == controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY && server.repoMu != nil {
+		// A concurrent repo write may change service discovery before HEAD advances.
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
+	}
 	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
 	if err != nil {
 		return nil, rpcError(connect.CodeNotFound, err)
@@ -210,20 +215,6 @@ func (server *serviceCommandServer) runServiceUpdateWithImageSelections(ctx cont
 	}
 	if (useAllDetected || imageSelectionsUseDetected(selections)) && !sameNodeSet(targetNodeIDs, service.TargetNodes) {
 		return nil, nil, connect.NewError(connect.CodeFailedPrecondition, "detected image updates require all service target nodes")
-	}
-	if dedupeKey != "" {
-		existing := make([]task.Record, 0, len(targetNodeIDs))
-		for _, nodeID := range targetNodeIDs {
-			record, lookupErr := server.db.GetTaskByDedupeKey(ctx, dedupeKey+":"+nodeID)
-			if lookupErr != nil {
-				existing = nil
-				break
-			}
-			existing = append(existing, record)
-		}
-		if len(existing) == len(targetNodeIDs) {
-			return existing, nil, nil
-		}
 	}
 	planned, err := server.planRequestedServiceImageUpdates(ctx, service, targetNodeIDs, selections, useAllDetected)
 	if err != nil {
@@ -645,6 +636,27 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 	if err != nil {
 		return nil, rpcError(connect.CodeNotFound, err)
 	}
+	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
+	if err != nil {
+		return nil, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+	}
+	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
+	if err != nil {
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
+	}
+
+	if options.BaseRevision != "" && options.BaseRevision != repoRevision {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current HEAD %q", options.BaseRevision, repoRevision)
+	}
+	if taskType == task.TypeDeploy && options.BaseRevision != "" {
+		service, err = repo.FindServiceAtRevision(server.cfg.RepoDir, repoRevision, serviceDir, server.availableNodeIDs)
+		if err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+		if service.Name != serviceName {
+			return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not match the requested revision", serviceName)
+		}
+	}
 	targetNodeIDs, err := resolveTargetNodeIDs(service, nodeIDs)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
@@ -663,32 +675,17 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 			}
 		}
 	}
-	if taskType == task.TypeImageCheck && options.ForgeCandidates == nil {
-		forgeCandidates, forgeCandidateSources, err := collectForgeImageCandidates(ctx, server.cfg, service, options.ImageNames)
-		if err != nil {
+	if taskType == task.TypeImageCheck {
+		if err := collectForgeImageCandidates(ctx, server.cfg, service, &options); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		options.ForgeCandidates = forgeCandidates
-		options.ForgeCandidateSources = forgeCandidateSources
 	}
 	for _, nodeID := range targetNodeIDs {
 		if err := validateTaskTargetNode(ctx, server.db, server.cfg, nodeID, taskType); err != nil {
 			return nil, err
 		}
 	}
-	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-
-	if options.BaseRevision != "" && options.BaseRevision != repoRevision {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current HEAD %q", options.BaseRevision, repoRevision)
-	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
-	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
-	}
 	if taskType == task.TypeImageCheck && options.ImageCheckBatchID == "" {
 		options.ImageCheckBatchID = uuid.NewString()
 	}
@@ -735,16 +732,11 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 	createdTasks, err := server.db.CreateTasksIfNoActiveServiceInstanceTasks(ctx, pendingTasks)
 	if err != nil {
 		if options.DedupeKey != "" && !preparing {
-			existing := make([]task.Record, 0, len(targetNodeIDs))
-			for _, nodeID := range targetNodeIDs {
-				record, lookupErr := server.db.GetTaskByDedupeKey(ctx, dedupeTaskKey(options.DedupeKey, nodeID))
-				if lookupErr != nil {
-					existing = nil
-					break
-				}
-				existing = append(existing, record)
+			existing, lookupErr := existingServiceTasks(ctx, server.db, options.DedupeKey, targetNodeIDs)
+			if lookupErr != nil {
+				return nil, rpcError(connect.CodeInternal, lookupErr)
 			}
-			if len(existing) == len(targetNodeIDs) {
+			if len(existing) != 0 {
 				return existing, nil
 			}
 		}
@@ -759,6 +751,21 @@ func (server *serviceCommandServer) createServiceTasksWithOptions(ctx context.Co
 	}
 	notifyTaskQueue(server.taskQueue)
 	return createdTasks, nil
+}
+
+func existingServiceTasks(ctx context.Context, db *store.DB, key string, nodes []string) ([]task.Record, error) {
+	records := make([]task.Record, 0, len(nodes))
+	for _, node := range nodes {
+		record, err := db.GetTaskByDedupeKey(ctx, dedupeTaskKey(key, node))
+		if errors.Is(err, store.ErrTaskNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, nil
 }
 
 func dedupeTaskKey(base, nodeID string) string {

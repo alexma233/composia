@@ -698,6 +698,56 @@ func TestMigrateSetsSQLiteUserVersion(t *testing.T) {
 	}
 }
 
+func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	state := t.TempDir()
+	db, err := Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syncDeclaredServicesForTests(ctx, db, "app"); err != nil {
+		t.Fatal(err)
+	}
+	minute := time.Now().UTC().Truncate(time.Minute)
+	for kind, params := range map[task.Type]string{
+		task.TypeBackup:     `{"data_names":["db","uploads"]}`,
+		task.TypeImageCheck: `{"image_names":["api"],"image_check_batch_id":"check"}`,
+	} {
+		if _, err := db.CreateTask(ctx, task.Record{
+			ServiceName: "app", NodeID: "main", Type: kind, ParamsJSON: params,
+			Source: task.SourceSchedule, CreatedAt: minute, Status: task.StatusSucceeded,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.SQL().ExecContext(ctx, `DROP TABLE scheduled_items; PRAGMA user_version = 14;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	backup := ScheduleTarget{Service: "app", Node: "main", Type: task.TypeBackup}
+	items := []ScheduledItem{
+		{ScheduleTarget: backup, Name: "db", Due: true},
+		{ScheduleTarget: backup, Name: "uploads", Due: true},
+		{ScheduleTarget: ScheduleTarget{Service: "app", Type: task.TypeImageCheck}, Name: "api", Due: true},
+	}
+	for range 2 {
+		if batches, err := db.PendingSchedules(ctx, items, minute); err != nil || len(batches) != 0 {
+			t.Fatalf("repeated previously admitted work: %+v, %v", batches, err)
+		}
+	}
+	if batches, err := db.PendingSchedules(ctx, items, minute.Add(time.Minute)); err != nil || len(batches) != 2 {
+		t.Fatalf("missing next occurrences: %+v, %v", batches, err)
+	}
+}
+
 func TestMigrateVersionNineFailsLegacyRunningExecutions(t *testing.T) {
 	t.Parallel()
 	stateDir := filepath.Join(t.TempDir(), "state")

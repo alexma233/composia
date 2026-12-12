@@ -2,8 +2,13 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -148,6 +153,86 @@ backup:
 	pass(2)
 	if _, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 3 {
 		t.Fatalf("expected busy task and two coalesced jobs, got %d: %v", count, err)
+	}
+}
+
+func TestScheduledChecksIsolateFailedForgeAndRetryOnlyItsImage(t *testing.T) {
+	t.Parallel()
+	var ready atomic.Bool
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !ready.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`[{"tag_name":"1.1.0"}]`))
+	}))
+	defer forge.Close()
+	ctx := t.Context()
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	cfg := &config.ControllerConfig{
+		RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}},
+		Updates: &config.ControllerUpdatesConfig{ForgeAuth: &config.ControllerUpdatesForgeAuth{
+			GitHub: config.ForgeAuthConfigs{{URL: "https://github.com", APIURL: forge.URL}},
+		}},
+	}
+	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{"app/composia-meta.yaml": `name: app
+nodes: [main, edge]
+update:
+  images:
+    api:
+      image: ghcr.io/example/api
+      check_schedule: "0 2 * * *"
+      current: {env: {file: .env, key: API_VERSION}}
+      discovery: {sources: [{type: auto, repo_url: https://github.com/example/api}]}
+      filter: {type: semver}
+    web:
+      image: ghcr.io/example/web
+      check_schedule: "1 2 * * *"
+      current: {env: {file: .env, key: WEB_VERSION}}
+      discovery: {sources: [{type: auto}]}
+      filter: {type: semver}
+`})
+	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 4, 9, 2, 0, 0, 0, time.UTC)
+	nodes := []string{"main", "edge"}
+	if err := db.SyncConfiguredNodes(ctx, nodes); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": nodes}); err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range nodes {
+		if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: node, HeartbeatAt: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for minute, want := range []string{"", "web", "api", ""} {
+		ready.Store(minute >= 2)
+		now := start.Add(time.Duration(minute) * time.Minute)
+		if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), now); err != nil {
+			t.Fatal(err)
+		}
+		var batchID string
+		for _, node := range nodes {
+			record, err := db.ClaimNextPendingTaskForNode(ctx, node, now, now.Add(time.Minute))
+			if want == "" && errors.Is(err, store.ErrNoPendingTask) {
+				continue
+			}
+			if err != nil || want == "" {
+				t.Fatalf("minute %d on %s: want %q, got %s: %v", minute, node, want, record.ParamsJSON, err)
+			}
+			params := mustTaskParams(t, record.ParamsJSON)
+			if !slices.Equal(params.ImageNames, []string{want}) || params.ImageCheckBatchID == "" || (batchID != "" && batchID != params.ImageCheckBatchID) {
+				t.Fatalf("minute %d: unexpected batch %+v", minute, params)
+			}
+			batchID = params.ImageCheckBatchID
+			if err := db.CompleteTask(ctx, record.TaskID, task.StatusSucceeded, now, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

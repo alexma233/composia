@@ -11,7 +11,6 @@ import (
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
@@ -75,7 +74,7 @@ func TestUpdateAdmissionPrecedesCommit(t *testing.T) {
 	}
 }
 
-func TestUpdateOwnsRequiredBackup(t *testing.T) {
+func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 	t.Parallel()
 	for _, outcome := range []task.Status{task.StatusSucceeded, task.StatusFailed} {
 		t.Run(string(outcome), func(t *testing.T) {
@@ -103,24 +102,42 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 				t.Fatal(err)
 			}
 			nodes := configuredNodeIDs(cfg)
-			service, err := repo.FindService(cfg.RepoDir, nodes, "app")
+			cfg.Updates = &config.ControllerUpdatesConfig{AutoApply: boolPtr(true), BackupBeforeUpdate: boolPtr(true)}
+			base := mustCurrentRevision(t, cfg.RepoDir)
+			now := time.Now().UTC().Truncate(time.Second)
+			check, err := db.CreateTask(ctx, task.Record{
+				Type: task.TypeImageCheck, ServiceName: "app", NodeID: "main", Source: task.SourceSchedule,
+				Status: task.StatusSucceeded, CreatedAt: now, FinishedAt: &now, RepoRevision: base,
+				ParamsJSON: `{"service_dir":"app","image_check_batch_id":"auto","image_names":["api"]}`,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.UpsertServiceImageUpdateChecks(ctx, []store.ServiceImageUpdateCheck{{
+				ServiceName: "app", NodeID: "main", ImageName: "api", ImageRef: "ghcr.io/example/api", PolicyType: "semver",
+				CurrentTag: "1.0.0", CandidateTag: "1.1.0", UpdateAvailable: true, CheckStatus: store.ImageCheckStatusOK, CheckedAt: now,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.EnqueueTaskOutboxEvent(ctx, check.TaskID, "task_completed", now); err != nil {
+				t.Fatal(err)
+			}
+			event, err := db.NextTaskOutboxEvent(ctx, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan struct{})
-			server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier(), startUpdatePreparation: func(run func(context.Context)) {
+			server := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier(), startUpdatePreparation: func(run func(context.Context)) {
 				go func() {
 					defer close(done)
 					run(ctx)
 				}()
 			}}
 			requestCtx, cancelRequest := context.WithCancel(ctx)
-			base := mustCurrentRevision(t, cfg.RepoDir)
-			updates, _, err := server.runServiceUpdateWithImageSelections(requestCtx, service, nil,
-				[]*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.1.0"}}, false, boolPtr(true), base, "upgrade", task.SourceWeb, "", "")
+			err = server.processTaskOutboxEvent(requestCtx, event)
 			cancelRequest()
-			if err != nil || len(updates) != 1 || updates[0].Status != task.StatusRunning {
-				t.Fatalf("expected immediate update task before backup completion: %+v, %v", updates, err)
+			if !errors.Is(err, errImageCheckBatchIncomplete) {
+				t.Fatalf("expected outbox retry while preparing: %v", err)
 			}
 			defer func() { cancel(); <-done }()
 
@@ -162,7 +179,7 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 			}
 			head := mustCurrentRevision(t, cfg.RepoDir)
 			applied := head != base
-			result, err := db.GetTask(ctx, updates[0].TaskID)
+			result, err := db.GetTask(ctx, parent.Record.TaskID)
 			if err != nil || result.Record.Status != want || applied != (outcome == task.StatusSucceeded) || (applied && (result.Record.ResultRevision != head || result.Record.RepoRevision != result.Record.ResultRevision)) {
 				t.Fatalf("update=%+v err=%v repo edit=%t", result.Record, err, applied)
 			}
@@ -171,8 +188,26 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 			if err != nil || len(page.GetSteps()) == 0 || len(page.GetSteps()[0].GetSteps()) != 1 || page.GetSteps()[0].GetSteps()[0].GetStatus() != protoTaskStatus(outcome) {
 				t.Fatalf("backup missing from update details: %+v, %v", page, err)
 			}
+			for range 2 {
+				if err := server.processTaskOutboxEvent(ctx, event); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var notifications int
+			if err := db.SQL().QueryRowContext(ctx, `SELECT count(*) FROM task_outbox WHERE task_id = ? AND event_type = 'image_update_applied'`, check.TaskID).Scan(&notifications); err != nil {
+				t.Fatal(err)
+			}
+			if (applied && notifications != 1) || (!applied && notifications != 0) {
+				t.Fatalf("commit applied=%v, notifications=%d", applied, notifications)
+			}
+			if applied {
+				update, names, err := server.persistedImageUpdateApplied(ctx, check)
+				if err != nil || update.TaskID != parent.Record.TaskID || len(names) != 1 || names[0] != "api" {
+					t.Fatalf("unexpected notification payload: %s, %v, %v", update.TaskID, names, err)
+				}
+			}
 			list, err := api.ListTasks(ctx, nil)
-			if err != nil || list.GetTotalCount() != 1 || list.GetTasks()[0].GetTaskId() != parent.Record.TaskID {
+			if err != nil || list.GetTotalCount() != 2 {
 				t.Fatalf("backup showed up as a separate task: %+v, %v", list, err)
 			}
 		})

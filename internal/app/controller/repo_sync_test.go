@@ -156,6 +156,46 @@ func TestLocalFirstCanQueueDeploymentFromAnUnpushedComposeCommit(t *testing.T) {
 	}
 }
 
+func TestPinnedDeploymentUsesCommittedTargets(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
+	const path = "stack/composia-meta.yaml"
+	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{path: "name: app\nnodes: [main]\n"})
+	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"main", "edge"} {
+		if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: id, HeartbeatAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := mustCurrentRevision(t, cfg.RepoDir)
+	// Model the interval between writing the next batch's metadata and committing it.
+	if _, err := repo.WriteFile(cfg.RepoDir, path, "name: app\nnodes: [edge]\n"); err != nil {
+		t.Fatal(err)
+	}
+	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
+	request := &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY, BaseRevision: base}
+	response, err := server.RunServiceAction(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
+	if err != nil || detail.Record.NodeID != "main" || detail.Record.RepoRevision != base {
+		t.Fatalf("deployment used uncommitted targets: %+v, %v", detail.Record, err)
+	}
+	runGit(t, cfg.RepoDir, "commit", "-am", "move to edge")
+	if _, err := server.RunServiceAction(ctx, request); err == nil || !strings.Contains(err.Error(), "base_revision") {
+		t.Fatalf("expected stale revision rejection: %v", err)
+	}
+}
+
 func TestSynchronousModeStillRejectsWritesWhenRemoteIsUnavailable(t *testing.T) {
 	t.Parallel()
 	repoDir := t.TempDir()

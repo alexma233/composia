@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,21 +14,25 @@ import (
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"github.com/tomnomnom/linkheader"
 )
 
-func collectForgeImageCandidates(ctx context.Context, cfg *config.ControllerConfig, service repo.Service, imageNames []string) (map[string][]string, map[string]map[string][]string, error) {
+func collectForgeImageCandidates(ctx context.Context, cfg *config.ControllerConfig, service repo.Service, options *serviceTaskCreateOptions) error {
 	if service.Meta.Update == nil || len(service.Meta.Update.Images) == 0 {
-		return nil, nil, nil
+		return nil
 	}
+	imageNames := options.ImageNames
 	if len(imageNames) == 0 {
 		imageNames = make([]string, 0, len(service.Meta.Update.Images))
 		for imageName := range service.Meta.Update.Images {
 			imageNames = append(imageNames, imageName)
 		}
 	}
-	mergedResult := make(map[string][]string)
-	sourceResult := make(map[string]map[string][]string)
+	options.ForgeCandidates = make(map[string][]string)
+	options.ForgeCandidateSources = make(map[string]map[string][]string)
+	ready := make([]string, 0, len(imageNames))
+	var deferred error
 	for _, imageName := range imageNames {
 		image, ok := service.Meta.Update.Images[imageName]
 		if !ok {
@@ -36,22 +41,30 @@ func collectForgeImageCandidates(ctx context.Context, cfg *config.ControllerConf
 		discovery := repo.ResolveImageUpdateDiscovery(image.Discovery, service.Meta.Update.DiscoverySources)
 		merged, bySource, err := collectForgeCandidatesForDiscovery(ctx, cfg, discovery)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collect forge candidates for image %q: %w", imageName, err)
+			err = fmt.Errorf("collect forge candidates for image %q: %w", imageName, err)
+			if options.Source != task.SourceSchedule {
+				return err
+			}
+			deferred = errors.Join(deferred, err)
+			continue
 		}
+		ready = append(ready, imageName)
 		if len(merged) > 0 {
-			mergedResult[imageName] = merged
+			options.ForgeCandidates[imageName] = merged
 		}
 		if len(bySource) > 0 {
-			sourceResult[imageName] = bySource
+			options.ForgeCandidateSources[imageName] = bySource
 		}
 	}
-	if len(mergedResult) == 0 {
-		mergedResult = nil
+	if deferred != nil {
+		// Empty image_names means check everything, so never enqueue an empty partial batch.
+		if len(ready) == 0 {
+			return deferred
+		}
+		options.ImageNames = ready
+		log.Printf("scheduler deferred images for %s: %v", service.Name, deferred)
 	}
-	if len(sourceResult) == 0 {
-		sourceResult = nil
-	}
-	return mergedResult, sourceResult, nil
+	return nil
 }
 
 func collectForgeCandidatesForDiscovery(ctx context.Context, cfg *config.ControllerConfig, discovery repo.ImageUpdateDiscovery) ([]string, map[string][]string, error) {

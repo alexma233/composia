@@ -1517,6 +1517,14 @@ func (db *DB) migrate(ctx context.Context) error {
 				due_at INTEGER NOT NULL, pending_since INTEGER,
 				PRIMARY KEY(service_name, node_id, type, name)
 			);`,
+			// v14 deduplicated by task creation minute. Seed both sides of the upgrade minute boundary.
+			`INSERT OR IGNORE INTO scheduled_items(service_name, node_id, type, name, due_at)
+			SELECT t.service_name, CASE t.type WHEN 'image_check' THEN '' ELSE t.node_id END,
+				t.type, item.value, MAX(unixepoch(t.created_at) / 60 * 60)
+			FROM tasks AS t, json_each(t.params_json, CASE t.type WHEN 'image_check' THEN '$.image_names' ELSE '$.data_names' END) AS item
+			WHERE t.source = 'schedule' AND t.type IN ('backup', 'image_check') AND t.parent_task_id IS NULL
+				AND t.created_at >= strftime('%Y-%m-%dT%H:%M:00Z', 'now', '-1 minute')
+			GROUP BY 1, 2, 3, 4;`,
 		},
 	}}
 

@@ -291,6 +291,15 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if batch.RepoRevision != record.RepoRevision {
 		return nil
 	}
+	// Preparing an update can advance HEAD before the outbox retries this check.
+	dedupeKey := imageAutoApplyDedupeKey(record, params)
+	updates, err := existingServiceTasks(ctx, server.db, dedupeKey, service.TargetNodes)
+	if err != nil {
+		return err
+	}
+	if len(updates) > 0 {
+		return server.enqueueAppliedUpdate(ctx, batch.CoordinatorTaskID, updates)
+	}
 	currentRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
 		return err
@@ -346,24 +355,26 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 		return nil
 	}
 	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu, startUpdatePreparation: server.startUpdatePreparation}
-	baseRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
-	if err != nil {
-		return fmt.Errorf("read repo revision for image update auto apply: %w", err)
-	}
-	dedupeKey := imageAutoApplyDedupeKey(record, params)
-	createdTasks, _, err := serviceServer.runServiceUpdateWithImageSelections(ctx, service, nil, selections, false, nil, baseRevision, "update images for "+service.Name, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), dedupeKey)
+	updates, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, service, nil, selections, false, nil, record.RepoRevision, "update images for "+service.Name, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), dedupeKey)
 	if err != nil {
 		return err
 	}
-	if len(createdTasks) == 0 || slices.ContainsFunc(createdTasks, func(record task.Record) bool { return record.Status == task.StatusFailed }) {
+	return server.enqueueAppliedUpdate(ctx, batch.CoordinatorTaskID, updates)
+}
+
+func (server *agentReportServer) enqueueAppliedUpdate(ctx context.Context, coordinator string, updates []task.Record) error {
+	if len(updates) == 0 {
 		return nil
 	}
-	for _, update := range createdTasks {
+	for _, update := range updates {
+		if update.Status == task.StatusFailed || update.Status == task.StatusCancelled {
+			return nil
+		}
 		if update.ExecutionState == task.ExecutionPreparing {
 			return errImageCheckBatchIncomplete
 		}
 	}
-	return server.db.EnqueueTaskOutboxEvent(ctx, batch.CoordinatorTaskID, "image_update_applied", time.Now().UTC())
+	return server.db.EnqueueTaskOutboxEvent(ctx, coordinator, "image_update_applied", time.Now().UTC())
 }
 
 func (server *agentReportServer) persistedImageUpdateApplied(ctx context.Context, record task.Record) (task.Record, []string, error) {
@@ -371,23 +382,15 @@ func (server *agentReportServer) persistedImageUpdateApplied(ctx context.Context
 	if err != nil {
 		return task.Record{}, nil, err
 	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
+	update, err := server.db.GetTaskByDedupeKey(ctx, dedupeTaskKey(imageAutoApplyDedupeKey(record, params), record.NodeID))
 	if err != nil {
 		return task.Record{}, nil, err
 	}
-	dedupeKey := imageAutoApplyDedupeKey(record, params)
-	for _, nodeID := range service.TargetNodes {
-		updateRecord, lookupErr := server.db.GetTaskByDedupeKey(ctx, dedupeKey+":"+nodeID)
-		if lookupErr != nil {
-			continue
-		}
-		updateParams, paramsErr := taskParams(updateRecord.ParamsJSON)
-		if paramsErr != nil {
-			return task.Record{}, nil, paramsErr
-		}
-		return updateRecord, updateParams.ImageNames, nil
+	updateParams, err := taskParams(update.ParamsJSON)
+	if err != nil {
+		return task.Record{}, nil, err
 	}
-	return task.Record{}, nil, fmt.Errorf("find persisted image auto-apply task for %q", record.TaskID)
+	return update, updateParams.ImageNames, nil
 }
 
 func imageAutoApplyDedupeKey(record task.Record, params serviceTaskParams) string {

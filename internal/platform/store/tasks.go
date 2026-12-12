@@ -216,9 +216,14 @@ func (db *DB) CreateTasksIfNoActiveServiceInstanceTasks(ctx context.Context, rec
 		}
 		// Admission and acknowledgement must survive a restart together.
 		if preparedRecord.Source == task.SourceSchedule && (preparedRecord.Type == task.TypeBackup || preparedRecord.Type == task.TypeImageCheck) {
+			names := "$.data_names"
+			if preparedRecord.Type == task.TypeImageCheck {
+				names = "$.image_names"
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE scheduled_items SET pending_since = NULL
-				WHERE service_name = ? AND type = ? AND node_id IN ('', ?) AND due_at <= ?`,
-				preparedRecord.ServiceName, preparedRecord.Type, preparedRecord.NodeID, preparedRecord.CreatedAt.Unix()); err != nil {
+				WHERE service_name = ? AND type = ? AND node_id IN ('', ?) AND due_at <= ?
+				AND name IN (SELECT value FROM json_each(?, ?))`,
+				preparedRecord.ServiceName, preparedRecord.Type, preparedRecord.NodeID, preparedRecord.CreatedAt.Unix(), nullableString(preparedRecord.ParamsJSON), names); err != nil {
 				return nil, err
 			}
 		}

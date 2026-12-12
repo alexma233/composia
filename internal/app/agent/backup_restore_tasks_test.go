@@ -241,6 +241,36 @@ func TestRestoreValidatesAllTargetsBeforeClearing(t *testing.T) {
 	}
 }
 
+func TestRestoreRejectsSymlinkComponentsAndRuntimeRoot(t *testing.T) {
+	root, outside, rustic := t.TempDir(), t.TempDir(), t.TempDir()
+	writeAgentTestFile(t, filepath.Join(rustic, "composia-meta.yaml"), "name: rustic\nnodes: [main]\n")
+	writeAgentTestFile(t, filepath.Join(root, "local"), "keep")
+	marker := filepath.Join(outside, "uploads", "marker")
+	writeAgentTestFile(t, marker, "keep")
+	if err := os.Symlink(outside, filepath.Join(root, "data")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	logFile := installFakeDocker(t)
+	for _, include := range []string{"./data/uploads", "./..enc", "./data/.."} {
+		item := backupcfg.RestoreItem{Name: "data", Strategy: backupStrategyFilesCopyAfterStop, Include: []string{include}, ArtifactRef: "snapshot"}
+		cfg := &backupcfg.RestoreConfig{Rustic: &backupcfg.RusticConfig{ComposeService: "rustic"}, Items: []backupcfg.RestoreItem{item}}
+		if err := preflightRestore(t.Context(), root, rustic, cfg); err == nil {
+			t.Errorf("preflight accepted %q", include)
+		}
+		if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", item); err == nil {
+			t.Errorf("cleanup accepted %q", include)
+		}
+	}
+	if commands, _ := os.ReadFile(logFile); len(commands) > 0 { //nolint:gosec // The test installs its own Docker command log.
+		t.Fatalf("unexpected Docker commands: %s", commands)
+	}
+	for _, path := range []string{marker, filepath.Join(root, "local")} {
+		if got := readAgentTestFile(t, path); got != "keep" {
+			t.Fatalf("modified %s: %q", path, got)
+		}
+	}
+}
+
 func TestPrepareRestoreVolumeFlagsRejectsMissingServicePathTarget(t *testing.T) {
 	t.Parallel()
 

@@ -169,7 +169,7 @@ func ReadFile(repoDir, relativePath string) (FileContent, error) {
 	if err != nil {
 		return FileContent{}, err
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, false); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return FileContent{}, err
 	}
 
@@ -196,14 +196,18 @@ func ReadFile(repoDir, relativePath string) (FileContent, error) {
 }
 
 func WriteFile(repoDir, relativePath, content string) (string, error) {
-	return writeRepoFile(repoDir, relativePath, content, false)
+	return writeRepoFile(repoDir, relativePath, content, false, nil)
 }
 
 func CreateFile(repoDir, relativePath, content string) (string, error) {
-	return writeRepoFile(repoDir, relativePath, content, true)
+	return writeRepoFile(repoDir, relativePath, content, true, nil)
 }
 
-func writeRepoFile(repoDir, relativePath, content string, createOnly bool) (string, error) {
+func CreateFileTrackingParents(repoDir, relativePath, content string, createdDirs *[]string) (string, error) {
+	return writeRepoFile(repoDir, relativePath, content, true, createdDirs)
+}
+
+func writeRepoFile(repoDir, relativePath, content string, createOnly bool, createdDirs *[]string) (string, error) {
 	absPath, normalizedPath, err := resolveRepoPath(repoDir, relativePath)
 	if err != nil {
 		return "", err
@@ -220,10 +224,10 @@ func writeRepoFile(repoDir, relativePath, content string, createOnly bool) (stri
 	if err := rejectEncryptedFileConflict(repoDir, normalizedPath); err != nil {
 		return "", err
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, true); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
+	if err := ensureFileParent(filepath.Dir(absPath), createdDirs); err != nil {
 		return "", fmt.Errorf("create repo parent directory for %q: %w", normalizedPath, err)
 	}
 	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
@@ -245,6 +249,24 @@ func writeRepoFile(repoDir, relativePath, content string, createOnly bool) (stri
 		return "", fmt.Errorf("write repo file %q: %w", normalizedPath, err)
 	}
 	return filepath.ToSlash(normalizedPath), nil
+}
+
+func ensureFileParent(dir string, created *[]string) error {
+	if created == nil {
+		return os.MkdirAll(dir, 0o750)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := ensureFileParent(filepath.Dir(dir), created); err != nil {
+		return err
+	}
+	// Only a successful mkdir gives this transaction ownership of the directory.
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		return err
+	}
+	*created = append(*created, dir)
+	return nil
 }
 
 func CreateDirectory(repoDir, relativePath string) (string, error) {
@@ -294,7 +316,7 @@ func createDirectory(repoDir, relativePath string) (string, error) {
 	if err := rejectEncryptedFileConflict(repoDir, normalizedPath); err != nil {
 		return "", err
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, true); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
@@ -320,7 +342,7 @@ func DeletePath(repoDir, relativePath string) (string, error) {
 	if normalizedPath == gitDirName || strings.HasPrefix(normalizedPath, gitDirName+"/") {
 		return "", ErrRepoPathProtected
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, false); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return "", err
 	}
 	if _, err := os.Lstat(absPath); err != nil {
@@ -358,10 +380,10 @@ func MovePath(repoDir, sourcePath, destinationPath string) (string, string, erro
 			return "", "", ErrRepoPathInvalid
 		}
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedSourcePath, false); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedSourcePath); err != nil {
 		return "", "", err
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedDestinationPath, true); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedDestinationPath); err != nil {
 		return "", "", err
 	}
 	info, err := os.Lstat(absSourcePath)
@@ -515,7 +537,7 @@ func CapturePath(repoDir, relativePath string) (PathSnapshot, error) {
 	if normalizedPath == ".git" || strings.HasPrefix(normalizedPath, ".git/") {
 		return PathSnapshot{}, ErrRepoPathProtected
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, false); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return PathSnapshot{}, err
 	}
 	info, err := os.Lstat(absPath)
@@ -559,7 +581,7 @@ func RestorePath(repoDir string, snapshot PathSnapshot) error {
 	if normalizedPath == ".git" || strings.HasPrefix(normalizedPath, ".git/") {
 		return ErrRepoPathProtected
 	}
-	if err := rejectSymlinkPath(repoDir, normalizedPath, true); err != nil {
+	if err := CheckNoSymlinks(repoDir, normalizedPath); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(absPath); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -670,7 +692,7 @@ func rejectDestinationSymlink(path string) error {
 	return nil
 }
 
-func rejectSymlinkPath(repoDir, normalizedPath string, _ bool) error {
+func CheckNoSymlinks(repoDir, normalizedPath string) error {
 	absRepoDir, err := filepath.Abs(repoDir)
 	if err != nil {
 		return fmt.Errorf("resolve repo root %q: %w", repoDir, err)

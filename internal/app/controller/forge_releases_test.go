@@ -38,10 +38,11 @@ func TestCollectForgeImageCandidatesUsesGitHubAutoRepoURL(t *testing.T) {
 	}}}}
 	cfg := &config.ControllerConfig{Updates: &config.ControllerUpdatesConfig{ForgeAuth: &config.ControllerUpdatesForgeAuth{GitHub: config.ForgeAuthConfigs{{URL: "https://github.com", APIURL: server.URL, Token: "test-token"}}}}}
 
-	candidates, sourceCandidates, err := collectForgeImageCandidates(context.Background(), cfg, service, []string{"api"})
-	if err != nil {
-		t.Fatalf("collectForgeImageCandidates() error = %v", err)
+	options := serviceTaskCreateOptions{ImageNames: []string{"api"}}
+	if err := collectForgeImageCandidates(t.Context(), cfg, service, &options); err != nil {
+		t.Fatal(err)
 	}
+	candidates, sourceCandidates := options.ForgeCandidates, options.ForgeCandidateSources
 	got := candidates["api"]
 	if len(got) != 2 || got[0] != "v1.2.3" || got[1] != "v1.3.0" {
 		t.Fatalf("unexpected candidates %+v", candidates)
@@ -63,10 +64,11 @@ func TestCollectForgeImageCandidatesSkipsAutoWithoutRepoHint(t *testing.T) {
 		},
 	}}}}
 
-	candidates, sourceCandidates, err := collectForgeImageCandidates(context.Background(), &config.ControllerConfig{}, service, []string{"api"})
-	if err != nil {
-		t.Fatalf("collectForgeImageCandidates() error = %v", err)
+	options := serviceTaskCreateOptions{ImageNames: []string{"api"}}
+	if err := collectForgeImageCandidates(t.Context(), &config.ControllerConfig{}, service, &options); err != nil {
+		t.Fatal(err)
 	}
+	candidates, sourceCandidates := options.ForgeCandidates, options.ForgeCandidateSources
 	if len(candidates) != 0 || len(sourceCandidates) != 0 {
 		t.Fatalf("expected no candidates, got %+v %+v", candidates, sourceCandidates)
 	}

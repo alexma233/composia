@@ -25,10 +25,7 @@ func ClassifyDataInclude(include string) (DataIncludeKind, string, error) {
 
 	clean := filepath.Clean(trimmed)
 	if clean == "." {
-		if trimmed == "." || trimmed == "./" {
-			return "", "", fmt.Errorf("include %q must not target the service root", include)
-		}
-		return DataIncludeKindDockerVolume, trimmed, nil
+		return "", "", fmt.Errorf("include %q must not target the service root", include)
 	}
 	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return "", "", fmt.Errorf("include %q must stay within the service root", include)

@@ -770,6 +770,35 @@ func TestUpdateRepoFileBatch(t *testing.T) {
 	}
 }
 
+func TestBatchRollbackRemovesOnlyNewDirectories(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	createGitRepoWithContent(t, dir, map[string]string{"README": "keep", ".gitignore": "ignored.txt\n"})
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	server := &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: dir}}
+	base := mustCurrentRevision(t, dir)
+	for _, last := range []string{"ghost", "ignored.txt"} {
+		_, err := server.UpdateRepoFile(t.Context(), &controllerv1.UpdateRepoFileRequest{
+			BaseRevision: base, Files: []*controllerv1.RepoFileUpdate{
+				{Path: "empty/new/a"}, {Path: "ghost/deep/a"}, {Path: "ghost/b"}, {Path: last},
+			},
+		})
+		if err == nil || mustCurrentRevision(t, dir) != base {
+			t.Fatalf("expected unchanged HEAD after failed write of %q: %v", last, err)
+		}
+		for _, name := range []string{"ghost", "empty/new", "ignored.txt"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unexpected leftover %q: %v", name, err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(dir, "empty")); err != nil {
+			t.Fatalf("lost existing directory: %v", err)
+		}
+	}
+}
+
 func TestCreateRepoFileDoesNotOverwrite(t *testing.T) {
 	t.Parallel()
 	repoDir := filepath.Join(t.TempDir(), "repo")

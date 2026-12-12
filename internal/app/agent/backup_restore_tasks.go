@@ -347,9 +347,10 @@ func preflightRestore(ctx context.Context, serviceRoot, rusticRoot string, cfg *
 }
 
 type restoreTarget struct {
-	source string
-	mount  string
-	info   os.FileInfo
+	source   string
+	mount    string
+	relative string
+	info     os.FileInfo
 }
 
 func restoreTargets(serviceRoot string, item backupcfg.RestoreItem, seen map[string]struct{}) ([]restoreTarget, error) {
@@ -364,6 +365,7 @@ func restoreTargets(serviceRoot string, item backupcfg.RestoreItem, seen map[str
 		}
 		target := restoreTarget{source: name, mount: filepath.Join("volumes", sanitizeStagePath(name))}
 		if kind == repo.DataIncludeKindServicePath {
+			target.relative = name
 			target.mount = filepath.Join("paths", sanitizeStagePath(name))
 			target.source, err = resolveIncludeServicePath(serviceRoot, name)
 			if err != nil {
@@ -398,6 +400,12 @@ func restoreTargets(serviceRoot string, item backupcfg.RestoreItem, seen map[str
 }
 
 func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, containerStagingDir string, item backupcfg.RestoreItem) ([]string, error) {
+	// Keep cleanup inside the original service directory even if a parent changes after preflight.
+	root, err := os.OpenRoot(serviceRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
 	targets, err := restoreTargets(serviceRoot, item, make(map[string]struct{}))
 	if err != nil {
 		return nil, err
@@ -413,18 +421,15 @@ func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, con
 	for _, target := range targets {
 		targetPath, info := target.source, target.info
 		if info != nil {
-			if err := os.RemoveAll(targetPath); err != nil {
+			if err := root.RemoveAll(target.relative); err != nil {
 				return nil, fmt.Errorf("clear restore target %q: %w", targetPath, err)
 			}
 			if info.IsDir() {
-				if err := os.MkdirAll(targetPath, info.Mode().Perm()); err != nil {
+				if err := root.Mkdir(target.relative, info.Mode().Perm()); err != nil {
 					return nil, fmt.Errorf("recreate restore target %q: %w", targetPath, err)
 				}
 			} else {
-				if err := os.MkdirAll(filepath.Dir(targetPath), 0o750); err != nil {
-					return nil, fmt.Errorf("create restore target parent %q: %w", filepath.Dir(targetPath), err)
-				}
-				file, err := os.OpenFile(targetPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, info.Mode().Perm()) //nolint:gosec
+				file, err := root.OpenFile(target.relative, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
 				if err != nil {
 					return nil, fmt.Errorf("recreate restore target file %q: %w", targetPath, err)
 				}
@@ -480,16 +485,13 @@ func stageBackupItem(ctx context.Context, serviceRoot, stagingDir string, item b
 }
 
 func resolveIncludeServicePath(serviceRoot, includePath string) (string, error) {
-	serviceRoot = filepath.Clean(serviceRoot)
-	targetPath := filepath.Join(serviceRoot, includePath)
-	relPath, err := filepath.Rel(serviceRoot, targetPath)
-	if err != nil {
-		return "", fmt.Errorf("resolve include path %q: %w", includePath, err)
+	if !filepath.IsLocal(includePath) || filepath.Clean(includePath) == "." || includePath != filepath.Clean(includePath) {
+		return "", fmt.Errorf("include %q must stay below the service root", includePath)
 	}
-	if relPath == ".." || strings.HasPrefix(relPath, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("include %q must stay within the service root", includePath)
+	if err := repo.CheckNoSymlinks(serviceRoot, includePath); err != nil {
+		return "", fmt.Errorf("check include %q: %w", includePath, err)
 	}
-	return targetPath, nil
+	return filepath.Join(serviceRoot, includePath), nil
 }
 
 func buildBackupVolumeFlags(serviceRoot, containerStagingDir string, item backupcfg.RuntimeItem) ([]string, error) {
