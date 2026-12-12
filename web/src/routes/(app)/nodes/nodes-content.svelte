@@ -5,7 +5,6 @@
 
   import {
     Alert,
-    AlertDescription,
     AlertTitle,
   } from "$lib/components/ui/alert";
   import { Badge } from "$lib/components/ui/badge";
@@ -48,13 +47,14 @@
             >{$messages.nodes.title}</CardTitle
           >
         </div>
-        <Badge variant="outline">{data.nodes.length}</Badge>
+        {#if !data.error}
+          <Badge variant="outline">{data.nodes.length}</Badge>
+        {/if}
       </div>
 
       {#if data.error}
         <Alert variant="destructive">
           <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
         </Alert>
       {/if}
     </CardHeader>

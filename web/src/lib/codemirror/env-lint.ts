@@ -1,5 +1,8 @@
 import type { Diagnostic } from "@codemirror/lint";
 import { parse as parseEnvFile } from "envfile";
+import type { Dictionary } from "$lib/i18n";
+
+type EditorDiagnostics = Dictionary["editorDiagnostics"];
 
 const envFilePattern = /^\.env(?:\.[^.]+)*$/i;
 
@@ -30,13 +33,13 @@ export function isEnvFilePath(filePath: string): boolean {
   return envFilePattern.test(name);
 }
 
-export function envLinter() {
+export function envLinter(messages: EditorDiagnostics) {
   return (view: { state: { doc: { toString(): string } } }): Diagnostic[] => {
-    return collectEnvDefinitions(view.state.doc.toString()).diagnostics;
+    return collectEnvDefinitions(view.state.doc.toString(), messages).diagnostics;
   };
 }
 
-export function collectEnvDefinitions(source: string): EnvParseResult {
+export function collectEnvDefinitions(source: string, messages: EditorDiagnostics): EnvParseResult {
   const parsedEnv = parseEnvFile(source);
   const diagnostics: Diagnostic[] = [];
   const definitions: EnvDefinition[] = [];
@@ -57,8 +60,7 @@ export function collectEnvDefinitions(source: string): EnvParseResult {
       diagnostics.push({
         ...nonEmptyRange(lineRange),
         severity: "error",
-        message:
-          "Environment variables must use KEY=VALUE or KEY:VALUE syntax.",
+        message: messages.envSyntax,
       });
       offset += line.length + 1;
       continue;
@@ -74,7 +76,7 @@ export function collectEnvDefinitions(source: string): EnvParseResult {
       diagnostics.push({
         ...keyRange,
         severity: "error",
-        message: "Environment variable name cannot be empty.",
+        message: messages.envEmptyName,
       });
       offset += line.length + 1;
       continue;
@@ -84,13 +86,13 @@ export function collectEnvDefinitions(source: string): EnvParseResult {
       diagnostics.push({
         ...keyRange,
         severity: "warning",
-        message: `Duplicate environment variable \`${rawKey}\`.`,
+        message: messages.envDuplicate.replace("{name}", () => rawKey),
       });
     } else {
       seenKeys.set(rawKey, keyRange);
     }
 
-    const quoteIssue = quoteDiagnostic(parsedLine.value, parsedLine.valueStart);
+    const quoteIssue = quoteDiagnostic(parsedLine.value, parsedLine.valueStart, messages.envUnclosedQuote);
     if (quoteIssue) {
       diagnostics.push(quoteIssue);
     }
@@ -98,6 +100,7 @@ export function collectEnvDefinitions(source: string): EnvParseResult {
     const commentIssue = inlineCommentDiagnostic(
       parsedLine.value,
       parsedLine.valueStart,
+      messages.envInlineComment,
     );
     if (commentIssue) {
       diagnostics.push(commentIssue);
@@ -131,7 +134,7 @@ function parseEnvLine(line: string, offset: number): EnvLine | null {
   };
 }
 
-function quoteDiagnostic(value: string, offset: number): Diagnostic | null {
+function quoteDiagnostic(value: string, offset: number, message: string): Diagnostic | null {
   const trimmedStart = value.trimStart();
   const leadingWhitespace = value.length - trimmedStart.length;
 
@@ -158,13 +161,14 @@ function quoteDiagnostic(value: string, offset: number): Diagnostic | null {
     from: offset + leadingWhitespace,
     to: offset + value.length,
     severity: "error",
-    message: "Quoted environment value is missing a closing quote.",
+    message,
   };
 }
 
 function inlineCommentDiagnostic(
   value: string,
   offset: number,
+  message: string,
 ): Diagnostic | null {
   let quote: '"' | "'" | null = null;
 
@@ -188,8 +192,7 @@ function inlineCommentDiagnostic(
         from: offset + index,
         to: offset + index + 1,
         severity: "warning",
-        message:
-          "Unquoted values that contain # should add a space before the comment or wrap the value in quotes.",
+        message,
       };
     }
   }

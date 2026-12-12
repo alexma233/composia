@@ -8,23 +8,20 @@ export const load: PageLoad = async ({ params, parent }) => {
   try {
     const [backup, nodes] = await Promise.all([
       loadBackupDetail(params.id),
-      loadNodes(),
+      loadNodes().catch(() => null),
     ]);
     return {
       ready: true,
-      error: null,
+      error: false,
       backup,
       nodes,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Failed to load backup detail.",
+      error: true,
       backup: null,
-      nodes: [],
+      nodes: null,
     };
   }
 };

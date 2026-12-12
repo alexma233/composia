@@ -196,6 +196,14 @@ func ReadFile(repoDir, relativePath string) (FileContent, error) {
 }
 
 func WriteFile(repoDir, relativePath, content string) (string, error) {
+	return writeRepoFile(repoDir, relativePath, content, false)
+}
+
+func CreateFile(repoDir, relativePath, content string) (string, error) {
+	return writeRepoFile(repoDir, relativePath, content, true)
+}
+
+func writeRepoFile(repoDir, relativePath, content string, createOnly bool) (string, error) {
 	absPath, normalizedPath, err := resolveRepoPath(repoDir, relativePath)
 	if err != nil {
 		return "", err
@@ -218,18 +226,58 @@ func WriteFile(repoDir, relativePath, content string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
 		return "", fmt.Errorf("create repo parent directory for %q: %w", normalizedPath, err)
 	}
-	file, err := os.OpenFile(absPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644) //nolint:gosec
+	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	if createOnly {
+		flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	}
+	file, err := os.OpenFile(absPath, flags, 0o644) //nolint:gosec
 	if err != nil {
+		if createOnly && errors.Is(err, os.ErrExist) {
+			return "", ErrRepoPathAlreadyExists
+		}
 		return "", fmt.Errorf("write repo file %q: %w", normalizedPath, err)
 	}
-	defer func() { _ = file.Close() }()
-	if _, err := file.WriteString(content); err != nil {
+	_, writeErr := file.WriteString(content)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		if createOnly {
+			err = errors.Join(err, os.Remove(absPath))
+		}
 		return "", fmt.Errorf("write repo file %q: %w", normalizedPath, err)
 	}
 	return filepath.ToSlash(normalizedPath), nil
 }
 
 func CreateDirectory(repoDir, relativePath string) (string, error) {
+	createdPath, err := createDirectory(repoDir, relativePath)
+	if err != nil {
+		return "", err
+	}
+	placeholderPath := filepath.Join(repoDir, filepath.FromSlash(createdPath), ".gitkeep")
+	if err := os.WriteFile(placeholderPath, nil, 0o600); err != nil {
+		return "", errors.Join(err, os.RemoveAll(filepath.Dir(placeholderPath)))
+	}
+	return createdPath, nil
+}
+
+func CreateServiceFolder(repoDir, relativePath string) ([]string, error) {
+	normalizedPath, err := NormalizePath(relativePath)
+	if err != nil || normalizedPath == "" || strings.Contains(normalizedPath, "/") {
+		return nil, ErrRepoPathInvalid
+	}
+	folder, err := createDirectory(repoDir, normalizedPath)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{folder + "/docker-compose.yaml", folder + "/" + MetaFileName}
+	for _, path := range paths {
+		if _, err := CreateFile(repoDir, path, ""); err != nil {
+			return nil, errors.Join(err, os.RemoveAll(filepath.Join(repoDir, folder)))
+		}
+	}
+	return paths, nil
+}
+
+func createDirectory(repoDir, relativePath string) (string, error) {
 	absPath, normalizedPath, err := resolveRepoPath(repoDir, relativePath)
 	if err != nil {
 		return "", err
@@ -249,17 +297,14 @@ func CreateDirectory(repoDir, relativePath string) (string, error) {
 	if err := rejectSymlinkPath(repoDir, normalizedPath, true); err != nil {
 		return "", err
 	}
-	if _, err := os.Lstat(absPath); err == nil {
-		return "", ErrRepoPathAlreadyExists
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("stat repo directory %q: %w", normalizedPath, err)
+	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
+		return "", fmt.Errorf("create repo parent directory for %q: %w", normalizedPath, err)
 	}
-	if err := os.MkdirAll(absPath, 0o750); err != nil {
+	if err := os.Mkdir(absPath, 0o750); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return "", ErrRepoPathAlreadyExists
+		}
 		return "", fmt.Errorf("create repo directory %q: %w", normalizedPath, err)
-	}
-	placeholderPath := filepath.Join(absPath, ".gitkeep")
-	if err := os.WriteFile(placeholderPath, []byte(""), 0o600); err != nil {
-		return "", fmt.Errorf("write repo directory placeholder for %q: %w", normalizedPath, err)
 	}
 	return filepath.ToSlash(normalizedPath), nil
 }

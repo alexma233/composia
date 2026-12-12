@@ -28,8 +28,8 @@
     try {
       imageData = parseJsonList(data.rawJson);
       parseError = null;
-    } catch (error) {
-      parseError = error instanceof Error ? error.message : 'Failed to parse image data';
+    } catch {
+      parseError = $messages.error.parseFailed;
       imageData = null;
     }
   });
@@ -70,12 +70,11 @@
         {#if data.error}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-            <AlertDescription>{data.error}</AlertDescription>
           </Alert>
         {:else if parseError}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.parseFailed}</AlertTitle>
-            <AlertDescription>{$messages.error.parseFailed}: {parseError}</AlertDescription>
+            <AlertDescription>{parseError}</AlertDescription>
           </Alert>
         {:else if imageData}
           <Tabs bind:value={activeTab} class="w-full">

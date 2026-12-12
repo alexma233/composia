@@ -626,3 +626,13 @@ func TestNodeMaintenanceServiceForgetNodeRusticCreatesRusticForgetTask(t *testin
 func boolPtr(value bool) *bool {
 	return &value
 }
+
+func TestValidateDockerPruneTargetAcceptsExplicitSystemCommands(t *testing.T) {
+	t.Parallel()
+
+	for _, target := range []string{"all", "system", "system_all", "system_all_volumes"} {
+		if got, err := validateDockerPruneTarget(target); err != nil || got != target {
+			t.Errorf("validateDockerPruneTarget(%q) = %q, %v", target, got, err)
+		}
+	}
+}

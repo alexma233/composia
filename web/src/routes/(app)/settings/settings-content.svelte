@@ -13,11 +13,14 @@
 
   import type { PageData } from "./$types";
   import type { RepoCommitSummary } from "$lib/api/controller";
-  import { actionErrorMessage, globalCapability } from "$lib/capabilities";
+  import { actionErrorMessage, globalCapability, LocalizedActionError } from "$lib/capabilities";
+  import { repoSyncStatusLabel } from "$lib/presenters";
+  import { getLogoutContext } from "$lib/logout";
   import { getMessages } from "$lib/i18n";
   import { startPolling } from "$lib/refresh";
 
   const messages = getMessages();
+  const logout = getLogoutContext();
 
   import ThemeControls from "$lib/components/app/theme-controls.svelte";
   import {
@@ -75,7 +78,8 @@
   let editableConfigSavedYaml = $state("");
   let editableConfigRevision = $state("");
   let editableConfigBusy = $state(false);
-  let editableConfigAvailable = $derived(data.ready && !data.error);
+  let editableConfigStale = $state(false);
+  let latestEditableConfig = $state<{ yaml: string; revision: string } | null>(null);
   let editableConfigError = $state("");
   let unsavedConfigDialogOpen = $state(false);
   let pendingConfigExit = $state<PendingConfigExit | null>(null);
@@ -89,32 +93,26 @@
 
   onMount(() => startPolling(() => invalidate("app:settings"), { intervalMs: 5000 }));
 
-  type EditableConfigErrorPayload = { errorCode?: string };
   type PendingConfigExit =
     | { kind: "dialog" }
-    | { kind: "navigation"; url: URL; replace: boolean };
-
-  function editableConfigErrorMessage(
-    payload: EditableConfigErrorPayload,
-    fallback: string,
-  ): string {
-    switch (payload.errorCode) {
-      case "CONTROLLER_CONFIG_LOAD_FAILED":
-        return $messages.settings.controller.configEditorLoadFailed;
-      case "CONTROLLER_CONFIG_SAVE_FAILED":
-        return $messages.settings.controller.configEditorSaveFailed;
-      case "CONTROLLER_CONFIG_INVALID_REQUEST":
-        return $messages.settings.controller.configEditorFailed;
-      default:
-        return fallback;
-    }
-  }
+    | { kind: "navigation"; url: URL; replace: boolean }
+    | { kind: "logout" };
 
   let editableConfigDirty = $derived(
     editableConfigYaml !== editableConfigSavedYaml,
   );
 
+  onMount(() => logout.registerGuard(() => {
+    if (!(editableConfigOpen && editableConfigDirty)) return false;
+    if (!pendingConfigExit) {
+      pendingConfigExit = { kind: "logout" };
+      unsavedConfigDialogOpen = true;
+    }
+    return true;
+  }));
+
   beforeNavigate(({ cancel, to, type, willUnload }) => {
+    if (to?.url.pathname === "/login" && logout.isLeaving()) return;
     if (
       !editableConfigOpen ||
       !editableConfigDirty ||
@@ -152,13 +150,6 @@
   });
   let rusticConfirmOpen = $state(false);
   let rusticConfirmAction = $state<"forget" | "prune" | null>(null);
-  let syncResult = $state<{
-    headRevision?: string;
-    syncStatus?: string;
-    lastSyncError?: string;
-    lastSuccessfulPullAt?: string;
-  } | null>(null);
-
   type CommitPage = {
     commits: RepoCommitSummary[];
     nextCursor: string;
@@ -228,7 +219,7 @@
       const response = await getCommitPage(params);
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(
+        throw new LocalizedActionError(
           actionErrorMessage(
             payload,
             $messages,
@@ -246,7 +237,7 @@
       ];
     } catch (error) {
       pageError =
-        error instanceof Error
+        error instanceof LocalizedActionError
           ? error.message
           : $messages.settings.repoSync.commitFailed;
       currentPage = pages.length;
@@ -266,7 +257,7 @@
       const response = await getCommitPage(params);
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(
+        throw new LocalizedActionError(
           actionErrorMessage(
             payload,
             $messages,
@@ -283,7 +274,7 @@
       ];
     } catch (error) {
       pageError =
-        error instanceof Error
+        error instanceof LocalizedActionError
           ? error.message
           : $messages.settings.repoSync.commitFailed;
     } finally {
@@ -306,31 +297,27 @@
   }
 
   async function syncRepo() {
+    if (syncing) return;
     syncing = true;
     syncError = "";
-    syncResult = null;
 
     try {
       const response = await queueRepoSync();
-
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(
-          actionErrorMessage(payload, $messages, $messages.error.syncFailed),
-        );
+        syncError = actionErrorMessage(payload, $messages, $messages.error.syncFailed);
+        return;
       }
-
-      syncResult = {
-        headRevision: payload.headRevision,
-        syncStatus: payload.syncStatus,
-        lastSyncError: payload.lastSyncError,
-        lastSuccessfulPullAt: payload.lastSuccessfulPullAt,
-      };
-      await invalidate("app:settings");
-      toast.success($messages.settings.repoSync.syncedSuccessfully);
-    } catch (error) {
-      syncError =
-        error instanceof Error ? error.message : $messages.error.syncFailed;
+      if (payload.syncStatus === "synced") {
+        toast.success($messages.settings.repoSync.syncedSuccessfully);
+      } else if (payload.syncStatus === "pending_sync") {
+        toast.info($messages.settings.repoSync.pendingSync);
+      } else {
+        toast.info($messages.settings.repoSync.syncStatusNotice.replace("{status}", repoSyncStatusLabel(payload.syncStatus, $messages)));
+      }
+      void invalidate("app:settings").catch(() => {});
+    } catch {
+      syncError = $messages.error.syncFailed;
     } finally {
       syncing = false;
     }
@@ -349,7 +336,7 @@
         error?: string;
       };
       if (!response.ok) {
-        throw new Error(
+        throw new LocalizedActionError(
           actionErrorMessage(
             payload,
             $messages,
@@ -366,7 +353,7 @@
       ]);
     } catch (error) {
       reloadControllerError =
-        error instanceof Error
+        error instanceof LocalizedActionError
           ? error.message
           : $messages.settings.controller.reloadFailed;
     } finally {
@@ -374,72 +361,86 @@
     }
   }
 
+  async function readEditableConfig() {
+    const response = await getEditableConfig();
+    const payload = await response.json();
+    if (response.ok && typeof payload.yaml === "string" && payload.revision) {
+      return { yaml: payload.yaml as string, revision: payload.revision as string };
+    }
+    editableConfigError = actionErrorMessage(payload, $messages, $messages.settings.controller.configEditorLoadFailed);
+    return null;
+  }
+
   async function openEditableControllerConfig() {
+    if (editableConfigBusy) return;
     editableConfigBusy = true;
     editableConfigError = "";
     try {
-      const [response, { default: component }] = await Promise.all([
-        getEditableConfig(),
+      const [payload, { default: component }] = await Promise.all([
+        readEditableConfig(),
         import("$lib/components/app/code-editor.svelte"),
       ]);
-      const payload = (await response.json()) as {
-        yaml?: string;
-        revision?: string;
-        errorCode?: string;
-      };
-      if (!response.ok) {
-        editableConfigError = editableConfigErrorMessage(
-          payload,
-          $messages.settings.controller.configEditorLoadFailed,
-        );
-        return;
-      }
-      editableConfigYaml = payload.yaml ?? "";
-      editableConfigSavedYaml = editableConfigYaml;
-      editableConfigRevision = payload.revision ?? "";
+      if (!payload) return;
+      editableConfigYaml = payload.yaml;
+      editableConfigSavedYaml = payload.yaml;
+      editableConfigRevision = payload.revision;
+      editableConfigStale = false;
+      latestEditableConfig = null;
       CodeEditor = component;
       editableConfigOpen = true;
     } catch {
-      editableConfigError =
-        $messages.settings.controller.configEditorLoadFailed;
+      editableConfigError = $messages.settings.controller.configEditorLoadFailed;
     } finally {
       editableConfigBusy = false;
     }
   }
 
   async function saveEditableControllerConfig() {
+    if (editableConfigBusy || editableConfigStale || !editableConfigDirty) return;
+    const submitted = editableConfigYaml;
+    const revision = editableConfigRevision;
     editableConfigBusy = true;
     editableConfigError = "";
     try {
-      const response = await saveEditableConfig({
-          yaml: editableConfigYaml,
-          revision: editableConfigRevision,
-        });
-      const payload = (await response.json()) as {
-        revision?: string;
-        errorCode?: string;
-      };
-      if (!response.ok) {
-        editableConfigError = editableConfigErrorMessage(
-          payload,
-          $messages.settings.controller.configEditorSaveFailed,
-        );
+      const response = await saveEditableConfig({ yaml: submitted, revision });
+      const payload = await response.json();
+      if (!response.ok || !payload.revision) {
+        editableConfigStale = payload.errorCode === "EDIT_STALE_REVISION";
+        editableConfigError = actionErrorMessage(payload, $messages, $messages.settings.controller.configEditorSaveFailed);
         return;
       }
-      editableConfigRevision = payload.revision ?? editableConfigRevision;
-      editableConfigSavedYaml = editableConfigYaml;
-      editableConfigOpen = false;
+      editableConfigRevision = payload.revision;
+      editableConfigSavedYaml = submitted;
+      if (editableConfigYaml === submitted) editableConfigOpen = false;
       toast.success($messages.settings.controller.configEditorSaved);
-      await Promise.all([
-        invalidate("app:settings"),
-        invalidate("app:capabilities"),
-      ]);
+      void Promise.all([invalidate("app:settings"), invalidate("app:capabilities")]).catch(() => {});
     } catch {
-      editableConfigError =
-        $messages.settings.controller.configEditorSaveFailed;
+      editableConfigError = $messages.apiError.editRetry;
     } finally {
       editableConfigBusy = false;
     }
+  }
+
+  async function loadLatestEditableConfig() {
+    if (editableConfigBusy) return;
+    editableConfigBusy = true;
+    editableConfigError = "";
+    try {
+      latestEditableConfig = await readEditableConfig();
+    } catch {
+      editableConfigError = $messages.settings.controller.configEditorLoadFailed;
+    } finally {
+      editableConfigBusy = false;
+    }
+  }
+
+  function acceptLatestEditableConfig() {
+    if (!latestEditableConfig) return;
+    editableConfigSavedYaml = latestEditableConfig.yaml;
+    editableConfigRevision = latestEditableConfig.revision;
+    latestEditableConfig = null;
+    editableConfigStale = false;
+    editableConfigError = "";
   }
 
   function closeEditableControllerConfig() {
@@ -453,6 +454,10 @@
   }
 
   function handleEditableConfigOpenChange(open: boolean) {
+    if (!open && editableConfigBusy) {
+      editableConfigOpen = true;
+      return;
+    }
     if (open || !editableConfigDirty) {
       return;
     }
@@ -478,6 +483,11 @@
     if (exit.kind === "dialog") {
       editableConfigYaml = editableConfigSavedYaml;
       editableConfigOpen = false;
+      return;
+    }
+
+    if (exit.kind === "logout") {
+      await logout.confirm();
       return;
     }
 
@@ -533,7 +543,7 @@
         reasonCode?: string;
       };
       if (!response.ok) {
-        throw new Error(
+        throw new LocalizedActionError(
           actionErrorMessage(
             payload,
             $messages,
@@ -551,7 +561,7 @@
       );
     } catch (error) {
       rusticError =
-        error instanceof Error
+        error instanceof LocalizedActionError
           ? error.message
           : $messages.settings.rustic.failedToStart.replace(
               "{action}",
@@ -562,22 +572,6 @@
     }
   }
 
-  let displayHeadRevision = $derived(
-    syncResult?.headRevision ?? data.repoHead?.headRevision ?? "",
-  );
-  let displaySyncStatus = $derived(
-    syncResult?.syncStatus ??
-      data.repoHead?.syncStatus ??
-      $messages.common.unknown,
-  );
-  let displayLastSyncError = $derived(
-    syncResult?.lastSyncError ?? data.repoHead?.lastSyncError ?? "",
-  );
-  let displayLastPull = $derived(
-    syncResult?.lastSuccessfulPullAt ??
-      data.repoHead?.lastSuccessfulPullAt ??
-      $messages.common.never,
-  );
   let rusticMaintenanceCapability = $derived(
     globalCapability(data.capabilities?.global, "rusticMaintenance"),
   );
@@ -600,10 +594,9 @@
         </div>
       </div>
 
-      {#if data.error}
+      {#if data.partial}
         <Alert variant="destructive">
           <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
         </Alert>
       {/if}
     </CardHeader>
@@ -654,22 +647,20 @@
                 ? $messages.settings.repoSync.syncing
                 : $messages.settings.repoSync.syncRepo}
             </Button>
-            {#if editableConfigAvailable}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onclick={openEditableControllerConfig}
-                disabled={editableConfigBusy}
-              >
-                {editableConfigBusy
-                  ? $messages.settings.controller.editingConfig
-                  : $messages.settings.controller.editConfig}
-              </Button>
-            {/if}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onclick={openEditableControllerConfig}
+              disabled={editableConfigBusy}
+            >
+              {editableConfigBusy
+                ? $messages.settings.controller.editingConfig
+                : $messages.settings.controller.editConfig}
+            </Button>
           </div>
 
-          {#if editableConfigError}
+          {#if editableConfigError && !editableConfigOpen}
             <Alert variant="destructive">
               <AlertTitle
                 >{$messages.settings.controller.configEditorFailed}</AlertTitle
@@ -801,33 +792,6 @@
             </DialogContent>
           </Dialog>
 
-          <Dialog bind:open={unsavedConfigDialogOpen}>
-            <DialogOverlay />
-            <DialogContent class="max-w-sm">
-              <DialogHeader>
-                <DialogTitle
-                  >{$messages.services.files.unsavedChangesTitle}</DialogTitle
-                >
-                <DialogDescription>
-                  {$messages.services.files.unsavedChangesDescription}
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onclick={cancelConfigExit}>{$messages.common.cancel}</Button
-                >
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onclick={() => void discardConfigExit()}
-                  >{$messages.services.files.discardChanges}</Button
-                >
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-
           <Dialog
             bind:open={editableConfigOpen}
             onOpenChange={handleEditableConfigOpenChange}
@@ -849,6 +813,7 @@
                     value={editableConfigYaml}
                     path="controller-config.yaml"
                     onchange={({ value }) => (editableConfigYaml = value)}
+                    onsave={saveEditableControllerConfig}
                   />
                 {:else}
                   <div class="empty-state">
@@ -865,6 +830,20 @@
                   <AlertDescription>{editableConfigError}</AlertDescription>
                 </Alert>
               {/if}
+              {#if latestEditableConfig}
+                <Alert>
+                  <AlertTitle>{$messages.apiError.latestRevision}</AlertTitle>
+                  <AlertDescription>{$messages.apiError.reviewLatestRevision}</AlertDescription>
+                  <pre class="max-h-40 overflow-auto whitespace-pre-wrap">{latestEditableConfig.yaml}</pre>
+                  <Button type="button" variant="outline" size="sm" onclick={acceptLatestEditableConfig}>
+                    {$messages.apiError.useLatestRevision}
+                  </Button>
+                </Alert>
+              {:else if editableConfigStale}
+                <Button type="button" variant="outline" onclick={loadLatestEditableConfig} disabled={editableConfigBusy}>
+                  {$messages.apiError.loadLatestRevision}
+                </Button>
+              {/if}
               <DialogFooter>
                 <Button
                   type="button"
@@ -877,13 +856,39 @@
                 <Button
                   type="button"
                   onclick={saveEditableControllerConfig}
-                  disabled={editableConfigBusy}
+                  disabled={editableConfigBusy || editableConfigStale || !editableConfigDirty}
                 >
                   {editableConfigBusy
                     ? $messages.settings.controller.savingConfig
                     : $messages.settings.controller.saveConfig}
                 </Button>
               </DialogFooter>
+              <Dialog bind:open={unsavedConfigDialogOpen}>
+                <DialogOverlay />
+                <DialogContent class="max-w-sm">
+                  <DialogHeader>
+                    <DialogTitle
+                      >{$messages.services.files.unsavedChangesTitle}</DialogTitle
+                    >
+                    <DialogDescription>
+                      {$messages.services.files.unsavedChangesDescription}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onclick={cancelConfigExit}>{$messages.common.cancel}</Button
+                    >
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onclick={() => void discardConfigExit()}
+                      >{$messages.services.files.discardChanges}</Button
+                    >
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </DialogContent>
           </Dialog>
         </CardContent>
@@ -922,7 +927,7 @@
             <CardTitle class="section-label" level="3"
               >{$messages.settings.repoSync.title}</CardTitle
             >
-            {#if data.repoHead || syncResult}
+            {#if data.repoHead}
               <dl class="mt-3 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <div class="metric-card">
                   <dt class="metric-label">
@@ -937,7 +942,7 @@
                     {$messages.settings.repoSync.syncStatus}
                   </dt>
                   <dd class="mt-2 text-sm font-medium text-foreground">
-                    {displaySyncStatus}
+                    {repoSyncStatusLabel(data.repoHead.syncStatus, $messages)}
                   </dd>
                 </div>
                 <div class="metric-card">
@@ -955,7 +960,7 @@
                     {$messages.settings.repoSync.lastPull}
                   </dt>
                   <dd class="mt-2 text-sm font-medium text-foreground">
-                    {displayLastPull}
+                    {data.repoHead.lastSuccessfulPullAt || $messages.common.never}
                   </dd>
                 </div>
               </dl>
@@ -965,14 +970,13 @@
                   {$messages.settings.repoSync.revision}
                 </div>
                 <div class="mt-2 break-all text-sm text-foreground">
-                  {displayHeadRevision}
+                  {data.repoHead.headRevision}
                 </div>
               </div>
 
-              {#if displayLastSyncError}
+              {#if data.repoHead.lastSyncError}
                 <Alert variant="destructive">
                   <AlertTitle>{$messages.error.lastSyncError}</AlertTitle>
-                  <AlertDescription>{displayLastSyncError}</AlertDescription>
                 </Alert>
               {/if}
             {:else}

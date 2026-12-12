@@ -79,7 +79,7 @@
   ];
 
   let totalPages = $derived(
-    data.totalCount > 0 ? Math.ceil(data.totalCount / pageSize) : 0,
+    Math.ceil((data.totalCount ?? 0) / pageSize),
   );
   let currentPath = $derived(page.url.pathname);
   let currentStatuses = $state<BackupStatusFilter[]>([]);
@@ -115,15 +115,22 @@
     ].filter(Boolean).length,
   );
 
+  let filterOptions = $state<Awaited<typeof data.filterOptions> | null>(null);
+  $effect(() => {
+    let current = true;
+    void data.filterOptions.then((options) => { if (current) filterOptions = options; });
+    return () => { current = false; };
+  });
+
   const serviceOptions = $derived(
-    data.services.map((service) => ({
+    (filterOptions?.services ?? []).map((service) => ({
       value: service.name,
       label: service.name,
     })) satisfies FilterOption[],
   );
 
   const nodeOptions = $derived(
-    data.nodes.map((node) => ({
+    (filterOptions?.nodes ?? []).map((node) => ({
       value: node.nodeId,
       label: node.displayName,
       secondary: node.nodeId,
@@ -831,15 +838,17 @@
             </Popover.Content>
           </Popover.Root>
 
-          <Badge variant="outline">{data.totalCount}</Badge>
+          {#if data.totalCount !== null}<Badge variant="outline">{data.totalCount}</Badge>{/if}
         </div>
       </div>
 
       {#if data.error}
         <Alert variant="destructive">
           <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
         </Alert>
+      {/if}
+      {#if filterOptions?.unavailable}
+        <Alert><AlertDescription>{$messages.error.filterOptionsUnavailable}</AlertDescription></Alert>
       {/if}
     </CardHeader>
 
@@ -874,7 +883,7 @@
         </div>
       {/if}
 
-      {#if totalPages > 1}
+      {#if data.totalCount !== null && totalPages > 1}
         <div class="mt-6">
           <Pagination
             count={data.totalCount}

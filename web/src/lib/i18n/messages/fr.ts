@@ -24,6 +24,12 @@ export const fr = {
       invalidCredentials: "Connexion impossible. Vérifiez la clé API Web.",
       secureConnectionRequired:
         "Utilisez HTTPS ou ouvrez Composia sur localhost.",
+      signInForbidden:
+        "La connexion est interdite. Vérifiez vos droits auprès de l’administration du contrôleur.",
+      signInUnavailable:
+        "La connexion est temporairement indisponible. Réessayez.",
+      navigationFailed:
+        "Vous êtes connecté, mais la page de destination n’a pas pu s’ouvrir. Rechargez cette page.",
     },
   },
   preferences: {
@@ -109,6 +115,7 @@ export const fr = {
     to: "à",
     on: "sur",
     na: "N/D",
+    unavailable: "Indisponible",
     skipToContent: "Aller au contenu principal",
     goToNextPage: "Aller à la page suivante",
     goToPreviousPage: "Aller à la page précédente",
@@ -133,6 +140,8 @@ export const fr = {
       missingDnsIntegration: "L'intégration DNS n'est pas configurée.",
       missingSecretsConfig: "La configuration des secrets est incomplète.",
       missingCaddyInfra: "Le service d'infrastructure Caddy n'est pas déclaré.",
+      missingCloudflareTunnelIntegration: "L’intégration Cloudflare Tunnel n’est pas configurée.",
+      serviceNotCloudflareTunnelManaged: "Ce service n’est pas géré par Cloudflare Tunnel.",
       missingServiceMeta:
         "Ajoutez `composia-meta.yaml` avant d'exécuter cette action.",
       serviceNotDeclared: "Ce service n'est pas encore déclaré.",
@@ -170,8 +179,11 @@ export const fr = {
   },
   error: {
     loadFailed: "Échec du chargement",
+    sessionUnavailable: "Impossible de joindre le contrôleur. Vérifiez votre connexion, puis réessayez.",
+    filterOptionsUnavailable: "Certaines options de filtre n’ont pas pu être chargées. Vos filtres sont inchangés.",
     parseFailed: "Échec de l'analyse",
     controllerError: "Erreur du contrôleur",
+    logoutFailed: "Impossible de se déconnecter. Réessayez.",
     syncFailed: "Échec de la synchronisation",
     createFailed: "Échec de la création",
     saveFailed: "Échec de l'enregistrement",
@@ -181,8 +193,27 @@ export const fr = {
     logStreamFailed: "Échec du flux de journaux",
     lastSyncError: "Dernière erreur de synchronisation",
   },
+  editorDiagnostics: {
+    envSyntax: "Utilisez KEY=VALUE ou KEY:VALUE.",
+    envEmptyName: "Le nom de la variable d’environnement ne peut pas être vide.",
+    envDuplicate: "Variable d’environnement `{name}` en double.",
+    envUnclosedQuote: "Il manque le guillemet fermant.",
+    envInlineComment: "Ajoutez une espace avant # ou mettez la valeur entre guillemets.",
+    composeMissingVariable: "La variable Compose `{name}` n’est définie dans aucun fichier .env ouvert de ce répertoire.",
+    yamlSyntax: "Syntaxe YAML non valide.",
+    missingProperty: "Propriété obligatoire `{name}` manquante.",
+    unknownProperty: "Propriété inconnue `{name}`.",
+    allowedValues: "Valeurs autorisées : {values}.",
+    notEmpty: "Ne peut pas être vide.",
+    minItems: "Doit contenir au moins {count} élément(s).",
+    uniqueItems: "Ne peut pas contenir de doublons.",
+    oneShape: "Doit correspondre à une seule structure autorisée.",
+    expectedType: "Type attendu : `{type}`.",
+    invalidValue: "Valeur non valide.",
+  },
   apiError: {
     authenticationRequired: "Authentification requise.",
+    restartConfigOnlyService: "Les services de configuration ne peuvent pas être redémarrés.",
     unsupportedServiceAction: "Action de service non supportée.",
     invalidConfirmationDecision: "La décision doit être approve ou reject.",
     serviceNotDeclared: "Le service n'est pas déclaré.",
@@ -197,6 +228,26 @@ export const fr = {
     deletePathFailed: "Échec de la suppression du chemin.",
     saveFileFailed: "Échec de l'enregistrement du fichier.",
     createDirectoryFailed: "Échec de la création du dossier.",
+    editInvalid:
+      "La saisie est invalide. Vérifiez le chemin ou la syntaxe et les champs autorisés de la configuration.",
+    editStaleRevision:
+      "La révision de base est obsolète. Chargez la dernière révision et rapprochez vos modifications avant de réessayer.",
+    editPathExists: "Ce chemin existe déjà. Choisissez un autre nom.",
+    editEncryptedConflict:
+      "La version en clair ou chiffrée existe déjà. Utilisez son chemin ou choisissez un autre nom.",
+    editBlocked:
+      "Le contrôleur n’autorise pas cette modification. Vérifiez l’état et les droits avant de réessayer.",
+    editMissingSecrets:
+      "Configurez les secrets du contrôleur avant d’écrire un fichier chiffré.",
+    editRetry:
+      "L’opération n’a pas pu être confirmée. Vérifiez la connexion au contrôleur et réessayez.",
+    editUpgradeRequired:
+      "Cette version du contrôleur ne permet pas la création sécurisée. Mettez-le à jour et réessayez.",
+    loadLatestRevision: "Charger la dernière révision",
+    latestRevision: "Dernière révision",
+    reviewLatestRevision:
+      "Consultez le contenu ci-dessous et rapprochez votre brouillon avant de l’enregistrer de nouveau.",
+    useLatestRevision: "Utiliser la dernière révision comme base",
   },
   dashboard: {
     title: "Tableau de bord",
@@ -236,9 +287,11 @@ export const fr = {
       nodeOffline:
         "Le nœud est hors ligne. La synchronisation Caddy, le rechargement Caddy et les opérations prune nécessitent un nœud en ligne.",
       rebuildCaddy: "Reconstruire les fichiers Caddy",
+      actionQueued: "Action mise en file d’attente.",
+      actionFailed: "Impossible de mettre l’action du nœud en file d’attente.",
       reloadCaddy: "Recharger Caddy",
       prune: {
-        all: "docker system prune",
+        system: "docker system prune",
         containers: "docker container prune",
         images: "docker image prune",
         imagesAll: "docker image prune -a",
@@ -249,10 +302,11 @@ export const fr = {
         menuLabel: "Choisir la commande prune",
         dialogTitle: "Exécuter Docker prune ?",
         confirmAction: "Exécuter prune",
+        imagesAllWarning: "Sur {nodeId}, docker image prune -a -f supprime toutes les images inutilisées par les conteneurs, pas seulement celles sans étiquette.",
         containersWarning:
           "Exécuter `docker container prune -f` sur le nœud {nodeId} ? Cela supprime tous les conteneurs arrêtés.",
         volumesWarning:
-          "Exécuter `docker volume prune -f` sur le nœud {nodeId} ? Cela supprime tous les volumes locaux inutilisés et peut effacer des données dont vous avez encore besoin.",
+          "Exécuter `docker volume prune -f` sur le nœud {nodeId} ? Cela peut supprimer des volumes locaux inutilisés et effacer définitivement des données.",
         systemWarning:
           "Exécuter `docker system prune -f` sur le nœud {nodeId} ? Cela supprime les conteneurs arrêtés, les réseaux inutilisés, les images dangling et le cache de build.",
         systemAllWarning:
@@ -305,6 +359,7 @@ export const fr = {
     files: {
       title: "Fichiers",
       editor: "Éditeur",
+      editorLoadFailed: "Impossible de charger l’éditeur.",
       splitView: "Vue fractionnée",
       singleView: "Vue unique",
       openInSplit: "Ouvrir dans le volet droit",
@@ -322,6 +377,10 @@ export const fr = {
       newFilePathPlaceholder: "config/nouveau-fichier.yaml",
       newFolderPathPlaceholder: "config/snippets",
       newFilePlaceholder: "nouveau/chemin.yaml",
+      committedFilesRefreshFailed: "Les modifications ont été enregistrées, mais les fichiers ouverts n’ont pas pu être actualisés.",
+      committedRefreshFailed:
+        "Les modifications ont été validées, mais l’arborescence n’a pas pu être actualisée.",
+      missingAtLatestRevision: "Ce fichier est absent de la dernière révision.",
       newServiceFolderPlaceholder: "nouveau-dossier-service",
       encryptedFile: "Fichier chiffré",
       encryptedUnavailableTitle: "Fichier chiffré indisponible",
@@ -386,6 +445,7 @@ export const fr = {
       "Êtes-vous sûr de vouloir supprimer ce fichier ? Cette action est irréversible.",
     deleteFolderConfirm:
       "Êtes-vous sûr de vouloir supprimer ce dossier ? Cette action est irréversible.",
+    createNeedsRevision: "Révision du dépôt indisponible. La création de services est désactivée.",
     fileSaved: "{path} enregistré",
     fileCreated: "{path} créé",
     folderCreated: "Dossier {path} créé",
@@ -417,9 +477,13 @@ export const fr = {
       loadFailed:
         "Échec du chargement des vérifications de mise à jour d'image.",
       checkNow: "Vérifier maintenant",
+      repoCommitted: "Mise à jour des images enregistrée dans le commit {revision}.",
+      checkFailed: "Échec de la vérification",
       applyAllDetected: "Appliquer toutes les détectées",
       applyDetected: "Appliquer les détectées",
       imageTagPlaceholder: "nom=tag",
+      invalidImageTag:
+        "Saisissez un nom d’image et un tag Docker valide au format nom=tag, ou laissez ce champ vide.",
       noDetectedAvailable: "Aucune mise à jour détectée disponible.",
     },
   },
@@ -522,6 +586,9 @@ export const fr = {
     taskLogs: "Journaux de la tâche",
     accessibleLogLabel: "Journal de tâche pour lecteur d’écran",
     retryLogStream: "Réessayer le flux de journaux",
+    detailNotFound: "Tâche introuvable.",
+    detailRetrying:
+      "L’état de la tâche est temporairement indisponible. Nouvelle tentative…",
     runAgain: "Réexécuter",
     running: "En cours...",
     approve: "Approuver",
@@ -573,6 +640,7 @@ export const fr = {
     noBackupsForFilter: "Aucune sauvegarde ne correspond au filtre sélectionné",
     backupId: "ID de sauvegarde",
     artifactRef: "Réf. artefact",
+    noSourceTask: "Aucune tâche source disponible.",
     sourceTask: "Tâche source",
     restore: "Restaurer",
     restoring: "Restauration...",
@@ -581,6 +649,8 @@ export const fr = {
     detailsTitle: "Détails de la sauvegarde",
     sourceNode: "Nœud source",
     targetNode: "Nœud cible",
+    restoreNodesUnavailable:
+      "Les cibles de restauration n’ont pas pu être chargées. Rechargez la page pour réessayer.",
     selectTargetNode: "Sélectionner le nœud cible",
     restoreConfirmTitle: "Confirmer la restauration",
     restoreWarning:
@@ -638,6 +708,15 @@ export const fr = {
       syncing: "Synchronisation...",
       noRepoState: "Aucun état du dépôt chargé.",
       syncedSuccessfully: "Dépôt synchronisé avec succès",
+      pendingSync: "La synchronisation du dépôt est toujours en attente.",
+      statuses: {
+        local_only: "Local uniquement",
+        pending_sync: "Synchronisation en attente",
+        synced: "Synchronisé",
+        pull_failed: "Échec de la récupération",
+        push_failed: "Échec de l’envoi",
+      },
+      syncStatusNotice: "État de synchronisation du dépôt : {status}",
       head: "HEAD",
       commitHistory: "Historique des commits",
       pageSize: "Commits par page",
@@ -765,6 +844,9 @@ export const fr = {
       failedToLoadDetails: "Échec du chargement des détails du conteneur",
       inspectFailed: "Échec de l'inspection du conteneur.",
       actionFailed: "Échec de l'action {action} sur le conteneur.",
+      actionTaskFailed: "L’action sur le conteneur a échoué.",
+      actionTaskCancelled: "L’action sur le conteneur a été annulée.",
+      viewActionTask: "Afficher la tâche",
       actionQueued: "{action} mis en file : {taskId}",
       health: "Santé",
       start: "Démarrer",

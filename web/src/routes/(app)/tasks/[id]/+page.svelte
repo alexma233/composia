@@ -8,12 +8,12 @@
   import { goto, invalidate } from '$app/navigation';
 
   import type { PageData } from './$types';
-  import type { TaskStepSummary } from '$lib/api/controller';
+  import type { TaskDetail, TaskStepSummary } from '$lib/api/controller';
   import { getMessages } from '$lib/i18n';
   import { logLiveMode } from '$lib/log-accessibility';
 
   const messages = getMessages();
-  import { actionErrorMessage } from '$lib/capabilities';
+  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
 
   import TerminalSurface from '$lib/components/app/terminal-surface.svelte';
   import TerminalColumnControl from '$lib/components/app/terminal-column-control.svelte';
@@ -32,10 +32,24 @@
 
   let { data }: Props = $props();
 
+  function hasFailedStep(step: TaskStepSummary): boolean {
+    return step.status === "failed" || step.steps.some(hasFailedStep);
+  }
+
+  let lastTask = $state<TaskDetail | null>(null);
+  let task = $derived(data.task ?? (data.failure === 'retrying' && lastTask?.taskId === data.taskId ? lastTask : null));
+
+  $effect(() => {
+    if (data.task || data.failure !== 'retrying' || lastTask?.taskId !== data.taskId) {
+      lastTask = data.task;
+    }
+  });
+
+  let failedStepIndex = $derived(task?.steps.findIndex(hasFailedStep) ?? -1);
+
   let logContent = $state('');
   let accessibleLogChunks = $state<string[]>([]);
   let logState = $state('idle');
-  let logError = $state('');
   let logStreamTaskId = $state('');
   let logStreamController = $state<AbortController | null>(null);
   let rerunning = $state(false);
@@ -106,9 +120,9 @@
   }
 
   $effect(() => {
-    const taskId = data.task?.taskId ?? '';
-    const taskStatus = data.task?.status ?? '';
-    if (!taskId || isTerminalStatus(taskStatus)) {
+    const taskId = data.taskId;
+    const taskStatus = task?.status ?? '';
+    if ((data.failure && data.failure !== 'retrying') || isTerminalStatus(taskStatus)) {
       stopTaskRefresh();
       return;
     }
@@ -137,18 +151,18 @@
   }
 
   function isAwaitingMigrationConfirmation(): boolean {
-    return data.task?.type === 'migrate' && data.task?.status === 'awaiting_confirmation';
+    return task?.type === 'migrate' && task?.status === 'awaiting_confirmation';
   }
 
   function canCreateMigrationRollback(): boolean {
     return (
-      data.task?.type === 'migrate' &&
-      ['awaiting_confirmation', 'cancelled', 'failed'].includes(data.task.status)
+      task?.type === 'migrate' &&
+      ['awaiting_confirmation', 'cancelled', 'failed'].includes(task.status)
     );
   }
 
   function hasSucceededStep(stepName: string): boolean {
-    return data.task?.steps?.some((step) => step.stepName === stepName && step.status === 'succeeded') ?? false;
+    return task?.steps?.some((step) => step.stepName === stepName && step.status === 'succeeded') ?? false;
   }
 
   function canRollbackDns(): boolean {
@@ -164,7 +178,7 @@
   }
 
   function migrationRuntimeChanged(stepName: string): boolean {
-    const operation = data.task?.steps.find((step) => step.stepName === stepName);
+    const operation = task?.steps.find((step) => step.stepName === stepName);
     return operation?.status === 'succeeded' || (operation?.steps.some((step) =>
       (step.stepName === stepName && step.status === 'succeeded') ||
       ['caddy_sync', 'caddy_reload', 'cloudflare_tunnel_sync'].includes(step.stepName),
@@ -172,7 +186,7 @@
   }
 
   function stepLabel(stepName: string, topLevel: boolean): string {
-    const kind = data.task?.type;
+    const kind = task?.type;
     if (topLevel && (kind === 'migrate' || kind === 'migrate_rollback')) {
       if (stepName === 'compose_up') return taskTypeLabel('deploy', $messages);
       if (stepName === 'compose_down') return taskTypeLabel('stop', $messages);
@@ -187,43 +201,48 @@
     rollbackDialogOpen = true;
   }
 
+  let canRunAgain = $derived(Boolean(
+    task?.serviceName && isTerminalStatus(task.status) &&
+      ["deploy", "update", "stop", "restart", "backup"].includes(task.type),
+  ));
+
   async function runAgain() {
-    if (!data.task?.taskId || rerunning) {
+    if (!task?.taskId || !canRunAgain || rerunning) {
       return;
     }
 
     rerunning = true;
 
     try {
-      const response = await rerunTask(data.task.taskId);
+      const response = await rerunTask(task.taskId);
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.tasks.rerunFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.rerunFailed));
       }
 
       toast.success($messages.tasks.rerunStarted.replace('{taskId}', payload.taskId.slice(0, 12)));
       goto(`/tasks/${payload.taskId}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.tasks.rerunFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.rerunFailed);
     } finally {
       rerunning = false;
     }
   }
 
   async function resolveConfirmation(decision: 'approve' | 'reject') {
-    if (!data.task?.taskId || resolvingConfirmation) {
+    if (!task?.taskId || resolvingConfirmation) {
       return;
     }
 
     resolvingConfirmation = true;
 
     try {
-      const response = await confirmTask(data.task.taskId, { decision });
+      const response = await confirmTask(task.taskId, { decision });
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.tasks.resolveConfirmationFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.resolveConfirmationFailed));
       }
 
       if (decision === 'approve') {
@@ -233,21 +252,21 @@
       }
       goto(`/tasks/${payload.taskId}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.tasks.resolveConfirmationFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.resolveConfirmationFailed);
     } finally {
       resolvingConfirmation = false;
     }
   }
 
   async function createRollback() {
-    if (!data.task?.taskId || creatingRollback) {
+    if (!task?.taskId || creatingRollback) {
       return;
     }
 
     creatingRollback = true;
 
     try {
-      const response = await rollbackTask(data.task.taskId, {
+      const response = await rollbackTask(task.taskId, {
           rollbackDns,
           deploySource,
           stopTarget,
@@ -256,34 +275,33 @@
 
       const payload = await response.json();
       if (!response.ok || !payload.taskId) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.tasks.rollbackFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.rollbackFailed));
       }
 
       toast.success($messages.tasks.rollbackQueued.replace('{taskId}', payload.taskId.slice(0, 12)));
       rollbackDialogOpen = false;
       goto(`/tasks/${payload.taskId}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.tasks.rollbackFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.rollbackFailed);
     } finally {
       creatingRollback = false;
     }
   }
 
   $effect(() => {
-    const nextTaskId = data.task?.taskId ?? '';
+    const nextTaskId = task?.taskId ?? '';
     if (nextTaskId && nextTaskId !== logStreamTaskId) {
       void startLogStream(nextTaskId);
     }
   });
 
   $effect(() => {
-    if (data.task?.taskId || !logStreamTaskId) {
+    if (task?.taskId || !logStreamTaskId) {
       return;
     }
     stopLogStream();
     logStreamTaskId = '';
     logContent = '';
-    logError = '';
     logState = 'idle';
     resetAccessibleLog();
   });
@@ -300,25 +318,25 @@
     logStreamController = controller;
     logStreamTaskId = taskId;
     logContent = '';
-    logError = '';
     logState = 'connecting';
     resetAccessibleLog();
 
     try {
       const { streamTaskLogs } = await import('$lib/api/log-stream');
       for await (const message of streamTaskLogs(taskId, controller.signal)) {
+        if (controller.signal.aborted) return;
         logState = 'streaming';
         if (message.content) appendLogContent(message.content);
       }
+      if (controller.signal.aborted) return;
       flushAccessibleLogUpdate();
       logState = 'completed';
-    } catch (error) {
+    } catch {
       if (controller.signal.aborted) {
         return;
       }
       flushAccessibleLogUpdate();
       logState = 'failed';
-      logError = error instanceof Error ? error.message : $messages.error.logStreamFailed;
     } finally {
       if (logStreamController === controller) {
         logStreamController = null;
@@ -327,7 +345,7 @@
   }
 
   function retryLogStream() {
-    const taskId = data.task?.taskId ?? logStreamTaskId;
+    const taskId = task?.taskId ?? logStreamTaskId;
     if (taskId) {
       void startLogStream(taskId);
     }
@@ -340,35 +358,37 @@
 </script>
 
 <svelte:head>
-  <title>{data.task?.type ? `${taskTypeLabel(data.task.type, $messages)} - ` : ''}{$messages.tasks.pageTitle}</title>
+  <title>{task?.type ? `${taskTypeLabel(task.type, $messages)} - ` : ''}{$messages.tasks.pageTitle}</title>
 </svelte:head>
 
 <div class="page-shell">
   <div class="page-stack">
 		<Card>
 			<CardHeader>
-        {#if data.task}
+        {#if task}
           <div class="page-header">
             <div class="page-heading">
-              <CardTitle class="page-title" level="1">{taskTypeLabel(data.task.type, $messages)}</CardTitle>
+              <CardTitle class="page-title" level="1">{taskTypeLabel(task.type, $messages)}</CardTitle>
               <div class="page-meta">
-                {data.task.taskId} · {data.task.serviceName || `${$messages.tasks.nodeLevel}: ${data.task.nodeId || $messages.common.na}`}
+                {task.taskId} · {task.serviceName || `${$messages.tasks.nodeLevel}: ${task.nodeId || $messages.common.na}`}
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <Badge variant={taskStatusTone(data.task.status)}>
-                {taskStatusLabel(data.task.status, $messages)}
+              <Badge variant={taskStatusTone(task.status)}>
+                {taskStatusLabel(task.status, $messages)}
               </Badge>
-              {#if isTerminalStatus(data.task.status)}
+              {#if isTerminalStatus(task.status)}
                 {#if canCreateMigrationRollback()}
                   <Button type="button" variant="outline" size="sm" onclick={openRollbackDialog}>
                     {$messages.tasks.rollback}
                   </Button>
                 {/if}
-                <Button type="button" variant="outline" size="sm" onclick={runAgain} disabled={rerunning}>
-                  <RotateCcw class="mr-2 size-4" />
-                  {rerunning ? $messages.tasks.running : $messages.tasks.runAgain}
-                </Button>
+                {#if canRunAgain}
+                  <Button type="button" variant="outline" size="sm" onclick={runAgain} disabled={rerunning}>
+                    <RotateCcw class="mr-2 size-4" />
+                    {rerunning ? $messages.tasks.running : $messages.tasks.runAgain}
+                  </Button>
+                {/if}
               {:else if isAwaitingMigrationConfirmation()}
                 <Button
                   type="button"
@@ -401,49 +421,53 @@
           </div>
         {/if}
 
-        {#if data.error}
+        {#if data.failure}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-            <AlertDescription>{data.error}</AlertDescription>
+            <AlertDescription>{data.failure === 'notFound' ? $messages.tasks.detailNotFound : data.failure === 'retrying' ? $messages.tasks.detailRetrying : $messages.error.loadFailed}</AlertDescription>
           </Alert>
         {/if}
       </CardHeader>
 
-      {#if data.task}
+      {#if task}
         <CardContent class="space-y-4">
           <div class="summary-grid">
             <div class="metric-card">
               <div class="metric-label">{$messages.tasks.taskDetails.source}</div>
-              <div class="mt-2 text-sm text-foreground">{data.task.source || $messages.common.na}</div>
+              <div class="mt-2 text-sm text-foreground">{task.source || $messages.common.na}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">{$messages.tasks.taskDetails.triggeredBy}</div>
-              <div class="mt-2 text-sm text-foreground">{data.task.triggeredBy || $messages.common.na}</div>
+              <div class="mt-2 text-sm text-foreground">{task.triggeredBy || $messages.common.na}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">{$messages.tasks.taskDetails.created}</div>
-              <div class="mt-2 text-sm text-foreground">{formatTimestamp(data.task.createdAt)}</div>
+              <div class="mt-2 text-sm text-foreground">{formatTimestamp(task.createdAt)}</div>
             </div>
             <div class="metric-card">
               <div class="metric-label">{$messages.tasks.taskDetails.finished}</div>
-              <div class="mt-2 text-sm text-foreground">{formatTimestamp(data.task.finishedAt)}</div>
+              <div class="mt-2 text-sm text-foreground">{formatTimestamp(task.finishedAt)}</div>
             </div>
           </div>
 
           <div class="grid gap-4 xl:grid-cols-2">
             <div class="inset-card">
               <div class="metric-label">{$messages.tasks.taskDetails.repoRevision}</div>
-              <div class="mt-2 break-all text-sm text-foreground">{data.task.repoRevision || $messages.common.na}</div>
+              <div class="mt-2 break-all text-sm text-foreground">{task.repoRevision || $messages.common.na}</div>
             </div>
             <div class="inset-card">
               <div class="metric-label">{$messages.tasks.taskDetails.resultRevision}</div>
-              <div class="mt-2 break-all text-sm text-foreground">{data.task.resultRevision || $messages.common.na}</div>
+              <div class="mt-2 break-all text-sm text-foreground">{task.resultRevision || $messages.common.na}</div>
             </div>
           </div>
-          {#if data.task.errorSummary}
+          {#if task.errorSummary}
             <Alert variant="destructive">
               <AlertTitle>{$messages.error.taskError}</AlertTitle>
-              <AlertDescription>{data.task.errorSummary}</AlertDescription>
+              <AlertDescription>
+                <a class="underline" href={failedStepIndex >= 0 ? "#failed-step" : "#task-logs"}>
+                  {failedStepIndex >= 0 ? $messages.tasks.taskSteps : $messages.tasks.taskLogs}
+                </a>
+              </AlertDescription>
             </Alert>
           {/if}
         </CardContent>
@@ -466,8 +490,8 @@
       </CardHeader>
       <CardContent>
         <div class="space-y-3">
-          {#each data.task?.steps ?? [] as step}
-            <div class="inset-card">
+          {#each task?.steps ?? [] as step, index}
+            <div class="inset-card scroll-mt-24" id={index === failedStepIndex ? "failed-step" : undefined} tabindex="-1">
               {@render stepLine(step, true)}
               {#if step.steps.length}
                 <ul class="mt-3 space-y-3 border-l border-border pl-3">
@@ -478,7 +502,7 @@
               {/if}
             </div>
           {/each}
-          {#if !(data.task?.steps?.length ?? 0)}
+          {#if !(task?.steps?.length ?? 0)}
             <div class="empty-state">{$messages.common.noData}</div>
           {/if}
         </div>
@@ -487,17 +511,16 @@
 
 		<Card>
       <CardHeader class="section-header">
-        <CardTitle class="section-title" level="2">{$messages.tasks.taskLogs}</CardTitle>
+        <CardTitle class="section-title scroll-mt-24" level="2" id="task-logs" tabindex={-1}>{$messages.tasks.taskLogs}</CardTitle>
         <div class="flex items-center gap-2">
           <TerminalColumnControl />
           <div class="metric-label">{logStateLabel(logState)}</div>
         </div>
       </CardHeader>
       <CardContent class="space-y-4">
-        {#if logError}
+        {#if logState === 'failed'}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.logStreamFailed}</AlertTitle>
-            <AlertDescription>{logError}</AlertDescription>
             <Button type="button" variant="outline" size="sm" class="mt-3" onclick={retryLogStream}>
               {$messages.tasks.retryLogStream}
             </Button>

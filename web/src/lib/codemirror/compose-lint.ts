@@ -1,6 +1,7 @@
-import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
+import Ajv, { type ValidateFunction } from "ajv";
 import type { Diagnostic } from "@codemirror/lint";
 
+import type { Dictionary } from "$lib/i18n";
 import composeSchema from "$lib/schemas/compose-spec.json";
 
 import { collectEnvDefinitions, isEnvFilePath } from "$lib/codemirror/env-lint";
@@ -14,10 +15,11 @@ const validator = createComposeValidator();
 export function composeLinter(
   filePath: string,
   relatedFiles: Record<string, string>,
+  messages: Dictionary["editorDiagnostics"],
 ) {
   return (view: { state: { doc: { toString(): string } } }): Diagnostic[] => {
     const source = view.state.doc.toString();
-    return validateComposeDocument(source, filePath, relatedFiles);
+    return validateComposeDocument(source, filePath, relatedFiles, messages);
   };
 }
 
@@ -25,11 +27,12 @@ function validateComposeDocument(
   source: string,
   filePath: string,
   relatedFiles: Record<string, string>,
+  messages: Dictionary["editorDiagnostics"],
 ): Diagnostic[] {
   const schemaResult = yamlSchemaDiagnostics(
     source,
     validator,
-    formatSchemaError,
+    messages,
   );
   const diagnostics = [...schemaResult.diagnostics];
 
@@ -38,7 +41,7 @@ function validateComposeDocument(
   }
 
   diagnostics.push(
-    ...composeInterpolationDiagnostics(source, filePath, relatedFiles),
+    ...composeInterpolationDiagnostics(source, filePath, relatedFiles, messages),
   );
   return diagnostics;
 }
@@ -58,8 +61,9 @@ function composeInterpolationDiagnostics(
   source: string,
   filePath: string,
   relatedFiles: Record<string, string>,
+  messages: Dictionary["editorDiagnostics"],
 ): Diagnostic[] {
-  const availableVariables = availableEnvVariables(filePath, relatedFiles);
+  const availableVariables = availableEnvVariables(filePath, relatedFiles, messages);
   if (availableVariables.size === 0) {
     return [];
   }
@@ -82,7 +86,7 @@ function composeInterpolationDiagnostics(
       from: index,
       to: index + match[0].length,
       severity: "warning",
-      message: `Compose variable \`${variableName}\` is not defined in any open .env file from the same directory.`,
+      message: messages.composeMissingVariable.replace("{name}", () => variableName),
     });
   }
 
@@ -92,6 +96,7 @@ function composeInterpolationDiagnostics(
 function availableEnvVariables(
   filePath: string,
   relatedFiles: Record<string, string>,
+  messages: Dictionary["editorDiagnostics"],
 ): Set<string> {
   const composeDirectory = directoryName(filePath);
   const variables = new Set<string>();
@@ -104,7 +109,7 @@ function availableEnvVariables(
       continue;
     }
 
-    for (const definition of collectEnvDefinitions(content).definitions) {
+    for (const definition of collectEnvDefinitions(content, messages).definitions) {
       variables.add(definition.key);
     }
   }
@@ -119,26 +124,4 @@ function requiresExistingVariable(operator: string): boolean {
 function directoryName(filePath: string): string {
   const lastSlash = filePath.lastIndexOf("/");
   return lastSlash >= 0 ? filePath.slice(0, lastSlash) : "";
-}
-
-function formatSchemaError(error: ErrorObject): string {
-  if (
-    error.keyword === "required" &&
-    typeof error.params.missingProperty === "string"
-  ) {
-    return `Missing required property \`${error.params.missingProperty}\`.`;
-  }
-
-  if (
-    error.keyword === "additionalProperties" &&
-    typeof error.params.additionalProperty === "string"
-  ) {
-    return `Unknown property \`${error.params.additionalProperty}\` in Compose document.`;
-  }
-
-  if (error.instancePath) {
-    return `${error.instancePath}: ${error.message ?? "Invalid Compose value."}`;
-  }
-
-  return error.message ?? "Invalid Compose document.";
 }

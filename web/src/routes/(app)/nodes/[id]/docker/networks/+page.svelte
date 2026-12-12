@@ -26,7 +26,7 @@
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage } from '$lib/capabilities';
+  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -68,7 +68,7 @@
   let removeTarget = $state<DockerNetworkSummary | null>(null);
 
   let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error ?? null);
+  let loadError = $derived(data.error);
   let networks = $derived((data.networks ?? []) as DockerNetworkSummary[]);
   let totalPages = $derived(
     data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
@@ -156,12 +156,12 @@
       const response = await removeNetwork(data.nodeId, network.id);
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.docker.networks.removeFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.networks.removeFailed));
       }
       toast.success($messages.docker.networks.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
       await refreshNetworks();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.docker.networks.removeFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.networks.removeFailed);
     } finally {
       removeBusyId = '';
       removeTarget = null;

@@ -1,11 +1,13 @@
 import { assert } from "jsr:@std/assert@1.0.19/assert";
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
 
+import { de } from "./i18n/messages/de.ts";
 import { enUS } from "./i18n/messages/en-us.ts";
 import {
   formatBytes,
   formatDockerTimestamp,
   formatDuration,
+  repoSyncStatusLabel,
   taskStatusLabel,
   taskStepNameLabel,
   taskTypeLabel,
@@ -68,5 +70,13 @@ Deno.test("maps concrete backend task types", () => {
 
   for (const taskType of backendTaskTypes) {
     assert(taskTypeLabel(taskType, enUS) !== enUS.status.unknown, taskType);
+  }
+});
+
+Deno.test("localizes known repo sync states and never exposes unknown values", () => {
+  assertEquals(repoSyncStatusLabel("push_failed", de), "Push fehlgeschlagen");
+  assertEquals(repoSyncStatusLabel("local_only", enUS), "Local only");
+  for (const status of [undefined, "private state", "__proto__", "constructor"]) {
+    assertEquals(repoSyncStatusLabel(status, enUS), enUS.common.unknown);
   }
 });

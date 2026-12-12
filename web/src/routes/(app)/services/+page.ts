@@ -8,20 +8,12 @@ export const load: PageLoad = async ({ depends, parent, route }) => {
   await parent();
   depends("app:services");
 
-  const content = Promise.all([loadServiceWorkspaces(), loadRepoHead()])
-    .then(([services, repoHead]) => ({
-      ready: true,
-      error: null,
-      services,
-      repoHead,
-    }))
-    .catch((error: unknown) => ({
-      ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to load services.",
-      services: [],
-      repoHead: null,
-    }));
+  const repoHead = loadRepoHead().catch(() => null);
+  const content = loadServiceWorkspaces().catch(() => null).then((services) => ({
+    ready: true,
+    error: services === null,
+    services: services ?? [],
+  }));
 
-  return loadPageContent(route.id, content);
+  return { ...await loadPageContent(route.id, content), repoHead };
 };

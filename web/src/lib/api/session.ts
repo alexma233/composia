@@ -6,7 +6,11 @@ export async function loadSession(request: typeof fetch) {
   const response = await request(sessionPath, { cache: "no-store" });
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Failed to load session.");
-  return (await response.json()) as SessionUser;
+  const user = (await response.json()) as SessionUser | null;
+  if (typeof user?.name !== "string" || !user.name) {
+    throw new Error("Invalid session response.");
+  }
+  return user;
 }
 
 export function signIn(key: string) {

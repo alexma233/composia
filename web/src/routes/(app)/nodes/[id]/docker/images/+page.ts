@@ -29,7 +29,7 @@ export const load: PageLoad = async ({ depends, params, url, parent }) => {
 
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       images: result.items,
       totalCount: result.totalCount,
@@ -39,10 +39,10 @@ export const load: PageLoad = async ({ depends, params, url, parent }) => {
       sortBy: query.sortBy,
       sortDirection: query.sortDirection,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error: error instanceof Error ? error.message : "Failed to load images.",
+      error: true,
       nodeId: params.id,
       images: [],
       totalCount: 0,

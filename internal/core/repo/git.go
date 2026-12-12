@@ -135,7 +135,7 @@ func HasPathChanges(repoDir, relativePath string) (bool, error) {
 }
 
 func HasPathsChanges(repoDir string, relativePaths ...string) (bool, error) {
-	args := []string{"status", "--short"}
+	args := []string{"--literal-pathspecs", "status", "--short"}
 	if len(relativePaths) > 0 {
 		args = append(args, "--")
 		args = append(args, relativePaths...)
@@ -166,7 +166,7 @@ func CommitPaths(repoDir string, relativePaths []string, message, authorName, au
 		}
 	}()
 	addArgs := make([]string, 0, 3+len(relativePaths))
-	addArgs = append(addArgs, "add", "-A", "--")
+	addArgs = append(addArgs, "--literal-pathspecs", "add", "-A", "--")
 	addArgs = append(addArgs, relativePaths...)
 	if _, err := gitOutput(repoDir, addArgs...); err != nil {
 		return "", fmt.Errorf("stage repo paths %q: %w", strings.Join(relativePaths, ", "), err)
@@ -182,7 +182,7 @@ func CommitPaths(repoDir string, relativePaths []string, message, authorName, au
 		message = "update " + relativePaths[0]
 	}
 	commitArgs := make([]string, 0, 5+len(relativePaths))
-	commitArgs = append(commitArgs, "commit", "--only", "-m", message, "--")
+	commitArgs = append(commitArgs, "--literal-pathspecs", "commit", "--only", "-m", message, "--")
 	commitArgs = append(commitArgs, relativePaths...)
 	// Service repository commits are machine-generated and intentionally unsigned.
 	if err := gitCommandWithOptions(repoDir, gitAuthorEnv(authorName, authorEmail), []string{"commit.gpgsign=false"}, commitArgs...); err != nil {

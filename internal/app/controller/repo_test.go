@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -718,5 +719,70 @@ func gitClone(t *testing.T, sourceDir, cloneDir string) {
 	output, err := exec.CommandContext(context.Background(), "git", "clone", sourceDir, cloneDir).CombinedOutput() //nolint:gosec
 	if err != nil {
 		t.Fatalf("git clone failed: %v\n%s", err, string(output))
+	}
+}
+
+func TestCreateRepoFileDoesNotOverwrite(t *testing.T) {
+	t.Parallel()
+	repoDir := filepath.Join(t.TempDir(), "repo")
+	createGitRepoWithContent(t, repoDir, map[string]string{"alpha/config.yaml": "keep\n"})
+	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	ctx := context.Background()
+	base := mustCurrentRevision(t, repoDir)
+	for _, path := range []string{"alpha/config.yaml", "alpha"} {
+		_, err := client.CreateRepoFile(ctx, &controllerv1.CreateRepoFileRequest{Path: path, Content: "do not write", BaseRevision: base})
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "already exists") {
+			t.Fatalf("CreateRepoFile(%q): %v", path, err)
+		}
+	}
+	got, err := repo.ReadFile(repoDir, "alpha/config.yaml")
+	if err != nil || got.Content != "keep\n" || mustCurrentRevision(t, repoDir) != base {
+		t.Fatalf("existing file or HEAD changed: %+v, %v", got, err)
+	}
+	created, err := client.CreateRepoFile(ctx, &controllerv1.CreateRepoFileRequest{Path: "alpha/[draft].yaml", BaseRevision: base})
+	if err != nil || created.GetCommitId() == base || created.GetCommitId() != mustCurrentRevision(t, repoDir) {
+		t.Fatalf("literal filename creation: %+v, %v", created, err)
+	}
+}
+
+func TestCreateRepoServiceFolderCommitsBothFilesOrNeither(t *testing.T) {
+	t.Parallel()
+	repoDir := filepath.Join(t.TempDir(), "repo")
+	createGitRepoWithContent(t, repoDir, map[string]string{
+		"alpha/docker-compose.yaml": "keep\n",
+		"existing/README.md":        "keep\n",
+		".gitignore":                "blocked/composia-meta.yaml\n",
+	})
+	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	ctx := context.Background()
+	base := mustCurrentRevision(t, repoDir)
+	for _, path := range []string{"alpha", "existing", "blocked", "nested/rejected", ".git"} {
+		if _, err := client.CreateRepoServiceFolder(ctx, &controllerv1.CreateRepoServiceFolderRequest{Path: path, BaseRevision: base}); err == nil {
+			t.Fatalf("expected CreateRepoServiceFolder(%q) to fail", path)
+		}
+	}
+	for _, path := range []string{"alpha/composia-meta.yaml", "existing/docker-compose.yaml", "blocked", "nested"} {
+		if _, err := os.Lstat(filepath.Join(repoDir, path)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected scaffold entry %q: %v", path, err)
+		}
+	}
+	if file, err := repo.ReadFile(repoDir, "alpha/docker-compose.yaml"); err != nil || file.Content != "keep\n" {
+		t.Fatalf("existing compose file changed: %+v, %v", file, err)
+	}
+	if clean, err := repo.IsCleanWorkingTree(repoDir); err != nil || !clean || mustCurrentRevision(t, repoDir) != base {
+		t.Fatalf("failed creation changed the index, worktree, or HEAD: clean=%t, %v", clean, err)
+	}
+	created, err := client.CreateRepoServiceFolder(ctx, &controllerv1.CreateRepoServiceFolderRequest{Path: "beta", BaseRevision: base})
+	if err != nil || created.GetCommitId() != mustCurrentRevision(t, repoDir) {
+		t.Fatalf("create beta scaffold: %+v, %v", created, err)
+	}
+	cmd := exec.Command("git", "-C", repoDir, "rev-parse", "HEAD^")
+	if output, err := cmd.Output(); err != nil || strings.TrimSpace(string(output)) != base {
+		t.Fatalf("scaffold did not create exactly one commit: %q, %v", output, err)
+	}
+	for _, path := range []string{"beta/docker-compose.yaml", "beta/composia-meta.yaml"} {
+		if content, err := repo.ReadFileAtRevision(repoDir, created.GetCommitId(), path); err != nil || content != "" {
+			t.Fatalf("expected %q as an empty file in the same commit: %q, %v", path, content, err)
+		}
 	}
 }

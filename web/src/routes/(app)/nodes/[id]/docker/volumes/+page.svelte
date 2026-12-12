@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DockerVolumeSummary } from "$lib/api/controller";
   import { removeVolume } from "./[vol]/remove/actions";
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
@@ -26,7 +27,7 @@
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage } from '$lib/capabilities';
+  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -36,18 +37,6 @@
   }
 
   let { data }: Props = $props();
-
-  type DockerVolumeSummary = {
-    name: string;
-    driver: string;
-    mountpoint: string;
-    scope: string;
-    created: string;
-    labels: Record<string, string>;
-    sizeBytes: number;
-    containersCount: number;
-    inUse: boolean;
-  };
 
   type DockerVolumeSortField = 'name' | 'driver' | 'created';
 
@@ -66,7 +55,7 @@
   let removeTarget = $state<DockerVolumeSummary | null>(null);
 
   let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error ?? null);
+  let loadError = $derived(data.error);
   let volumes = $derived((data.volumes ?? []) as DockerVolumeSummary[]);
   let totalPages = $derived(
     data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
@@ -159,12 +148,12 @@
       const response = await removeVolume(data.nodeId, volume.name);
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.docker.volumes.removeFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.volumes.removeFailed));
       }
       toast.success($messages.docker.volumes.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
       await refreshVolumes();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.docker.volumes.removeFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.volumes.removeFailed);
     } finally {
       removeBusyId = '';
       removeTarget = null;
@@ -314,11 +303,13 @@
                   </TableCell>
                   {#if showSizes}
                     <TableCell>
-                      <span class="text-sm">{formatBytes(volume.sizeBytes)}</span>
+                      <span class="text-sm">{volume.sizeBytes === null ? $messages.common.unavailable : formatBytes(volume.sizeBytes)}</span>
                     </TableCell>
                   {/if}
                   <TableCell>
-                    {#if volume.inUse}
+                    {#if volume.inUse === null}
+                      <Badge variant="outline">{$messages.common.unavailable}</Badge>
+                    {:else if volume.inUse}
                       <Badge variant="default">{volume.containersCount} {$messages.docker.containers.title}</Badge>
                     {:else}
                       <Badge variant="secondary">{$messages.docker.volumes.unused}</Badge>

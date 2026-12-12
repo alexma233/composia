@@ -9,16 +9,15 @@ export const load: PageLoad = async ({ params, parent }) => {
     const rawJson = await inspectNodeNetwork(params.id, params.nid);
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       networkId: params.nid,
       rawJson,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to inspect network",
+      error: true,
       nodeId: params.id,
       networkId: params.nid,
       rawJson: null,

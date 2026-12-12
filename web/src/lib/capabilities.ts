@@ -24,6 +24,10 @@ export function capabilityReasonMessage(
       return dictionary.capabilities.reasons.missingDnsIntegration;
     case "missing_secrets_config":
       return dictionary.capabilities.reasons.missingSecretsConfig;
+    case "missing_cloudflare_tunnel_integration":
+      return dictionary.capabilities.reasons.missingCloudflareTunnelIntegration;
+    case "service_not_cloudflare_tunnel_managed":
+      return dictionary.capabilities.reasons.serviceNotCloudflareTunnelManaged;
     case "missing_caddy_infra":
       return dictionary.capabilities.reasons.missingCaddyInfra;
     case "missing_service_meta":
@@ -68,15 +72,10 @@ export function actionErrorMessage(
   if (payload?.reasonCode) {
     return capabilityReasonMessage(payload.reasonCode, dictionary);
   }
-  if (payload?.errorCode) {
-    return (
-      resolveApiErrorCode(payload.errorCode, dictionary) ??
-      payload?.error ??
-      fallback
-    );
-  }
-  return payload?.error ?? fallback;
+  return (payload?.errorCode && resolveApiErrorCode(payload.errorCode, dictionary)) || fallback;
 }
+
+export class LocalizedActionError extends Error {}
 
 export function resolveApiErrorCode(
   code: string,
@@ -89,6 +88,7 @@ export function resolveApiErrorCode(
 
 const API_ERROR_CODE_MAP: Record<string, string> = {
   AUTHENTICATION_REQUIRED: "authenticationRequired",
+  RESTART_CONFIG_ONLY_SERVICE: "restartConfigOnlyService",
   UNSUPPORTED_SERVICE_ACTION: "unsupportedServiceAction",
   INVALID_CONFIRMATION_DECISION: "invalidConfirmationDecision",
   SERVICE_NOT_DECLARED: "serviceNotDeclared",
@@ -98,10 +98,14 @@ const API_ERROR_CODE_MAP: Record<string, string> = {
   SOURCE_DEST_REVISION_REQUIRED: "sourceDestRevisionRequired",
   SOURCE_TARGET_NODE_REQUIRED: "sourceTargetNodeRequired",
   NODE_ID_REQUIRED: "nodeIdRequired",
-  MOVE_PATH_FAILED: "movePathFailed",
-  DELETE_PATH_FAILED: "deletePathFailed",
-  SAVE_FILE_FAILED: "saveFileFailed",
-  CREATE_DIRECTORY_FAILED: "createDirectoryFailed",
+  EDIT_INVALID: "editInvalid",
+  EDIT_STALE_REVISION: "editStaleRevision",
+  EDIT_PATH_EXISTS: "editPathExists",
+  EDIT_ENCRYPTED_CONFLICT: "editEncryptedConflict",
+  EDIT_BLOCKED: "editBlocked",
+  EDIT_MISSING_SECRETS: "editMissingSecrets",
+  EDIT_RETRY: "editRetry",
+  EDIT_UPGRADE_REQUIRED: "editUpgradeRequired",
 };
 
 export function serviceActionCapability(

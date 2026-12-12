@@ -262,19 +262,20 @@
 
   function lintExtension(filePath: string) {
     const fileName = filePath.split("/").pop() ?? filePath;
+    const diagnostics = $messages.editorDiagnostics;
     if (/^(docker-)?compose(?:\.[^.]+)?\.ya?ml$/i.test(fileName)) {
       const files = relatedFiles;
       return [
         lintGutter(),
         linter(async (view) => {
           const { composeLinter } = await import("$lib/codemirror/compose-lint");
-          return composeLinter(filePath, files)(view);
+          return composeLinter(filePath, files, diagnostics)(view);
         }),
       ];
     }
 
     if (isEnvFilePath(filePath)) {
-      return [lintGutter(), linter(envLinter())];
+      return [lintGutter(), linter(envLinter(diagnostics))];
     }
 
     if (fileName === "composia-meta.yaml") {
@@ -282,7 +283,7 @@
         lintGutter(),
         linter(async (view) => {
           const { composiaMetaLinter } = await import("$lib/codemirror/meta-lint");
-          return composiaMetaLinter()(view);
+          return composiaMetaLinter(diagnostics)(view);
         }),
       ];
     }

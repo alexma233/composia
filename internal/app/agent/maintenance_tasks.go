@@ -67,6 +67,8 @@ func dockerPruneArgs(target string) ([]string, bool, error) {
 		return []string{dockerResourceImage, dockerCommandPrune, "-a", "-f"}, false, nil
 	case "volumes":
 		return []string{dockerResourceVolume, dockerCommandPrune, "-f"}, false, nil
+	case "system":
+		return []string{"system", dockerCommandPrune, "-f"}, false, nil
 	case "system_all":
 		return []string{"system", dockerCommandPrune, "-a", "-f"}, false, nil
 	case "system_all_volumes":

@@ -1,9 +1,11 @@
 import { json } from "@sveltejs/kit";
 
 import {
-  jsonError,
+  loadServiceWorkspaceFiles,
   loadServiceWorkspaceSummary,
+  requireWorkspace,
 } from "$lib/api/service-workspace-route";
+import { jsonControllerError } from "$lib/api/controller-route";
 import { loadServiceWorkspaceFile } from "$lib/api/service-workspace";
 import { normalizeServiceRelativePath } from "$lib/service-workspace";
 
@@ -12,18 +14,26 @@ export async function getWorkspace(
   query = new URLSearchParams(),
 ) {
   try {
-    const summary = await loadServiceWorkspaceSummary(folder);
     const path = query.get("path");
     const normalizedPath = path ? normalizeServiceRelativePath(path) : "";
-    const file = normalizedPath
-      ? await loadServiceWorkspaceFile(folder, normalizedPath)
-      : null;
-
-    return json({ ...summary, file });
+    if (normalizedPath) {
+      await requireWorkspace(folder);
+      return json({ file: await loadServiceWorkspaceFile(folder, normalizedPath) });
+    }
+    return json(await loadServiceWorkspaceSummary(folder));
   } catch (error) {
     if (error instanceof Response) {
       return error;
     }
-    return jsonError(error, "Failed to load service workspace.");
+    return jsonControllerError(error, "Failed to load service workspace.");
+  }
+}
+
+export async function getWorkspaceFiles(folder: string) {
+  try {
+    return json(await loadServiceWorkspaceFiles(folder));
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return jsonControllerError(error, "Failed to load workspace files.");
   }
 }

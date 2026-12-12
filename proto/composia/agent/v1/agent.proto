@@ -855,6 +855,10 @@ message VolumeInfo {
   uint32 containers_count = 8;
   // in_use reports whether any container currently uses the volume.
   bool in_use = 9;
+  // size_known reports whether Docker returned a nonnegative size for this volume.
+  bool size_known = 10;
+  // usage_known reports whether Docker returned the container list used to count mounts.
+  bool usage_known = 11;
 }
 
 // ListVolumesResponse returns local volume summaries.

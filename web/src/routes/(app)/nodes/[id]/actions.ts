@@ -7,51 +7,18 @@ import {
 
 export const nodeActions = {
   syncCaddyFiles: async (id: string) => {
-    try {
-      const node = await loadNodeDetail(id);
-      if (!node?.actions.caddySync.enabled) {
-        return {
-          success: false,
-          errorCode: node?.actions.caddySync.reasonCode ?? "",
-        };
-      }
-      const result = await syncNodeCaddyFiles(id, { fullRebuild: true });
-      return { success: true, taskId: result.taskId };
-    } catch (error) {
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : "Caddy file sync failed",
-      };
+    const node = await loadNodeDetail(id);
+    if (!node?.actions.caddySync.enabled) {
+      return { reasonCode: node?.actions.caddySync.reasonCode };
     }
+    return syncNodeCaddyFiles(id, { fullRebuild: true });
   },
   reloadCaddy: async (id: string) => {
-    try {
-      const node = await loadNodeDetail(id);
-      if (!node?.actions.caddyReload.enabled) {
-        return {
-          success: false,
-          errorCode: node?.actions.caddyReload.reasonCode ?? "",
-        };
-      }
-      const result = await reloadNodeCaddy(id);
-      return { success: true, taskId: result.taskId };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Caddy reload failed",
-      };
+    const node = await loadNodeDetail(id);
+    if (!node?.actions.caddyReload.enabled) {
+      return { reasonCode: node?.actions.caddyReload.reasonCode };
     }
+    return reloadNodeCaddy(id);
   },
-  prune: async (id: string, target: string) => {
-    try {
-      const result = await pruneNodeDocker(id, target);
-      return { success: true, taskId: result.taskId };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Prune failed",
-      };
-    }
-  },
+  prune: pruneNodeDocker,
 };

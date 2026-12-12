@@ -30,15 +30,24 @@
     TableHeader,
     TableRow,
   } from "$lib/components/ui/table";
+  import { actionErrorMessage } from "$lib/capabilities";
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
   import ServiceRow from "$lib/components/app/service-row.svelte";
   interface Props {
     data: Awaited<PageData["content"]>;
+    repoHeadRead: PageData["repoHead"];
   }
 
-  let { data }: Props = $props();
+  let { data, repoHeadRead }: Props = $props();
+  let repoHead = $state<Awaited<PageData["repoHead"]>>();
+
+  $effect(() => {
+    let current = true;
+    void repoHeadRead.then((head) => { if (current) repoHead = head; });
+    return () => { current = false; };
+  });
 
   let showDialog = $state(false);
   let newFolder = $state("");
@@ -48,13 +57,16 @@
 
   async function createService(event: SubmitEvent) {
     event.preventDefault();
-    if (creating || !(event.currentTarget instanceof HTMLFormElement)) return;
+    if (creating || !repoHead?.headRevision || !(event.currentTarget instanceof HTMLFormElement)) return;
     creating = true;
     createError = "";
     try {
       const result = await createServiceFolder(new FormData(event.currentTarget));
       if (result.redirectTo) await goto(result.redirectTo);
-      else createError = result.error ?? $messages.error.createFailed;
+      else {
+        createError = actionErrorMessage(result, $messages, $messages.error.createFailed);
+        if (result.errorCode === "EDIT_STALE_REVISION") void invalidate("app:services").catch(() => {});
+      }
     } finally {
       creating = false;
     }
@@ -75,7 +87,7 @@
           >
         </div>
         <div class="flex items-center gap-3">
-          {#if data.repoHead}
+          {#if repoHead?.headRevision}
             <Popover.Root bind:open={showDialog}>
               <Popover.Trigger class="inline-flex">
                 {#snippet child({ props: triggerProps })}
@@ -100,7 +112,7 @@
                     <input
                       type="hidden"
                       name="baseRevision"
-                      value={data.repoHead.headRevision}
+                      value={repoHead.headRevision}
                     />
                     <div class="grid gap-2">
                       <label for="folder" class="text-sm font-medium"
@@ -130,14 +142,20 @@
               </Popover.Content>
             </Popover.Root>
           {/if}
-          <Badge variant="outline">{data.services.length}</Badge>
+          {#if !data.error}
+            <Badge variant="outline">{data.services.length}</Badge>
+          {/if}
         </div>
       </div>
 
+      {#if repoHead !== undefined && !repoHead?.headRevision}
+        <Alert>
+          <AlertDescription>{$messages.services.createNeedsRevision}</AlertDescription>
+        </Alert>
+      {/if}
       {#if data.error}
         <Alert variant="destructive">
           <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
         </Alert>
       {/if}
     </CardHeader>

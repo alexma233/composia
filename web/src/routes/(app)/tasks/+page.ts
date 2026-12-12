@@ -1,7 +1,8 @@
 import type { PageLoad } from "./$types";
 import { loadPageContent } from "$lib/page-content";
 
-import { loadNodes, loadServices, loadTasks } from "$lib/api/controller";
+import { loadTasks } from "$lib/api/controller";
+import { loadListFilterOptions } from "$lib/api/list-filter-options";
 import {
   parseEnumFilterValues,
   parsePageParam,
@@ -56,31 +57,16 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
     excludeType,
   };
 
-  const content = Promise.all([
-    loadServices(1, 200),
-    loadNodes(),
-    loadTasks(page, 20, filters),
-  ])
-    .then(([servicesResult, nodes, result]) => ({
-      ready: true,
-      error: null,
-      services: servicesResult.items,
-      nodes,
-      tasks: result.items,
-      totalCount: result.totalCount,
-      page,
-      filters,
-    }))
-    .catch((error: unknown) => ({
-      ready: true,
-      error: error instanceof Error ? error.message : "Failed to load tasks.",
-      services: [],
-      nodes: [],
-      tasks: [],
-      totalCount: 0,
-      page: 1,
-      filters,
-    }));
+  const filterOptions = loadListFilterOptions();
+  const content = loadTasks(page, 20, filters).catch(() => null).then((result) => ({
+    ready: true,
+    error: result === null,
+    filterOptions,
+    tasks: result?.items ?? [],
+    totalCount: result?.totalCount ?? null,
+    page,
+    filters,
+  }));
 
   return loadPageContent(route.id, content);
 };

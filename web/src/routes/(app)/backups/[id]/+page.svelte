@@ -5,6 +5,7 @@
 
   import {
     actionErrorMessage,
+    LocalizedActionError,
     backupActionCapability,
     capabilityReasonMessage,
   } from "$lib/capabilities";
@@ -59,7 +60,7 @@
   let restoring = $state(false);
   let restoreDialogOpen = $state(false);
   let eligibleRestoreNodes = $derived(
-    data.nodes.filter((node: NodeSummary) => node.enabled && node.isOnline),
+    (data.nodes ?? []).filter((node: NodeSummary) => node.enabled && node.isOnline),
   );
   let defaultRestoreNodeId = $derived(
     eligibleRestoreNodes.find((node) => node.nodeId === data.backup?.nodeId)
@@ -72,7 +73,9 @@
     backupActionCapability(data.backup?.actions, "restore"),
   );
   let restoreReason = $derived(
-    restoreCapability.enabled
+    data.nodes === null
+      ? $messages.backups.restoreNodesUnavailable
+      : restoreCapability.enabled
       ? ""
       : capabilityReasonMessage(restoreCapability.reasonCode, $messages),
   );
@@ -118,7 +121,7 @@
         reasonCode?: string;
       };
       if (!response.ok || !payload.taskId) {
-        throw new Error(
+        throw new LocalizedActionError(
           actionErrorMessage(
             payload,
             $messages,
@@ -134,7 +137,7 @@
       goto(`/tasks/${payload.taskId}`);
     } catch (error) {
       toast.error(
-        error instanceof Error
+        error instanceof LocalizedActionError
           ? error.message
           : $messages.backups.restoreFailed,
       );
@@ -173,7 +176,6 @@
       {#if data.error}
         <Alert variant="destructive">
           <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-          <AlertDescription>{data.error}</AlertDescription>
         </Alert>
       {/if}
     </CardHeader>
@@ -187,15 +189,14 @@
               {data.backup.backupId}
             </div>
           </div>
-          <div class="metric-card">
-            <div class="metric-label">{$messages.backups.sourceTask}</div>
-            <div class="mt-2 text-sm text-foreground">
-              <a
-                href={`/tasks/${data.backup.taskId}`}
-                class="hover:text-primary">{data.backup.taskId}</a
-              >
+          {#if !data.backup.errorSummary && data.backup.taskId}
+            <div class="metric-card">
+              <div class="metric-label">{$messages.backups.sourceTask}</div>
+              <div class="mt-2 text-sm text-foreground">
+                <a href={`/tasks/${encodeURIComponent(data.backup.taskId)}`} class="hover:text-primary">{data.backup.taskId}</a>
+              </div>
             </div>
-          </div>
+          {/if}
           <div class="metric-card">
             <div class="metric-label">{$messages.common.started}</div>
             <div class="mt-2 text-sm text-foreground">
@@ -220,7 +221,15 @@
         {#if data.backup.errorSummary}
           <Alert variant="destructive">
             <AlertTitle>{$messages.common.error}</AlertTitle>
-            <AlertDescription>{data.backup.errorSummary}</AlertDescription>
+            <AlertDescription>
+              {#if data.backup.taskId}
+                <a class="underline" href={`/tasks/${encodeURIComponent(data.backup.taskId)}`}>
+                  {$messages.backups.sourceTask}
+                </a>
+              {:else}
+                {$messages.backups.noSourceTask}
+              {/if}
+            </AlertDescription>
           </Alert>
         {/if}
 
@@ -256,7 +265,10 @@
             <Label for="restore-target-node"
               >{$messages.backups.selectTargetNode}</Label
             >
-            <Select type="single" bind:value={targetNodeId as any}>
+            {#if data.nodes === null}
+              <p role="status" class="text-sm text-muted-foreground">{$messages.backups.restoreNodesUnavailable}</p>
+            {/if}
+            <Select type="single" bind:value={targetNodeId as any} disabled={data.nodes === null}>
               <SelectTrigger id="restore-target-node" class="w-full">
                 {targetNodeId || $messages.backups.selectTargetNode}
               </SelectTrigger>

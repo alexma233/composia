@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 )
 
 func TestDockerVolumeSizeQueryCarriesOptInAndExtendedTimeout(t *testing.T) {
@@ -26,6 +28,18 @@ func TestDockerVolumeSizeQueryCarriesOptInAndExtendedTimeout(t *testing.T) {
 	}
 	if got := dockerQueryTTL(query); got != 6*time.Minute {
 		t.Fatalf("volume size query TTL = %s", got)
+	}
+}
+
+func TestControllerVolumeInfosPreservesMetricAvailability(t *testing.T) {
+	t.Parallel()
+
+	got := controllerVolumeInfos([]*agentv1.VolumeInfo{
+		{Name: "unknown"},
+		{Name: "confirmed-empty", SizeKnown: true, UsageKnown: true},
+	})
+	if got[0].GetSizeKnown() || got[0].GetUsageKnown() || !got[1].GetSizeKnown() || !got[1].GetUsageKnown() || got[1].GetSizeBytes() != 0 || got[1].GetInUse() {
+		t.Fatalf("volume metrics = %v", got)
 	}
 }
 

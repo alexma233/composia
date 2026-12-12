@@ -579,9 +579,9 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *agentv1.ListVolumes
 		if err != nil {
 			log.Printf("failed to get Docker disk usage: %v", err)
 		}
-		if diskUsage.Volumes.Items != nil {
+		if err == nil {
 			for _, v := range diskUsage.Volumes.Items {
-				if v.UsageData != nil {
+				if v.UsageData != nil && v.UsageData.Size >= 0 {
 					volumeMap[v.Name] = v.UsageData.Size
 				}
 			}
@@ -591,7 +591,8 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *agentv1.ListVolumes
 	// Get containers using these volumes
 	containersUsingVolumes := make(map[string]uint32)
 	containerList, err := s.client.ContainerList(ctx)
-	if err == nil {
+	usageKnown := err == nil && containerList != nil
+	if usageKnown {
 		for _, c := range containerList {
 			for _, m := range c.Mounts {
 				if m.Type == mount.TypeVolume {
@@ -603,7 +604,7 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *agentv1.ListVolumes
 
 	var result []*agentv1.VolumeInfo
 	for _, v := range volumes {
-		size := volumeMap[v.Name]
+		size, sizeKnown := volumeMap[v.Name]
 		count := containersUsingVolumes[v.Name]
 
 		info := &agentv1.VolumeInfo{
@@ -616,6 +617,8 @@ func (s *dockerServer) ListVolumes(ctx context.Context, req *agentv1.ListVolumes
 			SizeBytes:       size,
 			ContainersCount: count,
 			InUse:           count > 0,
+			SizeKnown:       sizeKnown,
+			UsageKnown:      usageKnown,
 		}
 		if !dockerSearchMatches(req.GetSearch(), info.GetName(), info.GetDriver(), info.GetMountpoint(), info.GetScope()) {
 			continue

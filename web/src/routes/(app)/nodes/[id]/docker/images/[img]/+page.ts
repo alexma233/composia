@@ -9,15 +9,15 @@ export const load: PageLoad = async ({ params, parent }) => {
     const rawJson = await inspectNodeImage(params.id, params.img);
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       imageId: params.img,
       rawJson,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error: error instanceof Error ? error.message : "Failed to inspect image",
+      error: true,
       nodeId: params.id,
       imageId: params.img,
       rawJson: null,

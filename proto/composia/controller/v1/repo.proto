@@ -22,6 +22,10 @@ service RepoQueryService {
 service RepoCommandService {
   // UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
   rpc UpdateRepoFile(UpdateRepoFileRequest) returns (RepoWriteResult);
+  // CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
+  rpc CreateRepoFile(CreateRepoFileRequest) returns (RepoWriteResult);
+  // CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit.
+  rpc CreateRepoServiceFolder(CreateRepoServiceFolderRequest) returns (RepoWriteResult);
   // CreateRepoDirectory creates one directory, creates a commit, and reports sync state.
   rpc CreateRepoDirectory(CreateRepoDirectoryRequest) returns (RepoWriteResult);
   // MoveRepoPath moves or renames one repo path.
@@ -143,6 +147,28 @@ message UpdateRepoFileRequest {
   string base_revision = 3;
   // commit_message is used for the generated Git commit.
   string commit_message = 4;
+}
+
+// CreateRepoFileRequest creates one file without replacing an existing path.
+message CreateRepoFileRequest {
+  // path is the new repo-relative file path.
+  string path = 1;
+  // content is plaintext for .enc files and stored text for other files.
+  string content = 2;
+  // base_revision protects against writing on top of an unexpected HEAD.
+  string base_revision = 3;
+  // commit_message is used for the generated Git commit.
+  string commit_message = 4;
+}
+
+// CreateRepoServiceFolderRequest creates a new service folder without replacing an existing path.
+message CreateRepoServiceFolderRequest {
+  // path is a new top-level directory for docker-compose.yaml and composia-meta.yaml.
+  string path = 1;
+  // base_revision protects against writing on top of an unexpected HEAD.
+  string base_revision = 2;
+  // commit_message is used for the generated Git commit.
+  string commit_message = 3;
 }
 
 // RepoWriteResult reports the commit and sync result for a repo write.

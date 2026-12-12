@@ -1,12 +1,17 @@
 package agent
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	dockerclient "github.com/moby/moby/client"
 )
 
 func TestPaginateDockerList(t *testing.T) {
@@ -182,5 +187,60 @@ func TestDockerQueryErrorCode(t *testing.T) {
 	}
 	if got := dockerQueryErrorCode(nil); got != "internal" {
 		t.Fatalf("nil error code = %q", got)
+	}
+}
+
+func TestListVolumesDistinguishesUnknownMetricsFromZero(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, diskUsage, containers string
+		sizeKnown, usageKnown       bool
+	}{
+		{name: "failed lookups"},
+		{name: "confirmed zero", diskUsage: `{"Volumes":[{"Name":"data","UsageData":{"Size":0}}]}`, containers: `[]`, sizeKnown: true, usageKnown: true},
+		{name: "size unknown", diskUsage: `{"Volumes":[{"Name":"data","UsageData":{"Size":-1}}]}`, containers: `[]`, usageKnown: true},
+		{name: "size and containers missing", diskUsage: `{"Volumes":[{"Name":"data"}]}`, containers: `null`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				var body string
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/volumes"):
+					body = `{"Volumes":[{"Name":"data"}]}`
+				case strings.HasSuffix(r.URL.Path, "/system/df"):
+					body = tc.diskUsage
+				case strings.HasSuffix(r.URL.Path, "/containers/json"):
+					body = tc.containers
+				default:
+					t.Errorf("unexpected Docker request %s", r.URL.Path)
+				}
+				if body == "" {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					body = `{"message":"unavailable"}`
+				}
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+			cli, err := dockerclient.New(dockerclient.WithHost(server.URL), dockerclient.WithAPIVersion("1.51"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			docker := &dockerServer{client: &DockerClient{cli: cli}}
+			defer docker.client.Close()
+			result, err := docker.ListVolumes(context.Background(), &agentv1.ListVolumesRequest{IncludeSizes: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.GetVolumes()) != 1 {
+				t.Fatalf("volumes = %v", result.GetVolumes())
+			}
+			volume := result.GetVolumes()[0]
+			if volume.GetSizeKnown() != tc.sizeKnown || volume.GetUsageKnown() != tc.usageKnown || volume.GetSizeBytes() != 0 || volume.GetInUse() {
+				t.Fatalf("volume = %v, want size known %t and usage known %t", volume, tc.sizeKnown, tc.usageKnown)
+			}
+		})
 	}
 }

@@ -1,9 +1,8 @@
 import { json } from "@sveltejs/kit";
 
-import { loadServiceWorkspaceFiles } from "$lib/api/service-workspace-route";
 import { createServiceWorkspaceDirectory } from "$lib/api/service-workspace";
-import { jsonApiError } from "$lib/api/controller-route";
-import { normalizeServiceRelativePath } from "$lib/service-workspace";
+import { jsonApiError, jsonControllerEditError } from "$lib/api/controller-route";
+import { normalizeWorkspaceWritePath } from "$lib/service-workspace";
 
 export async function createWorkspaceDirectory(
   folder: string,
@@ -19,21 +18,11 @@ export async function createWorkspaceDirectory(
 
     const write = await createServiceWorkspaceDirectory(
       folder,
-      normalizeServiceRelativePath(payload.path),
+      normalizeWorkspaceWritePath(payload.path),
       payload.baseRevision,
     );
-    const { workspace, fileTree } = await loadServiceWorkspaceFiles(folder);
-    return json({ write, workspace, fileTree });
+    return json({ write });
   } catch (error) {
-    return json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to create directory.",
-        errorCode: "CREATE_DIRECTORY_FAILED",
-      },
-      { status: 400 },
-    );
+    return jsonControllerEditError(error);
   }
 }

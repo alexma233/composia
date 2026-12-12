@@ -1,11 +1,13 @@
 import { json } from "@sveltejs/kit";
 
 import {
+  controllerErrorCode,
   runServiceAction,
   type ComposeRecreateMode,
   type ImageUpdateSelection,
   type ServiceAction,
 } from "$lib/api/controller";
+import { controllerEditErrorCode } from "$lib/api/controller-edit-error";
 import {
   jsonApiError,
   jsonCapabilityError,
@@ -57,6 +59,13 @@ export async function queueServiceAction(
       }),
     );
   } catch (error) {
+    if (action === "restart" && controllerErrorCode(error) === "failed_precondition" &&
+      error instanceof Error && /^service "[^"\n]*" declares infra\.config and cannot be restarted$/.test(error.message)) {
+      return jsonApiError("RESTART_CONFIG_ONLY_SERVICE", 412);
+    }
+    if (action === "update" && controllerEditErrorCode(error) === "EDIT_STALE_REVISION") {
+      return jsonApiError("EDIT_STALE_REVISION", 412);
+    }
     return jsonControllerError(error, "Failed to run action.", {}, 400);
   }
 }

@@ -1,8 +1,8 @@
 import { json } from "@sveltejs/kit";
 
 import { deleteRepoPath, moveRepoPath } from "$lib/api/controller";
-import { jsonApiError, jsonControllerError } from "$lib/api/controller-route";
-import { normalizeServiceRelativePath } from "$lib/service-workspace";
+import { jsonApiError, jsonControllerEditError } from "$lib/api/controller-route";
+import { normalizeWorkspaceWritePath } from "$lib/service-workspace";
 
 export async function renameServiceRoot(
   folder: string,
@@ -18,14 +18,9 @@ export async function renameServiceRoot(
 
     const nextFolder = normalizeServiceRootFolder(payload.folder ?? "");
     const write = await moveRepoPath(folder, nextFolder, payload.baseRevision);
-    return json({ write, redirectTo: `/services/${nextFolder}` });
+    return json({ write, redirectTo: `/services/${encodeURIComponent(nextFolder)}` });
   } catch (error) {
-    return jsonControllerError(
-      error,
-      "Failed to rename service folder.",
-      {},
-      400,
-    );
+    return jsonControllerEditError(error);
   }
 }
 
@@ -41,19 +36,14 @@ export async function deleteServiceRoot(
     const write = await deleteRepoPath(folder, payload.baseRevision);
     return json({ write, redirectTo: "/services" });
   } catch (error) {
-    return jsonControllerError(
-      error,
-      "Failed to delete service folder.",
-      {},
-      400,
-    );
+    return jsonControllerEditError(error);
   }
 }
 
 function normalizeServiceRootFolder(input: string) {
-  const folder = normalizeServiceRelativePath(input);
+  const folder = normalizeWorkspaceWritePath(input);
   if (!folder || folder.includes("/")) {
-    throw new Error("Service folder must stay a single top-level directory.");
+    throw new RangeError("Service folder must stay a single top-level directory.");
   }
   return folder;
 }

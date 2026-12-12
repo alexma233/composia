@@ -10,12 +10,12 @@ export const load: PageLoad = async ({ depends, parent, route }) => {
   const content = loadNodes()
     .then((nodes) => ({
       ready: true,
-      error: null,
+      error: false,
       nodes,
     }))
-    .catch((error: unknown) => ({
+    .catch(() => ({
       ready: true,
-      error: error instanceof Error ? error.message : "Failed to load nodes.",
+      error: true,
       nodes: [],
     }));
 

@@ -1,12 +1,9 @@
 import { json } from "@sveltejs/kit";
 
-import {
-  loadServiceWorkspaceFiles,
-  requireWorkspace,
-} from "$lib/api/service-workspace-route";
+import { requireWorkspace } from "$lib/api/service-workspace-route";
 import { saveServiceWorkspaceFile } from "$lib/api/service-workspace";
-import { jsonApiError } from "$lib/api/controller-route";
-import { normalizeServiceRelativePath } from "$lib/service-workspace";
+import { jsonApiError, jsonControllerEditError } from "$lib/api/controller-route";
+import { normalizeWorkspaceWritePath } from "$lib/service-workspace";
 
 export async function saveWorkspaceFile(
   folder: string,
@@ -14,36 +11,26 @@ export async function saveWorkspaceFile(
     path?: string;
     content?: string;
     baseRevision?: string;
+    createOnly?: boolean;
   },
 ) {
   try {
-    const workspace = await requireWorkspace(folder);
     if (!payload.path || !payload.baseRevision) {
       return jsonApiError("PATH_REVISION_REQUIRED");
     }
 
-    const path = normalizeServiceRelativePath(payload.path);
+    await requireWorkspace(folder);
+    const path = normalizeWorkspaceWritePath(payload.path);
     const result = await saveServiceWorkspaceFile(
       folder,
       path,
       payload.content ?? "",
       payload.baseRevision,
+      payload.createOnly === true,
     );
-    const { fileTree } = await loadServiceWorkspaceFiles(folder);
-
-    return json({
-      file: result.file,
-      write: result.write,
-      workspace,
-      fileTree,
-    });
+    return json(result);
   } catch (error) {
-    return json(
-      {
-        error: error instanceof Error ? error.message : "Failed to save file.",
-        errorCode: "SAVE_FILE_FAILED",
-      },
-      { status: 400 },
-    );
+    if (error instanceof Response) return jsonApiError("EDIT_BLOCKED", error.status);
+    return jsonControllerEditError(error, payload.createOnly === true);
   }
 }

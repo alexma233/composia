@@ -142,6 +142,8 @@ weight: 10
   
 - [proto/composia/controller/v1/repo.proto](#proto_composia_controller_v1_repo-proto)
     - [CreateRepoDirectoryRequest](#composia-controller-v1-CreateRepoDirectoryRequest)
+    - [CreateRepoFileRequest](#composia-controller-v1-CreateRepoFileRequest)
+    - [CreateRepoServiceFolderRequest](#composia-controller-v1-CreateRepoServiceFolderRequest)
     - [DeleteRepoPathRequest](#composia-controller-v1-DeleteRepoPathRequest)
     - [GetRepoFileRequest](#composia-controller-v1-GetRepoFileRequest)
     - [GetRepoFileResponse](#composia-controller-v1-GetRepoFileResponse)
@@ -422,6 +424,7 @@ TaskStepSummary describes one recorded step within a task.
 | status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest step status. |
 | started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is unset when the step has not started. |
 | finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is unset until the step finishes. |
+| steps | [TaskStepSummary](#composia-controller-v1-TaskStepSummary) | repeated | steps contains the operation&#39;s own steps when this step delegates to another executor. |
 
 
 
@@ -2126,6 +2129,8 @@ VolumeInfo describes one Docker volume for node-scoped list views.
 | size_bytes | [int64](#int64) |  | size_bytes is the reported volume size in bytes. |
 | containers_count | [uint32](#uint32) |  | containers_count is the number of attached containers. |
 | in_use | [bool](#bool) |  | in_use reports whether any container currently uses the volume. |
+| size_known | [bool](#bool) |  | size_known reports whether Docker returned a nonnegative size for this volume. |
+| usage_known | [bool](#bool) |  | usage_known reports whether Docker returned the container list used to count mounts. |
 
 
 
@@ -2217,6 +2222,41 @@ CreateRepoDirectoryRequest creates one repo-relative directory path.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | path | [string](#string) |  | path is the repo-relative directory path to create. |
+| base_revision | [string](#string) |  | base_revision protects against writing on top of an unexpected HEAD. |
+| commit_message | [string](#string) |  | commit_message is used for the generated Git commit. |
+
+
+
+
+
+
+<a name="composia-controller-v1-CreateRepoFileRequest"></a>
+
+### CreateRepoFileRequest
+CreateRepoFileRequest creates one file without replacing an existing path.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| path | [string](#string) |  | path is the new repo-relative file path. |
+| content | [string](#string) |  | content is plaintext for .enc files and stored text for other files. |
+| base_revision | [string](#string) |  | base_revision protects against writing on top of an unexpected HEAD. |
+| commit_message | [string](#string) |  | commit_message is used for the generated Git commit. |
+
+
+
+
+
+
+<a name="composia-controller-v1-CreateRepoServiceFolderRequest"></a>
+
+### CreateRepoServiceFolderRequest
+CreateRepoServiceFolderRequest creates a new service folder without replacing an existing path.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| path | [string](#string) |  | path is a new top-level directory for docker-compose.yaml and composia-meta.yaml. |
 | base_revision | [string](#string) |  | base_revision protects against writing on top of an unexpected HEAD. |
 | commit_message | [string](#string) |  | commit_message is used for the generated Git commit. |
 
@@ -2542,6 +2582,8 @@ RepoCommandService applies changes to the controller Git repo.
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
 | UpdateRepoFile | [UpdateRepoFileRequest](#composia-controller-v1-UpdateRepoFileRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state. |
+| CreateRepoFile | [CreateRepoFileRequest](#composia-controller-v1-CreateRepoFileRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files. |
+| CreateRepoServiceFolder | [CreateRepoServiceFolderRequest](#composia-controller-v1-CreateRepoServiceFolderRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit. |
 | CreateRepoDirectory | [CreateRepoDirectoryRequest](#composia-controller-v1-CreateRepoDirectoryRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoDirectory creates one directory, creates a commit, and reports sync state. |
 | MoveRepoPath | [MoveRepoPathRequest](#composia-controller-v1-MoveRepoPathRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | MoveRepoPath moves or renames one repo path. |
 | DeleteRepoPath | [DeleteRepoPathRequest](#composia-controller-v1-DeleteRepoPathRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | DeleteRepoPath deletes one repo path. |

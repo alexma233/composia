@@ -57,10 +57,10 @@ export type BackupActionCapabilities = {
 
 export type SystemStatus = {
   version: string;
-  configuredNodeCount: number;
-  onlineNodeCount: number;
-  serviceCount: number;
-  runningServiceCount: number;
+  configuredNodeCount?: number | string;
+  onlineNodeCount?: number | string;
+  serviceCount?: number | string;
+  runningServiceCount?: number | string;
 };
 
 export type GitConfigSummary = {
@@ -343,16 +343,6 @@ export type RepoCommitSummary = {
   committedAt: string;
 };
 
-export type DashboardData = {
-  system: SystemStatus;
-  services: ServiceSummary[];
-  nodes: NodeSummary[];
-  tasks: TaskSummary[];
-  backups: BackupSummary[];
-  totalTaskCount: number;
-  totalBackupCount: number;
-};
-
 function parseCapability(
   capability?: {
     enabled?: unknown;
@@ -558,24 +548,6 @@ function parseGlobalCapabilities(
     rusticMaintenance: parseCapability(
       global?.rusticMaintenance ?? global?.rustic_maintenance,
     ),
-  };
-}
-
-export async function loadDashboard(): Promise<DashboardData> {
-  const [system, tasksResult, backupsResult] = await Promise.all([
-    loadSystemStatus(),
-    loadTasks(1, 6),
-    loadBackups(1, 6),
-  ]);
-
-  return {
-    system,
-    services: [],
-    nodes: [],
-    tasks: tasksResult.items,
-    backups: backupsResult.items,
-    totalTaskCount: tasksResult.totalCount,
-    totalBackupCount: backupsResult.totalCount,
   };
 }
 
@@ -1214,6 +1186,24 @@ export async function updateRepoFile(
   );
 }
 
+export async function createRepoFile(
+  path: string,
+  content: string,
+  baseRevision: string,
+): Promise<RepoWriteResult> {
+  return rpcCall<RepoWriteResult>(
+    controllerProcedure("/composia.controller.v1.RepoCommandService/CreateRepoFile"),
+    { path, content, baseRevision },
+  );
+}
+
+export async function createRepoServiceFolder(path: string, baseRevision: string) {
+  return rpcCall<RepoWriteResult>(
+    controllerProcedure("/composia.controller.v1.RepoCommandService/CreateRepoServiceFolder"),
+    { path, baseRevision },
+  );
+}
+
 export async function createRepoDirectory(
   path: string,
   baseRevision: string,
@@ -1693,9 +1683,9 @@ export type DockerVolumeSummary = {
   scope: string;
   created: string;
   labels: Record<string, string>;
-  sizeBytes: number;
+  sizeBytes: number | null;
   containersCount: number;
-  inUse: boolean;
+  inUse: boolean | null;
 };
 
 export type DockerImageSummary = {
@@ -1738,19 +1728,6 @@ export function controllerErrorCode(error: unknown): string | null {
     return error.code;
   }
   return null;
-}
-
-export function controllerErrorMessage(
-  error: unknown,
-  fallback: string,
-): string {
-  if (error instanceof ControllerRpcError) {
-    return error.message;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return fallback;
 }
 
 function toNumber(value: unknown): number {
@@ -1971,6 +1948,10 @@ export async function listNodeVolumes(
       containers_count?: number;
       inUse?: boolean;
       in_use?: boolean;
+      sizeKnown?: boolean;
+      size_known?: boolean;
+      usageKnown?: boolean;
+      usage_known?: boolean;
     }>;
     totalCount?: number;
     total_count?: number;
@@ -1991,17 +1972,25 @@ export async function listNodeVolumes(
     query.includeSizes ? dockerVolumeSizeRpcTimeoutMs : undefined,
   );
   return {
-    items: (response.volumes ?? []).map((v) => ({
-      name: v.name,
-      driver: v.driver,
-      mountpoint: v.mountpoint,
-      scope: v.scope,
-      created: v.created,
-      labels: v.labels,
-      sizeBytes: toNumber(v.sizeBytes ?? v.size_bytes),
-      containersCount: v.containersCount ?? v.containers_count ?? 0,
-      inUse: v.inUse ?? v.in_use ?? false,
-    })),
+    items: (response.volumes ?? []).map((v) => {
+      // The wire format can omit a reported scalar zero.
+      const rawSize = v.sizeBytes ?? v.size_bytes ?? 0;
+      const size =
+        typeof rawSize === "number" || (typeof rawSize === "string" && rawSize.trim())
+          ? Number(rawSize)
+          : NaN;
+      return {
+        name: v.name,
+        driver: v.driver,
+        mountpoint: v.mountpoint,
+        scope: v.scope,
+        created: v.created,
+        labels: v.labels,
+        sizeBytes: (v.sizeKnown ?? v.size_known) && Number.isFinite(size) && size >= 0 ? size : null,
+        containersCount: v.containersCount ?? v.containers_count ?? 0,
+        inUse: (v.usageKnown ?? v.usage_known) ? (v.inUse ?? v.in_use ?? false) : null,
+      };
+    }),
     totalCount: response.totalCount ?? response.total_count ?? 0,
   };
 }

@@ -1,5 +1,6 @@
 import type { ErrorObject, ValidateFunction } from "ajv";
 import type { Diagnostic } from "@codemirror/lint";
+import type { Dictionary } from "$lib/i18n";
 import { pointerParse } from "@hyperjump/json-pointer";
 import {
   isMap,
@@ -25,7 +26,7 @@ export type YamlSchemaDiagnosticsResult = {
 export function yamlSchemaDiagnostics(
   source: string,
   validator: ValidateFunction,
-  formatSchemaError: (error: ErrorObject) => string,
+  messages: Dictionary["editorDiagnostics"],
 ): YamlSchemaDiagnosticsResult {
   const diagnostics: Diagnostic[] = [];
   const document = parseDocument(source, {
@@ -38,7 +39,7 @@ export function yamlSchemaDiagnostics(
     diagnostics.push({
       ...rangeFromPositions(source, error.pos?.[0], error.pos?.[1]),
       severity: "error",
-      message: error.message,
+      message: messages.yamlSyntax,
     });
   }
 
@@ -58,7 +59,7 @@ export function yamlSchemaDiagnostics(
           source,
           document.contents,
           error,
-          formatSchemaError,
+          messages,
         ),
       );
     }
@@ -71,15 +72,35 @@ function diagnosticFromSchemaError(
   source: string,
   root: ParsedNode | null,
   error: ErrorObject,
-  formatSchemaError: (error: ErrorObject) => string,
+  messages: Dictionary["editorDiagnostics"],
 ): Diagnostic {
   const range = rangeForSchemaError(source, root, error);
 
   return {
     ...range,
     severity: "error",
-    message: formatSchemaError(error),
+    message: formatSchemaError(error, messages),
   };
+}
+
+function formatSchemaError(error: ErrorObject, messages: Dictionary["editorDiagnostics"]) {
+  const { keyword, params, instancePath } = error;
+  if (keyword === "required" && typeof params.missingProperty === "string") {
+    return messages.missingProperty.replace("{name}", () => params.missingProperty);
+  }
+  if (keyword === "additionalProperties" && typeof params.additionalProperty === "string") {
+    return messages.unknownProperty.replace("{name}", () => params.additionalProperty);
+  }
+
+  const message = keyword === "enum" && Array.isArray(params.allowedValues)
+    ? messages.allowedValues.replace("{values}", () => params.allowedValues.map((value: unknown) => `\`${String(value)}\``).join(", "))
+    : keyword === "minLength" && params.limit === 1 ? messages.notEmpty
+    : keyword === "minItems" && typeof params.limit === "number" ? messages.minItems.replace("{count}", String(params.limit))
+    : keyword === "uniqueItems" ? messages.uniqueItems
+    : keyword === "oneOf" ? messages.oneShape
+    : keyword === "type" && typeof params.type === "string" ? messages.expectedType.replace("{type}", () => params.type)
+    : messages.invalidValue;
+  return instancePath ? `${instancePath}: ${message}` : message;
 }
 
 function rangeForSchemaError(

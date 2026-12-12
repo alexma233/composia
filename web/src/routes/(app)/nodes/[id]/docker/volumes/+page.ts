@@ -31,7 +31,7 @@ export const load: PageLoad = async ({ depends, params, url, parent }) => {
 
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       volumes: result.items,
       totalCount: result.totalCount,
@@ -42,10 +42,10 @@ export const load: PageLoad = async ({ depends, params, url, parent }) => {
       sortDirection: query.sortDirection,
       showSizes,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error: error instanceof Error ? error.message : "Failed to load volumes.",
+      error: true,
       nodeId: params.id,
       volumes: [],
       totalCount: 0,

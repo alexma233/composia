@@ -9,16 +9,15 @@ export const load: PageLoad = async ({ params, parent }) => {
     const rawJson = await inspectNodeVolume(params.id, params.vol);
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       volumeName: params.vol,
       rawJson,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to inspect volume",
+      error: true,
       nodeId: params.id,
       volumeName: params.vol,
       rawJson: null,

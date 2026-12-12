@@ -181,7 +181,7 @@ test("preseeded infra.config service shows a restart error", async ({
   await page.getByRole("button", { name: "Restart (Down + Up)" }).click();
 
   await expect(page.getByRole("alert")).toContainText(
-    'service "host-service" declares infra.config and cannot be restarted',
+    "Config-only services cannot be restarted.",
   );
 });
 

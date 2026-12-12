@@ -1,5 +1,3 @@
-import { json } from "@sveltejs/kit";
-
 import {
   loadBackups,
   loadServiceImageUpdateChecks,
@@ -7,7 +5,6 @@ import {
   loadTasks,
   type BackupSummary,
   type ImageUpdateCheckSummary,
-  type ServiceDetail,
   type ServiceInstanceDetail,
   type TaskSummary,
 } from "$lib/api/controller";
@@ -20,11 +17,11 @@ import type { ServiceFileNode } from "$lib/service-workspace";
 
 export type ServiceWorkspaceSummaryData = {
   workspace: ServiceWorkspaceSummary;
-  tasks: TaskSummary[];
-  backups: BackupSummary[];
-  serviceDetail: ServiceDetail | null;
-  imageUpdateChecks: ImageUpdateCheckSummary[];
-  fileTree: ServiceFileNode[];
+  tasks?: TaskSummary[];
+  backups?: BackupSummary[];
+  instances?: ServiceInstanceDetail[];
+  imageUpdateChecks?: ImageUpdateCheckSummary[];
+  fileTree?: ServiceFileNode[];
 };
 
 export type ServiceWorkspaceFilesData = {
@@ -56,32 +53,31 @@ export async function requireDeclaredWorkspace(folder: string) {
 export async function loadServiceWorkspaceSummary(
   folder: string,
 ): Promise<ServiceWorkspaceSummaryData> {
-  const { workspace, fileTree } = await loadServiceWorkspaceFiles(folder);
-  const [tasksResult, backupsResult, serviceInstances, imageUpdateChecks] =
+  const workspace = await requireWorkspace(folder);
+  const service = workspace.isDeclared ? workspace.serviceName : "";
+  const [tasks, backups, instances, imageUpdateChecks, fileTree] =
     await Promise.all([
-      workspace.isDeclared && workspace.serviceName
-        ? loadTasks(1, 20, { serviceName: [workspace.serviceName] })
-        : Promise.resolve({ items: [], totalCount: 0 }),
-      workspace.isDeclared && workspace.serviceName
-        ? loadBackups(1, 20, { serviceName: [workspace.serviceName] })
-        : Promise.resolve({ items: [], totalCount: 0 }),
-      workspace.isDeclared && workspace.serviceName
-        ? loadServiceInstances(workspace.serviceName)
-        : Promise.resolve([]),
-      workspace.isDeclared && workspace.serviceName
-        ? loadServiceImageUpdateChecks(workspace.serviceName)
-        : Promise.resolve([]),
+      service
+        ? loadTasks(1, 20, { serviceName: [service] })
+            .then((result) => result.items)
+            .catch(() => undefined)
+        : [],
+      service
+        ? loadBackups(1, 20, { serviceName: [service] })
+            .then((result) => result.items)
+            .catch(() => undefined)
+        : [],
+      service ? loadServiceInstances(service).catch(() => undefined) : [],
+      service
+        ? loadServiceImageUpdateChecks(service).catch(() => undefined)
+        : [],
+      loadServiceFileTree(folder).catch(() => undefined),
     ]);
-  const serviceDetail =
-    workspace.isDeclared && workspace.serviceName
-      ? buildServiceDetail(workspace, serviceInstances)
-      : null;
-
   return {
     workspace,
-    tasks: tasksResult.items,
-    backups: backupsResult.items,
-    serviceDetail,
+    tasks,
+    backups,
+    instances,
     imageUpdateChecks,
     fileTree,
   };
@@ -93,29 +89,4 @@ export async function loadServiceWorkspaceFiles(
   const workspace = await requireWorkspace(folder);
   const fileTree = await loadServiceFileTree(folder);
   return { workspace, fileTree };
-}
-
-function buildServiceDetail(
-  workspace: ServiceWorkspaceSummary,
-  instances: ServiceInstanceDetail[],
-): ServiceDetail {
-  return {
-    name: workspace.serviceName,
-    runtimeStatus: workspace.runtimeStatus,
-    updatedAt: workspace.updatedAt,
-    nodes: [...workspace.nodes],
-    enabled: workspace.enabled,
-    directory: workspace.folder,
-    instances,
-    actions: workspace.actions,
-  };
-}
-
-export function jsonError(error: unknown, fallback: string, status = 400) {
-  return json(
-    {
-      error: error instanceof Error ? error.message : fallback,
-    },
-    { status },
-  );
 }

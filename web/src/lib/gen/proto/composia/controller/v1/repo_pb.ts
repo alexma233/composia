@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file proto/composia/controller/v1/repo.proto.
  */
 export const file_proto_composia_controller_v1_repo: GenFile = /*@__PURE__*/
-  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3JlcG8ucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEiFAoSR2V0UmVwb0hlYWRSZXF1ZXN0IrcBChNHZXRSZXBvSGVhZFJlc3BvbnNlEhUKDWhlYWRfcmV2aXNpb24YASABKAkSDgoGYnJhbmNoGAIgASgJEhIKCmhhc19yZW1vdGUYAyABKAgSFgoOY2xlYW5fd29ya3RyZWUYBCABKAgSEwoLc3luY19zdGF0dXMYBSABKAkSFwoPbGFzdF9zeW5jX2Vycm9yGAYgASgJEh8KF2xhc3Rfc3VjY2Vzc2Z1bF9wdWxsX2F0GAcgASgJIkkKDVJlcG9GaWxlRW50cnkSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmlzX2RpchgDIAEoCBIMCgRzaXplGAQgASgDIjcKFExpc3RSZXBvRmlsZXNSZXF1ZXN0EgwKBHBhdGgYASABKAkSEQoJcmVjdXJzaXZlGAIgASgIIk8KFUxpc3RSZXBvRmlsZXNSZXNwb25zZRI2CgdlbnRyaWVzGAEgAygLMiUuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvRmlsZUVudHJ5IiIKEkdldFJlcG9GaWxlUmVxdWVzdBIMCgRwYXRoGAEgASgJIkIKE0dldFJlcG9GaWxlUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgJEgwKBHNpemUYAyABKAMiTQoRUmVwb0NvbW1pdFN1bW1hcnkSEQoJY29tbWl0X2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSFAoMY29tbWl0dGVkX2F0GAMgASgJIjsKFkxpc3RSZXBvQ29tbWl0c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgNEg4KBmN1cnNvchgCIAEoCSJqChdMaXN0UmVwb0NvbW1pdHNSZXNwb25zZRI6Cgdjb21taXRzGAEgAygLMikuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvQ29tbWl0U3VtbWFyeRITCgtuZXh0X2N1cnNvchgCIAEoCSJCChNSZXBvVmFsaWRhdGlvbkVycm9yEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIPCgdtZXNzYWdlGAMgASgJIhUKE1ZhbGlkYXRlUmVwb1JlcXVlc3QiUwoUVmFsaWRhdGVSZXBvUmVzcG9uc2USOwoGZXJyb3JzGAEgAygLMisuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvVmFsaWRhdGlvbkVycm9yImUKFVVwZGF0ZVJlcG9GaWxlUmVxdWVzdBIMCgRwYXRoGAEgASgJEg8KB2NvbnRlbnQYAiABKAkSFQoNYmFzZV9yZXZpc2lvbhgDIAEoCRIWCg5jb21taXRfbWVzc2FnZRgEIAEoCSJuCg9SZXBvV3JpdGVSZXN1bHQSEQoJY29tbWl0X2lkGAEgASgJEhMKC3N5bmNfc3RhdHVzGAIgASgJEhIKCnB1c2hfZXJyb3IYAyABKAkSHwoXbGFzdF9zdWNjZXNzZnVsX3B1bGxfYXQYBCABKAkiWQoaQ3JlYXRlUmVwb0RpcmVjdG9yeVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIVCg1iYXNlX3JldmlzaW9uGAIgASgJEhYKDmNvbW1pdF9tZXNzYWdlGAMgASgJInMKE01vdmVSZXBvUGF0aFJlcXVlc3QSEwoLc291cmNlX3BhdGgYASABKAkSGAoQZGVzdGluYXRpb25fcGF0aBgCIAEoCRIVCg1iYXNlX3JldmlzaW9uGAMgASgJEhYKDmNvbW1pdF9tZXNzYWdlGAQgASgJIlQKFURlbGV0ZVJlcG9QYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhUKDWJhc2VfcmV2aXNpb24YAiABKAkSFgoOY29tbWl0X21lc3NhZ2UYAyABKAkiEQoPU3luY1JlcG9SZXF1ZXN0IogBChBTeW5jUmVwb1Jlc3BvbnNlEhUKDWhlYWRfcmV2aXNpb24YASABKAkSDgoGYnJhbmNoGAIgASgJEhMKC3N5bmNfc3RhdHVzGAMgASgJEhcKD2xhc3Rfc3luY19lcnJvchgEIAEoCRIfChdsYXN0X3N1Y2Nlc3NmdWxfcHVsbF9hdBgFIAEoCTKvBAoQUmVwb1F1ZXJ5U2VydmljZRJmCgtHZXRSZXBvSGVhZBIqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0UmVwb0hlYWRSZXF1ZXN0GisuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRSZXBvSGVhZFJlc3BvbnNlEmwKDUxpc3RSZXBvRmlsZXMSLC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvRmlsZXNSZXF1ZXN0Gi0uY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0UmVwb0ZpbGVzUmVzcG9uc2USZgoLR2V0UmVwb0ZpbGUSKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFJlcG9GaWxlUmVxdWVzdBorLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0UmVwb0ZpbGVSZXNwb25zZRJyCg9MaXN0UmVwb0NvbW1pdHMSLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvQ29tbWl0c1JlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvQ29tbWl0c1Jlc3BvbnNlEmkKDFZhbGlkYXRlUmVwbxIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVmFsaWRhdGVSZXBvUmVxdWVzdBosLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVmFsaWRhdGVSZXBvUmVzcG9uc2UyoQQKElJlcG9Db21tYW5kU2VydmljZRJoCg5VcGRhdGVSZXBvRmlsZRItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVXBkYXRlUmVwb0ZpbGVSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvV3JpdGVSZXN1bHQScgoTQ3JlYXRlUmVwb0RpcmVjdG9yeRIyLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ3JlYXRlUmVwb0RpcmVjdG9yeVJlcXVlc3QaJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlcG9Xcml0ZVJlc3VsdBJkCgxNb3ZlUmVwb1BhdGgSKy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk1vdmVSZXBvUGF0aFJlcXVlc3QaJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlcG9Xcml0ZVJlc3VsdBJoCg5EZWxldGVSZXBvUGF0aBItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuRGVsZXRlUmVwb1BhdGhSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvV3JpdGVSZXN1bHQSXQoIU3luY1JlcG8SJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlN5bmNSZXBvUmVxdWVzdBooLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU3luY1JlcG9SZXNwb25zZUJYWlZmb3JnZWpvLmFsZXhtYS50b3AvYWxleG1hMjMzL2NvbXBvc2lhL2dlbi9nby9wcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxO2NvbnRyb2xsZXJ2MWIGcHJvdG8z");
+  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3JlcG8ucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEiFAoSR2V0UmVwb0hlYWRSZXF1ZXN0IrcBChNHZXRSZXBvSGVhZFJlc3BvbnNlEhUKDWhlYWRfcmV2aXNpb24YASABKAkSDgoGYnJhbmNoGAIgASgJEhIKCmhhc19yZW1vdGUYAyABKAgSFgoOY2xlYW5fd29ya3RyZWUYBCABKAgSEwoLc3luY19zdGF0dXMYBSABKAkSFwoPbGFzdF9zeW5jX2Vycm9yGAYgASgJEh8KF2xhc3Rfc3VjY2Vzc2Z1bF9wdWxsX2F0GAcgASgJIkkKDVJlcG9GaWxlRW50cnkSDAoEcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBmlzX2RpchgDIAEoCBIMCgRzaXplGAQgASgDIjcKFExpc3RSZXBvRmlsZXNSZXF1ZXN0EgwKBHBhdGgYASABKAkSEQoJcmVjdXJzaXZlGAIgASgIIk8KFUxpc3RSZXBvRmlsZXNSZXNwb25zZRI2CgdlbnRyaWVzGAEgAygLMiUuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvRmlsZUVudHJ5IiIKEkdldFJlcG9GaWxlUmVxdWVzdBIMCgRwYXRoGAEgASgJIkIKE0dldFJlcG9GaWxlUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgJEgwKBHNpemUYAyABKAMiTQoRUmVwb0NvbW1pdFN1bW1hcnkSEQoJY29tbWl0X2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSFAoMY29tbWl0dGVkX2F0GAMgASgJIjsKFkxpc3RSZXBvQ29tbWl0c1JlcXVlc3QSEQoJcGFnZV9zaXplGAEgASgNEg4KBmN1cnNvchgCIAEoCSJqChdMaXN0UmVwb0NvbW1pdHNSZXNwb25zZRI6Cgdjb21taXRzGAEgAygLMikuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvQ29tbWl0U3VtbWFyeRITCgtuZXh0X2N1cnNvchgCIAEoCSJCChNSZXBvVmFsaWRhdGlvbkVycm9yEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIPCgdtZXNzYWdlGAMgASgJIhUKE1ZhbGlkYXRlUmVwb1JlcXVlc3QiUwoUVmFsaWRhdGVSZXBvUmVzcG9uc2USOwoGZXJyb3JzGAEgAygLMisuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvVmFsaWRhdGlvbkVycm9yImUKFVVwZGF0ZVJlcG9GaWxlUmVxdWVzdBIMCgRwYXRoGAEgASgJEg8KB2NvbnRlbnQYAiABKAkSFQoNYmFzZV9yZXZpc2lvbhgDIAEoCRIWCg5jb21taXRfbWVzc2FnZRgEIAEoCSJlChVDcmVhdGVSZXBvRmlsZVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkSFgoOY29tbWl0X21lc3NhZ2UYBCABKAkiXQoeQ3JlYXRlUmVwb1NlcnZpY2VGb2xkZXJSZXF1ZXN0EgwKBHBhdGgYASABKAkSFQoNYmFzZV9yZXZpc2lvbhgCIAEoCRIWCg5jb21taXRfbWVzc2FnZRgDIAEoCSJuCg9SZXBvV3JpdGVSZXN1bHQSEQoJY29tbWl0X2lkGAEgASgJEhMKC3N5bmNfc3RhdHVzGAIgASgJEhIKCnB1c2hfZXJyb3IYAyABKAkSHwoXbGFzdF9zdWNjZXNzZnVsX3B1bGxfYXQYBCABKAkiWQoaQ3JlYXRlUmVwb0RpcmVjdG9yeVJlcXVlc3QSDAoEcGF0aBgBIAEoCRIVCg1iYXNlX3JldmlzaW9uGAIgASgJEhYKDmNvbW1pdF9tZXNzYWdlGAMgASgJInMKE01vdmVSZXBvUGF0aFJlcXVlc3QSEwoLc291cmNlX3BhdGgYASABKAkSGAoQZGVzdGluYXRpb25fcGF0aBgCIAEoCRIVCg1iYXNlX3JldmlzaW9uGAMgASgJEhYKDmNvbW1pdF9tZXNzYWdlGAQgASgJIlQKFURlbGV0ZVJlcG9QYXRoUmVxdWVzdBIMCgRwYXRoGAEgASgJEhUKDWJhc2VfcmV2aXNpb24YAiABKAkSFgoOY29tbWl0X21lc3NhZ2UYAyABKAkiEQoPU3luY1JlcG9SZXF1ZXN0IogBChBTeW5jUmVwb1Jlc3BvbnNlEhUKDWhlYWRfcmV2aXNpb24YASABKAkSDgoGYnJhbmNoGAIgASgJEhMKC3N5bmNfc3RhdHVzGAMgASgJEhcKD2xhc3Rfc3luY19lcnJvchgEIAEoCRIfChdsYXN0X3N1Y2Nlc3NmdWxfcHVsbF9hdBgFIAEoCTKvBAoQUmVwb1F1ZXJ5U2VydmljZRJmCgtHZXRSZXBvSGVhZBIqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0UmVwb0hlYWRSZXF1ZXN0GisuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRSZXBvSGVhZFJlc3BvbnNlEmwKDUxpc3RSZXBvRmlsZXMSLC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvRmlsZXNSZXF1ZXN0Gi0uY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0UmVwb0ZpbGVzUmVzcG9uc2USZgoLR2V0UmVwb0ZpbGUSKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFJlcG9GaWxlUmVxdWVzdBorLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0UmVwb0ZpbGVSZXNwb25zZRJyCg9MaXN0UmVwb0NvbW1pdHMSLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvQ29tbWl0c1JlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RSZXBvQ29tbWl0c1Jlc3BvbnNlEmkKDFZhbGlkYXRlUmVwbxIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVmFsaWRhdGVSZXBvUmVxdWVzdBosLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVmFsaWRhdGVSZXBvUmVzcG9uc2UyhwYKElJlcG9Db21tYW5kU2VydmljZRJoCg5VcGRhdGVSZXBvRmlsZRItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVXBkYXRlUmVwb0ZpbGVSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvV3JpdGVSZXN1bHQSaAoOQ3JlYXRlUmVwb0ZpbGUSLS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNyZWF0ZVJlcG9GaWxlUmVxdWVzdBonLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVwb1dyaXRlUmVzdWx0EnoKF0NyZWF0ZVJlcG9TZXJ2aWNlRm9sZGVyEjYuY29tcG9zaWEuY29udHJvbGxlci52MS5DcmVhdGVSZXBvU2VydmljZUZvbGRlclJlcXVlc3QaJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlcG9Xcml0ZVJlc3VsdBJyChNDcmVhdGVSZXBvRGlyZWN0b3J5EjIuY29tcG9zaWEuY29udHJvbGxlci52MS5DcmVhdGVSZXBvRGlyZWN0b3J5UmVxdWVzdBonLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVwb1dyaXRlUmVzdWx0EmQKDE1vdmVSZXBvUGF0aBIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTW92ZVJlcG9QYXRoUmVxdWVzdBonLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVwb1dyaXRlUmVzdWx0EmgKDkRlbGV0ZVJlcG9QYXRoEi0uY29tcG9zaWEuY29udHJvbGxlci52MS5EZWxldGVSZXBvUGF0aFJlcXVlc3QaJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlcG9Xcml0ZVJlc3VsdBJdCghTeW5jUmVwbxInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU3luY1JlcG9SZXF1ZXN0GiguY29tcG9zaWEuY29udHJvbGxlci52MS5TeW5jUmVwb1Jlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM");
 
 /**
  * GetRepoHeadRequest requests the current controller repo state.
@@ -428,6 +428,83 @@ export const UpdateRepoFileRequestSchema: GenMessage<UpdateRepoFileRequest> = /*
   messageDesc(file_proto_composia_controller_v1_repo, 13);
 
 /**
+ * CreateRepoFileRequest creates one file without replacing an existing path.
+ *
+ * @generated from message composia.controller.v1.CreateRepoFileRequest
+ */
+export type CreateRepoFileRequest = Message<"composia.controller.v1.CreateRepoFileRequest"> & {
+  /**
+   * path is the new repo-relative file path.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * content is plaintext for .enc files and stored text for other files.
+   *
+   * @generated from field: string content = 2;
+   */
+  content: string;
+
+  /**
+   * base_revision protects against writing on top of an unexpected HEAD.
+   *
+   * @generated from field: string base_revision = 3;
+   */
+  baseRevision: string;
+
+  /**
+   * commit_message is used for the generated Git commit.
+   *
+   * @generated from field: string commit_message = 4;
+   */
+  commitMessage: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.CreateRepoFileRequest.
+ * Use `create(CreateRepoFileRequestSchema)` to create a new message.
+ */
+export const CreateRepoFileRequestSchema: GenMessage<CreateRepoFileRequest> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_repo, 14);
+
+/**
+ * CreateRepoServiceFolderRequest creates a new service folder without replacing an existing path.
+ *
+ * @generated from message composia.controller.v1.CreateRepoServiceFolderRequest
+ */
+export type CreateRepoServiceFolderRequest = Message<"composia.controller.v1.CreateRepoServiceFolderRequest"> & {
+  /**
+   * path is a new top-level directory for docker-compose.yaml and composia-meta.yaml.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * base_revision protects against writing on top of an unexpected HEAD.
+   *
+   * @generated from field: string base_revision = 2;
+   */
+  baseRevision: string;
+
+  /**
+   * commit_message is used for the generated Git commit.
+   *
+   * @generated from field: string commit_message = 3;
+   */
+  commitMessage: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.CreateRepoServiceFolderRequest.
+ * Use `create(CreateRepoServiceFolderRequestSchema)` to create a new message.
+ */
+export const CreateRepoServiceFolderRequestSchema: GenMessage<CreateRepoServiceFolderRequest> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_repo, 15);
+
+/**
  * RepoWriteResult reports the commit and sync result for a repo write.
  *
  * @generated from message composia.controller.v1.RepoWriteResult
@@ -467,7 +544,7 @@ export type RepoWriteResult = Message<"composia.controller.v1.RepoWriteResult"> 
  * Use `create(RepoWriteResultSchema)` to create a new message.
  */
 export const RepoWriteResultSchema: GenMessage<RepoWriteResult> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 14);
+  messageDesc(file_proto_composia_controller_v1_repo, 16);
 
 /**
  * CreateRepoDirectoryRequest creates one repo-relative directory path.
@@ -502,7 +579,7 @@ export type CreateRepoDirectoryRequest = Message<"composia.controller.v1.CreateR
  * Use `create(CreateRepoDirectoryRequestSchema)` to create a new message.
  */
 export const CreateRepoDirectoryRequestSchema: GenMessage<CreateRepoDirectoryRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 15);
+  messageDesc(file_proto_composia_controller_v1_repo, 17);
 
 /**
  * MoveRepoPathRequest moves one repo-relative path to another.
@@ -544,7 +621,7 @@ export type MoveRepoPathRequest = Message<"composia.controller.v1.MoveRepoPathRe
  * Use `create(MoveRepoPathRequestSchema)` to create a new message.
  */
 export const MoveRepoPathRequestSchema: GenMessage<MoveRepoPathRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 16);
+  messageDesc(file_proto_composia_controller_v1_repo, 18);
 
 /**
  * DeleteRepoPathRequest deletes one repo-relative path.
@@ -579,7 +656,7 @@ export type DeleteRepoPathRequest = Message<"composia.controller.v1.DeleteRepoPa
  * Use `create(DeleteRepoPathRequestSchema)` to create a new message.
  */
 export const DeleteRepoPathRequestSchema: GenMessage<DeleteRepoPathRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 17);
+  messageDesc(file_proto_composia_controller_v1_repo, 19);
 
 /**
  * SyncRepoRequest asks the controller to refresh repo state from its remote.
@@ -594,7 +671,7 @@ export type SyncRepoRequest = Message<"composia.controller.v1.SyncRepoRequest"> 
  * Use `create(SyncRepoRequestSchema)` to create a new message.
  */
 export const SyncRepoRequestSchema: GenMessage<SyncRepoRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 18);
+  messageDesc(file_proto_composia_controller_v1_repo, 20);
 
 /**
  * SyncRepoResponse returns the repo state after a sync attempt.
@@ -643,7 +720,7 @@ export type SyncRepoResponse = Message<"composia.controller.v1.SyncRepoResponse"
  * Use `create(SyncRepoResponseSchema)` to create a new message.
  */
 export const SyncRepoResponseSchema: GenMessage<SyncRepoResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_repo, 19);
+  messageDesc(file_proto_composia_controller_v1_repo, 21);
 
 /**
  * RepoQueryService exposes read-only views of the controller Git repo.
@@ -718,6 +795,26 @@ export const RepoCommandService: GenService<{
   updateRepoFile: {
     methodKind: "unary";
     input: typeof UpdateRepoFileRequestSchema;
+    output: typeof RepoWriteResultSchema;
+  },
+  /**
+   * CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
+   *
+   * @generated from rpc composia.controller.v1.RepoCommandService.CreateRepoFile
+   */
+  createRepoFile: {
+    methodKind: "unary";
+    input: typeof CreateRepoFileRequestSchema;
+    output: typeof RepoWriteResultSchema;
+  },
+  /**
+   * CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit.
+   *
+   * @generated from rpc composia.controller.v1.RepoCommandService.CreateRepoServiceFolder
+   */
+  createRepoServiceFolder: {
+    methodKind: "unary";
+    input: typeof CreateRepoServiceFolderRequestSchema;
     output: typeof RepoWriteResultSchema;
   },
   /**

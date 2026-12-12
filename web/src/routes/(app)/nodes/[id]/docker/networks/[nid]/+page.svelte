@@ -30,8 +30,8 @@
       const parsed = JSON.parse(data.rawJson);
       networkData = Array.isArray(parsed) ? parsed[0] : parsed;
       parseError = null;
-    } catch (error) {
-      parseError = error instanceof Error ? error.message : $messages.error.parseFailed;
+    } catch {
+      parseError = $messages.error.parseFailed;
       networkData = null;
     }
   });
@@ -87,12 +87,11 @@
         {#if data.error}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-            <AlertDescription>{data.error}</AlertDescription>
           </Alert>
         {:else if parseError}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.parseFailed}</AlertTitle>
-            <AlertDescription>{$messages.error.parseFailed}: {parseError}</AlertDescription>
+            <AlertDescription>{parseError}</AlertDescription>
           </Alert>
         {:else if networkData}
           <Tabs bind:value={activeTab} class="w-full">

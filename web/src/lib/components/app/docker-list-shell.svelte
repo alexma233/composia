@@ -37,7 +37,7 @@
     totalPages: number;
     ready: boolean;
     loading: boolean;
-    error: string | null;
+    error: boolean;
     searchId: string;
     searchPlaceholder: string;
     loadingText: string;
@@ -88,7 +88,7 @@
         <CardTitle class="page-title" level="1">{title}</CardTitle>
         <p class="page-description">
           {subtitle}
-          {#if !loading}
+          {#if !loading && !error}
             <Badge variant="outline" class="ml-2">{totalCount}</Badge>
           {/if}
         </p>
@@ -137,7 +137,7 @@
   <CardContent aria-busy={loading}>
     {#if error}
       <Alert variant="destructive">
-        <AlertDescription>{error}</AlertDescription>
+        <AlertDescription>{$messages.error.loadFailed}</AlertDescription>
       </Alert>
     {:else if loading}
       <div class="min-h-80 space-y-3 py-2" role="status" aria-live="polite">

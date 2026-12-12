@@ -21,6 +21,10 @@ type repoQueryServer struct {
 }
 
 func (server *repoQueryServer) GetRepoHead(ctx context.Context, _ *controllerv1.GetRepoHeadRequest) (*controllerv1.GetRepoHeadResponse, error) {
+	if server.repoMu != nil {
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
+	}
 	headRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
@@ -50,6 +54,10 @@ func (server *repoQueryServer) GetRepoHead(ctx context.Context, _ *controllerv1.
 }
 
 func (server *repoQueryServer) ListRepoFiles(_ context.Context, req *controllerv1.ListRepoFilesRequest) (*controllerv1.ListRepoFilesResponse, error) {
+	if server.repoMu != nil {
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
+	}
 	if req == nil {
 		req = &controllerv1.ListRepoFilesRequest{}
 	}
@@ -77,6 +85,10 @@ func (server *repoQueryServer) ListRepoFiles(_ context.Context, req *controllerv
 }
 
 func (server *repoQueryServer) GetRepoFile(ctx context.Context, req *controllerv1.GetRepoFileRequest) (*controllerv1.GetRepoFileResponse, error) {
+	if server.repoMu != nil {
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
+	}
 	if req == nil || req.GetPath() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
 	}

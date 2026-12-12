@@ -13,33 +13,19 @@ export const load: PageLoad = async ({ depends, parent, route }) => {
 
   const parentData = await parent();
   const content = Promise.all([
-    loadSystemStatus(),
-    loadRepoHead(),
+    loadSystemStatus().catch(() => null),
+    loadRepoHead().catch(() => null),
     Promise.resolve(parentData.capabilities),
-    loadCurrentConfig(),
-    listRepoCommits(10),
-  ])
-    .then(
-      ([system, repoHead, capabilities, currentConfig, initialCommits]) => ({
-        ready: true,
-        error: null,
-        system,
-        repoHead,
-        capabilities,
-        currentConfig,
-        initialCommits,
-      }),
-    )
-    .catch((error: unknown) => ({
-      ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to load settings.",
-      system: null,
-      repoHead: null,
-      capabilities: null,
-      currentConfig: null,
-      initialCommits: { commits: [], nextCursor: "" },
-    }));
+    loadCurrentConfig().catch(() => null),
+    listRepoCommits(10).catch(() => null),
+  ]).then(([system, repoHead, capabilities, currentConfig, initialCommits]) => ({
+    partial: !system || !repoHead || !currentConfig || !initialCommits,
+    system,
+    repoHead,
+    capabilities,
+    currentConfig,
+    initialCommits,
+  }));
 
   return loadPageContent(route.id, content);
 };

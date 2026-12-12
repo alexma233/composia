@@ -1,41 +1,23 @@
 import { json } from "@sveltejs/kit";
 
-import {
-  controllerErrorCode,
-  controllerErrorStatus,
-  loadEditableControllerConfig,
-  updateEditableControllerConfig,
-} from "$lib/api/controller";
+import { loadEditableControllerConfig, updateEditableControllerConfig } from "$lib/api/controller";
+import { jsonApiError, jsonControllerEditError } from "$lib/api/controller-route";
 
 export async function getEditableConfig() {
   try {
     return json(await loadEditableControllerConfig());
   } catch (error) {
-    return controllerConfigError(error, "CONTROLLER_CONFIG_LOAD_FAILED");
+    return jsonControllerEditError(error);
   }
 }
 
-export async function saveEditableConfig(body: {
-  yaml?: unknown;
-  revision?: unknown;
-}) {
+export async function saveEditableConfig(body: { yaml?: unknown; revision?: unknown }) {
+  if (typeof body.yaml !== "string" || typeof body.revision !== "string" || !body.revision) {
+    return jsonApiError("EDIT_INVALID");
+  }
   try {
-    if (typeof body.yaml !== "string" || typeof body.revision !== "string") {
-      return json(
-        { errorCode: "CONTROLLER_CONFIG_INVALID_REQUEST" },
-        { status: 400 },
-      );
-    }
     return json(await updateEditableControllerConfig(body.yaml, body.revision));
   } catch (error) {
-    return controllerConfigError(error, "CONTROLLER_CONFIG_SAVE_FAILED");
+    return jsonControllerEditError(error);
   }
-}
-
-function controllerConfigError(error: unknown, errorCode: string) {
-  const code = controllerErrorCode(error);
-  return json(
-    { errorCode, ...(code ? { code } : {}) },
-    { status: controllerErrorStatus(error) },
-  );
 }

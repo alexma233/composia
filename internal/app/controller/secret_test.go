@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -292,4 +293,41 @@ func mustCurrentRevision(t *testing.T, repoDir string) string {
 		t.Fatalf("read current revision: %v", err)
 	}
 	return revision
+}
+
+func TestCreateRepoFileRejectsEncryptedSiblingConflictsInBothDirections(t *testing.T) {
+	t.Parallel()
+	rootDir := t.TempDir()
+	repoDir := filepath.Join(rootDir, "repo")
+	createGitRepoWithContent(t, repoDir, map[string]string{
+		"plain/.env":       "keep\n",
+		"plain/config.ini": "keep\n",
+	})
+	secrets := writeAgeTestConfig(t, rootDir)
+	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets}, repoMu: &sync.Mutex{}})
+	ctx := context.Background()
+	const secret = "test-value-not-for-errors"
+	for _, name := range []string{".env", "config.ini"} {
+		base := mustCurrentRevision(t, repoDir)
+		path := "encrypted/" + name + ".enc"
+		created, err := client.CreateRepoFile(ctx, &controllerv1.CreateRepoFileRequest{Path: path, Content: secret, BaseRevision: base})
+		if err != nil {
+			t.Fatalf("create encrypted file: %v", err)
+		}
+		if stored, err := repo.ReadFile(repoDir, path); err != nil || strings.Contains(stored.Content, secret) {
+			t.Fatalf("secret was not stored as ciphertext: %v", err)
+		}
+		for _, conflict := range []string{"plain/" + name + ".enc", "encrypted/" + name} {
+			_, err := client.CreateRepoFile(ctx, &controllerv1.CreateRepoFileRequest{Path: conflict, Content: secret, BaseRevision: created.GetCommitId()})
+			if connect.CodeOf(err) != connect.CodeFailedPrecondition || strings.Contains(err.Error(), secret) {
+				t.Fatalf("expected a safe sibling conflict for %q, got %v", conflict, err)
+			}
+			if _, err := os.Lstat(filepath.Join(repoDir, conflict)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("conflicting path %q was created: %v", conflict, err)
+			}
+		}
+		if mustCurrentRevision(t, repoDir) != created.GetCommitId() {
+			t.Fatal("failed sibling creation moved HEAD")
+		}
+	}
 }

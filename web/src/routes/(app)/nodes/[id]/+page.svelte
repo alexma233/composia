@@ -66,16 +66,18 @@
     | "images_all"
     | "networks"
     | "volumes"
-    | "all"
+    | "system"
     | "system_all"
     | "system_all_volumes";
 
   let { data }: Props = $props();
-  let form = $state<{ success: boolean; error?: string; errorCode?: string } | null>(null);
+  let actionError = $state("");
+  let queuedTaskId = $state("");
+  let taskRefreshFailed = $state(false);
   let actionPending = $state(false);
   let imagePruneTarget = $state<"images_all" | "images">("images_all");
-  let systemPruneTarget = $state<"system_all_volumes" | "system_all" | "all">(
-    "system_all_volumes",
+  let systemPruneTarget = $state<"system_all_volumes" | "system_all" | "system">(
+    "system",
   );
   let pruneDialogOpen = $state(false);
   let pendingPruneTarget = $state<PruneTarget | null>(null);
@@ -95,11 +97,17 @@
       ? ""
       : capabilityReasonMessage(caddyReloadCapability.reasonCode, $messages),
   );
-  let formErrorMessage = $derived(
-    form?.errorCode
-      ? capabilityReasonMessage(form.errorCode, $messages)
-      : (form?.error ?? ""),
-  );
+  let activeNodeId = $derived(data.nodeId);
+  $effect(() => {
+    if (activeNodeId) {
+      actionPending = false;
+      actionError = "";
+      queuedTaskId = "";
+      taskRefreshFailed = false;
+      pendingPruneTarget = null;
+      pruneDialogOpen = false;
+    }
+  });
 
   onMount(() =>
     startPolling(() => invalidate("app:node-detail"), {
@@ -126,50 +134,65 @@
         return $messages.nodes.docker.prune.systemAll;
       case "system_all_volumes":
         return $messages.nodes.docker.prune.systemAllVolumes;
-      case "all":
+      case "system":
       default:
-        return $messages.nodes.docker.prune.all;
+        return $messages.nodes.docker.prune.system;
     }
   }
 
   function requiresPruneWarning(target: PruneTarget) {
     return (
       target === "containers" ||
+      target === "images_all" ||
       target === "volumes" ||
-      target === "all" ||
+      target === "system" ||
       target === "system_all" ||
       target === "system_all_volumes"
     );
   }
 
-  async function runAction(action: keyof typeof nodeActions, target = "all") {
+  async function runAction(action: (nodeId: string) => Promise<{ taskId: string } | { reasonCode?: string }>) {
     if (!data.node || actionPending) return;
+    const { nodeId } = data;
     actionPending = true;
-    form = null;
+    actionError = "";
+    taskRefreshFailed = false;
     try {
-      form = await nodeActions[action](data.node.nodeId, target);
-      if (form.success) await invalidate("app:node-detail");
+      const result = await action(nodeId);
+      if (nodeId !== data.nodeId) return;
+      if ("taskId" in result && result.taskId) {
+        queuedTaskId = result.taskId;
+        void invalidate("app:node-detail").catch(() => {
+          if (nodeId === data.nodeId) taskRefreshFailed = true;
+        });
+      } else {
+        actionError = "reasonCode" in result && result.reasonCode
+          ? capabilityReasonMessage(result.reasonCode, $messages)
+          : $messages.nodes.docker.actionFailed;
+      }
+    } catch {
+      if (nodeId === data.nodeId) actionError = $messages.nodes.docker.actionFailed;
     } finally {
-      actionPending = false;
+      if (nodeId === data.nodeId) actionPending = false;
     }
   }
 
   function requestPrune(target: PruneTarget) {
+    if (actionPending) return;
     if (requiresPruneWarning(target)) {
       pendingPruneTarget = target;
       pruneDialogOpen = true;
       return;
     }
-    void runAction("prune", target);
+    void runAction((nodeId) => nodeActions.prune(nodeId, target));
   }
 
   function confirmPrune() {
-    if (!pendingPruneTarget) {
-      return;
-    }
+    const target = pendingPruneTarget;
+    if (!target) return;
     pruneDialogOpen = false;
-    void runAction("prune", pendingPruneTarget);
     pendingPruneTarget = null;
+    void runAction((nodeId) => nodeActions.prune(nodeId, target));
   }
 
   let pruneWarningDescription = $derived.by(() => {
@@ -184,6 +207,8 @@
           "{nodeId}",
           nodeId,
         );
+      case "images_all":
+        return $messages.nodes.docker.prune.imagesAllWarning.replace("{nodeId}", nodeId);
       case "volumes":
         return $messages.nodes.docker.prune.volumesWarning.replace(
           "{nodeId}",
@@ -199,7 +224,7 @@
           "{nodeId}",
           nodeId,
         );
-      case "all":
+      case "system":
       default:
         return $messages.nodes.docker.prune.systemWarning.replace(
           "{nodeId}",
@@ -246,10 +271,25 @@
           </div>
         {/if}
 
+        {#if actionError}
+          <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>
+        {/if}
+        {#if queuedTaskId}
+          <Alert>
+            <AlertDescription>
+              <span role="status">{$messages.nodes.docker.actionQueued}</span>
+              <a class="underline" href={`/tasks/${encodeURIComponent(queuedTaskId)}`}>
+                {$messages.docker.containers.viewActionTask}
+              </a>
+            </AlertDescription>
+          </Alert>
+        {/if}
+        {#if taskRefreshFailed}
+          <Alert variant="destructive"><AlertDescription>{$messages.error.loadFailed}</AlertDescription></Alert>
+        {/if}
         {#if data.error}
           <Alert variant="destructive">
             <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-            <AlertDescription>{data.error}</AlertDescription>
           </Alert>
         {/if}
       </CardHeader>
@@ -325,12 +365,6 @@
               {/if}
             </div>
 
-            {#if formErrorMessage}
-              <Alert variant="destructive">
-                <AlertDescription>{formErrorMessage}</AlertDescription>
-              </Alert>
-            {/if}
-
             {#if data.node?.isOnline}
               <div class="flex flex-wrap gap-2">
                 <DisabledReasonButton
@@ -338,7 +372,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
-                  onclick={() => runAction("syncCaddyFiles")}
+                  onclick={() => runAction(nodeActions.syncCaddyFiles)}
                   disabled={actionPending || !caddySyncCapability.enabled}
                   >{$messages.nodes.docker.rebuildCaddy}</DisabledReasonButton
                 >
@@ -347,7 +381,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
-                  onclick={() => runAction("reloadCaddy")}
+                  onclick={() => runAction(nodeActions.reloadCaddy)}
                   disabled={actionPending || !caddyReloadCapability.enabled}
                   >{$messages.nodes.docker.reloadCaddy}</DisabledReasonButton
                 >
@@ -355,6 +389,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
+                  disabled={actionPending}
                   onclick={() => requestPrune("containers")}
                 >
                   {$messages.nodes.docker.prune.containers}
@@ -365,6 +400,7 @@
                     size="sm"
                     type="button"
                     class="rounded-r-none border-r-0"
+                    disabled={actionPending}
                     onclick={() => requestPrune(imagePruneTarget)}
                   >
                     {imagePruneTarget === "images_all"
@@ -380,6 +416,7 @@
                           size="sm"
                           type="button"
                           class="rounded-l-none px-2"
+                          disabled={actionPending}
                           aria-label={`${pruneLabel(imagePruneTarget)} — ${$messages.nodes.docker.prune.menuLabel}`}
                         >
                           <ChevronDown class="size-4" aria-hidden="true" />
@@ -404,6 +441,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
+                  disabled={actionPending}
                   onclick={() => requestPrune("networks")}
                 >
                   {$messages.nodes.docker.prune.networks}
@@ -412,6 +450,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
+                  disabled={actionPending}
                   onclick={() => requestPrune("volumes")}
                 >
                   {$messages.nodes.docker.prune.volumes}
@@ -422,13 +461,14 @@
                     size="sm"
                     type="button"
                     class="rounded-r-none border-r-0"
+                    disabled={actionPending}
                     onclick={() => requestPrune(systemPruneTarget)}
                   >
                     {systemPruneTarget === "system_all_volumes"
                       ? $messages.nodes.docker.prune.systemAllVolumes
                       : systemPruneTarget === "system_all"
                         ? $messages.nodes.docker.prune.systemAll
-                        : $messages.nodes.docker.prune.all}
+                        : $messages.nodes.docker.prune.system}
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger>
@@ -439,6 +479,7 @@
                           size="sm"
                           type="button"
                           class="rounded-l-none px-2"
+                          disabled={actionPending}
                           aria-label={`${pruneLabel(systemPruneTarget)} — ${$messages.nodes.docker.prune.menuLabel}`}
                         >
                           <ChevronDown class="size-4" aria-hidden="true" />
@@ -458,9 +499,9 @@
                         {$messages.nodes.docker.prune.systemAll}
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        onclick={() => (systemPruneTarget = "all")}
+                        onclick={() => (systemPruneTarget = "system")}
                       >
-                        {$messages.nodes.docker.prune.all}
+                        {$messages.nodes.docker.prune.system}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -502,7 +543,7 @@
             type="button"
             variant="destructive"
             onclick={() => confirmPrune()}
-            disabled={!pendingPruneTarget}
+            disabled={!pendingPruneTarget || actionPending}
           >
             {$messages.nodes.docker.prune.confirmAction}
           </Button>
@@ -548,7 +589,7 @@
             </TableBody>
           </Table>
         {:else}
-          <div class="empty-state">{$messages.tasks.noTasks}</div>
+          <div class="empty-state">{data.tasksUnavailable ? $messages.error.loadFailed : $messages.tasks.noTasks}</div>
         {/if}
       </CardContent>
     </Card>

@@ -99,7 +99,7 @@ export async function controllerRpcCall<T>(options: {
   } catch (error) {
     if (deadline.timedOut()) {
       throw new ControllerRpcError({
-        message: `Controller RPC ${options.procedure} timed out.`,
+        message: "Controller request timed out.",
         status: 504,
         code: "DEADLINE_EXCEEDED",
         procedure: options.procedure,
@@ -115,37 +115,16 @@ async function controllerRpcErrorFromResponse(
   response: Response,
   procedure: string,
 ): Promise<ControllerRpcError> {
-  const text = await response.text();
-  const fallbackMessage = `Controller RPC ${procedure} failed.`;
-  let message = fallbackMessage;
-  let code: string | null = null;
-
-  if (text) {
-    try {
-      const parsed = JSON.parse(text) as {
-        code?: unknown;
-        message?: unknown;
-        error?: unknown;
-      };
-      if (typeof parsed.code === "string") {
-        code = parsed.code;
-      }
-      if (typeof parsed.message === "string" && parsed.message.trim()) {
-        message = parsed.message;
-      } else if (typeof parsed.error === "string" && parsed.error.trim()) {
-        message = parsed.error;
-      } else {
-        message = text;
-      }
-    } catch {
-      message = text;
-    }
-  }
+  const payload = await response.json().catch(() => null) as {
+    code?: unknown;
+    message?: unknown;
+  } | null;
 
   return new ControllerRpcError({
-    message,
+    // Keep structured details for internal error classification, never for display.
+    message: typeof payload?.message === "string" ? payload.message : "Controller request failed.",
     status: response.status,
-    code,
+    code: typeof payload?.code === "string" ? payload.code : null,
     procedure,
   });
 }

@@ -230,7 +230,7 @@ func validateDockerPruneTarget(target string) (string, error) {
 		return "", errors.New("target is required")
 	}
 	switch target {
-	case "all", "containers", "networks", "images", "images_all", "volumes", "builder":
+	case "all", "containers", "networks", "images", "images_all", "volumes", "builder", "system", "system_all", "system_all_volumes":
 		return target, nil
 	default:
 		return "", fmt.Errorf("unknown prune target: %q", target)

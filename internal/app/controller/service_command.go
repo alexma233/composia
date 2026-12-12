@@ -23,6 +23,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
+	"github.com/distribution/reference"
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 )
@@ -320,7 +321,7 @@ func (server *serviceCommandServer) planRequestedServiceImageUpdates(ctx context
 				continue
 			}
 			check, ok := checksByImage[imageName]
-			if !ok || !check.UpdateAvailable {
+			if !ok || check.CheckStatus != store.ImageCheckStatusOK || !check.UpdateAvailable {
 				continue
 			}
 			if repo.IsDigestImageDiscovery(image.Discovery, service.Meta.Update.DiscoverySources) {
@@ -358,7 +359,7 @@ func (server *serviceCommandServer) planRequestedServiceImageUpdates(ctx context
 		digest := ""
 		if selection.GetUseDetected() {
 			check, ok := checksByImage[imageName]
-			if !ok || !check.UpdateAvailable || check.CandidateTag == "" {
+			if !ok || check.CheckStatus != store.ImageCheckStatusOK || !check.UpdateAvailable || check.CandidateTag == "" {
 				return nil, connect.Errorf(connect.CodeFailedPrecondition, "image update %q does not have a detected candidate", imageName)
 			}
 			tag = check.CandidateTag
@@ -366,6 +367,9 @@ func (server *serviceCommandServer) planRequestedServiceImageUpdates(ctx context
 		}
 		if tag == "" {
 			return nil, connect.Errorf(connect.CodeInvalidArgument, "pinned image update %q requires target_tag or use_detected", imageName)
+		}
+		if !selection.GetUseDetected() && reference.TagRegexp.FindString(tag) != tag {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "invalid image update target_tag")
 		}
 		planned = append(planned, plannedImageUpdate{ImageName: imageName, Tag: tag, Digest: digest, RepoBacked: true})
 	}

@@ -44,6 +44,12 @@ const (
 	// RepoCommandServiceUpdateRepoFileProcedure is the procedure name of the RepoCommandService's
 	// UpdateRepoFile RPC.
 	RepoCommandServiceUpdateRepoFileProcedure = "/composia.controller.v1.RepoCommandService/UpdateRepoFile"
+	// RepoCommandServiceCreateRepoFileProcedure is the procedure name of the RepoCommandService's
+	// CreateRepoFile RPC.
+	RepoCommandServiceCreateRepoFileProcedure = "/composia.controller.v1.RepoCommandService/CreateRepoFile"
+	// RepoCommandServiceCreateRepoServiceFolderProcedure is the procedure name of the
+	// RepoCommandService's CreateRepoServiceFolder RPC.
+	RepoCommandServiceCreateRepoServiceFolderProcedure = "/composia.controller.v1.RepoCommandService/CreateRepoServiceFolder"
 	// RepoCommandServiceCreateRepoDirectoryProcedure is the procedure name of the RepoCommandService's
 	// CreateRepoDirectory RPC.
 	RepoCommandServiceCreateRepoDirectoryProcedure = "/composia.controller.v1.RepoCommandService/CreateRepoDirectory"
@@ -281,6 +287,20 @@ var (
 			Procedure:  RepoCommandServiceUpdateRepoFileProcedure,
 		}
 	})
+	repoCommandServiceCreateRepoFileSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("CreateRepoFile"),
+			Procedure:  RepoCommandServiceCreateRepoFileProcedure,
+		}
+	})
+	repoCommandServiceCreateRepoServiceFolderSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_proto_composia_controller_v1_repo_proto.Services().ByName("RepoCommandService").Methods().ByName("CreateRepoServiceFolder"),
+			Procedure:  RepoCommandServiceCreateRepoServiceFolderProcedure,
+		}
+	})
 	repoCommandServiceCreateRepoDirectorySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -315,6 +335,10 @@ var (
 type RepoCommandServiceClient interface {
 	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
 	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
+	// CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
+	CreateRepoFile(context.Context, *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error)
+	// CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit.
+	CreateRepoServiceFolder(context.Context, *v1.CreateRepoServiceFolderRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoDirectory creates one directory, creates a commit, and reports sync state.
 	CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error)
 	// MoveRepoPath moves or renames one repo path.
@@ -336,6 +360,10 @@ func NewRepoCommandServiceClient(client *connect.Client) RepoCommandServiceClien
 type RepoCommandServiceHandler interface {
 	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
 	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
+	// CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
+	CreateRepoFile(context.Context, *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error)
+	// CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit.
+	CreateRepoServiceFolder(context.Context, *v1.CreateRepoServiceFolderRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoDirectory creates one directory, creates a commit, and reports sync state.
 	CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error)
 	// MoveRepoPath moves or renames one repo path.
@@ -352,6 +380,8 @@ func RegisterRepoCommandServiceHandler(server *connect.Server, svc RepoCommandSe
 	adapter := repoCommandServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: repoCommandServiceUpdateRepoFileSpec(), Handler: adapter.updateRepoFile},
+		connect.Method{Spec: repoCommandServiceCreateRepoFileSpec(), Handler: adapter.createRepoFile},
+		connect.Method{Spec: repoCommandServiceCreateRepoServiceFolderSpec(), Handler: adapter.createRepoServiceFolder},
 		connect.Method{Spec: repoCommandServiceCreateRepoDirectorySpec(), Handler: adapter.createRepoDirectory},
 		connect.Method{Spec: repoCommandServiceMoveRepoPathSpec(), Handler: adapter.moveRepoPath},
 		connect.Method{Spec: repoCommandServiceDeleteRepoPathSpec(), Handler: adapter.deleteRepoPath},
@@ -364,6 +394,14 @@ type UnimplementedRepoCommandServiceHandler struct{}
 
 func (UnimplementedRepoCommandServiceHandler) UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.UpdateRepoFile is not implemented")
+}
+
+func (UnimplementedRepoCommandServiceHandler) CreateRepoFile(context.Context, *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.CreateRepoFile is not implemented")
+}
+
+func (UnimplementedRepoCommandServiceHandler) CreateRepoServiceFolder(context.Context, *v1.CreateRepoServiceFolderRequest) (*v1.RepoWriteResult, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.RepoCommandService.CreateRepoServiceFolder is not implemented")
 }
 
 func (UnimplementedRepoCommandServiceHandler) CreateRepoDirectory(context.Context, *v1.CreateRepoDirectoryRequest) (*v1.RepoWriteResult, error) {
@@ -389,6 +427,22 @@ type repoCommandServiceClient struct {
 func (c *repoCommandServiceClient) UpdateRepoFile(ctx context.Context, req *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error) {
 	var res v1.RepoWriteResult
 	if err := c.client.CallUnary(ctx, repoCommandServiceUpdateRepoFileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) CreateRepoFile(ctx context.Context, req *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceCreateRepoFileSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *repoCommandServiceClient) CreateRepoServiceFolder(ctx context.Context, req *v1.CreateRepoServiceFolderRequest) (*v1.RepoWriteResult, error) {
+	var res v1.RepoWriteResult
+	if err := c.client.CallUnary(ctx, repoCommandServiceCreateRepoServiceFolderSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -434,6 +488,30 @@ func (h repoCommandServiceHandler) updateRepoFile(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.UpdateRepoFile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) createRepoFile(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateRepoFileRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateRepoFile(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h repoCommandServiceHandler) createRepoServiceFolder(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateRepoServiceFolderRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.CreateRepoServiceFolder(ctx, &req)
 	if err != nil {
 		return err
 	}

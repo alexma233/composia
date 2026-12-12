@@ -1,7 +1,8 @@
-import type { RepoFileEntry, RepoWriteResult } from "$lib/api/controller";
+import type { RepoFileEntry, RepoHead, RepoWriteResult } from "$lib/api/controller";
 import type { ServiceFileNode, WorkspaceFile } from "$lib/service-workspace";
 import {
   createRepoDirectory,
+  createRepoFile,
   deleteRepoPath,
   loadRepoEntries,
   loadRepoFile,
@@ -14,9 +15,11 @@ import {
   normalizeServiceRelativePath,
 } from "$lib/service-workspace";
 
-const ENCRYPTED_FILE_REASON_MESSAGES: Record<string, string> = {
-  missing_secrets_config: "Secrets configuration is incomplete.",
-};
+// These reads return worktree contents, not a file at a requested commit.
+export function sameCleanRepoRevision(before: RepoHead | null, after: RepoHead | null) {
+  return Boolean(before?.headRevision && before.cleanWorktree && after?.cleanWorktree &&
+    before.headRevision === after.headRevision);
+}
 
 export async function loadServiceFileTree(
   serviceDir: string,
@@ -60,19 +63,10 @@ export async function saveServiceWorkspaceFile(
   relativePath: string,
   content: string,
   baseRevision: string,
+  createOnly: boolean,
 ): Promise<{ file: WorkspaceFile; write: RepoWriteResult }> {
   const normalized = normalizeServiceRelativePath(relativePath);
-  if (isEncryptedFilePath(normalized)) {
-    const capabilities = await loadSystemCapabilities();
-    if (!capabilities.global.secrets.enabled) {
-      throw new Error(
-        ENCRYPTED_FILE_REASON_MESSAGES[
-          capabilities.global.secrets.reasonCode || "missing_secrets_config"
-        ] ?? "Encrypted file is currently unavailable.",
-      );
-    }
-  }
-  const write = await updateRepoFile(
+  const write = await (createOnly ? createRepoFile : updateRepoFile)(
     repoPathForServicePath(serviceDir, normalized),
     content,
     baseRevision,

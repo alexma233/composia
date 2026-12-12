@@ -2050,7 +2050,11 @@ type VolumeInfo struct {
 	// containers_count is the number of attached containers.
 	ContainersCount uint32 `protobuf:"varint,8,opt,name=containers_count,json=containersCount,proto3" json:"containers_count,omitempty"`
 	// in_use reports whether any container currently uses the volume.
-	InUse         bool `protobuf:"varint,9,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
+	InUse bool `protobuf:"varint,9,opt,name=in_use,json=inUse,proto3" json:"in_use,omitempty"`
+	// size_known reports whether Docker returned a nonnegative size for this volume.
+	SizeKnown bool `protobuf:"varint,10,opt,name=size_known,json=sizeKnown,proto3" json:"size_known,omitempty"`
+	// usage_known reports whether Docker returned the container list used to count mounts.
+	UsageKnown    bool `protobuf:"varint,11,opt,name=usage_known,json=usageKnown,proto3" json:"usage_known,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2144,6 +2148,20 @@ func (x *VolumeInfo) GetContainersCount() uint32 {
 func (x *VolumeInfo) GetInUse() bool {
 	if x != nil {
 		return x.InUse
+	}
+	return false
+}
+
+func (x *VolumeInfo) GetSizeKnown() bool {
+	if x != nil {
+		return x.SizeKnown
+	}
+	return false
+}
+
+func (x *VolumeInfo) GetUsageKnown() bool {
+	if x != nil {
+		return x.UsageKnown
 	}
 	return false
 }
@@ -2827,7 +2845,7 @@ const file_proto_composia_controller_v1_node_proto_rawDesc = "" +
 	"\x06search\x18\x04 \x01(\tR\x06search\x12\x17\n" +
 	"\asort_by\x18\x05 \x01(\tR\x06sortBy\x12\x1b\n" +
 	"\tsort_desc\x18\x06 \x01(\bR\bsortDesc\x12#\n" +
-	"\rinclude_sizes\x18\a \x01(\bR\fincludeSizes\"\xec\x02\n" +
+	"\rinclude_sizes\x18\a \x01(\bR\fincludeSizes\"\xac\x03\n" +
 	"\n" +
 	"VolumeInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
@@ -2841,7 +2859,12 @@ const file_proto_composia_controller_v1_node_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\a \x01(\x03R\tsizeBytes\x12)\n" +
 	"\x10containers_count\x18\b \x01(\rR\x0fcontainersCount\x12\x15\n" +
-	"\x06in_use\x18\t \x01(\bR\x05inUse\x1a9\n" +
+	"\x06in_use\x18\t \x01(\bR\x05inUse\x12\x1d\n" +
+	"\n" +
+	"size_known\x18\n" +
+	" \x01(\bR\tsizeKnown\x12\x1f\n" +
+	"\vusage_known\x18\v \x01(\bR\n" +
+	"usageKnown\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"x\n" +

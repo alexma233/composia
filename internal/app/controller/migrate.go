@@ -353,7 +353,7 @@ func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.C
 	if err := repoSrv.ensureCleanWorktree(); err != nil {
 		return err
 	}
-	_, err = repoSrv.updateRepoFileTransaction(ctx, relativeMetaPath, updatedContent, fmt.Sprintf("migrate %s from %s to %s", service.Name, sourceNodeID, targetNodeID), store.RepoSyncState{})
+	_, err = repoSrv.writeRepoFileTransaction(ctx, relativeMetaPath, updatedContent, fmt.Sprintf("migrate %s from %s to %s", service.Name, sourceNodeID, targetNodeID), store.RepoSyncState{}, false)
 	return err
 }
 

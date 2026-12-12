@@ -3,11 +3,6 @@
   import { onMount } from "svelte";
   import type { PageData } from "./$types";
 
-  import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
-  } from "$lib/components/ui/alert";
   import { Badge } from "$lib/components/ui/badge";
   import {
     Card,
@@ -27,25 +22,8 @@
 
   let { data }: Props = $props();
 
-  let runningServiceCount = $derived(
-    data.dashboard?.system.runningServiceCount ?? 0,
-  );
-  let totalServiceCount = $derived(data.dashboard?.system.serviceCount ?? 0);
-  let onlineNodeCount = $derived(data.dashboard?.system.onlineNodeCount ?? 0);
-  let configuredNodeCount = $derived(
-    data.dashboard?.system.configuredNodeCount ?? 0,
-  );
-
-  let recentTasks = $derived((data.dashboard?.tasks ?? []).slice(0, 6));
-  let recentBackups = $derived((data.dashboard?.backups ?? []).slice(0, 6));
-
-  function totalTaskCount() {
-    return "totalTaskCount" in data ? data.totalTaskCount : 0;
-  }
-
-  function totalBackupCount() {
-    return "totalBackupCount" in data ? data.totalBackupCount : 0;
-  }
+  let recentTasks = $derived(data.tasks?.items ?? []);
+  let recentBackups = $derived(data.backups?.items ?? []);
 
   onMount(() =>
     startPolling(() => invalidate("app:dashboard"), {
@@ -70,13 +48,6 @@
       </div>
     </div>
 
-    {#if data.error}
-      <Alert variant="destructive">
-        <AlertTitle>{$messages.error.loadFailed}</AlertTitle>
-        <AlertDescription>{data.error}</AlertDescription>
-      </Alert>
-    {/if}
-
     <div class="grid gap-4 sm:grid-cols-2">
       <a href="/services" class="no-underline">
         <Card class="transition-colors hover:bg-accent/50">
@@ -87,9 +58,11 @@
           </CardHeader>
           <CardContent>
             <div class="text-3xl font-bold tabular-nums">
-              {$messages.dashboard.serviceStatRunning
-                .replace("{running}", String(runningServiceCount))
-                .replace("{total}", String(totalServiceCount))}
+              {data.system
+                ? $messages.dashboard.serviceStatRunning
+                    .replace("{running}", String(data.system.runningServiceCount ?? 0))
+                    .replace("{total}", String(data.system.serviceCount ?? 0))
+                : $messages.common.unknown}
             </div>
           </CardContent>
         </Card>
@@ -104,9 +77,11 @@
           </CardHeader>
           <CardContent>
             <div class="text-3xl font-bold tabular-nums">
-              {$messages.dashboard.nodeStatOnline
-                .replace("{online}", String(onlineNodeCount))
-                .replace("{total}", String(configuredNodeCount))}
+              {data.system
+                ? $messages.dashboard.nodeStatOnline
+                    .replace("{online}", String(data.system.onlineNodeCount ?? 0))
+                    .replace("{total}", String(data.system.configuredNodeCount ?? 0))
+                : $messages.common.unknown}
             </div>
           </CardContent>
         </Card>
@@ -123,7 +98,7 @@
                 href="/tasks">{$messages.dashboard.tasks}</a
               >
             </CardTitle>
-            <Badge variant="outline">{totalTaskCount()}</Badge>
+            <Badge variant="outline">{data.tasks?.totalCount ?? $messages.common.unknown}</Badge>
           </div>
         </CardHeader>
         <CardContent>
@@ -132,8 +107,8 @@
               {#each recentTasks as task (task.taskId)}
                 <TaskCard {task} showService />
               {/each}
-            {:else if !data.error}
-              <div class="empty-state">{$messages.tasks.noTasks}</div>
+            {:else}
+              <div class="empty-state">{data.tasks ? $messages.tasks.noTasks : $messages.error.loadFailed}</div>
             {/if}
           </div>
         </CardContent>
@@ -148,7 +123,7 @@
                 href="/backups">{$messages.nav.backups}</a
               >
             </CardTitle>
-            <Badge variant="outline">{totalBackupCount()}</Badge>
+            <Badge variant="outline">{data.backups?.totalCount ?? $messages.common.unknown}</Badge>
           </div>
         </CardHeader>
         <CardContent>
@@ -157,8 +132,8 @@
               {#each recentBackups as backup (backup.backupId)}
                 <BackupCard {backup} />
               {/each}
-            {:else if !data.error}
-              <div class="empty-state">{$messages.backups.noBackups}</div>
+            {:else}
+              <div class="empty-state">{data.backups ? $messages.backups.noBackups : $messages.error.loadFailed}</div>
             {/if}
           </div>
         </CardContent>

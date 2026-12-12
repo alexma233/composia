@@ -4,6 +4,6 @@ import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ fetch, url }) => {
   const next = afterLoginPath(url);
-  if (await loadSession(fetch)) redirect(303, next);
+  if (await loadSession(fetch).catch(() => null)) redirect(303, next);
   return { next };
 };

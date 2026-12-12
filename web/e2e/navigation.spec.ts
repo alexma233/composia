@@ -130,7 +130,7 @@ test("interactive controls hydrate without nested targets", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "docker system prune -a --volumes — Choose prune command",
+      name: "docker system prune — Choose prune command",
     }),
   ).toBeVisible();
   await expect(

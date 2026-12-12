@@ -13,24 +13,27 @@ export const load: PageLoad = async ({ depends, params, parent }) => {
   try {
     const [node, tasksResult, dockerStats] = await Promise.all([
       loadNodeDetail(params.id),
-      loadTasks(1, 20, { nodeId: [params.id] }),
-      loadNodeDockerStats(params.id),
+      loadTasks(1, 20, { nodeId: [params.id] }).catch(() => null),
+      loadNodeDockerStats(params.id).catch(() => null),
     ]);
 
     return {
       ready: true,
-      error: null,
+      nodeId: params.id,
+      error: false,
       node,
-      tasks: tasksResult.items,
+      tasks: tasksResult?.items ?? [],
+      tasksUnavailable: tasksResult === null,
       dockerStats,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to load node detail.",
+      nodeId: params.id,
+      error: true,
       node: null,
       tasks: [],
+      tasksUnavailable: true,
       dockerStats: null,
     };
   }

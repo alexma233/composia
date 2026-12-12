@@ -9,35 +9,29 @@ import (
 )
 
 func TestRunDockerPruneBuildsTargetCommand(t *testing.T) {
-	args, isAll, err := dockerPruneArgs("images_all")
-	if err != nil {
-		t.Fatalf("dockerPruneArgs returned error: %v", err)
-	}
-	if isAll {
-		t.Fatalf("images_all must not expand to all")
-	}
-	if got := strings.Join(args, " "); got != "image prune -a -f" {
-		t.Fatalf("docker args = %q", got)
+	t.Parallel()
+
+	for target, want := range map[string]string{
+		"images_all":         "image prune -a -f",
+		"system":             "system prune -f",
+		"system_all":         "system prune -a -f",
+		"system_all_volumes": "system prune -a --volumes -f",
+	} {
+		args, isAll, err := dockerPruneArgs(target)
+		if got := strings.Join(args, " "); err != nil || isAll || got != want {
+			t.Errorf("dockerPruneArgs(%q) = %q, %t, %v; want %q, false, nil", target, got, isAll, err, want)
+		}
 	}
 }
 
 func TestRunDockerPruneAllRunsEachTarget(t *testing.T) {
-	args, isAll, err := dockerPruneArgs("all")
-	if err != nil {
-		t.Fatalf("dockerPruneArgs all returned error: %v", err)
+	log := installFakeDocker(t)
+	if err := runDockerPrune(context.Background(), "all", func(string) error { return nil }); err != nil {
+		t.Fatal(err)
 	}
-	if !isAll || args != nil {
-		t.Fatalf("all = args %v isAll %t, want nil true", args, isAll)
-	}
-
-	for _, target := range []string{"containers", "networks", "images", "volumes", "builder"} {
-		args, isAll, err := dockerPruneArgs(target)
-		if err != nil {
-			t.Fatalf("dockerPruneArgs %q: %v", target, err)
-		}
-		if isAll || len(args) == 0 {
-			t.Fatalf("dockerPruneArgs %q = args %v isAll %t", target, args, isAll)
-		}
+	want := "container prune -f\nnetwork prune -f\nimage prune -f\nvolume prune -f\nbuilder prune -f\n"
+	if got := readAgentTestFile(t, log); got != want {
+		t.Fatalf("legacy prune commands = %q, want %q", got, want)
 	}
 }
 

@@ -31,7 +31,7 @@
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage } from '$lib/capabilities';
+  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -72,7 +72,7 @@
   let removeTarget = $state<DockerContainerSummary | null>(null);
 
   let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error ?? null);
+  let loadError = $derived(data.error);
   let containers = $derived((data.containers ?? []) as DockerContainerSummary[]);
   let totalPages = $derived(
     data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
@@ -161,12 +161,12 @@
       const response = await submitContainerAction(data.nodeId, containerId, action);
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.docker.containers.actionFailed.replace('{action}', label)));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.containers.actionFailed.replace('{action}', label)));
       }
       toast.success($messages.docker.containers.actionQueued.replace('{action}', label).replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
       await refreshContainers();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.docker.containers.actionFailed.replace('{action}', label));
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.actionFailed.replace('{action}', label));
     } finally {
       actionBusyId = '';
     }
@@ -195,14 +195,14 @@
       const response = await removeContainer(data.nodeId, container.id, { force, removeVolumes });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(actionErrorMessage(payload, $messages, $messages.docker.containers.removeFailed));
+        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.containers.removeFailed));
       }
       toast.success(
         $messages.docker.containers.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'),
       );
       await refreshContainers();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : $messages.docker.containers.removeFailed);
+      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.removeFailed);
     } finally {
       removeBusyId = '';
       removeTarget = null;
@@ -449,7 +449,10 @@
       <DialogContent class="max-w-md">
         <DialogHeader>
           <DialogTitle>{$messages.docker.containers.removeDialogTitle}</DialogTitle>
-          <DialogDescription>{removeDescription}</DialogDescription>
+          <DialogDescription>
+            {removeDescription}
+            <span class="mt-2 block text-destructive">{removeVolumesDescription}</span>
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" onclick={() => (removeDialogOpen = false)}>

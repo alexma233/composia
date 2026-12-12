@@ -1553,6 +1553,61 @@ func TestPlanRequestedServiceImageUpdatesRejectsEmptyAllDetected(t *testing.T) {
 	}
 }
 
+func TestPlanRequestedServiceImageUpdatesRejectsNonOKCandidates(t *testing.T) {
+	t.Parallel()
+
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := context.Background()
+	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
+		t.Fatalf("sync configured nodes: %v", err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
+		t.Fatalf("sync declared services: %v", err)
+	}
+	service := repo.Service{
+		Name: "app", TargetNodes: []string{"main"},
+		Meta: repo.ServiceMeta{Update: &repo.UpdateConfig{Images: map[string]repo.ImageUpdateConfig{
+			"api": {Discovery: repo.ImageUpdateDiscovery{Sources: []repo.ImageUpdateDiscoverySource{{Type: "auto"}}}},
+			"web": {Discovery: repo.ImageUpdateDiscovery{Sources: []repo.ImageUpdateDiscoverySource{{Type: "digest"}}}},
+		}}},
+	}
+	if err := db.UpsertServiceImageUpdateChecks(ctx, []store.ServiceImageUpdateCheck{
+		{ServiceName: "app", NodeID: "main", ImageName: "api", ImageRef: "example/api", CandidateTag: "2.0", UpdateAvailable: true, CheckStatus: store.ImageCheckStatusError},
+		{ServiceName: "app", NodeID: "main", ImageName: "web", ImageRef: "example/web", CandidateDigest: "sha256:stale", UpdateAvailable: true, CheckStatus: store.ImageCheckStatusUnknown},
+	}); err != nil {
+		t.Fatalf("upsert image update checks: %v", err)
+	}
+	server := &serviceCommandServer{db: db}
+	if planned, err := server.planRequestedServiceImageUpdates(ctx, service, service.TargetNodes, nil, true); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("plan all detected candidates: got %+v, %v; want failed precondition", planned, err)
+	}
+	if planned, err := server.planRequestedServiceImageUpdates(ctx, service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("plan explicitly detected candidate: got %+v, %v; want failed precondition", planned, err)
+	}
+}
+
+func TestPlanRequestedServiceImageUpdatesValidatesManualDockerTag(t *testing.T) {
+	t.Parallel()
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	server := &serviceCommandServer{db: db}
+	service := repo.Service{
+		Name: "app", TargetNodes: []string{"main"},
+		Meta: repo.ServiceMeta{Update: &repo.UpdateConfig{Images: map[string]repo.ImageUpdateConfig{"api": {}}}},
+	}
+	for _, tag := range []string{"has space", "sha:tag", ".bad", strings.Repeat("x", 129)} {
+		_, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: tag}}, false)
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("plan manual tag %q: %v", tag, err)
+		}
+	}
+	planned, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "release-2.0_rc1"}}, false)
+	if err != nil || len(planned) != 1 || planned[0].Tag != "release-2.0_rc1" {
+		t.Fatalf("plan valid manual tag: %+v, %v", planned, err)
+	}
+}
+
 func TestRunServiceUpdateRejectsAllDetectedForTargetSubset(t *testing.T) {
 	t.Parallel()
 	server := &serviceCommandServer{}

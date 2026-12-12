@@ -14,6 +14,7 @@
   import { cn } from "$lib/utils";
   import { Menu } from "@lucide/svelte";
   import { toast } from "svelte-sonner";
+  import { setLogoutContext } from "$lib/logout";
   import { signOut } from "$lib/api/session";
 
   type NavKey = keyof Dictionary["nav"];
@@ -81,12 +82,35 @@
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   }
 
-  async function logout() {
+  let logoutPending = $state(false);
+  let logoutGuard: (() => boolean) | undefined;
+  let leavingAfterLogout = false;
+  setLogoutContext({
+    confirm: finishLogout,
+    isLeaving: () => leavingAfterLogout,
+    registerGuard(guard) {
+      logoutGuard = guard;
+      return () => { if (logoutGuard === guard) logoutGuard = undefined; };
+    },
+  });
+
+  function logout() {
+    mobileNavOpen = false;
+    if (!logoutPending && !logoutGuard?.()) void finishLogout();
+  }
+
+  async function finishLogout() {
+    if (logoutPending) return;
+    logoutPending = true;
     try {
       await signOut();
+      leavingAfterLogout = true;
       await goto("/login", { invalidateAll: true, replaceState: true });
     } catch {
-      toast.error($messages.error.loadFailed);
+      toast.error($messages.error.logoutFailed);
+    } finally {
+      leavingAfterLogout = false;
+      logoutPending = false;
     }
   }
 </script>
@@ -146,7 +170,7 @@
 
         <div class="ml-auto hidden min-w-0 items-center gap-3 lg:flex">
           <span class="truncate text-sm text-muted-foreground" title={data.user.name}>{data.user.name}</span>
-          <button type="button" onclick={logout} class="nav-pill nav-pill-inactive">
+          <button type="button" onclick={logout} disabled={logoutPending} class="nav-pill nav-pill-inactive">
             {$messages.nav.logout}
           </button>
         </div>
@@ -195,7 +219,7 @@
               <span class="truncate text-sm text-muted-foreground">{data.user.name}</span>
               <button
                 type="button"
-                onclick={logout}
+                onclick={logout} disabled={logoutPending}
                 class="nav-pill nav-pill-inactive h-10 w-full justify-start px-4 text-sm"
               >
                 {$messages.nav.logout}

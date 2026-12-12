@@ -21,5 +21,5 @@
 {#await data.content}
   <ListPageSkeleton title={$messages.services.title} label={$messages.common.loadingWithDots} columns={5} />
 {:then content}
-  <ServicesContent data={content} />
+  <ServicesContent data={content} repoHeadRead={data.repoHead} />
 {/await}

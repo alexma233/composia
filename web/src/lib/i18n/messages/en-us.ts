@@ -29,6 +29,11 @@ export const enUS = {
       submit: "Sign in",
       invalidCredentials: "Could not sign in. Check your Web API key.",
       secureConnectionRequired: "Use HTTPS or open Composia on localhost.",
+      signInForbidden:
+        "Sign-in is not permitted. Check your access with the controller administrator.",
+      signInUnavailable: "Sign-in is temporarily unavailable. Try again.",
+      navigationFailed:
+        "Signed in, but the destination could not be opened. Reload this page to continue.",
     },
   },
   preferences: {
@@ -114,6 +119,7 @@ export const enUS = {
     to: "to",
     on: "on",
     na: "N/A",
+    unavailable: "Unavailable",
     skipToContent: "Skip to main content",
     goToNextPage: "Go to next page",
     goToPreviousPage: "Go to previous page",
@@ -137,6 +143,8 @@ export const enUS = {
       missingDnsIntegration: "DNS integration is not configured.",
       missingSecretsConfig: "Secrets configuration is incomplete.",
       missingCaddyInfra: "Caddy infrastructure service is not declared.",
+      missingCloudflareTunnelIntegration: "Cloudflare Tunnel integration is not configured.",
+      serviceNotCloudflareTunnelManaged: "This service is not managed by Cloudflare Tunnel.",
       missingServiceMeta:
         "Add `composia-meta.yaml` before running this action.",
       serviceNotDeclared: "This service is not declared yet.",
@@ -171,8 +179,11 @@ export const enUS = {
   },
   error: {
     loadFailed: "Load failed",
+    sessionUnavailable: "Cannot reach the controller. Check your connection and try again.",
+    filterOptionsUnavailable: "Some filter options could not be loaded. Your filters are unchanged.",
     parseFailed: "Parse failed",
     controllerError: "Controller error",
+    logoutFailed: "Could not log out. Try again.",
     syncFailed: "Sync failed",
     createFailed: "Create failed",
     saveFailed: "Save failed",
@@ -182,8 +193,27 @@ export const enUS = {
     logStreamFailed: "Log stream failed",
     lastSyncError: "Last sync error",
   },
+  editorDiagnostics: {
+    envSyntax: "Use KEY=VALUE or KEY:VALUE.",
+    envEmptyName: "Environment variable name cannot be empty.",
+    envDuplicate: "Duplicate environment variable `{name}`.",
+    envUnclosedQuote: "Quoted value is missing a closing quote.",
+    envInlineComment: "Add a space before # or quote the value.",
+    composeMissingVariable: "Compose variable `{name}` is not defined in any open .env file in this directory.",
+    yamlSyntax: "Invalid YAML syntax.",
+    missingProperty: "Missing required property `{name}`.",
+    unknownProperty: "Unknown property `{name}`.",
+    allowedValues: "Must be one of {values}.",
+    notEmpty: "Must not be empty.",
+    minItems: "Must contain at least {count} item(s).",
+    uniqueItems: "Must not contain duplicate items.",
+    oneShape: "Must match exactly one allowed shape.",
+    expectedType: "Expected type `{type}`.",
+    invalidValue: "Invalid value.",
+  },
   apiError: {
     authenticationRequired: "Authentication required.",
+    restartConfigOnlyService: "Config-only services cannot be restarted.",
     unsupportedServiceAction: "Unsupported service action.",
     invalidConfirmationDecision: "Decision must be approve or reject.",
     serviceNotDeclared: "Service is not declared.",
@@ -198,6 +228,26 @@ export const enUS = {
     deletePathFailed: "Failed to delete path.",
     saveFileFailed: "Failed to save file.",
     createDirectoryFailed: "Failed to create directory.",
+    editInvalid:
+      "The input is invalid. Check the path or configuration syntax and allowed fields.",
+    editStaleRevision:
+      "The base revision is out of date. Load the latest revision and reconcile your changes before retrying.",
+    editPathExists: "That path already exists. Choose a different name.",
+    editEncryptedConflict:
+      "A plain or encrypted counterpart already exists. Use its existing path or choose a different name.",
+    editBlocked:
+      "The controller is not allowing this change. Check the current state and permissions before retrying.",
+    editMissingSecrets:
+      "Configure controller secrets before writing an encrypted file.",
+    editRetry:
+      "The operation could not be confirmed. Check the controller connection and try again.",
+    editUpgradeRequired:
+      "This controller version does not support safe creation. Upgrade the controller and try again.",
+    loadLatestRevision: "Load latest revision",
+    latestRevision: "Latest revision",
+    reviewLatestRevision:
+      "Review the latest contents below and reconcile your draft before saving again.",
+    useLatestRevision: "Use latest as base",
   },
   dashboard: {
     title: "Dashboard",
@@ -236,9 +286,11 @@ export const enUS = {
       nodeOffline:
         "Node is offline. Caddy sync, Caddy reload, and prune operations require an online node.",
       rebuildCaddy: "Rebuild Caddy files",
+      actionQueued: "Action queued.",
+      actionFailed: "Could not queue the node action.",
       reloadCaddy: "Reload Caddy",
       prune: {
-        all: "docker system prune",
+        system: "docker system prune",
         containers: "docker container prune",
         images: "docker image prune",
         imagesAll: "docker image prune -a",
@@ -249,10 +301,11 @@ export const enUS = {
         menuLabel: "Choose prune command",
         dialogTitle: "Run Docker prune?",
         confirmAction: "Run prune",
+        imagesAllWarning: "On {nodeId}, docker image prune -a -f removes all images unused by containers, not just dangling images.",
         containersWarning:
           "Run `docker container prune -f` on node {nodeId}? This removes all stopped containers.",
         volumesWarning:
-          "Run `docker volume prune -f` on node {nodeId}? This deletes all unused local volumes and may remove stored data you still need.",
+          "Run `docker volume prune -f` on node {nodeId}? This can delete unused local volumes and permanently remove stored data.",
         systemWarning:
           "Run `docker system prune -f` on node {nodeId}? This removes stopped containers, unused networks, dangling images, and build cache.",
         systemAllWarning:
@@ -305,6 +358,7 @@ export const enUS = {
     files: {
       title: "Files",
       editor: "Editor",
+      editorLoadFailed: "The editor could not be loaded.",
       splitView: "Split view",
       singleView: "Single view",
       openInSplit: "Open in right pane",
@@ -321,6 +375,10 @@ export const enUS = {
       newFilePathPlaceholder: "config/new-file.yaml",
       newFolderPathPlaceholder: "config/snippets",
       newFilePlaceholder: "new/path.yaml",
+      committedFilesRefreshFailed: "Changes were committed, but the open files could not be refreshed.",
+      committedRefreshFailed:
+        "Changes were committed, but the file tree could not be refreshed.",
+      missingAtLatestRevision: "This file is missing from the latest revision.",
       newServiceFolderPlaceholder: "new-service-folder",
       encryptedFile: "Encrypted file",
       encryptedUnavailableTitle: "Encrypted file is unavailable",
@@ -385,6 +443,7 @@ export const enUS = {
       "Are you sure you want to delete this file? This action cannot be undone.",
     deleteFolderConfirm:
       "Are you sure you want to delete this folder? This action cannot be undone.",
+    createNeedsRevision: "Repository revision unavailable. Service creation is disabled.",
     fileSaved: "Saved {path}",
     fileCreated: "Created {path}",
     folderCreated: "Created folder {path}",
@@ -414,9 +473,13 @@ export const enUS = {
       noChecks: "No image update checks yet.",
       loadFailed: "Failed to load image update checks.",
       checkNow: "Check now",
+      repoCommitted: "Image update committed at {revision}.",
+      checkFailed: "Check failed",
       applyAllDetected: "Apply all detected",
       applyDetected: "Apply detected",
       imageTagPlaceholder: "name=tag",
+      invalidImageTag:
+        "Enter one image name and a valid Docker tag as name=tag, or leave this blank.",
       noDetectedAvailable: "No detected updates available.",
     },
   },
@@ -519,6 +582,8 @@ export const enUS = {
     taskLogs: "Task logs",
     accessibleLogLabel: "Screen reader task log",
     retryLogStream: "Retry stream",
+    detailNotFound: "Task not found.",
+    detailRetrying: "Task status is temporarily unavailable. Retrying…",
     runAgain: "Run Again",
     running: "Running...",
     approve: "Approve",
@@ -568,6 +633,7 @@ export const enUS = {
     noBackupsForFilter: "No backups match the selected filter",
     backupId: "Backup ID",
     artifactRef: "Artifact Ref",
+    noSourceTask: "No source task is available.",
     sourceTask: "Source task",
     restore: "Restore",
     restoring: "Restoring...",
@@ -576,6 +642,8 @@ export const enUS = {
     detailsTitle: "Backup Details",
     sourceNode: "Source node",
     targetNode: "Target node",
+    restoreNodesUnavailable:
+      "Restore targets could not be loaded. Reload the page to try again.",
     selectTargetNode: "Select target node",
     restoreConfirmTitle: "Confirm restore",
     restoreWarning:
@@ -629,6 +697,15 @@ export const enUS = {
       syncing: "Syncing...",
       noRepoState: "No repo state loaded.",
       syncedSuccessfully: "Repo synced successfully",
+      pendingSync: "Repository sync is still pending.",
+      statuses: {
+        local_only: "Local only",
+        pending_sync: "Pending sync",
+        synced: "Synced",
+        pull_failed: "Pull failed",
+        push_failed: "Push failed",
+      },
+      syncStatusNotice: "Repository sync status: {status}",
       head: "HEAD",
       commitHistory: "Commit history",
       pageSize: "Commits per page",
@@ -755,6 +832,9 @@ export const enUS = {
       failedToLoadDetails: "Failed to load container details",
       inspectFailed: "Failed to inspect container.",
       actionFailed: "Failed to {action} container.",
+      actionTaskFailed: "Container action failed.",
+      actionTaskCancelled: "Container action was cancelled.",
+      viewActionTask: "View task",
       actionQueued: "{action} queued: {taskId}",
       health: "Health",
       start: "Start",

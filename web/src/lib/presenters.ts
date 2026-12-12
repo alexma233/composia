@@ -12,6 +12,13 @@ export function formatTimestamp(value: string, locale = currentLocale()) {
     : value;
 }
 
+export function repoSyncStatusLabel(status: string | undefined, messages: Dictionary) {
+  const labels = messages.settings.repoSync.statuses;
+  return Object.hasOwn(labels, status ?? "")
+    ? labels[status as keyof typeof labels]
+    : messages.common.unknown;
+}
+
 export function taskStatusTone(status: string): BadgeVariant {
   switch (status) {
     case "running":

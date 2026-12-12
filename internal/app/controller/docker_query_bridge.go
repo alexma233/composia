@@ -638,7 +638,7 @@ func controllerNetworkInfos(values []*agentv1.NetworkInfo) []*controllerv1.Netwo
 func controllerVolumeInfos(values []*agentv1.VolumeInfo) []*controllerv1.VolumeInfo {
 	infos := make([]*controllerv1.VolumeInfo, 0, len(values))
 	for _, value := range values {
-		infos = append(infos, &controllerv1.VolumeInfo{Name: value.GetName(), Driver: value.GetDriver(), Mountpoint: value.GetMountpoint(), Scope: value.GetScope(), Created: value.GetCreated(), Labels: value.GetLabels(), SizeBytes: value.GetSizeBytes(), ContainersCount: value.GetContainersCount(), InUse: value.GetInUse()})
+		infos = append(infos, &controllerv1.VolumeInfo{Name: value.GetName(), Driver: value.GetDriver(), Mountpoint: value.GetMountpoint(), Scope: value.GetScope(), Created: value.GetCreated(), Labels: value.GetLabels(), SizeBytes: value.GetSizeBytes(), ContainersCount: value.GetContainersCount(), InUse: value.GetInUse(), SizeKnown: value.GetSizeKnown(), UsageKnown: value.GetUsageKnown()})
 	}
 	return infos
 }

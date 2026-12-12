@@ -1550,6 +1550,8 @@ VolumeInfo describes one Docker volume for list views.
 | size_bytes | [int64](#int64) |  | size_bytes is the reported volume size in bytes. |
 | containers_count | [uint32](#uint32) |  | containers_count is the number of attached containers. |
 | in_use | [bool](#bool) |  | in_use reports whether any container currently uses the volume. |
+| size_known | [bool](#bool) |  | size_known reports whether Docker returned a nonnegative size for this volume. |
+| usage_known | [bool](#bool) |  | usage_known reports whether Docker returned the container list used to count mounts. |
 
 
 

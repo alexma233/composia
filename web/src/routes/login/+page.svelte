@@ -22,7 +22,7 @@
   let { data }: Props = $props();
   const messages = getMessages();
   let key = $state("");
-  let failed = $state(false);
+  let failure = $state<"invalidCredentials" | "signInForbidden" | "signInUnavailable" | "navigationFailed" | null>(null);
   let pending = $state(false);
   const secureConnection = window.isSecureContext;
 
@@ -30,17 +30,19 @@
     event.preventDefault();
     if (pending || !secureConnection) return;
     pending = true;
-    failed = false;
+    failure = null;
     try {
-      const response = await signIn(key.trim());
-      if (!response.ok) {
-        failed = true;
+      const response = await signIn(key.trim()).catch(() => null);
+      if (!response?.ok) {
+        failure = response?.status === 401
+          ? "invalidCredentials"
+          : response?.status === 403 ? "signInForbidden" : "signInUnavailable";
         return;
       }
       key = "";
       await goto(data.next, { invalidateAll: true, replaceState: true });
     } catch {
-      failed = true;
+      failure = "navigationFailed";
     } finally {
       pending = false;
     }
@@ -73,12 +75,12 @@
           />
         </div>
 
-        {#if !secureConnection || failed}
+        {#if !secureConnection || failure}
           <Alert variant="destructive">
             <AlertTitle>
               {!secureConnection
                 ? $messages.auth.login.secureConnectionRequired
-                : $messages.auth.login.invalidCredentials}
+                : failure && $messages.auth.login[failure]}
             </AlertTitle>
           </Alert>
         {/if}

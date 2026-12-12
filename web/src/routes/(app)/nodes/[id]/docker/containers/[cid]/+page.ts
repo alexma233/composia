@@ -2,27 +2,24 @@ import type { PageLoad } from "./$types";
 
 import { inspectNodeContainer } from "$lib/api/controller";
 
-export const load: PageLoad = async ({ params, url, parent }) => {
+export const load: PageLoad = async ({ params, parent }) => {
   await parent();
 
   try {
     const rawJson = await inspectNodeContainer(params.id, params.cid);
     return {
       ready: true,
-      error: null,
+      error: false,
       nodeId: params.id,
       containerId: params.cid,
-      initialTab: url.searchParams.get("tab") ?? "info",
       rawJson,
     };
-  } catch (error) {
+  } catch {
     return {
       ready: true,
-      error:
-        error instanceof Error ? error.message : "Failed to inspect container",
+      error: true,
       nodeId: params.id,
       containerId: params.cid,
-      initialTab: url.searchParams.get("tab") ?? "info",
       rawJson: null,
     };
   }

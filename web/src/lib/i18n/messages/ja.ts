@@ -25,6 +25,11 @@ export const ja = {
         "サインインできません。Web API キーを確認してください。",
       secureConnectionRequired:
         "HTTPS または localhost で Composia を開いてください。",
+      signInForbidden:
+        "サインインは許可されていません。コントローラーの管理者にアクセス権を確認してください。",
+      signInUnavailable: "現在サインインできません。もう一度お試しください。",
+      navigationFailed:
+        "サインインしましたが、移動先を開けませんでした。このページを再読み込みしてください。",
     },
   },
   preferences: {
@@ -110,6 +115,7 @@ export const ja = {
     to: "から",
     on: "対象ノード",
     na: "N/A",
+    unavailable: "取得不可",
     skipToContent: "メインコンテンツへスキップ",
     goToNextPage: "次のページへ",
     goToPreviousPage: "前のページへ",
@@ -134,6 +140,8 @@ export const ja = {
       missingDnsIntegration: "DNS 統合が設定されていません。",
       missingSecretsConfig: "Secrets 設定が不完全です。",
       missingCaddyInfra: "Caddy インフラサービスが宣言されていません。",
+      missingCloudflareTunnelIntegration: "Cloudflare Tunnel 連携が設定されていません。",
+      serviceNotCloudflareTunnelManaged: "このサービスは Cloudflare Tunnel で管理されていません。",
       missingServiceMeta:
         "この操作を実行する前に `composia-meta.yaml` を追加してください。",
       serviceNotDeclared: "このサービスはまだ宣言されていません。",
@@ -169,8 +177,11 @@ export const ja = {
   },
   error: {
     loadFailed: "読み込みに失敗しました",
+    sessionUnavailable: "コントローラーに接続できません。接続を確認して再試行してください。",
+    filterOptionsUnavailable: "一部のフィルター候補を読み込めませんでした。フィルターは変更されていません。",
     parseFailed: "解析に失敗しました",
     controllerError: "コントローラーエラー",
+    logoutFailed: "ログアウトできませんでした。再試行してください。",
     syncFailed: "同期に失敗しました",
     createFailed: "作成に失敗しました",
     saveFailed: "保存に失敗しました",
@@ -180,8 +191,27 @@ export const ja = {
     logStreamFailed: "ログストリームに失敗しました",
     lastSyncError: "最後の同期エラー",
   },
+  editorDiagnostics: {
+    envSyntax: "KEY=VALUE または KEY:VALUE を使用してください。",
+    envEmptyName: "環境変数名を空にはできません。",
+    envDuplicate: "環境変数 `{name}` が重複しています。",
+    envUnclosedQuote: "閉じる引用符がありません。",
+    envInlineComment: "# の前に空白を入れるか、値を引用符で囲んでください。",
+    composeMissingVariable: "Compose 変数 `{name}` は、このディレクトリで開いている .env ファイルに定義されていません。",
+    yamlSyntax: "YAML 構文が正しくありません。",
+    missingProperty: "必須プロパティ `{name}` がありません。",
+    unknownProperty: "不明なプロパティ `{name}`。",
+    allowedValues: "次のいずれかを指定してください: {values}。",
+    notEmpty: "空にはできません。",
+    minItems: "項目が {count} 個以上必要です。",
+    uniqueItems: "重複した項目は指定できません。",
+    oneShape: "許可された構造のうち 1 つだけに一致する必要があります。",
+    expectedType: "`{type}` 型を指定してください。",
+    invalidValue: "値が無効です。",
+  },
   apiError: {
     authenticationRequired: "認証が必要です。",
+    restartConfigOnlyService: "構成専用サービスは再起動できません。",
     unsupportedServiceAction: "サポートされていないサービス操作です。",
     invalidConfirmationDecision: "承認または拒否のいずれかを選択してください。",
     serviceNotDeclared: "サービスが宣言されていません。",
@@ -196,6 +226,26 @@ export const ja = {
     deletePathFailed: "パスの削除に失敗しました。",
     saveFileFailed: "ファイルの保存に失敗しました。",
     createDirectoryFailed: "ディレクトリの作成に失敗しました。",
+    editInvalid:
+      "入力が無効です。パス、または設定の構文と許可された項目を確認してください。",
+    editStaleRevision:
+      "元のリビジョンが古くなりました。最新リビジョンを読み込み、変更を調整してから再試行してください。",
+    editPathExists: "そのパスは既に存在します。別の名前を選択してください。",
+    editEncryptedConflict:
+      "平文または暗号化された対応ファイルが既にあります。既存のパスを使うか、別の名前を選択してください。",
+    editBlocked:
+      "コントローラーが変更を許可していません。現在の状態と権限を確認してから再試行してください。",
+    editMissingSecrets:
+      "暗号化ファイルを書き込む前に、コントローラーのシークレットを設定してください。",
+    editRetry:
+      "操作を確認できませんでした。コントローラーへの接続を確認して再試行してください。",
+    editUpgradeRequired:
+      "このコントローラーのバージョンは安全な作成に対応していません。更新して再試行してください。",
+    loadLatestRevision: "最新リビジョンを読み込む",
+    latestRevision: "最新リビジョン",
+    reviewLatestRevision:
+      "以下の最新内容を確認し、下書きを調整してから再度保存してください。",
+    useLatestRevision: "最新リビジョンをベースにする",
   },
   dashboard: {
     title: "ダッシュボード",
@@ -235,9 +285,11 @@ export const ja = {
       nodeOffline:
         "ノードがオフラインです。Caddy 同期、Caddy リロード、prune 操作にはオンラインノードが必要です。",
       rebuildCaddy: "Caddy ファイルを再構築",
+      actionQueued: "アクションをキューに追加しました。",
+      actionFailed: "ノードのアクションをキューに追加できませんでした。",
       reloadCaddy: "Caddy をリロード",
       prune: {
-        all: "docker system prune",
+        system: "docker system prune",
         containers: "docker container prune",
         images: "docker image prune",
         imagesAll: "docker image prune -a",
@@ -248,10 +300,11 @@ export const ja = {
         menuLabel: "prune コマンドを選択",
         dialogTitle: "Docker prune を実行しますか？",
         confirmAction: "prune を実行",
+        imagesAllWarning: "{nodeId} で docker image prune -a -f を実行すると、タグのないイメージだけでなく、コンテナが使用していないすべてのイメージが削除されます。",
         containersWarning:
           "ノード {nodeId} で `docker container prune -f` を実行しますか？すべての停止済みコンテナが削除されます。",
         volumesWarning:
-          "ノード {nodeId} で `docker volume prune -f` を実行しますか？すべての未使用ローカルボリュームが削除され、必要なデータが失われる可能性があります。",
+          "ノード {nodeId} で `docker volume prune -f` を実行しますか？未使用のローカルボリュームが削除され、保存データが完全に失われる可能性があります。",
         systemWarning:
           "ノード {nodeId} で `docker system prune -f` を実行しますか？停止済みコンテナ、未使用ネットワーク、dangling イメージ、ビルドキャッシュが削除されます。",
         systemAllWarning:
@@ -305,6 +358,7 @@ export const ja = {
     files: {
       title: "ファイル",
       editor: "エディター",
+      editorLoadFailed: "エディターを読み込めませんでした。",
       splitView: "分割表示",
       singleView: "単一表示",
       openInSplit: "右ペインで開く",
@@ -321,6 +375,10 @@ export const ja = {
       newFilePathPlaceholder: "config/new-file.yaml",
       newFolderPathPlaceholder: "config/snippets",
       newFilePlaceholder: "new/path.yaml",
+      committedFilesRefreshFailed: "変更はコミットされましたが、開いているファイルを更新できませんでした。",
+      committedRefreshFailed:
+        "変更はコミットされましたが、ファイルツリーを更新できませんでした。",
+      missingAtLatestRevision: "最新リビジョンにこのファイルはありません。",
       newServiceFolderPlaceholder: "new-service-folder",
       encryptedFile: "暗号化ファイル",
       encryptedUnavailableTitle: "暗号化ファイルは利用できません",
@@ -385,6 +443,7 @@ export const ja = {
       "このファイルを削除してもよろしいですか？この操作は元に戻せません。",
     deleteFolderConfirm:
       "このフォルダーを削除してもよろしいですか？この操作は元に戻せません。",
+    createNeedsRevision: "リポジトリのリビジョンを取得できないため、サービスを作成できません。",
     fileSaved: "{path} を保存しました",
     fileCreated: "{path} を作成しました",
     folderCreated: "フォルダー {path} を作成しました",
@@ -416,9 +475,13 @@ export const ja = {
       noChecks: "イメージ更新の確認はまだありません。",
       loadFailed: "イメージ更新確認の読み込みに失敗しました。",
       checkNow: "今すぐ確認",
+      repoCommitted: "イメージの更新を {revision} にコミットしました。",
+      checkFailed: "確認に失敗",
       applyAllDetected: "すべての検出された更新を適用",
       applyDetected: "検出された更新を適用",
       imageTagPlaceholder: "name=tag",
+      invalidImageTag:
+        "イメージ名と有効な Docker タグを「名前=タグ」の形式で入力するか、空欄にしてください。",
       noDetectedAvailable: "検出された更新はありません。",
     },
   },
@@ -521,6 +584,8 @@ export const ja = {
     taskLogs: "タスクログ",
     accessibleLogLabel: "スクリーンリーダー用タスクログ",
     retryLogStream: "ログストリームを再試行",
+    detailNotFound: "タスクが見つかりません。",
+    detailRetrying: "タスクの状態を取得できません。再試行しています…",
     runAgain: "再実行",
     running: "実行中...",
     approve: "承認",
@@ -571,6 +636,7 @@ export const ja = {
     noBackupsForFilter: "選択したフィルターに一致するバックアップはありません",
     backupId: "バックアップ ID",
     artifactRef: "アーティファクト参照",
+    noSourceTask: "元のタスクがありません。",
     sourceTask: "ソースタスク",
     restore: "復元",
     restoring: "復元中...",
@@ -579,6 +645,8 @@ export const ja = {
     detailsTitle: "バックアップ詳細",
     sourceNode: "ソースノード",
     targetNode: "ターゲットノード",
+    restoreNodesUnavailable:
+      "復元先を読み込めませんでした。ページを再読み込みしてください。",
     selectTargetNode: "ターゲットノードを選択",
     restoreConfirmTitle: "復元を確認",
     restoreWarning:
@@ -635,6 +703,15 @@ export const ja = {
       syncing: "同期中...",
       noRepoState: "リポジトリ状態が読み込まれていません。",
       syncedSuccessfully: "リポジトリの同期に成功しました",
+      pendingSync: "リポジトリの同期はまだ保留中です。",
+      statuses: {
+        local_only: "ローカルのみ",
+        pending_sync: "同期待ち",
+        synced: "同期済み",
+        pull_failed: "プル失敗",
+        push_failed: "プッシュ失敗",
+      },
+      syncStatusNotice: "リポジトリの同期状態: {status}",
       head: "HEAD",
       commitHistory: "コミット履歴",
       pageSize: "1ページあたりのコミット数",
@@ -761,6 +838,9 @@ export const ja = {
       failedToLoadDetails: "コンテナ詳細の読み込みに失敗しました",
       inspectFailed: "コンテナの検査に失敗しました。",
       actionFailed: "コンテナの{action}に失敗しました。",
+      actionTaskFailed: "コンテナの操作に失敗しました。",
+      actionTaskCancelled: "コンテナの操作はキャンセルされました。",
+      viewActionTask: "タスクを表示",
       actionQueued: "{action}がキューに追加されました：{taskId}",
       health: "ヘルス",
       start: "起動",
