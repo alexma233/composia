@@ -15,55 +15,70 @@ import (
 	"github.com/google/uuid"
 )
 
-func (server *serviceCommandServer) prepareUpdateWithBackups(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, applySelections func(context.Context) (*repoWriteResult, error)) ([]task.Record, error) {
+type updateRepoEdit func(context.Context, []string) (*repoWriteResult, error)
+
+func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, override *bool, apply updateRepoEdit) ([]task.Record, *repoWriteResult, error) {
+	targets, err := resolveTargetNodeIDs(service, nodeIDs)
+	if err != nil {
+		return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
+	}
+	// A controller default may cover services without backups; an explicit request must never silently skip one.
+	if override == nil && len(repo.EnabledBackupDataNames(service)) == 0 {
+		options.PrepareBackup = false
+	}
+	var backupParams string
+	if options.PrepareBackup {
+		backupParams, err = server.updateBackupParams(service, targets)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	options.PrepareRepoEdit = apply != nil
+	updates, err := server.createServiceTasksWithOptions(ctx, service.Name, targets, task.TypeUpdate, nil, options)
+	if err != nil || (!options.PrepareBackup && apply == nil) {
+		return updates, nil, err
+	}
+	if options.PrepareBackup && server.startUpdatePreparation != nil {
+		pending := append([]task.Record(nil), updates...)
+		server.startUpdatePreparation(func(ctx context.Context) {
+			if _, err := server.runUpdatePreparation(ctx, pending, backupParams, apply); err != nil {
+				log.Printf("persist update preparation result: %v", err)
+			}
+		})
+		return updates, nil, nil
+	}
+	result, err := server.runUpdatePreparation(ctx, updates, backupParams, apply)
+	return updates, result, err
+}
+
+func (server *serviceCommandServer) updateBackupParams(service repo.Service, nodeIDs []string) (string, error) {
 	dataNames, err := resolveUpdateBackupDataNames(service)
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	if len(dataNames) == 0 {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "the update requires a backup but no backup data is enabled")
-	}
-	nodeIDs, err = resolveTargetNodeIDs(service, nodeIDs)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+		return "", rpcError(connect.CodeFailedPrecondition, err)
 	}
 	rustic, err := repo.FindRusticInfraService(server.cfg.RepoDir, server.availableNodeIDs)
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+		return "", rpcError(connect.CodeFailedPrecondition, err)
 	}
 	for _, nodeID := range nodeIDs {
 		if err := validateRusticServiceTargetNode(rustic, nodeID); err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
+			return "", rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
 	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+		return "", rpcError(connect.CodeInternal, err)
 	}
 	backupParams, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, DataNames: dataNames})
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+		return "", rpcError(connect.CodeInternal, err)
 	}
-	options.PrepareUpdate = true
-	options.PrepareRepoEdit = applySelections != nil
-	updates, err := server.createServiceTasksWithOptions(ctx, service.Name, nodeIDs, task.TypeUpdate, nil, options)
-	if err != nil {
-		return nil, err
-	}
-	if server.startUpdatePreparation != nil {
-		pending := append([]task.Record(nil), updates...)
-		server.startUpdatePreparation(func(ctx context.Context) {
-			if _, err := server.runUpdatePreparation(ctx, pending, string(backupParams), applySelections); err != nil {
-				log.Printf("persist update preparation result: %v", err)
-			}
-		})
-		return updates, nil
-	}
-	return server.runUpdatePreparation(ctx, updates, string(backupParams), applySelections)
+	return string(backupParams), nil
 }
 
-func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, applySelections func(context.Context) (*repoWriteResult, error)) ([]task.Record, error) {
-	if err := server.finishUpdatePreparation(ctx, updates, backupParams, applySelections); err != nil {
+func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, apply updateRepoEdit) (*repoWriteResult, error) {
+	result, err := server.finishUpdatePreparation(ctx, updates, backupParams, apply)
+	if err != nil {
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		var persistErr error
@@ -81,12 +96,15 @@ func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, up
 			update.Status, update.FinishedAt, update.ErrorSummary = task.StatusFailed, &finishedAt, err.Error()
 			notifyTaskResult(server.taskResults, update.TaskID)
 		}
-		return updates, persistErr
+		if backupParams == "" && result == nil {
+			return nil, errors.Join(err, persistErr)
+		}
+		return result, persistErr
 	}
-	return updates, nil
+	return result, nil
 }
 
-func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, applySelections func(context.Context) (*repoWriteResult, error)) error {
+func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, updates []task.Record, backupParams string) error {
 	backups := make([]task.Record, 0, len(updates))
 	for _, update := range updates {
 		if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepBackup, false); err != nil {
@@ -116,52 +134,58 @@ func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context,
 			return err
 		}
 	}
-	if backupErr != nil {
-		return backupErr
+	return backupErr
+}
+
+func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, applySelections updateRepoEdit) (*repoWriteResult, error) {
+	if backupParams != "" {
+		if err := server.runUpdateBackups(ctx, updates, backupParams); err != nil {
+			return nil, err
+		}
 	}
+	var result *repoWriteResult
 	revision := updates[0].RepoRevision
 	var resultRevision string
 	if applySelections != nil {
 		for _, update := range updates {
 			if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepPersistRepo, false); err != nil {
-				return err
+				return result, err
 			}
 		}
-		result, err := applySelections(ctx)
-		if err != nil {
-			return err
+		owners := make([]string, len(updates))
+		for i, update := range updates {
+			owners[i] = update.TaskID
 		}
-		if result != nil {
+		var err error
+		result, err = applySelections(ctx, owners)
+		if err != nil {
+			return result, err
+		}
+		if result != nil && result.CommitID != "" {
 			resultRevision = result.CommitID
 			revision = resultRevision
 		} else {
-			revision, err = repo.CurrentRevision(server.cfg.RepoDir)
-			if err != nil {
-				return err
-			}
+			result = nil
 		}
 		for _, update := range updates {
 			if result != nil {
 				if err := appendTaskLogRaw(update.LogPath, fmt.Sprintf("repo update commit=%s sync_status=%s push_error=%q\n", result.CommitID, result.SyncStatus, result.PushError)); err != nil {
-					return err
+					return result, err
 				}
 			}
 			if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepPersistRepo, true); err != nil {
-				return err
+				return result, err
 			}
 		}
 	}
 	if err := server.db.QueuePreparedUpdates(ctx, updates, revision, resultRevision); err != nil {
-		return err
+		return result, err
 	}
 	for i := range updates {
 		updates[i].Status, updates[i].ExecutionState, updates[i].RepoRevision = task.StatusPending, "", revision
 	}
-	if err := server.db.ClearServicePendingDeploy(ctx, updates[0].ServiceName); err != nil {
-		log.Printf("clear pending deploy for %q failed: %v", updates[0].ServiceName, err)
-	}
 	notifyTaskQueue(server.taskQueue)
-	return nil
+	return result, nil
 }
 
 func (server *serviceCommandServer) setUpdatePreparationStep(ctx context.Context, id string, name task.StepName, done bool) error {

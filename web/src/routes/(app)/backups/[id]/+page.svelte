@@ -60,7 +60,7 @@
   let restoring = $state(false);
   let restoreDialogOpen = $state(false);
   let eligibleRestoreNodes = $derived(
-    (data.nodes ?? []).filter((node: NodeSummary) => node.enabled && node.isOnline),
+    (data.nodes ?? []).filter((node: NodeSummary) => node.enabled && node.isOnline && node.actions.rusticMaintenance.enabled),
   );
   let defaultRestoreNodeId = $derived(
     eligibleRestoreNodes.find((node) => node.nodeId === data.backup?.nodeId)

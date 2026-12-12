@@ -48,8 +48,14 @@ services:
     ports:
       - "8080:80"
     volumes:
-      - ./data:/app/data
+      - app-data:/app/data
+
+volumes:
+  app-data:
+    name: my-app-data
 ```
+
+Deploy and Update replace the entire service directory on each agent. Keep persistent data in named Docker volumes or bind mounts outside the agent repository, never under `./data` in the service directory.
 
 ## Features
 

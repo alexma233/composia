@@ -64,11 +64,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### 数据策略

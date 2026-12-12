@@ -77,11 +77,10 @@ type caddyServiceMeta struct {
 }
 
 func loadCaddyInfraMeta(serviceDir string) (caddyInfraMeta, error) {
-	compose, meta, err := loadComposeCommandConfig(serviceDir, "")
+	compose, meta, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		return caddyInfraMeta{}, err
 	}
-	compose.ProjectName = repo.ComposeProjectName(meta.ProjectName, meta.Name)
 	return caddyInfraMeta{
 		ComposeService: meta.CaddyComposeService(),
 		ConfigDir:      meta.CaddyConfigDir(),

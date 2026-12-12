@@ -16,6 +16,8 @@ nodes:
 
 Avec le comportement par défaut, Composia cherche `docker-compose.yaml` dans le même répertoire.
 
+Le déploiement et la mise à jour remplacent tout le répertoire du service sur l’agent, y compris les fichiers non suivis par Git. Conservez les données persistantes dans des volumes Docker nommés ou des répertoires montés hors du dépôt. Pour les sauvegardes et les migrations, utilisez le nom réel du volume, par exemple `my-app-uploads`.
+
 ## Clés de niveau supérieur
 
 | Clé | Type | Requis | Description |
@@ -255,11 +257,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### `data_protect.data[]`

@@ -398,6 +398,10 @@ export const enUS = {
     },
     operations: {
       title: "Operations",
+      unsavedDeploy: "Deploying now uses the saved version. Your edits will stay open.",
+      deployAnyway: "Deploy anyway",
+      saveAllDeploy: "Save all and deploy",
+      setImageTag: "Set image tag",
       deploy: "Deploy (Up)",
       update: "Update (Pull + Up)",
       recreate: {

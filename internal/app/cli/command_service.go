@@ -75,16 +75,12 @@ func (application *app) runServiceCreate(args []string) error {
 	}
 	composePath := serviceRepoPath(folder, "docker-compose.yaml")
 	metaPath := serviceRepoPath(folder, "composia-meta.yaml")
-	composeWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: composePath, Content: "", BaseRevision: baseRevision, CommitMessage: commitMessage})
-	if err != nil {
-		return repoWriteError(err)
-	}
-	metaWrite, err := application.client.repoCommands.UpdateRepoFile(application.ctx, &controllerv1.UpdateRepoFileRequest{Path: metaPath, Content: "", BaseRevision: composeWrite.GetCommitId(), CommitMessage: commitMessage})
+	write, err := application.client.repoCommands.CreateRepoServiceFolder(application.ctx, &controllerv1.CreateRepoServiceFolderRequest{Path: folder, BaseRevision: baseRevision, CommitMessage: commitMessage})
 	if err != nil {
 		return repoWriteError(err)
 	}
 	if application.isJSONOutput() {
-		return application.printMessage(metaWrite)
+		return application.printMessage(write)
 	}
 	if err := application.writeKV([][2]string{
 		{"folder", folder},
@@ -93,7 +89,7 @@ func (application *app) runServiceCreate(args []string) error {
 	}); err != nil {
 		return err
 	}
-	return application.printRepoWriteMessage(metaWrite)
+	return application.printRepoWriteMessage(write)
 }
 
 func (application *app) runServiceEdit(serviceName string, args []string) error {

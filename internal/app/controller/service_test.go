@@ -143,6 +143,9 @@ func TestServiceQueryServiceListServiceWorkspaces(t *testing.T) {
 	if alpha.GetFolder() != "alpha" || !alpha.GetHasMeta() || !alpha.GetIsDeclared() || alpha.GetServiceName() != "alpha" {
 		t.Fatalf("unexpected alpha workspace: %+v", alpha)
 	}
+	if !alpha.GetActions().GetRestart().GetEnabled() || alpha.GetActions().GetImageCheck().GetEnabled() {
+		t.Fatalf("unexpected workspace capabilities: %v", alpha.GetActions())
+	}
 	draft := response.GetWorkspaces()[1]
 	if draft.GetFolder() != "draft" || !draft.GetHasMeta() || draft.GetIsDeclared() || draft.GetRuntimeStatus() != "needs_validation" {
 		t.Fatalf("unexpected draft workspace: %+v", draft)

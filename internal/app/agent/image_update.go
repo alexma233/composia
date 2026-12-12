@@ -41,7 +41,7 @@ func reportServiceImageStatesBestEffort(ctx context.Context, client agentv1conne
 }
 
 func reportServiceImageStates(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, serviceDir string, includeRemote bool, logUploader *taskLogUploader) error {
-	compose, _, err := loadComposeCommandConfig(serviceDir, pulledTask.GetServiceName())
+	compose, _, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		return err
 	}

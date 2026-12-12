@@ -702,7 +702,7 @@ func TestLoadComposeCommandConfigNormalizesFallbackServiceName(t *testing.T) {
 		t.Fatalf("write service meta: %v", err)
 	}
 
-	compose, meta, err := loadComposeCommandConfig(serviceDir, "Renovate")
+	compose, meta, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		t.Fatalf("load compose command config: %v", err)
 	}
@@ -728,7 +728,7 @@ func TestLoadComposeCommandConfigLoadsComposeFiles(t *testing.T) {
 		t.Fatalf("write service meta: %v", err)
 	}
 
-	compose, _, err := loadComposeCommandConfig(serviceDir, "demo")
+	compose, _, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		t.Fatalf("load compose command config: %v", err)
 	}

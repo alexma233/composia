@@ -50,66 +50,62 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		return err
 	}
 	windowStart := schedule.WindowStart(now)
-	serviceServer := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue}
+	items := make([]store.ScheduledItem, 0)
 	for _, service := range services {
-		if err := scheduleServiceImageChecks(ctx, db, serviceServer, service, windowStart); err != nil {
-			log.Printf("scheduler image check scan failed for service=%s: %v", service.Name, err)
+		if !service.Enabled {
+			continue
 		}
-		if err := scheduleServiceBackups(ctx, db, serviceServer, service, windowStart); err != nil {
-			log.Printf("scheduler backup scan failed for service=%s: %v", service.Name, err)
+		add := func(kind task.Type, node, name, spec string) {
+			if spec == "" {
+				return
+			}
+			parsed, err := schedule.Parse(spec)
+			if err != nil {
+				log.Printf("invalid %s schedule for %s/%s: %v", kind, service.Name, name, err)
+				return
+			}
+			items = append(items, store.ScheduledItem{
+				ScheduleTarget: store.ScheduleTarget{Service: service.Name, Node: node, Type: kind},
+				Name:           name, Due: schedule.DueNow(parsed, windowStart),
+			})
+		}
+		if service.Meta.Backup != nil {
+			for _, item := range service.Meta.Backup.Data {
+				if item.Enabled != nil && !*item.Enabled {
+					continue
+				}
+				for _, node := range service.TargetNodes {
+					add(task.TypeBackup, node, item.Name, effectiveBackupSchedule(cfg, item.Schedule))
+				}
+			}
+		}
+		if canCheckServiceImages(service) {
+			// Image discovery and auto-apply require a single batch across all target nodes.
+			for name, image := range service.Meta.Update.Images {
+				add(task.TypeImageCheck, "", name, effectiveImageCheckSchedule(cfg, service.Meta.Update.CheckSchedule, image.CheckSchedule))
+			}
+		}
+	}
+	batches, err := db.PendingSchedules(ctx, items, windowStart)
+	if err != nil {
+		return err
+	}
+	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue}
+	for _, batch := range batches {
+		options := serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &windowStart}
+		var nodes, data []string
+		if batch.Type == task.TypeImageCheck {
+			options.ImageNames = batch.Names
+			options.SemverAllow = effectiveControllerSemverAllow(cfg)
+		} else {
+			nodes, data = []string{batch.Node}, batch.Names
+		}
+		if _, err := server.createServiceTasksWithOptions(ctx, batch.Service, nodes, batch.Type, data, options); err != nil {
+			log.Printf("scheduler deferred %s for %s: %v", batch.Type, batch.Service, err)
 		}
 	}
 	if err := scheduleRusticMaintenance(ctx, db, cfg, availableNodeIDs, taskQueue, windowStart); err != nil {
 		log.Printf("scheduler rustic maintenance scan failed: %v", err)
-	}
-	return nil
-}
-
-func scheduleServiceImageChecks(ctx context.Context, db *store.DB, serviceServer *serviceCommandServer, service repo.Service, now time.Time) error {
-	if service.Meta.Update == nil {
-		return nil
-	}
-	if service.Meta.Update.Enabled != nil && !*service.Meta.Update.Enabled {
-		return nil
-	}
-	dueImageNames, err := dueServiceImageUpdateNames(serviceServer.cfg, service, now)
-	if err != nil {
-		return err
-	}
-	if len(dueImageNames) == 0 {
-		return nil
-	}
-	serviceDir, err := filepath.Rel(serviceServer.cfg.RepoDir, service.Directory)
-	if err != nil {
-		return err
-	}
-	semverAllow := effectiveControllerSemverAllow(serviceServer.cfg)
-	forgeCandidates, forgeCandidateSources, err := collectForgeImageCandidates(ctx, serviceServer.cfg, service, dueImageNames)
-	if err != nil {
-		return err
-	}
-	batchID := service.Name + "@" + now.UTC().Format("20060102T1504")
-	paramsJSONBytes, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, ImageNames: dueImageNames, ImageCheckBatchID: batchID, SemverAllow: semverAllow, ForgeCandidates: forgeCandidates, ForgeCandidateSources: forgeCandidateSources})
-	if err != nil {
-		return err
-	}
-	paramsJSON := string(paramsJSONBytes)
-	createdAt := now
-	missingNodeIDs := make([]string, 0, len(service.TargetNodes))
-	for _, nodeID := range service.TargetNodes {
-		exists, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeImageCheck, service.Name, nodeID, paramsJSON, now)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			missingNodeIDs = append(missingNodeIDs, nodeID)
-		}
-	}
-	if len(missingNodeIDs) == 0 {
-		return nil
-	}
-	if _, err := serviceServer.createServiceTasksWithOptions(ctx, service.Name, missingNodeIDs, task.TypeImageCheck, nil, serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &createdAt, ImageNames: dueImageNames, ImageCheckBatchID: batchID, SemverAllow: semverAllow, ForgeCandidates: forgeCandidates, ForgeCandidateSources: forgeCandidateSources}); err != nil {
-		log.Printf("scheduler skipped image check batch for service=%s: %v", service.Name, err)
 	}
 	return nil
 }
@@ -119,29 +115,6 @@ func effectiveControllerSemverAllow(cfg *config.ControllerConfig) []string {
 		return nil
 	}
 	return append([]string(nil), cfg.Updates.Semver.DefaultAllow...)
-}
-
-func dueServiceImageUpdateNames(cfg *config.ControllerConfig, service repo.Service, now time.Time) ([]string, error) {
-	update := service.Meta.Update
-	if update == nil || len(update.Images) == 0 {
-		return nil, nil
-	}
-	dueImageNames := make([]string, 0, len(update.Images))
-	for imageName, image := range update.Images {
-		spec := effectiveImageCheckSchedule(cfg, update.CheckSchedule, image.CheckSchedule)
-		if spec == "" {
-			continue
-		}
-		parsed, err := schedule.Parse(spec)
-		if err != nil {
-			return nil, err
-		}
-		if schedule.DueNow(parsed, now) {
-			dueImageNames = append(dueImageNames, imageName)
-		}
-	}
-	slices.Sort(dueImageNames)
-	return dueImageNames, nil
 }
 
 func effectiveImageCheckSchedule(cfg *config.ControllerConfig, serviceSchedule, imageSchedule string) string {
@@ -167,60 +140,6 @@ func effectiveImageCheckSchedule(cfg *config.ControllerConfig, serviceSchedule, 
 		return ""
 	}
 	return defaultSchedule
-}
-
-func scheduleServiceBackups(ctx context.Context, db *store.DB, serviceServer *serviceCommandServer, service repo.Service, now time.Time) error {
-	if service.Meta.Backup == nil {
-		return nil
-	}
-	serviceDir, err := filepath.Rel(serviceServer.cfg.RepoDir, service.Directory)
-	if err != nil {
-		return err
-	}
-	dueDataNamesByNode := make(map[string][]string, len(service.TargetNodes))
-	for _, item := range service.Meta.Backup.Data {
-		if item.Name == "" {
-			continue
-		}
-		if item.Enabled != nil && !*item.Enabled {
-			continue
-		}
-		spec := effectiveBackupSchedule(serviceServer.cfg, item.Schedule)
-		if spec == "" {
-			continue
-		}
-		parsed, err := schedule.Parse(spec)
-		if err != nil {
-			return err
-		}
-		if !schedule.DueNow(parsed, now) {
-			continue
-		}
-		for _, nodeID := range service.TargetNodes {
-			dueDataNamesByNode[nodeID] = append(dueDataNamesByNode[nodeID], item.Name)
-		}
-	}
-	for nodeID, dataNames := range dueDataNamesByNode {
-		slices.Sort(dataNames)
-		dataNames = slices.Compact(dataNames)
-		paramsJSONBytes, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, DataNames: dataNames})
-		if err != nil {
-			return err
-		}
-		paramsJSON := string(paramsJSONBytes)
-		exists, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeBackup, service.Name, nodeID, paramsJSON, now)
-		if err != nil {
-			return err
-		}
-		if exists {
-			continue
-		}
-		createdAt := now
-		if _, err := serviceServer.createServiceTaskWithOptions(ctx, service.Name, []string{nodeID}, task.TypeBackup, dataNames, serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &createdAt}); err != nil {
-			log.Printf("scheduler skipped backup for service=%s data=%v node=%s: %v", service.Name, dataNames, nodeID, err)
-		}
-	}
-	return nil
 }
 
 func effectiveBackupSchedule(cfg *config.ControllerConfig, itemSchedule string) string {
@@ -272,6 +191,9 @@ func scheduleRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *confi
 	serviceDir, err := filepath.Rel(cfg.RepoDir, rusticService.Directory)
 	if err != nil {
 		return err
+	}
+	if !rusticService.Enabled {
+		return nil
 	}
 	nodeID, err := chooseScheduledRusticMainNode(ctx, db, cfg, rusticService, taskType)
 	if err != nil {

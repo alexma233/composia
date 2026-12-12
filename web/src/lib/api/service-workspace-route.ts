@@ -68,7 +68,7 @@ export async function loadServiceWorkspaceSummary(
             .catch(() => undefined)
         : [],
       service ? loadServiceInstances(service).catch(() => undefined) : [],
-      service
+      service && workspace.actions.imageCheck.enabled
         ? loadServiceImageUpdateChecks(service).catch(() => undefined)
         : [],
       loadServiceFileTree(folder).catch(() => undefined),

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -79,7 +80,10 @@ func executeRestoreTask(ctx context.Context, bundleClient agentv1connect.BundleS
 			return err
 		}
 		serviceRoot, rusticRoot, err = checkBackupServiceFiles(ctx, bundleClient, client, cfg, pulledTask, runtimeConfig.Rustic.ServiceDir)
-		return err
+		if err != nil {
+			return err
+		}
+		return preflightRestore(ctx, serviceRoot, rusticRoot, runtimeConfig)
 	}); err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
@@ -179,7 +183,7 @@ func backupRuntimeItem(ctx context.Context, cfg *config.AgentConfig, serviceRoot
 	}
 
 	if item.Strategy == backupStrategyFilesCopyAfterStop {
-		compose, _, loadErr := loadComposeCommandConfig(serviceRoot, filepath.Base(serviceRoot))
+		compose, _, loadErr := loadComposeCommandConfig(serviceRoot)
 		if loadErr != nil {
 			return "", startedAt, time.Time{}, loadErr
 		}
@@ -244,7 +248,7 @@ func restoreRuntimeItem(ctx context.Context, cfg *config.AgentConfig, serviceRoo
 	switch item.Strategy {
 	case backupStrategyFilesCopy, backupStrategyFilesCopyAfterStop:
 		if item.Strategy == backupStrategyFilesCopyAfterStop {
-			compose, _, loadErr := loadComposeCommandConfig(serviceRoot, filepath.Base(serviceRoot))
+			compose, _, loadErr := loadComposeCommandConfig(serviceRoot)
 			if loadErr != nil {
 				return loadErr
 			}
@@ -288,7 +292,116 @@ func restoreRuntimeItem(ctx context.Context, cfg *config.AgentConfig, serviceRoo
 	}
 }
 
+// All items must be viable before the first cold stop or destructive write.
+func preflightRestore(ctx context.Context, serviceRoot, rusticRoot string, cfg *backupcfg.RestoreConfig) error {
+	rustic, _, err := loadComposeCommandConfig(rusticRoot)
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]struct{})
+	for _, item := range cfg.Items {
+		if item.ArtifactRef == "" {
+			return fmt.Errorf("restore item %q has no snapshot", item.Name)
+		}
+		switch item.Strategy {
+		case backupStrategyFilesCopy, backupStrategyFilesCopyAfterStop:
+			targets, err := restoreTargets(serviceRoot, item, seen)
+			if err != nil {
+				return err
+			}
+			for _, target := range targets {
+				if target.info != nil {
+					continue
+				}
+				// A fresh node may not have the volume yet. Probe the same mount without clearing it.
+				if err := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", target.source+":/target:ro", "alpine:3.20", "true").Run(); err != nil { //nolint:gosec
+					return fmt.Errorf("mount restore volume %q: %w", target.source, err)
+				}
+			}
+		case "database.pgimport":
+			compose, _, err := loadComposeCommandConfig(serviceRoot)
+			if err != nil {
+				return err
+			}
+			user, err := resolvePostgresUser(ctx, serviceRoot, compose, item.Service, item.User)
+			if err != nil {
+				return err
+			}
+			args := postgresImportArgs(item.Service, user)
+			probe := exec.CommandContext(ctx, "docker", buildComposeArgs(compose, append(args, "-X", "-c", "SELECT 1")...)...) //nolint:gosec
+			probe.Dir = serviceRoot
+			if err := probe.Run(); err != nil {
+				return fmt.Errorf("check PostgreSQL restore target %q: %w", item.Service, err)
+			}
+		default:
+			return fmt.Errorf("unsupported restore strategy %q", item.Strategy)
+		}
+		args := buildRusticComposeRunArgs(rustic, cfg.Rustic.ComposeService, cfg.Rustic.Profile, nil, "ls", item.ArtifactRef)
+		probe := exec.CommandContext(ctx, "docker", args...) //nolint:gosec
+		probe.Dir = rusticRoot
+		if err := probe.Run(); err != nil {
+			return fmt.Errorf("read restore snapshot for %q: %w", item.Name, err)
+		}
+	}
+	return nil
+}
+
+type restoreTarget struct {
+	source string
+	mount  string
+	info   os.FileInfo
+}
+
+func restoreTargets(serviceRoot string, item backupcfg.RestoreItem, seen map[string]struct{}) ([]restoreTarget, error) {
+	if len(item.Include) == 0 {
+		return nil, fmt.Errorf("restore item %q has no targets", item.Name)
+	}
+	targets := make([]restoreTarget, 0, len(item.Include))
+	for _, include := range item.Include {
+		kind, name, err := runtimeDataInclude(include)
+		if err != nil {
+			return nil, err
+		}
+		target := restoreTarget{source: name, mount: filepath.Join("volumes", sanitizeStagePath(name))}
+		if kind == repo.DataIncludeKindServicePath {
+			target.mount = filepath.Join("paths", sanitizeStagePath(name))
+			target.source, err = resolveIncludeServicePath(serviceRoot, name)
+			if err != nil {
+				return nil, err
+			}
+			target.info, err = os.Lstat(target.source)
+			if os.IsNotExist(err) {
+				return nil, fmt.Errorf("restore target %q must exist for direct restore", target.source)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("stat restore target %q: %w", target.source, err)
+			}
+			if !target.info.IsDir() && !target.info.Mode().IsRegular() {
+				return nil, fmt.Errorf("restore target %q must be a file or directory", target.source)
+			}
+		}
+		key := filepath.Join(string(kind), name)
+		for other := range seen {
+			if pathInside(other, key) || pathInside(key, other) {
+				return nil, fmt.Errorf("overlapping restore target %q", include)
+			}
+		}
+		seen[key] = struct{}{}
+		for _, existing := range targets {
+			if existing.mount == target.mount {
+				return nil, fmt.Errorf("duplicate restore mount %q", target.mount)
+			}
+		}
+		targets = append(targets, target)
+	}
+	return targets, nil
+}
+
 func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, containerStagingDir string, item backupcfg.RestoreItem) ([]string, error) {
+	targets, err := restoreTargets(serviceRoot, item, make(map[string]struct{}))
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Join(stagingDir, item.Name, "paths"), 0o750); err != nil {
 		return nil, fmt.Errorf("create direct restore paths dir: %w", err)
 	}
@@ -296,24 +409,10 @@ func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, con
 		return nil, fmt.Errorf("create direct restore volumes dir: %w", err)
 	}
 
-	var flags []string
-	for _, include := range item.Include {
-		kind, normalized, err := runtimeDataInclude(include)
-		if err != nil {
-			return nil, err
-		}
-		if kind == repo.DataIncludeKindServicePath {
-			targetPath, err := resolveIncludeServicePath(serviceRoot, normalized)
-			if err != nil {
-				return nil, err
-			}
-			info, err := os.Stat(targetPath)
-			if err != nil {
-				if os.IsNotExist(err) {
-					return nil, fmt.Errorf("restore target %q must exist for direct restore", targetPath)
-				}
-				return nil, fmt.Errorf("stat restore target %q: %w", targetPath, err)
-			}
+	flags := make([]string, 0, 2*len(targets))
+	for _, target := range targets {
+		targetPath, info := target.source, target.info
+		if info != nil {
 			if err := os.RemoveAll(targetPath); err != nil {
 				return nil, fmt.Errorf("clear restore target %q: %w", targetPath, err)
 			}
@@ -333,15 +432,10 @@ func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, con
 					return nil, fmt.Errorf("close restore target file %q: %w", targetPath, err)
 				}
 			}
-			containerPath := filepath.Join(containerStagingDir, item.Name, "paths", sanitizeStagePath(normalized))
-			flags = append(flags, "-v", targetPath+":"+containerPath)
-		} else {
-			if err := clearDockerVolume(ctx, normalized); err != nil {
-				return nil, err
-			}
-			containerPath := filepath.Join(containerStagingDir, item.Name, "volumes", sanitizeStagePath(normalized))
-			flags = append(flags, "-v", normalized+":"+containerPath)
+		} else if err := clearDockerVolume(ctx, target.source); err != nil {
+			return nil, err
 		}
+		flags = append(flags, "-v", target.source+":"+filepath.Join(containerStagingDir, item.Name, target.mount))
 	}
 	return flags, nil
 }
@@ -349,7 +443,7 @@ func prepareRestoreVolumeFlags(ctx context.Context, serviceRoot, stagingDir, con
 func applyRestoreItem(ctx context.Context, serviceRoot, stagingDir string, item backupcfg.RestoreItem, logUploader *taskLogUploader) error {
 	switch item.Strategy {
 	case "database.pgimport":
-		compose, _, err := loadComposeCommandConfig(serviceRoot, filepath.Base(serviceRoot))
+		compose, _, err := loadComposeCommandConfig(serviceRoot)
 		if err != nil {
 			return err
 		}
@@ -367,7 +461,7 @@ func applyRestoreItem(ctx context.Context, serviceRoot, stagingDir string, item 
 func stageBackupItem(ctx context.Context, serviceRoot, stagingDir string, item backupcfg.RuntimeItem, logUploader *taskLogUploader) error {
 	switch item.Strategy {
 	case backupStrategyPostgresDumpAll:
-		compose, _, err := loadComposeCommandConfig(serviceRoot, filepath.Base(serviceRoot))
+		compose, _, err := loadComposeCommandConfig(serviceRoot)
 		if err != nil {
 			return err
 		}

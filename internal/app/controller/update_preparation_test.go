@@ -8,12 +8,72 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
+
+const updateTestImages = `update:
+  digest_pin: false
+  check_schedule: "0 2 * * *"
+  images:
+    api:
+      image: ghcr.io/example/api
+      current:
+        env: {file: .env, key: API_VERSION}
+      discovery:
+        sources:
+          - type: auto
+      filter: {type: semver}
+`
+
+func TestUpdateAdmissionPrecedesCommit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
+	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{
+		"app/composia-meta.yaml": "name: app\nnodes: [main, edge]\n" + updateTestImages,
+		"app/.env":               "API_VERSION=1.0.0\n",
+	})
+	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	base := mustCurrentRevision(t, cfg.RepoDir)
+	request := &controllerv1.RunServiceActionRequest{
+		ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE,
+		NodeIds: []string{"main"}, BackupBeforeUpdate: boolPtr(true), BaseRevision: base, CommitMessage: "upgrade",
+	}
+	for _, step := range []string{"force", "force with selection", "offline target"} {
+		switch step {
+		case "force with selection":
+			request.ImageUpdates = []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.1.0"}}
+		case "offline target":
+			request.BackupBeforeUpdate = boolPtr(false)
+			request.NodeIds = nil
+		}
+		if _, err := server.RunServiceAction(ctx, request); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if mustCurrentRevision(t, cfg.RepoDir) != base {
+			t.Fatalf("%s changed HEAD", step)
+		}
+	}
+	if _, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 0 {
+		t.Fatalf("unexpected tasks: %d, %v", count, err)
+	}
+}
 
 func TestUpdateOwnsRequiredBackup(t *testing.T) {
 	t.Parallel()
@@ -26,7 +86,8 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 			defer func() { _ = db.Close() }()
 			cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}}}
 			createGitRepoWithContent(t, cfg.RepoDir, map[string]string{
-				"app/composia-meta.yaml":    "name: app\nnodes: [main]\ndata_protect:\n  data:\n    - name: db\n      backup:\n        strategy: files.copy\n        include: [./db]\nbackup:\n  data:\n    - name: db\n",
+				"app/.env":                  "API_VERSION=1.0.0\n",
+				"app/composia-meta.yaml":    "name: app\nnodes: [main]\ndata_protect:\n  data:\n    - name: db\n      backup:\n        strategy: files.copy\n        include: [./db]\nbackup:\n  data:\n    - name: db\n" + updateTestImages,
 				"rustic/composia-meta.yaml": "name: rustic\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\n",
 			})
 			if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
@@ -54,11 +115,9 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 				}()
 			}}
 			requestCtx, cancelRequest := context.WithCancel(ctx)
-			applied := false
-			updates, err := server.prepareUpdateWithBackups(requestCtx, service, nil, serviceTaskCreateOptions{}, func(context.Context) (*repoWriteResult, error) {
-				applied = true
-				return &repoWriteResult{CommitID: "updated-image-revision", SyncStatus: "synced"}, nil
-			})
+			base := mustCurrentRevision(t, cfg.RepoDir)
+			updates, _, err := server.runServiceUpdateWithImageSelections(requestCtx, service, nil,
+				[]*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.1.0"}}, false, boolPtr(true), base, "upgrade", task.SourceWeb, "", "")
 			cancelRequest()
 			if err != nil || len(updates) != 1 || updates[0].Status != task.StatusRunning {
 				t.Fatalf("expected immediate update task before backup completion: %+v, %v", updates, err)
@@ -101,8 +160,10 @@ func TestUpdateOwnsRequiredBackup(t *testing.T) {
 			if outcome == task.StatusFailed {
 				want = task.StatusFailed
 			}
+			head := mustCurrentRevision(t, cfg.RepoDir)
+			applied := head != base
 			result, err := db.GetTask(ctx, updates[0].TaskID)
-			if err != nil || result.Record.Status != want || applied != (outcome == task.StatusSucceeded) || (applied && (result.Record.ResultRevision != "updated-image-revision" || result.Record.RepoRevision != result.Record.ResultRevision)) {
+			if err != nil || result.Record.Status != want || applied != (outcome == task.StatusSucceeded) || (applied && (result.Record.ResultRevision != head || result.Record.RepoRevision != result.Record.ResultRevision)) {
 				t.Fatalf("update=%+v err=%v repo edit=%t", result.Record, err, applied)
 			}
 			api := &taskServer{db: db}

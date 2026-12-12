@@ -156,6 +156,7 @@ weight: 10
     - [MoveRepoPathRequest](#composia-controller-v1-MoveRepoPathRequest)
     - [RepoCommitSummary](#composia-controller-v1-RepoCommitSummary)
     - [RepoFileEntry](#composia-controller-v1-RepoFileEntry)
+    - [RepoFileUpdate](#composia-controller-v1-RepoFileUpdate)
     - [RepoValidationError](#composia-controller-v1-RepoValidationError)
     - [RepoWriteResult](#composia-controller-v1-RepoWriteResult)
     - [SyncRepoRequest](#composia-controller-v1-SyncRepoRequest)
@@ -2461,6 +2462,22 @@ RepoFileEntry describes one direct child entry in the repo tree.
 
 
 
+<a name="composia-controller-v1-RepoFileUpdate"></a>
+
+### RepoFileUpdate
+RepoFileUpdate holds one repo-relative file and its plaintext contents.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| path | [string](#string) |  |  |
+| content | [string](#string) |  |  |
+
+
+
+
+
+
 <a name="composia-controller-v1-RepoValidationError"></a>
 
 ### RepoValidationError
@@ -2528,7 +2545,7 @@ SyncRepoResponse returns the repo state after a sync attempt.
 <a name="composia-controller-v1-UpdateRepoFileRequest"></a>
 
 ### UpdateRepoFileRequest
-UpdateRepoFileRequest writes one file at a repo-relative path.
+UpdateRepoFileRequest accepts either path and content or a nonempty files list.
 
 
 | Field | Type | Label | Description |
@@ -2537,6 +2554,7 @@ UpdateRepoFileRequest writes one file at a repo-relative path.
 | content | [string](#string) |  | content is plaintext for .enc files and stored text for other files. |
 | base_revision | [string](#string) |  | base_revision protects against writing on top of an unexpected HEAD. |
 | commit_message | [string](#string) |  | commit_message is used for the generated Git commit. |
+| files | [RepoFileUpdate](#composia-controller-v1-RepoFileUpdate) | repeated | files share a base revision and a single commit. Paths must be unique. |
 
 
 
@@ -2581,7 +2599,7 @@ RepoCommandService applies changes to the controller Git repo.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| UpdateRepoFile | [UpdateRepoFileRequest](#composia-controller-v1-UpdateRepoFileRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state. |
+| UpdateRepoFile | [UpdateRepoFileRequest](#composia-controller-v1-UpdateRepoFileRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | UpdateRepoFile commits one or more files together, encrypting plaintext for .enc files. |
 | CreateRepoFile | [CreateRepoFileRequest](#composia-controller-v1-CreateRepoFileRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files. |
 | CreateRepoServiceFolder | [CreateRepoServiceFolderRequest](#composia-controller-v1-CreateRepoServiceFolderRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoServiceFolder creates a new top-level service folder with both starter files in one commit. |
 | CreateRepoDirectory | [CreateRepoDirectoryRequest](#composia-controller-v1-CreateRepoDirectoryRequest) | [RepoWriteResult](#composia-controller-v1-RepoWriteResult) | CreateRepoDirectory creates one directory, creates a commit, and reports sync state. |
@@ -2883,7 +2901,7 @@ RunServiceActionRequest starts an async action for a service.
 | image_updates | [ImageUpdateSelection](#composia-controller-v1-ImageUpdateSelection) | repeated | image_updates applies selected configured image updates before running update. |
 | use_all_detected_image_updates | [bool](#bool) |  | use_all_detected_image_updates applies every detected image update for the service. |
 | backup_before_update | [bool](#bool) | optional | backup_before_update overrides the service config cascade for this request. |
-| base_revision | [string](#string) |  | base_revision protects repo-backed image updates against stale HEAD writes. |
+| base_revision | [string](#string) |  | base_revision guards repo-backed image updates and optionally pins deployments to the expected HEAD. |
 | commit_message | [string](#string) |  | commit_message is used for repo-backed image update commits. |
 
 
@@ -2921,6 +2939,8 @@ ServiceActionCapabilities describes whether service-scoped actions may run.
 | dns_update | [Capability](#composia-controller-v1-Capability) |  |  |
 | caddy_sync | [Capability](#composia-controller-v1-Capability) |  |  |
 | cloudflare_tunnel_sync | [Capability](#composia-controller-v1-Capability) |  |  |
+| restart | [Capability](#composia-controller-v1-Capability) |  |  |
+| image_check | [Capability](#composia-controller-v1-Capability) |  |  |
 
 
 

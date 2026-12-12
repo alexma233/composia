@@ -120,6 +120,14 @@ func runComposePGDumpAll(ctx context.Context, serviceDir string, compose compose
 	return nil
 }
 
+func postgresImportArgs(serviceName, databaseUser string) []string {
+	args := []string{"exec", "-T", serviceName, "psql"}
+	if databaseUser != "" {
+		args = append(args, "-U", databaseUser)
+	}
+	return args
+}
+
 func runComposePGImport(ctx context.Context, serviceDir string, compose composeCommandConfig, serviceName, databaseUser, sourcePath string, uploadLog func(string) error) error {
 	if serviceName == "" {
 		return errors.New("pgimport restore is missing service name")
@@ -128,10 +136,7 @@ func runComposePGImport(ctx context.Context, serviceDir string, compose composeC
 	if err != nil {
 		return fmt.Errorf("open pgimport source file: %w", err)
 	}
-	args := []string{"exec", "-T", serviceName, "psql"}
-	if databaseUser != "" {
-		args = append(args, "-U", databaseUser)
-	}
+	args := postgresImportArgs(serviceName, databaseUser)
 	command := exec.CommandContext(ctx, "docker", buildComposeArgs(compose, args...)...) //nolint:gosec
 	command.Dir = serviceDir
 	command.Stdin = sourceFile

@@ -16,6 +16,8 @@ nodes:
 
 Mit dem Standardverhalten sucht Composia nach `docker-compose.yaml` im selben Verzeichnis.
 
+Deploy und Update ersetzen das gesamte Dienstverzeichnis auf dem Agenten, einschließlich der nicht von Git erfassten Dateien. Speichere persistente Daten in benannten Docker-Volumes oder Bind-Mounts außerhalb des Repositorys. Verwende für Backups und Migrationen den tatsächlichen Volume-Namen, etwa `my-app-uploads`.
+
 ## Schlüssel der obersten Ebene
 
 | Schlüssel | Typ | Erforderlich | Beschreibung |
@@ -255,11 +257,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### `data_protect.data[]`

@@ -30,6 +30,7 @@ type repoCommandServer struct {
 	cfg               *config.ControllerConfig
 	availableNodeIDs  map[string]struct{}
 	repoMu            *sync.Mutex
+	updateTaskIDs     []string
 	syncMu            sync.Mutex
 	pushCurrentBranch func(repoDir, remoteURL, branch, authUsername, authToken string) error
 }
@@ -85,26 +86,39 @@ func repoWriteResultMessage(result repoWriteResult) *controllerv1.RepoWriteResul
 }
 
 func (server *repoCommandServer) UpdateRepoFile(ctx context.Context, req *controllerv1.UpdateRepoFileRequest) (*controllerv1.RepoWriteResult, error) {
-	return server.writeRepoFile(ctx, req.GetPath(), req.GetContent(), req.GetBaseRevision(), req.GetCommitMessage(), false)
+	files := req.GetFiles()
+	if len(files) == 0 {
+		files = []*controllerv1.RepoFileUpdate{{Path: req.GetPath(), Content: req.GetContent()}}
+	} else if req.GetPath() != "" || req.GetContent() != "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "use either files or path and content")
+	}
+	return server.writeRepoFiles(ctx, files, req.GetBaseRevision(), req.GetCommitMessage(), false)
 }
 
 func (server *repoCommandServer) CreateRepoFile(ctx context.Context, req *controllerv1.CreateRepoFileRequest) (*controllerv1.RepoWriteResult, error) {
-	return server.writeRepoFile(ctx, req.GetPath(), req.GetContent(), req.GetBaseRevision(), req.GetCommitMessage(), true)
+	files := []*controllerv1.RepoFileUpdate{{Path: req.GetPath(), Content: req.GetContent()}}
+	return server.writeRepoFiles(ctx, files, req.GetBaseRevision(), req.GetCommitMessage(), true)
 }
 
-func (server *repoCommandServer) writeRepoFile(ctx context.Context, relativePath, content, baseRevision, commitMessage string, createOnly bool) (*controllerv1.RepoWriteResult, error) {
-	if relativePath == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "path is required")
-	}
+func (server *repoCommandServer) writeRepoFiles(ctx context.Context, files []*controllerv1.RepoFileUpdate, baseRevision, commitMessage string, createOnly bool) (*controllerv1.RepoWriteResult, error) {
 	if baseRevision == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "base_revision is required")
 	}
-	path, err := repo.NormalizePath(relativePath)
-	if err != nil || path == "" {
-		return nil, rpcError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
+	paths := make([]string, 0, len(files))
+	contents := make(map[string]string, len(files))
+	for _, file := range files {
+		path, err := repo.NormalizePath(file.GetPath())
+		if err != nil || path == "" {
+			return nil, rpcError(connect.CodeInvalidArgument, repo.ErrRepoPathInvalid)
+		}
+		if _, ok := contents[path]; ok {
+			return nil, connect.Errorf(connect.CodeInvalidArgument, "duplicate file path %q", path)
+		}
+		paths = append(paths, path)
+		contents[path] = file.GetContent()
 	}
-	result, err := server.runRepoWrite(ctx, baseRevision, []string{path}, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
-		return server.writeRepoFileTransaction(ctx, path, content, commitMessage, baseSyncState, createOnly)
+	result, err := server.runRepoWrite(ctx, baseRevision, paths, func(baseSyncState store.RepoSyncState) (repoWriteResult, error) {
+		return server.writeRepoFilesTransaction(ctx, paths, contents, commitMessage, baseSyncState, createOnly)
 	})
 	if err != nil {
 		return nil, err
@@ -419,7 +433,7 @@ func (server *repoCommandServer) ensureRepoPathsUnlocked(ctx context.Context, re
 			if !pathHitsServiceDir(cleanPath, serviceDir) {
 				continue
 			}
-			active, err := server.db.HasActiveServiceTask(ctx, service.Name)
+			active, err := server.db.HasActiveServiceTask(ctx, service.Name, server.updateTaskIDs...)
 			if err != nil {
 				return rpcError(connect.CodeInternal, err)
 			}
@@ -438,59 +452,67 @@ func pathHitsServiceDir(targetPath, serviceDir string) bool {
 	return strings.HasPrefix(targetPath, serviceDir+"/")
 }
 
-func (server *repoCommandServer) writeRepoFileTransaction(ctx context.Context, relativePath, content, commitMessage string, baseSyncState store.RepoSyncState, createOnly bool) (_ repoWriteResult, retErr error) {
-	storedContent, err := storedRepoFileContent(server.cfg, relativePath, content)
-	if err != nil {
-		if errors.Is(err, errSecretsNotConfigured) {
-			return repoWriteResult{}, rpcError(connect.CodeFailedPrecondition, err)
-		}
-		if errors.Is(err, errInvalidEncryptedPath) {
-			return repoWriteResult{}, rpcError(connect.CodeInvalidArgument, err)
-		}
-		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
-	}
-	var previous repo.FileContent
-	var fileExisted bool
-	write := repo.CreateFile
-	if !createOnly {
-		var readErr error
-		previous, readErr = repo.ReadFile(server.cfg.RepoDir, relativePath)
-		fileExisted = readErr == nil
-		if readErr != nil && !errors.Is(readErr, repo.ErrRepoPathNotFound) {
-			return repoWriteResult{}, mapRepoMutationError(readErr)
-		}
-		write = repo.WriteFile
-	}
-	writtenPath, err := write(server.cfg.RepoDir, relativePath, storedContent)
-	if err != nil {
+func (server *repoCommandServer) writeRepoFilesTransaction(ctx context.Context, paths []string, contents map[string]string, commitMessage string, baseSyncState store.RepoSyncState, createOnly bool) (_ repoWriteResult, retErr error) {
+	if err := repo.ValidateEncryptedFilePaths(paths); err != nil {
 		return repoWriteResult{}, mapRepoMutationError(err)
 	}
-	committed := false
-	defer func() {
-		if retErr == nil || committed {
-			return
+	dir := server.cfg.RepoDir
+	previous := make(map[string]repo.FileContent, len(paths))
+	for _, path := range paths {
+		stored, err := storedRepoFileContent(server.cfg, path, contents[path])
+		if err != nil {
+			switch {
+			case errors.Is(err, errSecretsNotConfigured):
+				return repoWriteResult{}, rpcError(connect.CodeFailedPrecondition, err)
+			case errors.Is(err, errInvalidEncryptedPath):
+				return repoWriteResult{}, rpcError(connect.CodeInvalidArgument, err)
+			default:
+				return repoWriteResult{}, rpcError(connect.CodeInternal, err)
+			}
 		}
-		if fileExisted {
-			_, _ = repo.WriteFile(server.cfg.RepoDir, writtenPath, previous.Content)
-		} else {
-			absolutePath := filepath.Join(server.cfg.RepoDir, filepath.FromSlash(writtenPath))
-			_ = os.Remove(absolutePath)
+		contents[path] = stored
+		if !createOnly {
+			file, err := repo.ReadFile(dir, path)
+			if err == nil {
+				previous[path] = file
+			} else if !errors.Is(err, repo.ErrRepoPathNotFound) {
+				return repoWriteResult{}, mapRepoMutationError(err)
+			}
+		}
+	}
+
+	written := 0
+	defer func() {
+		for i := written - 1; i >= 0; i-- {
+			path := paths[i]
+			var err error
+			if old, ok := previous[path]; ok {
+				_, err = repo.WriteFile(dir, path, old.Content)
+			} else {
+				err = os.Remove(filepath.Join(dir, path))
+			}
+			if err != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("restore %q: %w", path, err))
+			}
 		}
 	}()
-	authorName := ""
-	authorEmail := ""
-	if server.cfg.Git != nil {
-		authorName = server.cfg.Git.AuthorName
-		authorEmail = server.cfg.Git.AuthorEmail
-	}
-	commitID, err := repo.CommitPath(server.cfg.RepoDir, writtenPath, commitMessage, authorName, authorEmail)
-	if err != nil {
-		if errors.Is(err, repo.ErrNoGitChanges) {
-			return repoWriteResult{}, connect.NewError(connect.CodeFailedPrecondition, "repo file content did not change")
+	for i, path := range paths {
+		write := repo.CreateFile
+		if _, exists := previous[path]; exists {
+			write = repo.WriteFile
+			// A failed write can already have truncated the previous file.
+			written = i + 1
 		}
-		return repoWriteResult{}, rpcError(connect.CodeInternal, err)
+		if _, err := write(dir, path, contents[path]); err != nil {
+			return repoWriteResult{}, mapRepoMutationError(err)
+		}
+		written = i + 1
 	}
-	committed = true
+	commitID, err := server.commitRepoPaths(paths[0], paths, commitMessage)
+	if err != nil {
+		return repoWriteResult{}, err
+	}
+	written = 0
 	return server.finalizeRepoWrite(ctx, commitID, baseSyncState)
 }
 

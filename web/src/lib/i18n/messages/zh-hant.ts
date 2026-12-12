@@ -304,8 +304,8 @@ export const zhHant = {
     createService: "建立服務",
     folderName: "目錄名稱",
     folderPlaceholder: "my-service",
-    noMeta: "no meta",
-    metaDraft: "meta draft",
+    noMeta: "未設定",
+    metaDraft: "設定草稿",
     noServices: "暫無服務資料",
     pageDescription:
       "瀏覽和管理所有服務，檢視即時執行狀態、執行操作和編輯檔案。",
@@ -375,6 +375,10 @@ export const zhHant = {
     },
     operations: {
       title: "操作",
+      unsavedDeploy: "直接部署會使用已儲存的版本，未儲存的修改會保留。",
+      deployAnyway: "仍然部署",
+      saveAllDeploy: "全部儲存後部署",
+      setImageTag: "指定映像標籤",
       deploy: "部署（Up）",
       update: "更新（Pull + Up）",
       recreate: {

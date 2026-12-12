@@ -20,7 +20,7 @@ service RepoQueryService {
 
 // RepoCommandService applies changes to the controller Git repo.
 service RepoCommandService {
-  // UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
+  // UpdateRepoFile commits one or more files together, encrypting plaintext for .enc files.
   rpc UpdateRepoFile(UpdateRepoFileRequest) returns (RepoWriteResult);
   // CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
   rpc CreateRepoFile(CreateRepoFileRequest) returns (RepoWriteResult);
@@ -137,7 +137,13 @@ message ValidateRepoResponse {
   repeated RepoValidationError errors = 1;
 }
 
-// UpdateRepoFileRequest writes one file at a repo-relative path.
+// RepoFileUpdate holds one repo-relative file and its plaintext contents.
+message RepoFileUpdate {
+  string path = 1;
+  string content = 2;
+}
+
+// UpdateRepoFileRequest accepts either path and content or a nonempty files list.
 message UpdateRepoFileRequest {
   // path is the repo-relative path to update.
   string path = 1;
@@ -147,6 +153,8 @@ message UpdateRepoFileRequest {
   string base_revision = 3;
   // commit_message is used for the generated Git commit.
   string commit_message = 4;
+  // files share a base revision and a single commit. Paths must be unique.
+  repeated RepoFileUpdate files = 5;
 }
 
 // CreateRepoFileRequest creates one file without replacing an existing path.

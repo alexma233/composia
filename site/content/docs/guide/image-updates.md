@@ -124,6 +124,8 @@ update:
           - minor
 ```
 
+An explicit request to back up before updating (`--backup` or **Force backup**) requires at least one enabled backup item. If the request cannot be fulfilled, the update does not proceed.
+
 ### `update` top-level
 
 | Key | Type | Description |

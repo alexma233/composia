@@ -16,6 +16,21 @@ nodes:
 
 With the default behavior, Composia looks for `docker-compose.yaml` in the same directory.
 
+Deploy and Update replace the service directory on the agent, including untracked files. Use named Docker volumes or bind mounts outside the agent repository for persistent data. For example:
+
+```yaml {filename="docker-compose.yaml"}
+services:
+  app:
+    image: myapp:1.2.3
+    volumes:
+      - uploads:/app/uploads
+volumes:
+  uploads:
+    name: my-app-uploads
+```
+
+Use the actual Docker volume name (`my-app-uploads`) in backup and migration rules, not the Compose alias (`uploads`).
+
 ## Top-level keys
 
 | Key | Type | Required | Description |
@@ -23,7 +38,7 @@ With the default behavior, Composia looks for `docker-compose.yaml` in the same 
 | `name` | `string` | Yes | Unique service name. |
 | `project_name` | `string` | No | Docker Compose project name override. Defaults to a normalized service name. |
 | `compose_files` | `[]string` | No | Compose file paths relative to the service directory. |
-| `enabled` | `bool` | No | Whether the service is active. Defaults to `true`. |
+| `enabled` | `bool` | No | Defaults to `true`. Set to `false` to disable automatic deployments, scheduled backups, and image checks. Manual actions remain available. |
 | `nodes` | `[]string` | Yes | Target node IDs. Each must exist in `controller.nodes`. |
 | `infra` | `object` | No | Declares this service as Caddy, Rustic, or config-only infrastructure. |
 | `network` | `object` | No | Caddy and DNS settings. |
@@ -304,11 +319,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### `data_protect.data[]`

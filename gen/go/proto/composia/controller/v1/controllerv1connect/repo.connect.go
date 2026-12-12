@@ -333,7 +333,7 @@ var (
 
 // RepoCommandServiceClient is a client for the composia.controller.v1.RepoCommandService service.
 type RepoCommandServiceClient interface {
-	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
+	// UpdateRepoFile commits one or more files together, encrypting plaintext for .enc files.
 	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
 	CreateRepoFile(context.Context, *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error)
@@ -358,7 +358,7 @@ func NewRepoCommandServiceClient(client *connect.Client) RepoCommandServiceClien
 // RepoCommandServiceHandler is an implementation of the composia.controller.v1.RepoCommandService
 // service.
 type RepoCommandServiceHandler interface {
-	// UpdateRepoFile encrypts plaintext for .enc files, writes one file, creates a commit, and reports sync state.
+	// UpdateRepoFile commits one or more files together, encrypting plaintext for .enc files.
 	UpdateRepoFile(context.Context, *v1.UpdateRepoFileRequest) (*v1.RepoWriteResult, error)
 	// CreateRepoFile creates a file only if its path does not exist, encrypting plaintext for .enc files.
 	CreateRepoFile(context.Context, *v1.CreateRepoFileRequest) (*v1.RepoWriteResult, error)

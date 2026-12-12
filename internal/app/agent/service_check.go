@@ -65,7 +65,7 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 		report.Compose.Status = store.ConsistencyNotApplicable
 		return
 	}
-	compose, _, err := loadComposeCommandConfig(serviceRoot, pulledTask.GetServiceName())
+	compose, _, err := loadComposeCommandConfig(serviceRoot)
 	if err == nil {
 		containers, err = checkServiceContainers(ctx, serviceRoot, compose)
 	}

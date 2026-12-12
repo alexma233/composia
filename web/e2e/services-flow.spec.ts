@@ -172,17 +172,15 @@ test("preseeded service can run a real stop task", async ({ page }) => {
   await expectSucceededTaskDetails(page, "Stop (Down)");
 });
 
-test("preseeded infra.config service shows a restart error", async ({
+test("preseeded infra.config service hides unsupported actions", async ({
   page,
 }) => {
   await login(page, "/services/host-service");
 
   await expect(page).toHaveURL("/services/host-service");
-  await page.getByRole("button", { name: "Restart (Down + Up)" }).click();
-
-  await expect(page.getByRole("alert")).toContainText(
-    "Config-only services cannot be restarted.",
-  );
+  await expect(page.getByRole("button", { name: "Deploy (Up)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Restart (Down + Up)" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
 });
 
 test("service-triggered tasks are visible in the tasks list", async ({

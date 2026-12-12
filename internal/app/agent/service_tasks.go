@@ -43,7 +43,7 @@ func executeDeployTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 	}
 	if !serviceMeta.IsConfigInfra() {
 		if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepComposeUp, func() error {
-			compose, _, err := loadComposeCommandConfig(bundle.RootPath, pulledTask.GetServiceName())
+			compose, _, err := loadComposeCommandConfig(bundle.RootPath)
 			if err != nil {
 				return err
 			}
@@ -96,7 +96,7 @@ func executeUpdateTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 		upload := func(output string) error { return uploadTaskLog(ctx, logUploader, output) }
 		if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepPull, func() error {
 			var err error
-			compose, _, err = loadComposeCommandConfig(bundle.RootPath, pulledTask.GetServiceName())
+			compose, _, err = loadComposeCommandConfig(bundle.RootPath)
 			if err != nil {
 				return err
 			}
@@ -186,7 +186,7 @@ func executeStopTask(ctx context.Context, bundleClient agentv1connect.BundleServ
 	}
 	if !serviceMeta.IsConfigInfra() {
 		if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepComposeDown, func() error {
-			compose, _, err := loadComposeCommandConfig(serviceRoot, pulledTask.GetServiceName())
+			compose, _, err := loadComposeCommandConfig(serviceRoot)
 			if err != nil {
 				return err
 			}
@@ -242,7 +242,7 @@ func executeRestartTask(ctx context.Context, bundleClient agentv1connect.BundleS
 		err := fmt.Errorf("service %q declares infra.config and cannot be restarted", pulledTask.GetServiceName())
 		return failServiceTask(ctx, client, cfg, pulledTask, err)
 	}
-	compose, _, err := loadComposeCommandConfig(serviceRoot, pulledTask.GetServiceName())
+	compose, _, err := loadComposeCommandConfig(serviceRoot)
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}

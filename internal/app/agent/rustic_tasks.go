@@ -19,7 +19,7 @@ func executeRusticPruneTask(ctx context.Context, bundleClient agentv1connect.Bun
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot, pulledTask.GetServiceName())
+	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
@@ -44,7 +44,7 @@ func executeRusticInitTask(ctx context.Context, bundleClient agentv1connect.Bund
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot, pulledTask.GetServiceName())
+	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
@@ -73,7 +73,7 @@ func executeRusticForgetTask(ctx context.Context, bundleClient agentv1connect.Bu
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot, pulledTask.GetServiceName())
+	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
@@ -100,8 +100,8 @@ type rusticTaskMeta struct {
 	Compose        composeCommandConfig
 }
 
-func loadRusticTaskMeta(serviceDir, fallback string) (rusticTaskMeta, error) {
-	compose, meta, err := loadComposeCommandConfig(serviceDir, fallback)
+func loadRusticTaskMeta(serviceDir string) (rusticTaskMeta, error) {
+	compose, meta, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		return rusticTaskMeta{}, err
 	}
@@ -150,7 +150,7 @@ func runRusticPrune(ctx context.Context, serviceDir string, meta rusticTaskMeta,
 var rusticSnapshotRegexp = regexp.MustCompile(`(?m)snapshot\s+([0-9a-fA-F]+)\b[^\n]*\bsaved\.?`)
 
 func runRusticBackup(ctx context.Context, rusticDir string, rustic *backupcfg.RusticConfig, sourceDir string, item backupcfg.RuntimeItem, logUploader *taskLogUploader, extraVolumes []string) (string, error) {
-	compose, _, err := loadComposeCommandConfig(rusticDir, rustic.ServiceName)
+	compose, _, err := loadComposeCommandConfig(rusticDir)
 	if err != nil {
 		return "", err
 	}
@@ -175,7 +175,7 @@ func runRusticBackup(ctx context.Context, rusticDir string, rustic *backupcfg.Ru
 }
 
 func runRusticRestore(ctx context.Context, rusticDir string, rustic *backupcfg.RusticConfig, artifactRef, targetDir string, logUploader *taskLogUploader, extraVolumes []string) error {
-	compose, _, err := loadComposeCommandConfig(rusticDir, rustic.ServiceName)
+	compose, _, err := loadComposeCommandConfig(rusticDir)
 	if err != nil {
 		return err
 	}

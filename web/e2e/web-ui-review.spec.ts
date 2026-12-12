@@ -7,6 +7,7 @@ const workspace = {
   serviceName: "demo",
   hasMeta: true,
   isDeclared: true,
+  actions: { restart: { enabled: true }, imageCheck: { enabled: true } },
 };
 const head = (
   headRevision: string,
@@ -569,6 +570,27 @@ test("Dashboard isolates its panels, and backup detail remains visible without n
   ).toBeDisabled();
 });
 
+test("Restore lists only online Rustic targets, including new instances", async ({ page }) => {
+  await mockController(page, {
+    GetBackup: (route) => route.fulfill({ json: {
+      backupId: "snapshot", serviceName: "demo", nodeId: "main", status: "succeeded", artifactRef: "abc123",
+      actions: { restore: { enabled: true } },
+    } }),
+    ListNodes: (route) => route.fulfill({ json: {
+      nodes: ["main", "edge", "offline"].map((nodeId) => ({
+        nodeId, enabled: true, isOnline: nodeId !== "offline",
+        actions: { rusticMaintenance: { enabled: nodeId !== "main" } },
+      })),
+    } }),
+  });
+  await page.goto("/backups/snapshot");
+  await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeDisabled();
+  await page.locator("#restore-target-node").click();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: /edge/ }).click();
+  await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeEnabled();
+});
+
 test("Dashboard shows omitted system counters as zero after a successful status read", async ({
   page,
 }) => {
@@ -663,6 +685,64 @@ test("Container action distinguishes failed and cancelled terminal tasks", async
   );
 });
 
+test("Config-only workspaces hide unsupported operations and keep the viewer separate", async ({ page }) => {
+  await mockController(page, {
+    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: {
+      ...workspace, nodes: ["main", "edge"], actions: { restart: {}, imageCheck: {} },
+    } } }),
+  });
+  await page.goto("/services/demo");
+  await expect(page.getByRole("button", { name: "Deploy (Up)", exact: true })).toBeEnabled();
+  await expect(page.getByText("All nodes (2)", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restart (Down + Up)" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Rename folder" })).toBeVisible();
+});
+
+test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({ page }) => {
+  const writes: unknown[] = [];
+  const deployments: string[] = [];
+  await mockController(page, {
+    UpdateRepoFile: (route) => {
+      writes.push(route.request().postDataJSON());
+      return writes.length === 1 ? unavailable(route) : route.fulfill({ json: { commitId: "saved-all" } });
+    },
+    RunServiceAction: (route) => {
+      deployments.push(route.request().postDataJSON().baseRevision);
+      return route.fulfill({ json: { tasks: [{ taskId: `deploy-${deployments.length}`, status: "TASK_STATUS_PENDING" }] } });
+    },
+  });
+  await page.goto("/services/demo?file=docker-compose.yaml");
+  await edit(page, "# compose");
+  await page.getByRole("button", { name: "unopened.txt", exact: true }).click();
+  await expect(editor(page)).toHaveText("# original");
+  await edit(page, "draft");
+  const deploy = page.getByRole("button", { name: "Deploy (Up)", exact: true });
+  const dialog = page.getByRole("dialog");
+  await deploy.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(deployments).toEqual([]);
+  await deploy.click();
+  await dialog.getByRole("button", { name: "Deploy anyway" }).click();
+  await expect.poll(() => deployments).toEqual([""]);
+  await expect(saveButton(page)).toBeEnabled();
+  expect(writes).toHaveLength(0);
+  await deploy.click();
+  await dialog.getByRole("button", { name: "Save all and deploy" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(saveButton(page)).toBeEnabled();
+  expect(deployments).toEqual([""]);
+  await deploy.click();
+  await dialog.getByRole("button", { name: "Save all and deploy" }).click();
+  await expect.poll(() => deployments).toEqual(["", "saved-all"]);
+  expect(writes[1]).toMatchObject({
+    baseRevision: "base-revision",
+    files: [{ path: "demo/docker-compose.yaml", content: "# compose" }, { path: "demo/unopened.txt", content: "draft" }],
+  });
+  await expect(saveButton(page)).toBeDisabled();
+});
+
 test("Manual image update rejects malformed input without enqueuing and accepts valid and blank input", async ({
   page,
 }) => {
@@ -680,6 +760,7 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
     },
   });
   await page.goto("/services/demo");
+  await page.getByRole("button", { name: "Set image tag" }).click();
   const tag = page.getByRole("textbox", { name: "name=tag" });
   const update = page.getByRole("button", {
     name: "Update (Pull + Up)",
@@ -1773,6 +1854,7 @@ test("Repo-backed image update reports queue and commit separately, retries read
   await edit(page, "# my compose draft");
   await page.getByRole("button", { name: ".env", exact: true }).click();
   await expect(editor(page)).toHaveText("APP_TAG=1");
+  await page.getByRole("button", { name: "Set image tag" }).click();
   const tag = page.getByRole("textbox", { name: "name=tag" });
   const update = page.getByRole("button", { name: "Update (Pull + Up)", exact: true });
   await tag.fill("app=2");
@@ -1938,7 +2020,9 @@ test("Editor lints .env, Compose and metadata in the active locale", async ({ pa
     GetRepoFile: (route) => route.fulfill({ json: { content: files[route.request().postDataJSON().path] } }),
   });
   await page.goto("/services/demo?file=.env");
-  await expect(page.getByText("Local uniquement", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Révision / }).click();
+  await expect(page.getByText(/Statut de synchronisation: Local uniquement/)).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.locator(".cm-lint-marker-warning").hover();
   await expect(page.getByText("Variable d’environnement `OTHER` en double.")).toBeVisible();
   await page.getByRole("button", { name: "docker-compose.yaml", exact: true }).click();

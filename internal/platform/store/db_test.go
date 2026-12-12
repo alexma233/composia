@@ -476,26 +476,51 @@ func TestListServiceInstancesAndPendingDeploy(t *testing.T) {
 	if len(instances) != 2 || instances[0].NodeID != "edge" || instances[0].PendingDeployRevision != "rev-1" || instances[1].NodeID != "main" || instances[1].PendingDeployRevision != "rev-main" {
 		t.Fatalf("unexpected instances: %+v", instances)
 	}
-	if err := db.ClearServiceInstancePendingDeploy(ctx, "app", "main"); err != nil {
-		t.Fatalf("clear instance pending deploy: %v", err)
+}
+
+func TestPendingDeployClearsOnlyAfterMatchingSuccess(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	services := map[string][]string{"app": {"main", "edge"}}
+	if err := db.SyncDeclaredServices(ctx, services); err != nil {
+		t.Fatal(err)
 	}
-	main, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
-	if err != nil {
-		t.Fatalf("get main instance: %v", err)
+	if err := db.SetServicePendingDeploy(ctx, "app", services["app"], "rev-2"); err != nil {
+		t.Fatal(err)
 	}
-	if main.PendingDeployRevision != "" {
-		t.Fatalf("main pending deploy = %q", main.PendingDeployRevision)
+	if err := db.SyncDeclaredServices(ctx, services); err != nil {
+		t.Fatal(err)
 	}
-	if err := db.ClearServicePendingDeploy(ctx, "app"); err != nil {
-		t.Fatalf("clear service pending deploy: %v", err)
+	assertPending := func(id, rev string) {
+		t.Helper()
+		instance, err := db.GetServiceInstanceSnapshot(ctx, "app", id)
+		if err != nil || instance.PendingDeployRevision != rev {
+			t.Fatalf("%s: %+v %v", id, instance, err)
+		}
 	}
-	edge, err := db.GetServiceInstanceSnapshot(ctx, "app", "edge")
-	if err != nil {
-		t.Fatalf("get edge instance: %v", err)
+	for _, test := range []struct {
+		kind     task.Type
+		revision string
+		result   task.Status
+	}{
+		{task.TypeDeploy, "rev-1", task.StatusSucceeded},
+		{task.TypeDeploy, "rev-2", task.StatusFailed},
+		{task.TypeRestart, "rev-2", task.StatusSucceeded},
+		{task.TypeUpdate, "rev-2", task.StatusSucceeded},
+	} {
+		record, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: test.kind, Source: task.SourceWeb, RepoRevision: test.revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPending("main", "rev-2")
+		if err := db.CompleteTask(ctx, record.TaskID, test.result, time.Now(), ""); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if edge.PendingDeployRevision != "" {
-		t.Fatalf("edge pending deploy = %q", edge.PendingDeployRevision)
-	}
+	assertPending("main", "")
+	assertPending("edge", "rev-2")
 }
 
 func TestListAndGetNodeSnapshots(t *testing.T) {

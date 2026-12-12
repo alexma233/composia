@@ -486,6 +486,8 @@ type ServiceActionCapabilities struct {
 	DnsUpdate            *Capability            `protobuf:"bytes,4,opt,name=dns_update,json=dnsUpdate,proto3" json:"dns_update,omitempty"`
 	CaddySync            *Capability            `protobuf:"bytes,5,opt,name=caddy_sync,json=caddySync,proto3" json:"caddy_sync,omitempty"`
 	CloudflareTunnelSync *Capability            `protobuf:"bytes,6,opt,name=cloudflare_tunnel_sync,json=cloudflareTunnelSync,proto3" json:"cloudflare_tunnel_sync,omitempty"`
+	Restart              *Capability            `protobuf:"bytes,7,opt,name=restart,proto3" json:"restart,omitempty"`
+	ImageCheck           *Capability            `protobuf:"bytes,8,opt,name=image_check,json=imageCheck,proto3" json:"image_check,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -558,6 +560,20 @@ func (x *ServiceActionCapabilities) GetCaddySync() *Capability {
 func (x *ServiceActionCapabilities) GetCloudflareTunnelSync() *Capability {
 	if x != nil {
 		return x.CloudflareTunnelSync
+	}
+	return nil
+}
+
+func (x *ServiceActionCapabilities) GetRestart() *Capability {
+	if x != nil {
+		return x.Restart
+	}
+	return nil
+}
+
+func (x *ServiceActionCapabilities) GetImageCheck() *Capability {
+	if x != nil {
+		return x.ImageCheck
 	}
 	return nil
 }
@@ -1616,7 +1632,7 @@ type RunServiceActionRequest struct {
 	UseAllDetectedImageUpdates bool `protobuf:"varint,7,opt,name=use_all_detected_image_updates,json=useAllDetectedImageUpdates,proto3" json:"use_all_detected_image_updates,omitempty"`
 	// backup_before_update overrides the service config cascade for this request.
 	BackupBeforeUpdate *bool `protobuf:"varint,8,opt,name=backup_before_update,json=backupBeforeUpdate,proto3,oneof" json:"backup_before_update,omitempty"`
-	// base_revision protects repo-backed image updates against stale HEAD writes.
+	// base_revision guards repo-backed image updates and optionally pins deployments to the expected HEAD.
 	BaseRevision string `protobuf:"bytes,9,opt,name=base_revision,json=baseRevision,proto3" json:"base_revision,omitempty"`
 	// commit_message is used for repo-backed image update commits.
 	CommitMessage string `protobuf:"bytes,10,opt,name=commit_message,json=commitMessage,proto3" json:"commit_message,omitempty"`
@@ -2039,7 +2055,7 @@ const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"containers\x18\x06 \x03(\v2/.composia.controller.v1.ServiceContainerSummaryR\n" +
 	"containers\x126\n" +
 	"\x17pending_deploy_revision\x18\a \x01(\tR\x15pendingDeployRevision\x12L\n" +
-	"\vconsistency\x18\b \x01(\v2*.composia.agent.v1.ServiceConsistencyCheckR\vconsistency\"\xb3\x03\n" +
+	"\vconsistency\x18\b \x01(\v2*.composia.agent.v1.ServiceConsistencyCheckR\vconsistency\"\xb6\x04\n" +
 	"\x19ServiceActionCapabilities\x12:\n" +
 	"\x06backup\x18\x01 \x01(\v2\".composia.controller.v1.CapabilityR\x06backup\x12<\n" +
 	"\arestore\x18\x02 \x01(\v2\".composia.controller.v1.CapabilityR\arestore\x12<\n" +
@@ -2048,7 +2064,10 @@ const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"dns_update\x18\x04 \x01(\v2\".composia.controller.v1.CapabilityR\tdnsUpdate\x12A\n" +
 	"\n" +
 	"caddy_sync\x18\x05 \x01(\v2\".composia.controller.v1.CapabilityR\tcaddySync\x12X\n" +
-	"\x16cloudflare_tunnel_sync\x18\x06 \x01(\v2\".composia.controller.v1.CapabilityR\x14cloudflareTunnelSync\"e\n" +
+	"\x16cloudflare_tunnel_sync\x18\x06 \x01(\v2\".composia.controller.v1.CapabilityR\x14cloudflareTunnelSync\x12<\n" +
+	"\arestart\x18\a \x01(\v2\".composia.controller.v1.CapabilityR\arestart\x12C\n" +
+	"\vimage_check\x18\b \x01(\v2\".composia.controller.v1.CapabilityR\n" +
+	"imageCheck\"e\n" +
 	"\x11GetServiceRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12-\n" +
 	"\x12include_containers\x18\x02 \x01(\bR\x11includeContainers\"\xd6\x02\n" +
@@ -2254,43 +2273,45 @@ var file_proto_composia_controller_v1_service_proto_depIdxs = []int32{
 	28, // 6: composia.controller.v1.ServiceActionCapabilities.dns_update:type_name -> composia.controller.v1.Capability
 	28, // 7: composia.controller.v1.ServiceActionCapabilities.caddy_sync:type_name -> composia.controller.v1.Capability
 	28, // 8: composia.controller.v1.ServiceActionCapabilities.cloudflare_tunnel_sync:type_name -> composia.controller.v1.Capability
-	4,  // 9: composia.controller.v1.GetServiceResponse.instances:type_name -> composia.controller.v1.ServiceInstanceDetail
-	5,  // 10: composia.controller.v1.GetServiceResponse.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
-	5,  // 11: composia.controller.v1.ServiceWorkspaceSummary.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
-	8,  // 12: composia.controller.v1.ListServiceWorkspacesResponse.workspaces:type_name -> composia.controller.v1.ServiceWorkspaceSummary
-	8,  // 13: composia.controller.v1.GetServiceWorkspaceResponse.workspace:type_name -> composia.controller.v1.ServiceWorkspaceSummary
-	2,  // 14: composia.controller.v1.ListServiceInstancesResponse.instances:type_name -> composia.controller.v1.ServiceInstanceSummary
-	4,  // 15: composia.controller.v1.GetServiceInstanceResponse.instance:type_name -> composia.controller.v1.ServiceInstanceDetail
-	18, // 16: composia.controller.v1.GetServiceImageUpdateChecksResponse.checks:type_name -> composia.controller.v1.ServiceImageUpdateCheckSummary
-	29, // 17: composia.controller.v1.RunServiceActionResponse.tasks:type_name -> composia.controller.v1.TaskActionResponse
-	30, // 18: composia.controller.v1.RunServiceActionResponse.repo_write:type_name -> composia.controller.v1.RepoWriteResult
-	0,  // 19: composia.controller.v1.RunServiceActionRequest.action:type_name -> composia.controller.v1.ServiceAction
-	1,  // 20: composia.controller.v1.RunServiceActionRequest.compose_recreate_mode:type_name -> composia.controller.v1.ComposeRecreateMode
-	23, // 21: composia.controller.v1.RunServiceActionRequest.image_updates:type_name -> composia.controller.v1.ImageUpdateSelection
-	25, // 22: composia.controller.v1.ListServicesResponse.services:type_name -> composia.controller.v1.ServiceSummary
-	24, // 23: composia.controller.v1.ServiceQueryService.ListServices:input_type -> composia.controller.v1.ListServicesRequest
-	9,  // 24: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:input_type -> composia.controller.v1.ListServiceWorkspacesRequest
-	6,  // 25: composia.controller.v1.ServiceQueryService.GetService:input_type -> composia.controller.v1.GetServiceRequest
-	11, // 26: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:input_type -> composia.controller.v1.GetServiceWorkspaceRequest
-	17, // 27: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:input_type -> composia.controller.v1.GetServiceImageUpdateChecksRequest
-	22, // 28: composia.controller.v1.ServiceCommandService.RunServiceAction:input_type -> composia.controller.v1.RunServiceActionRequest
-	21, // 29: composia.controller.v1.ServiceCommandService.MigrateService:input_type -> composia.controller.v1.MigrateServiceRequest
-	13, // 30: composia.controller.v1.ServiceInstanceService.ListServiceInstances:input_type -> composia.controller.v1.ListServiceInstancesRequest
-	15, // 31: composia.controller.v1.ServiceInstanceService.GetServiceInstance:input_type -> composia.controller.v1.GetServiceInstanceRequest
-	26, // 32: composia.controller.v1.ServiceQueryService.ListServices:output_type -> composia.controller.v1.ListServicesResponse
-	10, // 33: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:output_type -> composia.controller.v1.ListServiceWorkspacesResponse
-	7,  // 34: composia.controller.v1.ServiceQueryService.GetService:output_type -> composia.controller.v1.GetServiceResponse
-	12, // 35: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:output_type -> composia.controller.v1.GetServiceWorkspaceResponse
-	19, // 36: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:output_type -> composia.controller.v1.GetServiceImageUpdateChecksResponse
-	20, // 37: composia.controller.v1.ServiceCommandService.RunServiceAction:output_type -> composia.controller.v1.RunServiceActionResponse
-	29, // 38: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.TaskActionResponse
-	14, // 39: composia.controller.v1.ServiceInstanceService.ListServiceInstances:output_type -> composia.controller.v1.ListServiceInstancesResponse
-	16, // 40: composia.controller.v1.ServiceInstanceService.GetServiceInstance:output_type -> composia.controller.v1.GetServiceInstanceResponse
-	32, // [32:41] is the sub-list for method output_type
-	23, // [23:32] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	28, // 9: composia.controller.v1.ServiceActionCapabilities.restart:type_name -> composia.controller.v1.Capability
+	28, // 10: composia.controller.v1.ServiceActionCapabilities.image_check:type_name -> composia.controller.v1.Capability
+	4,  // 11: composia.controller.v1.GetServiceResponse.instances:type_name -> composia.controller.v1.ServiceInstanceDetail
+	5,  // 12: composia.controller.v1.GetServiceResponse.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
+	5,  // 13: composia.controller.v1.ServiceWorkspaceSummary.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
+	8,  // 14: composia.controller.v1.ListServiceWorkspacesResponse.workspaces:type_name -> composia.controller.v1.ServiceWorkspaceSummary
+	8,  // 15: composia.controller.v1.GetServiceWorkspaceResponse.workspace:type_name -> composia.controller.v1.ServiceWorkspaceSummary
+	2,  // 16: composia.controller.v1.ListServiceInstancesResponse.instances:type_name -> composia.controller.v1.ServiceInstanceSummary
+	4,  // 17: composia.controller.v1.GetServiceInstanceResponse.instance:type_name -> composia.controller.v1.ServiceInstanceDetail
+	18, // 18: composia.controller.v1.GetServiceImageUpdateChecksResponse.checks:type_name -> composia.controller.v1.ServiceImageUpdateCheckSummary
+	29, // 19: composia.controller.v1.RunServiceActionResponse.tasks:type_name -> composia.controller.v1.TaskActionResponse
+	30, // 20: composia.controller.v1.RunServiceActionResponse.repo_write:type_name -> composia.controller.v1.RepoWriteResult
+	0,  // 21: composia.controller.v1.RunServiceActionRequest.action:type_name -> composia.controller.v1.ServiceAction
+	1,  // 22: composia.controller.v1.RunServiceActionRequest.compose_recreate_mode:type_name -> composia.controller.v1.ComposeRecreateMode
+	23, // 23: composia.controller.v1.RunServiceActionRequest.image_updates:type_name -> composia.controller.v1.ImageUpdateSelection
+	25, // 24: composia.controller.v1.ListServicesResponse.services:type_name -> composia.controller.v1.ServiceSummary
+	24, // 25: composia.controller.v1.ServiceQueryService.ListServices:input_type -> composia.controller.v1.ListServicesRequest
+	9,  // 26: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:input_type -> composia.controller.v1.ListServiceWorkspacesRequest
+	6,  // 27: composia.controller.v1.ServiceQueryService.GetService:input_type -> composia.controller.v1.GetServiceRequest
+	11, // 28: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:input_type -> composia.controller.v1.GetServiceWorkspaceRequest
+	17, // 29: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:input_type -> composia.controller.v1.GetServiceImageUpdateChecksRequest
+	22, // 30: composia.controller.v1.ServiceCommandService.RunServiceAction:input_type -> composia.controller.v1.RunServiceActionRequest
+	21, // 31: composia.controller.v1.ServiceCommandService.MigrateService:input_type -> composia.controller.v1.MigrateServiceRequest
+	13, // 32: composia.controller.v1.ServiceInstanceService.ListServiceInstances:input_type -> composia.controller.v1.ListServiceInstancesRequest
+	15, // 33: composia.controller.v1.ServiceInstanceService.GetServiceInstance:input_type -> composia.controller.v1.GetServiceInstanceRequest
+	26, // 34: composia.controller.v1.ServiceQueryService.ListServices:output_type -> composia.controller.v1.ListServicesResponse
+	10, // 35: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:output_type -> composia.controller.v1.ListServiceWorkspacesResponse
+	7,  // 36: composia.controller.v1.ServiceQueryService.GetService:output_type -> composia.controller.v1.GetServiceResponse
+	12, // 37: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:output_type -> composia.controller.v1.GetServiceWorkspaceResponse
+	19, // 38: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:output_type -> composia.controller.v1.GetServiceImageUpdateChecksResponse
+	20, // 39: composia.controller.v1.ServiceCommandService.RunServiceAction:output_type -> composia.controller.v1.RunServiceActionResponse
+	29, // 40: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.TaskActionResponse
+	14, // 41: composia.controller.v1.ServiceInstanceService.ListServiceInstances:output_type -> composia.controller.v1.ListServiceInstancesResponse
+	16, // 42: composia.controller.v1.ServiceInstanceService.GetServiceInstance:output_type -> composia.controller.v1.GetServiceInstanceResponse
+	34, // [34:43] is the sub-list for method output_type
+	25, // [25:34] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_controller_v1_service_proto_init() }

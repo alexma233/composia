@@ -400,6 +400,10 @@ export const fr = {
     },
     operations: {
       title: "Opérations",
+      unsavedDeploy: "Le déploiement utilise la version enregistrée. Vos modifications restent ouvertes.",
+      deployAnyway: "Déployer quand même",
+      saveAllDeploy: "Tout enregistrer et déployer",
+      setImageTag: "Définir le tag de l’image",
       deploy: "Déployer (Up)",
       update: "Mettre à jour (Pull + Up)",
       recreate: {

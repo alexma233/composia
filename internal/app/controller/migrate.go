@@ -294,7 +294,11 @@ func createRestoreTask(ctx context.Context, db *store.DB, cfg *config.Controller
 		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode restore task params: %w", err))
 	}
 	taskID := uuid.NewString()
-	createdTask, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{TaskID: taskID, Type: task.TypeRestore, Source: source, ServiceName: serviceName, NodeID: nodeID, Status: task.StatusPending, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log")})
+	target := store.ServiceInstanceTarget{ServiceName: serviceName, NodeID: nodeID}
+	createdTask, err := db.CreateTaskWithConstraints(ctx, task.Record{TaskID: taskID, Type: task.TypeRestore, Source: source, ServiceName: serviceName, NodeID: nodeID, Status: task.StatusPending, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log")}, store.TaskAdmissionConstraints{
+		RequireInactiveServiceInstances: []store.ServiceInstanceTarget{target},
+		EnsureServiceInstances:          []store.ServiceInstanceTarget{target},
+	})
 	if err != nil {
 		return task.Record{}, connectTaskAdmissionError(err)
 	}
@@ -353,7 +357,7 @@ func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.C
 	if err := repoSrv.ensureCleanWorktree(); err != nil {
 		return err
 	}
-	_, err = repoSrv.writeRepoFileTransaction(ctx, relativeMetaPath, updatedContent, fmt.Sprintf("migrate %s from %s to %s", service.Name, sourceNodeID, targetNodeID), store.RepoSyncState{}, false)
+	_, err = repoSrv.writeRepoFilesTransaction(ctx, []string{relativeMetaPath}, map[string]string{relativeMetaPath: updatedContent}, fmt.Sprintf("migrate %s from %s to %s", service.Name, sourceNodeID, targetNodeID), store.RepoSyncState{}, false)
 	return err
 }
 

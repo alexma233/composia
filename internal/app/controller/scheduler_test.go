@@ -75,6 +75,82 @@ func TestRunScheduledTasksPassCreatesBackupTasksFromDefaultOverrideAndNone(t *te
 	}
 }
 
+func TestBusySchedulesSurviveRestartAndCoalesce(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	state := t.TempDir()
+	cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}}}
+	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{
+		"app/composia-meta.yaml": `name: app
+nodes: [main]
+data_protect:
+  data:
+    - name: uploads
+      backup: {strategy: files.copy, include: [app-uploads]}
+backup:
+  data:
+    - name: uploads
+      schedule: "0,1 2 * * *"
+` + updateTestImages,
+		"disabled/composia-meta.yaml": "name: disabled\nenabled: false\nnodes: [main]\n" + updateTestImages,
+		"rustic/composia-meta.yaml":   "name: rustic\nnodes: [main]\ninfra:\n  rustic: {compose_service: rustic}\n",
+	})
+	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncDeclaredServicesForTests(ctx, db, "app", "rustic", "disabled"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 4, 9, 2, 0, 0, 0, time.UTC)
+	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: start}); err != nil {
+		t.Fatal(err)
+	}
+	busy, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pass := func(minutes int) {
+		t.Helper()
+		if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), start.Add(time.Duration(minutes)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(0)
+	pass(1)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = store.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := db.CompleteTask(ctx, busy.TaskID, task.StatusSucceeded, start.Add(2*time.Minute), ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []task.Type{task.TypeBackup, task.TypeImageCheck} {
+		pass(2)
+		next, err := db.ClaimNextPendingTask(ctx, start.Add(2*time.Minute))
+		if err != nil || next.Type != kind || next.ServiceName != "app" {
+			t.Fatalf("want %s, got %+v %v", kind, next, err)
+		}
+		if err := db.CompleteTask(ctx, next.TaskID, task.StatusSucceeded, start.Add(2*time.Minute), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(2)
+	if _, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 3 {
+		t.Fatalf("expected busy task and two coalesced jobs, got %d: %v", count, err)
+	}
+}
+
 func TestRunScheduledTasksPassCreatesRepoWideRusticMaintenanceTasks(t *testing.T) {
 	t.Parallel()
 

@@ -34,6 +34,9 @@ export async function queueServiceAction(
       return jsonApiError("UNSUPPORTED_SERVICE_ACTION");
     }
 
+    if (action === "update" && payload.backupBeforeUpdate && !workspace.actions.backup.enabled) {
+      return jsonCapabilityError(workspace.actions.backup.reasonCode, "Backup is unavailable.");
+    }
     const guardedAction = serviceCapabilityAction(action);
     if (guardedAction) {
       const capability = workspace.actions[guardedAction];
@@ -63,7 +66,7 @@ export async function queueServiceAction(
       error instanceof Error && /^service "[^"\n]*" declares infra\.config and cannot be restarted$/.test(error.message)) {
       return jsonApiError("RESTART_CONFIG_ONLY_SERVICE", 412);
     }
-    if (action === "update" && controllerEditErrorCode(error) === "EDIT_STALE_REVISION") {
+    if ((action === "deploy" || action === "update") && controllerEditErrorCode(error) === "EDIT_STALE_REVISION") {
       return jsonApiError("EDIT_STALE_REVISION", 412);
     }
     return jsonControllerError(error, "Failed to run action.", {}, 400);

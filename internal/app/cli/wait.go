@@ -16,6 +16,7 @@ type waitOptions struct {
 	follow   *bool
 	timeout  *time.Duration
 	interval *time.Duration
+	showNode bool
 }
 
 func addWaitFlags(fs *flag.FlagSet) waitOptions {
@@ -51,15 +52,23 @@ func (application *app) printServiceActionWithWait(response *controllerv1.RunSer
 	if len(tasks) == 0 {
 		return errors.New("at least one task is required")
 	}
-	if options.follow != nil && *options.follow && len(tasks) != 1 {
-		return errors.New("--follow requires exactly one queued task")
-	}
-	for _, queuedTask := range tasks {
-		if err := application.waitTask(queuedTask.GetTaskId(), options); err != nil {
-			return err
+	if len(tasks) > 1 {
+		options.follow = nil
+		options.showNode = true
+		if options.timeout != nil && *options.timeout > 0 {
+			batch := *application
+			ctx, cancel := context.WithTimeout(application.ctx, *options.timeout)
+			defer cancel()
+			batch.ctx = ctx
+			application = &batch
+			options.timeout = nil
 		}
 	}
-	return nil
+	var result error
+	for _, queuedTask := range tasks {
+		result = errors.Join(result, application.waitTask(queuedTask.GetTaskId(), options))
+	}
+	return result
 }
 
 func (application *app) waitTask(taskID string, options waitOptions) error {
@@ -91,7 +100,11 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 		status := response.GetStatus()
 		if isTerminalStatus(status) {
 			if !application.isJSONOutput() {
-				if err := application.writeKV([][2]string{{"final_status", taskStatusText(status)}}); err != nil {
+				fields := [][2]string{{"final_status", taskStatusText(status)}}
+				if options.showNode && response.GetNodeId() != "" {
+					fields = append(fields, [2]string{"node", response.GetNodeId()})
+				}
+				if err := application.writeKV(fields); err != nil {
 					return err
 				}
 			}

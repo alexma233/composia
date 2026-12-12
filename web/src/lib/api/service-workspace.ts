@@ -8,7 +8,7 @@ import {
   loadRepoFile,
   loadSystemCapabilities,
   moveRepoPath,
-  updateRepoFile,
+  updateRepoFiles,
 } from "$lib/api/controller";
 import {
   isEncryptedFilePath,
@@ -58,27 +58,19 @@ export async function loadServiceWorkspaceFile(
   };
 }
 
-export async function saveServiceWorkspaceFile(
+export async function saveServiceWorkspaceFiles(
   serviceDir: string,
-  relativePath: string,
-  content: string,
+  files: Pick<WorkspaceFile, "path" | "content">[],
   baseRevision: string,
   createOnly: boolean,
-): Promise<{ file: WorkspaceFile; write: RepoWriteResult }> {
-  const normalized = normalizeServiceRelativePath(relativePath);
-  const write = await (createOnly ? createRepoFile : updateRepoFile)(
-    repoPathForServicePath(serviceDir, normalized),
+) {
+  const updates = files.map(({ path, content }) => ({
+    path: repoPathForServicePath(serviceDir, path),
     content,
-    baseRevision,
-  );
-  return {
-    file: {
-      path: normalized,
-      content,
-      size: content.length,
-    },
-    write,
-  };
+  }));
+  return createOnly
+    ? createRepoFile(updates[0].path, updates[0].content, baseRevision)
+    : updateRepoFiles(updates, baseRevision);
 }
 
 function unavailableEncryptedWorkspaceFile(

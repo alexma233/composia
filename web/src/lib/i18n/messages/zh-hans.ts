@@ -304,8 +304,8 @@ export const zhHans = {
     createService: "创建服务",
     folderName: "目录名称",
     folderPlaceholder: "my-service",
-    noMeta: "no meta",
-    metaDraft: "meta draft",
+    noMeta: "未配置",
+    metaDraft: "配置草稿",
     noServices: "暂无服务数据",
     pageDescription:
       "浏览和管理所有服务，查看实时运行状态、执行操作和编辑文件。",
@@ -375,6 +375,10 @@ export const zhHans = {
     },
     operations: {
       title: "操作",
+      unsavedDeploy: "直接部署将使用已保存的版本，未保存的修改会保留。",
+      deployAnyway: "仍然部署",
+      saveAllDeploy: "全部保存后部署",
+      setImageTag: "指定镜像标签",
       deploy: "部署（Up）",
       update: "更新（Pull + Up）",
       recreate: {

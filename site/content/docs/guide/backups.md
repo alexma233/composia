@@ -64,11 +64,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### Data strategies
@@ -90,6 +90,8 @@ data_protect:
 | `include` | `[]string` | `files.*` | Paths to include. Service paths (relative to service root, starts with `./` or contains `/`) or Docker volume names (bare name, no path separators). |
 
 ### Include path types
+
+Deploy and Update replace the full service directory. Keep persistent data in named Docker volumes or outside the agent repository. For Composia-managed data, use a named volume such as `my-app-uploads` (the actual Docker volume name). Service paths are for replaceable files, not persistent storage.
 
 Paths can reference:
 
@@ -121,6 +123,8 @@ backup:
 
 When `schedule` is set, the controller schedules recurring `backup` tasks. The controller's `backup.default_schedule` is used as a fallback if a service entry does not specify its own schedule.
 
+If an instance is busy, the controller retains the latest due backup for each item across restarts. It retries when the instance is available, even outside the scheduled minute. A deferred cold backup can therefore stop the service later than scheduled. Disabling a schedule drops its outstanding request.
+
 ## How backup runs
 
 A backup task executes these steps on the agent:
@@ -144,6 +148,8 @@ composia backup restore --wait --follow --timeout 30m main <backup-id>
 
 The first argument is the target node. Use `--wait --follow` to block until the restore finishes and stream task logs.
 
+Select an online node managed by the Rustic service. The application does not have to be declared on that node. Composia creates an undeclared instance record if needed; restoring does not move the service.
+
 The restore process:
 
 1. **Render**: fetch task-authenticated runtime parameters into memory and verify the local service and Rustic files against the task revision. Configuration must be provisioned beforehand; restore does not install bundles or create `.composia-restore.json`.
@@ -154,7 +160,7 @@ The restore process:
 
 Restore targets for `files.*` service paths must already exist on the agent (the target file or directory is used to determine the bind-mount semantics). Docker volume targets are cleared before restore.
 
-These preflight checks require matching files, not existing or running containers. A new target node can restore with matching configuration and prepared data targets, without starting the application first. A failed file check does not change runtime status or any restore target. Later restore errors can still leave data partially restored; the preflight is not a transaction over the restore operation.
+These preflight checks require matching files, not existing or running containers. A new target node can restore with matching configuration and prepared data targets, without starting the application first. Before the first stop or cleanup, the agent checks all target paths, probes volume mounts and database connections, and checks that Rustic can list each snapshot. Mounting can create a missing named volume. These checks do not verify all snapshot contents. Once cleanup begins, recovery is not atomic: a failure can still leave data partially restored.
 
 ## Rustic maintenance
 

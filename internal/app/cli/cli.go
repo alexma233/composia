@@ -294,7 +294,7 @@ var commandHelp = map[string]commandHelpInfo{
 		examples:    []string{"composia service vaultwarden edit docker-compose.yaml", "composia service vaultwarden edit composia-meta.yaml", "composia service vaultwarden edit caddy/Caddyfile"},
 	},
 	"service up": {
-		description: "Deploy a service. By default this waits for the task and follows task logs; use --detach to return immediately with the task ID.",
+		description: "Deploy a service. By default this waits for all tasks and follows logs for a single task; use --detach to return immediately with the task ID.",
 		examples:    []string{"composia service vaultwarden up", "composia service vaultwarden up --node miniserver", "composia service vaultwarden up --detach"},
 	},
 	"service down": {

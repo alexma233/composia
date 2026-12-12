@@ -16,6 +16,8 @@ nodes:
 
 デフォルトの動作では、Composia は同じディレクトリ内の `docker-compose.yaml` を探します。
 
+デプロイと更新では、Git 管理外のファイルも含め、エージェント上のサービスディレクトリ全体が置き換わります。永続データは Docker の名前付きボリュームまたはリポジトリ外のバインドマウントに保存してください。バックアップと移行には `my-app-uploads` など、実際のボリューム名を使います。
+
 ## トップレベルキー
 
 | キー | 型 | 必須 | 説明 |
@@ -255,11 +257,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### `data_protect.data[]`

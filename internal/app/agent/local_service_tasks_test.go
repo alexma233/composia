@@ -55,7 +55,7 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					"demo/docker-compose.yaml":   "services: {}\n",
 					"demo/settings.conf":         "managed config\n",
 					"demo/Caddyfile":             "demo.local { respond ok }\n",
-					"demo/.composia-backup.json": `{"rustic":{"service_dir":"backup","service_name":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"data","strategy":"files.copy","artifact_ref":"snapshot"}]}`,
+					"demo/.composia-backup.json": `{"rustic":{"service_dir":"backup","service_name":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"data","strategy":"files.copy","include":["demo-data"],"artifact_ref":"snapshot"}]}`,
 				})
 				related := buildBundleArchive(t, map[string]string{
 					"backup/composia-meta.yaml":  "name: backup\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\n",

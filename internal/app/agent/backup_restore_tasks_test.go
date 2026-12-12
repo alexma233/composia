@@ -95,8 +95,8 @@ exit 0
 				writeAgentTestFile(t, stateFile, initialState)
 				t.Setenv("TEST_STATE_FILE", stateFile)
 				t.Setenv("TEST_FAILURE", tc.failure)
-				serviceRoot, rusticRoot := filepath.Join(root, "app"), filepath.Join(root, "rustic")
-				writeAgentTestFile(t, filepath.Join(serviceRoot, "composia-meta.yaml"), "name: app\nproject_name: app\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
+				serviceRoot, rusticRoot := filepath.Join(root, "different-folder"), filepath.Join(root, "rustic")
+				writeAgentTestFile(t, filepath.Join(serviceRoot, "composia-meta.yaml"), "name: app\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
 				writeAgentTestFile(t, filepath.Join(rusticRoot, "composia-meta.yaml"), "name: rustic\nproject_name: rustic\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
 				target := filepath.Join(serviceRoot, "data.txt")
 				writeAgentTestFile(t, target, "original data")
@@ -204,6 +204,40 @@ func TestPrepareRestoreVolumeFlagsRecreatesServicePathTargets(t *testing.T) {
 	}
 	if strings.Join(flags, "\n") != strings.Join(wantFlags, "\n") {
 		t.Fatalf("flags = %+v, want %+v", flags, wantFlags)
+	}
+}
+
+func TestRestoreValidatesAllTargetsBeforeClearing(t *testing.T) {
+	root := t.TempDir()
+	original := filepath.Join(root, "first", "file")
+	writeAgentTestFile(t, original, "keep")
+	item := backupcfg.RestoreItem{Name: "data", Strategy: "files.copy", Include: []string{"./first", "./missing"}, ArtifactRef: "snapshot"}
+	if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", item); err == nil {
+		t.Fatal("accepted a missing second target")
+	}
+	if got := readAgentTestFile(t, original); got != "keep" {
+		t.Fatalf("first target changed: %q", got)
+	}
+	overlap := item
+	overlap.Include = []string{"./first", "./first/file"}
+	if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", overlap); err == nil {
+		t.Fatal("accepted overlapping targets")
+	}
+	rustic := t.TempDir()
+	writeAgentTestFile(t, filepath.Join(rustic, "composia-meta.yaml"), "name: rustic\nnodes: [main]\n")
+	logFile := installFakeDocker(t)
+	first := item
+	first.Include = []string{"./first"}
+	item.Include = []string{"./missing"}
+	cfg := &backupcfg.RestoreConfig{Rustic: &backupcfg.RusticConfig{ComposeService: "rustic"}, Items: []backupcfg.RestoreItem{first, item}}
+	if err := preflightRestore(t.Context(), root, rustic, cfg); err == nil {
+		t.Fatal("accepted missing target in a later item")
+	}
+	if got := readAgentTestFile(t, logFile); !strings.Contains(got, "ls snapshot") || strings.Contains(got, "restore snapshot") {
+		t.Fatalf("unexpected commands: %s", got)
+	}
+	if got := readAgentTestFile(t, original); got != "keep" {
+		t.Fatalf("first target changed: %q", got)
 	}
 }
 

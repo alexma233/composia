@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getInstance } from "./instances/[nodeId]/actions";
   import { getWorkspace, getWorkspaceFiles } from "./workspace/actions";
-  import { saveWorkspaceFile } from "./workspace/file/actions";
+  import { saveWorkspaceFiles } from "./workspace/file/actions";
   import { createWorkspaceDirectory } from "./workspace/directories/actions";
   import { moveWorkspacePath, deleteWorkspacePath } from "./workspace/path/actions";
   import { queueServiceAction } from "./actions/[action]/actions";
@@ -77,6 +77,7 @@
   import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
@@ -182,6 +183,7 @@
   let showDeleteDialog = $state(false);
   let deleteTarget = $state<{ path: string; isDir: boolean } | null>(null);
   let showServiceDeleteDialog = $state(false);
+  let deployDialogOpen = $state(false);
   let unsavedChangesDialogOpen = $state(false);
   let pendingExit = $state<PendingExit | null>(null);
   let allowingNavigation = false;
@@ -192,19 +194,20 @@
   let imageUpdateSelections = $state<Record<string, boolean>>({});
   let applyAllDetectedImages = $state(false);
   let setImageInput = $state("");
-  let hasDetectedUpdates = $derived(imageUpdateChecks.some(hasDetectedUpdate));
+  let workspace = $state<ServiceWorkspaceSummaryData["workspace"] | null>(null);
+  let canCheckImages = $derived(Boolean(workspace?.actions.imageCheck.enabled));
+  let hasDetectedUpdates = $derived(canCheckImages && imageUpdateChecks.some(hasDetectedUpdate));
   let allDetected = $derived(applyAllDetectedImages && hasDetectedUpdates);
   let selectedDetectedImages = $derived(imageUpdateChecks.filter((check) =>
     hasDetectedUpdate(check) && check.policyType !== "digest" && imageUpdateSelections[check.imageName]
   ));
-  let updateNeedsRevision = $derived(allDetected || selectedDetectedImages.length > 0 || Boolean(setImageInput.trim()));
+  let updateNeedsRevision = $derived(canCheckImages && (allDetected || selectedDetectedImages.length > 0 || Boolean(setImageInput.trim())));
 
   function hasDetectedUpdate(check: ImageUpdateCheckSummary) {
     return !panelsUnavailable.imageUpdateChecks && check.checkStatus === "ok" &&
       check.updateAvailable && (check.policyType === "digest" || Boolean(check.candidateTag));
   }
   let showInvalidImageTag = $state(false);
-  let workspace = $state<ServiceWorkspaceSummaryData["workspace"] | null>(null);
   let nodeContainers = $state<ServiceInstanceDetail[]>([]);
   let instanceLoadState = $state<
     Record<string, "idle" | "loading" | "loaded" | "error">
@@ -306,7 +309,10 @@
   let canSave = $derived(
     Boolean(focusedTab?.dirty && !focusedTab.readOnly && focusedTab.latestContent === undefined && canWriteWorkspace),
   );
-  let hasDirtyTabs = $derived(openTabs.some((tab) => tab.dirty));
+  let dirtyTabs = $derived(openTabs.filter((tab) => tab.dirty));
+  let hasDirtyTabs = $derived(dirtyTabs.length > 0);
+  let canSaveAll = $derived(canWriteWorkspace && hasDirtyTabs &&
+    dirtyTabs.every((tab) => !tab.readOnly && tab.latestContent === undefined));
   let unsavedChangesDescription = $derived(
     pendingExit?.kind === "tab"
       ? $messages.services.files.unsavedChangesTabDescription.replace(
@@ -426,10 +432,6 @@
 
   let migrateSourceNodes = $derived(workspace?.nodes ?? []);
   let hasMultipleInstanceNodes = $derived(nodeContainers.length > 1);
-  let pendingDeployInstance = $derived(
-    nodeContainers.find((instance) => instance.pendingDeployRevision !== "") ??
-      null,
-  );
   let selectedInstanceEntry = $derived(
     nodeContainers.find(
       (instance) => instance.nodeId === selectedInstanceNode,
@@ -441,6 +443,10 @@
       : nodeContainers.filter(
           (instance) => instance.nodeId === selectedInstanceNode,
         ),
+  );
+  let pendingDeployInstance = $derived(
+    visibleNodeContainers.find((instance) => instance.pendingDeployRevision !== "") ??
+      null,
   );
   let serviceOptions = $derived(
     (data.services ?? []).map((service) => ({
@@ -712,29 +718,43 @@
     );
   }
 
-  async function saveTab(path: string) {
-    const tab = openTabs.find((item) => item.path === path);
-    if (!canWriteWorkspace || !tab?.dirty || tab.readOnly || tab.latestContent !== undefined) return;
+  async function saveTabs(tabs: EditorTab[]) {
+    if (!canWriteWorkspace || !tabs.length ||
+      tabs.some((tab) => !tab.dirty || tab.readOnly || tab.latestContent !== undefined)) return;
 
-    const submitted = tab.content;
+    const files = tabs.map(({ path, content }) => ({ path, content }));
     saving = true;
     workspaceWriteError = "";
     try {
-      const result = await workspaceWriteResult<{ write: RepoWriteResult; file: WorkspaceFile }>(
-        await saveWorkspaceFile(folder, { path, content: submitted, baseRevision: headRevision }),
+      const result = await workspaceWriteResult(
+        await saveWorkspaceFiles(folder, { files, baseRevision: headRevision }),
       );
-      if (!active || !result) return;
+      if (!active || !result?.write.commitId) return;
       applyFsMutation(result.write);
-      openTabs = openTabs.map((item) => item.path === path
-        ? { ...item, savedContent: submitted, dirty: item.content !== submitted, size: result.file.size }
-        : item,
-      );
-      toast.success($messages.services.files.saved.replace("{path}", path));
+      const submitted = new Map(files.map(({ path, content }) => [path, content]));
+      openTabs = openTabs.map((tab) => {
+        const savedContent = submitted.get(tab.path);
+        return savedContent === undefined ? tab :
+          { ...tab, savedContent, dirty: tab.content !== savedContent, size: savedContent.length };
+      });
+      toast.success($messages.services.files.saved.replace("{path}", files.map((file) => file.path).join(", ")));
+      return result.write.commitId;
     } catch {
       if (active) workspaceWriteError = $messages.apiError.editRetry;
     } finally {
       if (active) saving = false;
     }
+  }
+
+  async function saveTab(path: string) {
+    await saveTabs(openTabs.filter((tab) => tab.path === path));
+  }
+
+  async function deploy(saveAll: boolean) {
+    deployDialogOpen = false;
+    const revision = saveAll ? await saveTabs(dirtyTabs) : undefined;
+    if (!active || (saveAll && (!revision || hasDirtyTabs))) return;
+    await triggerAction("deploy", deployRecreateMode, revision);
   }
 
   async function saveCurrentTab() {
@@ -786,14 +806,14 @@
     try {
       const normalized = normalizeWorkspaceWritePath(newFilePath);
       const targetPane = splitEnabled && focusedPane === "secondary" ? "secondary" : "primary";
-      const result = await workspaceWriteResult<{ write: RepoWriteResult; file: WorkspaceFile }>(
-        await saveWorkspaceFile(folder, {
-          path: normalized, content: "", baseRevision: headRevision, createOnly: true,
+      const result = await workspaceWriteResult(
+        await saveWorkspaceFiles(folder, {
+          files: [{ path: normalized, content: "" }], baseRevision: headRevision, createOnly: true,
         }),
       );
       if (!active || !result) return;
       applyFsMutation(result.write);
-      openTabs = [...openTabs, createTab(result.file)];
+      openTabs = [...openTabs, createTab({ path: normalized, content: "", size: 0 })];
       selectNode(normalized, false);
       if (targetPane === "secondary" && normalized !== activePath) {
         secondaryPath = normalized;
@@ -1211,6 +1231,7 @@
       | "caddy_sync"
       | "cloudflare_tunnel_sync",
     recreateMode: ComposeRecreateMode = "auto",
+    baseRevision?: string,
   ) {
     if (!workspace?.isDeclared || actionBusy) return;
     const actionLabel = taskTypeLabel(action, $messages);
@@ -1234,13 +1255,13 @@
       return;
     }
 
-    const manualImage = action === "update" ? parseManualImageTag(setImageInput) : undefined;
+    const manualImage = action === "update" && canCheckImages ? parseManualImageTag(setImageInput) : undefined;
     if (manualImage === null) {
       showInvalidImageTag = true;
       return;
     }
     const useAllDetected = action === "update" && allDetected;
-    const imageUpdates: ImageUpdateSelection[] = action === "update" && !useAllDetected
+    const imageUpdates: ImageUpdateSelection[] = action === "update" && canCheckImages && !useAllDetected
       ? selectedDetectedImages.map((check) => ({ imageName: check.imageName, useDetected: true }))
       : [];
     if (manualImage) imageUpdates.push(manualImage);
@@ -1256,6 +1277,7 @@
     try {
       const body: Record<string, unknown> = {
         recreateMode,
+        baseRevision,
       };
 
       if (action === "update") {
@@ -1605,7 +1627,7 @@
           <Badge
             variant={runtimeStatusTone(workspace?.runtimeStatus ?? "unknown")}
           >
-            {runtimeStatusLabel(workspace?.runtimeStatus ?? "", $messages)}
+            {workspace && !workspace.isDeclared ? (workspace.hasMeta ? $messages.services.metaDraft : $messages.services.noMeta) : runtimeStatusLabel(workspace?.runtimeStatus ?? "", $messages)}
           </Badge>
         </div>
 
@@ -1618,26 +1640,18 @@
               >{workspaceNodesLabel || $messages.common.na}</span
             >
           </div>
-          <div class="flex items-center gap-1.5">
-            <span>{$messages.settings.repoSync.revision}</span>
-            <span class="font-medium text-foreground"
-              >{headRevision
-                ? headRevision.slice(0, 12)
-                : $messages.common.na}</span
-            >
-          </div>
-          <div class="flex items-center gap-1.5">
-            <span>{$messages.services.syncStatus}</span>
-            <span class="font-medium text-foreground"
-              >{repoSyncStatusLabel(syncStatus, $messages)}</span
-            >
-          </div>
-          <div class="flex items-center gap-1.5">
-            <span>{$messages.services.lastPull}</span>
-            <span class="font-medium text-foreground"
-              >{lastSuccessfulPullAt || (headRevision ? $messages.common.never : $messages.common.na)}</span
-            >
-          </div>
+          <Popover.Root>
+            <Popover.Trigger class="inline-flex items-center gap-1.5 hover:text-foreground">
+              {$messages.settings.repoSync.revision}
+              <span class="font-medium text-foreground">{headRevision ? headRevision.slice(0, 12) : $messages.common.na}</span>
+              <ChevronDown class="size-3" />
+            </Popover.Trigger>
+            <Popover.Content align="start" class="grid gap-2 text-xs">
+              <div class="break-all font-mono">{headRevision || $messages.common.na}</div>
+              <div>{$messages.services.syncStatus}: {repoSyncStatusLabel(syncStatus, $messages)}</div>
+              <div>{$messages.services.lastPull}: {lastSuccessfulPullAt || (headRevision ? $messages.common.never : $messages.common.na)}</div>
+            </Popover.Content>
+          </Popover.Root>
         </div>
 
         {#if syncError}
@@ -2317,9 +2331,28 @@
       >
         <Card class="xl:col-span-2 2xl:col-span-1">
           <CardHeader class="section-header">
-            <CardTitle class="section-title" level="2"
-              >{$messages.services.operations.title}</CardTitle
-            >
+            <div class="flex items-center justify-between gap-2">
+              <CardTitle class="section-title" level="2">{$messages.services.operations.title}</CardTitle>
+              {#if (workspace?.nodes.length ?? 0) > 1}
+                <Badge variant="outline">{$messages.services.allNodes} ({workspace?.nodes.length})</Badge>
+              {/if}
+              <DropdownMenu>
+                <DropdownMenuTrigger class={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={$messages.common.actions}>
+                  <Wrench class="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem disabled={!canWriteWorkspace} onSelect={() => {
+                    showServiceRename = !showServiceRename;
+                    renameServiceFolder = folder;
+                  }}>
+                    <Pencil class="size-4" />{$messages.services.operations.renameFolder}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!canWriteWorkspace} variant="destructive" onSelect={() => (showServiceDeleteDialog = true)}>
+                    <Trash2 class="size-4" />{$messages.services.operations.deleteService}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </CardHeader>
           <CardContent class="space-y-4">
             <div class="grid gap-2">
@@ -2327,8 +2360,11 @@
                 <Button
                   type="button"
                   class="rounded-r-none border-r-0 flex-1 shrink min-w-0 justify-center"
-                  onclick={() => triggerAction("deploy", deployRecreateMode)}
-                  disabled={!!actionBusy || !workspace?.isDeclared}
+                  onclick={() => {
+                    if (hasDirtyTabs) deployDialogOpen = true;
+                    else void deploy(false);
+                  }}
+                  disabled={saving || !!actionBusy || !workspace?.isDeclared}
                 >
                   <Play class="mr-2 size-4 shrink-0" /><span class="truncate"
                     >{$messages.services.operations.deploy}</span
@@ -2431,102 +2467,115 @@
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <div
-                class="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-3"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <div class="text-xs font-medium">
-                    {$messages.services.imageUpdates.title}
+              {#if canCheckImages}
+                <div
+                  class="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-3"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-xs font-medium">
+                      {$messages.services.imageUpdates.title}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      class="h-7 px-2 text-xs"
+                      onclick={() => triggerAction("image_check")}
+                      disabled={!!actionBusy || !workspace?.isDeclared}
+                    >
+                      <RefreshCcw class="mr-1.5 size-3.5" />{$messages.services
+                        .imageUpdates.checkNow}
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    class="h-7 px-2 text-xs"
-                    onclick={() => triggerAction("image_check")}
-                    disabled={!!actionBusy || !workspace?.isDeclared}
-                  >
-                    <RefreshCcw class="mr-1.5 size-3.5" />{$messages.services
-                      .imageUpdates.checkNow}
-                  </Button>
-                </div>
-                {#if panelsUnavailable.imageUpdateChecks}
-                  {@render panelUnavailable()}
-                {/if}
-                {#if !panelsUnavailable.imageUpdateChecks && imageUpdateChecks.length === 0}
-                  <div class="text-xs text-muted-foreground">
-                    {$messages.services.imageUpdates.noChecks}
-                  </div>
-                {:else if imageUpdateChecks.length}
-                  {#if hasDetectedUpdates}
-                    <label class="flex items-center gap-2 text-xs cursor-pointer">
-                      <input
-                        type="checkbox"
-                        bind:checked={applyAllDetectedImages}
-                        class="size-3.5 accent-foreground"
-                      />
-                      {$messages.services.imageUpdates.applyAllDetected}
-                    </label>
+                  {#if panelsUnavailable.imageUpdateChecks}
+                    {@render panelUnavailable()}
                   {/if}
-                  <div class="space-y-1.5 max-h-48 overflow-y-auto">
-                    {#each imageUpdateChecks as check (check.imageName)}
-                      {@const detected = hasDetectedUpdate(check)}
-                      <div class="flex items-center gap-2 text-xs text-muted-foreground py-0.5">
-                        {#if detected && check.policyType !== "digest" && !applyAllDetectedImages}
-                          <input
-                            type="checkbox"
-                            bind:checked={imageUpdateSelections[check.imageName]}
-                            aria-label={$messages.services.imageUpdates.applyDetected + ": " + check.imageName}
-                            class="size-3.5 accent-foreground"
-                          />
-                        {/if}
-                        <span>
-                          <span class="font-medium text-foreground">{check.imageName}</span>
-                          {check.policyType} {check.currentTag}
-                          {#if detected && check.policyType !== "digest"}
-                            → {check.candidateTag}
-                          {:else}
-                            · {detected ? $messages.services.imageUpdates.updateAvailable
-                              : check.checkStatus === "error" ? $messages.services.imageUpdates.checkFailed
-                              : check.checkStatus === "ok" && !check.updateAvailable && !panelsUnavailable.imageUpdateChecks
-                                ? $messages.services.imageUpdates.noDetectedAvailable
-                                : $messages.common.unknown}
+                  {#if !panelsUnavailable.imageUpdateChecks && imageUpdateChecks.length === 0}
+                    <div class="text-xs text-muted-foreground">
+                      {$messages.services.imageUpdates.noChecks}
+                    </div>
+                  {:else if imageUpdateChecks.length}
+                    {#if hasDetectedUpdates}
+                      <label class="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          bind:checked={applyAllDetectedImages}
+                          class="size-3.5 accent-foreground"
+                        />
+                        {$messages.services.imageUpdates.applyAllDetected}
+                      </label>
+                    {/if}
+                    <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                      {#each imageUpdateChecks as check (check.imageName)}
+                        {@const detected = hasDetectedUpdate(check)}
+                        <div class="flex items-center gap-2 text-xs text-muted-foreground py-0.5">
+                          {#if detected && check.policyType !== "digest" && !applyAllDetectedImages}
+                            <input
+                              type="checkbox"
+                              bind:checked={imageUpdateSelections[check.imageName]}
+                              aria-label={$messages.services.imageUpdates.applyDetected + ": " + check.imageName}
+                              class="size-3.5 accent-foreground"
+                            />
                           {/if}
-                        </span>
-                      </div>
-                    {/each}
-                  </div>
-                {/if}
-                <div class="grid gap-1.5">
-                  <Input
-                    type="text"
-                    bind:value={setImageInput}
-                    oninput={() => (showInvalidImageTag = false)}
-                    aria-invalid={showInvalidImageTag}
-                    aria-describedby={showInvalidImageTag ? "manual-image-tag-error" : undefined}
-                    aria-label={$messages.services.imageUpdates
-                      .imageTagPlaceholder}
-                    placeholder={$messages.services.imageUpdates
-                      .imageTagPlaceholder}
-                    class="h-8 bg-background text-xs"
-                  />
-                  {#if showInvalidImageTag}
-                    <p id="manual-image-tag-error" class="text-xs text-destructive" role="alert">
-                      {$messages.services.imageUpdates.invalidImageTag}
-                    </p>
+                          <span>
+                            <span class="font-medium text-foreground">{check.imageName}</span>
+                            {check.policyType} {check.currentTag}
+                            {#if detected && check.policyType !== "digest"}
+                              → {check.candidateTag}
+                            {:else}
+                              · {detected ? $messages.services.imageUpdates.updateAvailable
+                                : check.checkStatus === "error" ? $messages.services.imageUpdates.checkFailed
+                                : check.checkStatus === "ok" && !check.updateAvailable && !panelsUnavailable.imageUpdateChecks
+                                  ? $messages.services.imageUpdates.noDetectedAvailable
+                                  : $messages.common.unknown}
+                            {/if}
+                          </span>
+                        </div>
+                      {/each}
+                    </div>
                   {/if}
+                  <Collapsible>
+                    <CollapsibleTrigger class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                      {$messages.services.operations.setImageTag}
+                      {#if setImageInput.trim()}<span class="truncate">{setImageInput}</span>{/if}
+                      <ChevronDown class="size-3" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent class="pt-2">
+                      <div class="grid gap-1.5">
+                        <Input
+                          type="text"
+                          bind:value={setImageInput}
+                          oninput={() => (showInvalidImageTag = false)}
+                          aria-invalid={showInvalidImageTag}
+                          aria-describedby={showInvalidImageTag ? "manual-image-tag-error" : undefined}
+                          aria-label={$messages.services.imageUpdates
+                            .imageTagPlaceholder}
+                          placeholder={$messages.services.imageUpdates
+                            .imageTagPlaceholder}
+                          class="h-8 bg-background text-xs"
+                        />
+                        {#if showInvalidImageTag}
+                          <p id="manual-image-tag-error" class="text-xs text-destructive" role="alert">
+                            {$messages.services.imageUpdates.invalidImageTag}
+                          </p>
+                        {/if}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                class="w-full"
-                onclick={() => triggerAction("restart")}
-                disabled={!!actionBusy || !workspace?.isDeclared}
-              >
-                <RefreshCcw class="mr-2 size-4" />{$messages.services.operations
-                  .restart}
-              </Button>
+              {/if}
+              {#if workspace?.actions.restart.enabled}
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="w-full"
+                  onclick={() => triggerAction("restart")}
+                  disabled={!!actionBusy || !workspace?.isDeclared}
+                >
+                  <RefreshCcw class="mr-2 size-4" />{$messages.services.operations
+                    .restart}
+                </Button>
+              {/if}
               <Button
                 type="button"
                 variant="outline"
@@ -2661,29 +2710,6 @@
                         .operations.migrate.migrate}
                     </DisabledReasonButton>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    class="w-full"
-                    onclick={() => {
-                      showServiceRename = !showServiceRename;
-                      renameServiceFolder = folder;
-                    }}
-                    disabled={saving}
-                  >
-                    <Pencil class="mr-2 size-4" />{$messages.services.operations
-                      .renameFolder}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    class="w-full border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onclick={() => (showServiceDeleteDialog = true)}
-                    disabled={saving}
-                  >
-                    <Trash2 class="mr-2 size-4" />{$messages.services.operations
-                      .deleteService}
-                  </Button>
                 </div>
               </CollapsibleContent>
             </Collapsible>
@@ -2738,7 +2764,7 @@
           </CardHeader>
           <CardContent class="space-y-3">
             {#each recentTasks as task}
-              <TaskCard {task} showService={false} />
+              <TaskCard {task} showService={false} showNode />
             {/each}
             {#if panelsUnavailable.tasks}
               {@render panelUnavailable()}
@@ -2780,6 +2806,24 @@
     </div>
 
     {/if}
+
+    <Dialog bind:open={deployDialogOpen}>
+      <DialogContent class="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{$messages.services.files.unsavedChangesTitle}</DialogTitle>
+          <DialogDescription>{$messages.services.operations.unsavedDeploy}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter class="flex-wrap">
+          <Button variant="outline" onclick={() => (deployDialogOpen = false)}>{$messages.common.cancel}</Button>
+          <Button variant="outline" disabled={saving || !!actionBusy} onclick={() => deploy(false)}>
+            {$messages.services.operations.deployAnyway}
+          </Button>
+          <Button disabled={!canSaveAll || !!actionBusy} onclick={() => deploy(true)}>
+            {$messages.services.operations.saveAllDeploy}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Dialog bind:open={unsavedChangesDialogOpen}>
       <DialogOverlay />

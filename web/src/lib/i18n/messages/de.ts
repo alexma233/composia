@@ -402,6 +402,10 @@ export const de = {
     },
     operations: {
       title: "Operationen",
+      unsavedDeploy: "Die gespeicherte Version wird bereitgestellt. Ungespeicherte Änderungen bleiben erhalten.",
+      deployAnyway: "Trotzdem bereitstellen",
+      saveAllDeploy: "Alles speichern und bereitstellen",
+      setImageTag: "Image-Tag festlegen",
       deploy: "Deploy (Up)",
       update: "Update (Pull + Up)",
       recreate: {

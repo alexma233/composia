@@ -21,11 +21,11 @@ data_protect:
       backup:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
 
 migrate:
   data:
@@ -66,7 +66,7 @@ composia service my-app migrate --source main --target edge-1 --wait --follow --
 - 服務必須部署在來源節點上，且目標節點必須在線。
 - 遷移會造成短暫停機。請在離峰時段執行。
 - 為確保一致性，資料傳輸前會先停止來源執行實例。
-- 對於資料庫，使用匯出策略（`database.pgdumpall` / `database.pgimport`）。
+- 遷移時不要使用 `database.pgdumpall` / `database.pgimport`。它們需要執行中的資料庫容器，但遷移會先停止來源服務，並在還原後才部署目標服務。
 
 ## 回復
 

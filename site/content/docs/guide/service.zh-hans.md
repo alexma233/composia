@@ -16,6 +16,8 @@ nodes:
 
 在默认行为下，Composia 会在同一目录中查找 `docker-compose.yaml`。
 
+部署和更新会替换 Agent 上的整个服务目录，包括未纳入 Git 的文件。请将持久化数据存放在 Docker 命名卷或仓库外的绑定挂载中。备份和迁移使用卷的实际名称，例如 `my-app-uploads`。
+
 ## 顶级键
 
 | 键 | 类型 | 必填 | 描述 |
@@ -255,11 +257,11 @@ data_protect:
       backup:
         strategy: files.copy_after_stop
         include:
-          - ./uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./uploads
+          - my-app-uploads
 ```
 
 ### `data_protect.data[]`

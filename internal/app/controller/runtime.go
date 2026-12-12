@@ -340,7 +340,7 @@ func handleAutoDeploy(ctx context.Context, cfg *config.ControllerConfig, db *sto
 }
 
 func shouldAutoDeployService(cfg *config.ControllerConfig, service repo.Service, isInfra bool) bool {
-	if !service.Meta.AutoDeployEnabled() {
+	if !service.Enabled || !service.Meta.AutoDeployEnabled() {
 		return false
 	}
 	if cfg.AutoDeploy == nil {

@@ -323,8 +323,8 @@ export const ja = {
     createService: "サービスを作成",
     folderName: "フォルダー名",
     folderPlaceholder: "my-service",
-    noMeta: "no meta",
-    metaDraft: "meta draft",
+    noMeta: "未設定",
+    metaDraft: "設定の下書き",
     noServices: "サービスが読み込まれていません",
     pageDescription:
       "すべてのサービスを閲覧・管理し、リアルタイムの実行状態、操作、ファイル編集を行います。",
@@ -398,6 +398,10 @@ export const ja = {
     },
     operations: {
       title: "操作",
+      unsavedDeploy: "保存済みのバージョンをデプロイします。未保存の変更は残ります。",
+      deployAnyway: "そのままデプロイ",
+      saveAllDeploy: "すべて保存してデプロイ",
+      setImageTag: "イメージタグを指定",
       deploy: "デプロイ（Up）",
       update: "更新（Pull + Up）",
       recreate: {

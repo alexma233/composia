@@ -15,7 +15,7 @@ import (
 
 const DatabaseFileName = "composia.db"
 
-const sqliteSchemaVersion = 14
+const sqliteSchemaVersion = 15
 
 const sqliteForeignKeysOn = `PRAGMA foreign_keys = ON;`
 
@@ -312,7 +312,7 @@ func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]st
 	if _, err := tx.ExecContext(ctx, `UPDATE services SET is_declared = 0`); err != nil {
 		return fmt.Errorf("mark services undeclared: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE service_instances SET is_declared = 0, pending_deploy_revision = NULL`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE service_instances SET is_declared = 0`); err != nil {
 		return fmt.Errorf("mark service instances undeclared: %w", err)
 	}
 
@@ -352,6 +352,9 @@ func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]st
 		}
 	}
 
+	if _, err := tx.ExecContext(ctx, `UPDATE service_instances SET pending_deploy_revision = NULL WHERE is_declared = 0 AND pending_deploy_revision IS NOT NULL`); err != nil {
+		return fmt.Errorf("clear undeclared pending deployments: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit service sync transaction: %w", err)
 	}
@@ -613,28 +616,6 @@ func (db *DB) SetServicePendingDeploy(ctx context.Context, serviceName string, n
 		}
 	}
 	return tx.Commit()
-}
-
-func (db *DB) ClearServiceInstancePendingDeploy(ctx context.Context, serviceName, nodeID string) error {
-	if _, err := db.sql.ExecContext(ctx, `
-		UPDATE service_instances
-		SET pending_deploy_revision = NULL, updated_at = ?
-		WHERE service_name = ? AND node_id = ?
-	`, time.Now().UTC().Format(time.RFC3339), serviceName, nodeID); err != nil {
-		return fmt.Errorf("clear pending deploy for %q@%q: %w", serviceName, nodeID, err)
-	}
-	return nil
-}
-
-func (db *DB) ClearServicePendingDeploy(ctx context.Context, serviceName string) error {
-	if _, err := db.sql.ExecContext(ctx, `
-		UPDATE service_instances
-		SET pending_deploy_revision = NULL, updated_at = ?
-		WHERE service_name = ?
-	`, time.Now().UTC().Format(time.RFC3339), serviceName); err != nil {
-		return fmt.Errorf("clear pending deploy for %q: %w", serviceName, err)
-	}
-	return nil
 }
 
 func IsValidServiceRuntimeStatus(runtimeStatus string) bool {
@@ -1527,6 +1508,15 @@ func (db *DB) migrate(ctx context.Context) error {
 			`DROP INDEX IF EXISTS idx_tasks_active_service_instance;`,
 			// An update holds the instance lock while its linked backup runs on the same instance.
 			`CREATE UNIQUE INDEX idx_tasks_active_service_instance ON tasks(service_name, node_id) WHERE service_name IS NOT NULL AND node_id IS NOT NULL AND type IN ('deploy', 'update', 'stop', 'restart', 'backup', 'restore', 'dns_update', 'caddy_sync', 'caddy_reload', 'image_check') AND status IN ('pending', 'running', 'awaiting_confirmation') AND (parent_task_id IS NULL OR type != 'backup');`,
+		},
+	}, {
+		version: 15,
+		statements: []string{
+			`CREATE TABLE IF NOT EXISTS scheduled_items (
+				service_name TEXT NOT NULL, node_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL,
+				due_at INTEGER NOT NULL, pending_since INTEGER,
+				PRIMARY KEY(service_name, node_id, type, name)
+			);`,
 		},
 	}}
 

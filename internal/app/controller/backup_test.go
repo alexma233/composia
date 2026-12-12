@@ -77,14 +77,14 @@ func TestBackupQueryServiceListAndGetBackup(t *testing.T) {
 	}
 }
 
-func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T) {
+func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	t.Parallel()
 
 	rootDir := t.TempDir()
 	repoDir := filepath.Join(rootDir, "repo")
 	createGitRepoWithContent(t, repoDir, map[string]string{
 		"alpha/composia-meta.yaml":  "name: alpha\nnodes:\n  - main\ndata_protect:\n  data:\n    - name: config\n      backup:\n        strategy: files.copy\n        include:\n          - ./config\n      restore:\n        strategy: files.copy\n        include:\n          - ./config\nbackup:\n  data:\n    - name: config\n",
-		"backup/composia-meta.yaml": "name: backup\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    data_protect_dir: /data-protect\n",
+		"backup/composia-meta.yaml": "name: backup\nnodes: [main, edge]\ninfra:\n  rustic:\n    compose_service: rustic\n    data_protect_dir: /data-protect\n",
 	})
 	logDir := filepath.Join(rootDir, "logs")
 	stateDir := filepath.Join(rootDir, "state")
@@ -102,13 +102,13 @@ func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T
 	defer func() { _ = db.Close() }()
 
 	ctx := context.Background()
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}, "backup": {"main"}}); err != nil {
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}, "backup": {"main", "edge"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
+	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
+	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "edge", HeartbeatAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
 	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
@@ -125,7 +125,7 @@ func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T
 		return "test-client", nil
 	})
 	rpcCommandServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterBackupCommandServiceHandler(rpcCommandServer, &backupServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, taskQueue: newTaskQueueNotifier()})
+	controllerv1connect.RegisterBackupCommandServiceHandler(rpcCommandServer, &backupServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}, taskQueue: newTaskQueueNotifier()})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcCommandServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -137,7 +137,7 @@ func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T
 	}
 	client := controllerv1connect.NewBackupCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken), requestInterceptor))
 
-	response, err := client.RestoreBackup(ctx, &controllerv1.RestoreBackupRequest{BackupId: "backup-1", NodeId: "main"})
+	response, err := client.RestoreBackup(ctx, &controllerv1.RestoreBackupRequest{BackupId: "backup-1", NodeId: "edge"})
 	if err != nil {
 		t.Fatalf("restore backup: %v", err)
 	}
@@ -164,7 +164,10 @@ func TestBackupCommandServiceRestoreBackupCreatesPendingRestoreTask(t *testing.T
 	if params.RestoreItems[0].DataName != "config" || params.RestoreItems[0].ArtifactRef != "snapshot-1" || params.RestoreItems[0].SourceTaskID != "task-backup" {
 		t.Fatalf("unexpected restore item: %+v", params.RestoreItems[0])
 	}
-	if detail.Record.NodeID != "main" {
+	if instance, err := db.GetServiceInstanceSnapshot(ctx, "alpha", "edge"); err != nil || instance.IsDeclared {
+		t.Fatalf("expected undeclared restore target: %+v %v", instance, err)
+	}
+	if detail.Record.NodeID != "edge" {
 		t.Fatalf("unexpected restore node_id: %q", detail.Record.NodeID)
 	}
 }

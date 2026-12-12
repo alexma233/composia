@@ -21,11 +21,11 @@ data_protect:
       backup:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
 
 migrate:
   data:
@@ -66,7 +66,7 @@ composia service my-app migrate --source main --target edge-1 --wait --follow --
 - Le service doit être déployé sur le nœud source et le nœud cible doit être en ligne.
 - La migration entraîne une brève interruption de service. Effectuez-la pendant les heures creuses.
 - L'instance source est arrêtée avant le transfert de données pour garantir la cohérence.
-- Pour les bases de données, utilisez les stratégies d'export (`database.pgdumpall` / `database.pgimport`).
+- N’utilisez pas `database.pgdumpall` / `database.pgimport` pour la migration. Ces stratégies nécessitent une base en cours d’exécution, mais la source est arrêtée avant la sauvegarde et la cible ne démarre qu’après la restauration.
 
 ## Restauration
 

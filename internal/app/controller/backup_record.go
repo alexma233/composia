@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 
@@ -88,32 +89,21 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 	if backup.Status != string(task.StatusSucceeded) {
 		return nil, connect.Errorf(connect.CodeFailedPrecondition, "backup %q is not in succeeded state", backup.BackupID)
 	}
-	if backup.ArtifactRef == "" {
+	if strings.TrimSpace(backup.ArtifactRef) == "" {
 		return nil, connect.Errorf(connect.CodeFailedPrecondition, "backup %q does not have an artifact_ref", backup.BackupID)
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetNodeId(), task.TypeRestore); err != nil {
-		return nil, err
-	}
-	active, err := server.db.HasActiveServiceInstanceTask(ctx, backup.ServiceName, req.GetNodeId())
+	rustic, err := repo.FindRusticInfraService(server.cfg.RepoDir, server.availableNodeIDs)
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	if active {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service instance %q@%q already has an active task", backup.ServiceName, req.GetNodeId())
+	if err := validateRusticServiceTargetNode(rustic, req.GetNodeId()); err != nil {
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, backup.ServiceName)
 	if err != nil {
 		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	var restoreDefinition *repo.DataActionConfig
-	for _, item := range service.Meta.DataProtect.Data {
-		if item.Name != backup.DataName {
-			continue
-		}
-		restoreDefinition = item.Restore
-		break
-	}
-	if restoreDefinition == nil {
+	if !serviceHasRestoreDefinition(service, backup.DataName) {
 		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q data %q does not declare restore", service.Name, backup.DataName)
 	}
 	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)

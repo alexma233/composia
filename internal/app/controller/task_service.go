@@ -270,16 +270,17 @@ func (server *taskServer) RunTaskAgain(ctx context.Context, req *controllerv1.Ru
 		targetNodeIDs = []string{detail.Record.NodeID}
 	}
 	options := serviceTaskCreateOptions{AttemptOfTaskID: detail.Record.TaskID, Source: requestTaskSource(ctx), ComposeRecreateMode: params.ComposeRecreateMode}
+	if rerunType == task.TypeUpdate && params.UpdateRepoEdit && !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "the image selection was not applied; start a new update from the service page")
+	}
 	if rerunType == task.TypeUpdate && params.UpdateBackup {
-		if params.UpdateRepoEdit && !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, "the image selection was not applied; start a new update from the service page")
-		}
 		service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, detail.Record.ServiceName)
 		if err != nil {
 			return nil, rpcError(connect.CodeNotFound, err)
 		}
 		commands := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, startUpdatePreparation: server.startUpdatePreparation}
-		updates, err := commands.prepareUpdateWithBackups(ctx, service, targetNodeIDs, options, nil)
+		options.PrepareBackup = true
+		updates, _, err := commands.prepareServiceUpdate(ctx, service, targetNodeIDs, options, &params.UpdateBackup, nil)
 		if err != nil {
 			return nil, err
 		}

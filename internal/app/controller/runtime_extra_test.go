@@ -15,7 +15,7 @@ import (
 func TestShouldAutoDeployService(t *testing.T) {
 	t.Parallel()
 
-	service := repo.Service{Meta: repo.ServiceMeta{AutoDeploy: boolPtr(true)}}
+	service := repo.Service{Enabled: true, Meta: repo.ServiceMeta{AutoDeploy: boolPtr(true)}}
 	if shouldAutoDeployService(&config.ControllerConfig{}, service, false) {
 		t.Fatalf("missing controller auto_deploy config should disable auto deploy")
 	}

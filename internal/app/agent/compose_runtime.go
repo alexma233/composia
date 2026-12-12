@@ -144,7 +144,7 @@ func detectServiceDirBindMounts(ctx context.Context, serviceDir string, compose 
 	return mounts, nil
 }
 
-func loadComposeCommandConfig(serviceDir, fallback string) (composeCommandConfig, repo.ServiceMeta, error) {
+func loadComposeCommandConfig(serviceDir string) (composeCommandConfig, repo.ServiceMeta, error) {
 	metaPath := filepath.Join(serviceDir, "composia-meta.yaml")
 	meta, err := repo.LoadServiceMeta(metaPath)
 	if err != nil {
@@ -157,5 +157,5 @@ func loadComposeCommandConfig(serviceDir, fallback string) (composeCommandConfig
 	for index := range composeFiles {
 		composeFiles[index] = repo.RuntimeFilePath(composeFiles[index])
 	}
-	return composeCommandConfig{ProjectName: repo.ComposeProjectName(meta.ProjectName, fallback), Files: composeFiles}, meta, nil
+	return composeCommandConfig{ProjectName: repo.ComposeProjectName(meta.ProjectName, meta.Name), Files: composeFiles}, meta, nil
 }

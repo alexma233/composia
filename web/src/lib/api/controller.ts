@@ -37,6 +37,8 @@ export type SystemCapabilities = {
 };
 
 export type ServiceActionCapabilities = {
+  restart: Capability;
+  imageCheck: Capability;
   backup: Capability;
   restore: Capability;
   migrate: Capability;
@@ -343,13 +345,13 @@ export type RepoCommitSummary = {
   committedAt: string;
 };
 
-function parseCapability(
-  capability?: {
-    enabled?: unknown;
-    reasonCode?: unknown;
-    reason_code?: unknown;
-  } | null,
-): Capability {
+type CapabilityInput = {
+  enabled?: unknown;
+  reasonCode?: unknown;
+  reason_code?: unknown;
+};
+
+function parseCapability(capability?: CapabilityInput | null): Capability {
   return {
     enabled: capability?.enabled === true,
     reasonCode: normalizeCapabilityReasonCode(
@@ -406,52 +408,15 @@ function encodeTaskDecision(value: "approve" | "reject"): string {
     : "TASK_CONFIRMATION_DECISION_REJECT";
 }
 
-function parseServiceActionCapabilities(
-  actions?: {
-    backup?: { enabled?: unknown; reasonCode?: unknown; reason_code?: unknown };
-    restore?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    migrate?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    dnsUpdate?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    dns_update?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    caddySync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    caddy_sync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    cloudflareTunnelSync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    cloudflare_tunnel_sync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-  } | null,
-): ServiceActionCapabilities {
+type ServiceActionsResponse = Partial<Record<
+  keyof ServiceActionCapabilities | "image_check" | "dns_update" | "caddy_sync" | "cloudflare_tunnel_sync",
+  CapabilityInput
+>>;
+
+function parseServiceActionCapabilities(actions?: ServiceActionsResponse): ServiceActionCapabilities {
   return {
+    restart: parseCapability(actions?.restart),
+    imageCheck: parseCapability(actions?.imageCheck ?? actions?.image_check),
     backup: parseCapability(actions?.backup),
     restore: parseCapability(actions?.restore),
     migrate: parseCapability(actions?.migrate),
@@ -736,168 +701,56 @@ export async function loadServices(
   };
 }
 
-export async function loadServiceWorkspaces(): Promise<
-  ServiceWorkspaceSummary[]
-> {
-  const response = await rpcCall<{
-    workspaces?: Array<{
-      folder: string;
-      displayName?: string;
-      display_name?: string;
-      serviceName?: string;
-      service_name?: string;
-      hasMeta?: boolean;
-      has_meta?: boolean;
-      isDeclared?: boolean;
-      is_declared?: boolean;
-      runtimeStatus?: string;
-      runtime_status?: string;
-      updatedAt?: string;
-      updated_at?: string;
-      nodes?: string[];
-      enabled?: boolean;
-      actions?: {
-        backup?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        restore?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        migrate?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        dnsUpdate?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        dns_update?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddySync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_sync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-      };
-    }>;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceQueryService/ListServiceWorkspaces",
-    ),
-    {},
-  );
-  return (response.workspaces ?? []).map((workspace) => ({
-    folder: workspace.folder,
-    displayName:
-      workspace.displayName ?? workspace.display_name ?? workspace.folder,
-    serviceName: workspace.serviceName ?? workspace.service_name ?? "",
-    hasMeta: workspace.hasMeta ?? workspace.has_meta ?? false,
-    isDeclared: workspace.isDeclared ?? workspace.is_declared ?? false,
-    runtimeStatus:
-      workspace.runtimeStatus ?? workspace.runtime_status ?? "unknown",
-    updatedAt: workspace.updatedAt ?? workspace.updated_at ?? "",
-    nodes: workspace.nodes ?? [],
-    enabled: workspace.enabled ?? false,
-    actions: parseServiceActionCapabilities(workspace.actions),
-  }));
-}
+type WorkspaceResponse = {
+  folder: string;
+  displayName?: string;
+  display_name?: string;
+  serviceName?: string;
+  service_name?: string;
+  hasMeta?: boolean;
+  has_meta?: boolean;
+  isDeclared?: boolean;
+  is_declared?: boolean;
+  runtimeStatus?: string;
+  runtime_status?: string;
+  updatedAt?: string;
+  updated_at?: string;
+  nodes?: string[];
+  enabled?: boolean;
+  actions?: ServiceActionsResponse;
+};
 
-export async function loadServiceWorkspace(
-  folder: string,
-): Promise<ServiceWorkspaceSummary | null> {
-  const response = await rpcCall<{
-    workspace?: {
-      folder: string;
-      displayName?: string;
-      display_name?: string;
-      serviceName?: string;
-      service_name?: string;
-      hasMeta?: boolean;
-      has_meta?: boolean;
-      isDeclared?: boolean;
-      is_declared?: boolean;
-      runtimeStatus?: string;
-      runtime_status?: string;
-      updatedAt?: string;
-      updated_at?: string;
-      nodes?: string[];
-      enabled?: boolean;
-      actions?: {
-        backup?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        restore?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        migrate?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        dnsUpdate?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        dns_update?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddySync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_sync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-      };
-    };
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceQueryService/GetServiceWorkspace",
-    ),
-    { folder },
-  );
-  if (!response.workspace) {
-    return null;
-  }
-  const workspace = response.workspace;
+function parseWorkspace(workspace: WorkspaceResponse): ServiceWorkspaceSummary {
   return {
     folder: workspace.folder,
-    displayName:
-      workspace.displayName ?? workspace.display_name ?? workspace.folder,
+    displayName: workspace.displayName ?? workspace.display_name ?? workspace.folder,
     serviceName: workspace.serviceName ?? workspace.service_name ?? "",
     hasMeta: workspace.hasMeta ?? workspace.has_meta ?? false,
     isDeclared: workspace.isDeclared ?? workspace.is_declared ?? false,
-    runtimeStatus:
-      workspace.runtimeStatus ?? workspace.runtime_status ?? "unknown",
+    runtimeStatus: workspace.runtimeStatus ?? workspace.runtime_status ?? "unknown",
     updatedAt: workspace.updatedAt ?? workspace.updated_at ?? "",
     nodes: workspace.nodes ?? [],
     enabled: workspace.enabled ?? false,
     actions: parseServiceActionCapabilities(workspace.actions),
   };
+}
+
+export async function loadServiceWorkspaces(): Promise<ServiceWorkspaceSummary[]> {
+  const response = await rpcCall<{ workspaces?: WorkspaceResponse[] }>(
+    controllerProcedure("/composia.controller.v1.ServiceQueryService/ListServiceWorkspaces"),
+    {},
+  );
+  return (response.workspaces ?? []).map(parseWorkspace);
+}
+
+export async function loadServiceWorkspace(
+  folder: string,
+): Promise<ServiceWorkspaceSummary | null> {
+  const response = await rpcCall<{ workspace?: WorkspaceResponse }>(
+    controllerProcedure("/composia.controller.v1.ServiceQueryService/GetServiceWorkspace"),
+    { folder },
+  );
+  return response.workspace ? parseWorkspace(response.workspace) : null;
 }
 
 export async function loadNodes(): Promise<NodeSummary[]> {
@@ -1172,17 +1025,15 @@ export async function loadRepoFile(path: string): Promise<RepoFileContent> {
   );
 }
 
-export async function updateRepoFile(
-  path: string,
-  content: string,
+export async function updateRepoFiles(
+  files: { path: string; content: string }[],
   baseRevision: string,
-  commitMessage = "",
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoCommandService/UpdateRepoFile",
-    ),
-    { path, content, baseRevision, commitMessage },
+    controllerProcedure("/composia.controller.v1.RepoCommandService/UpdateRepoFile"),
+    files.length === 1
+      ? { ...files[0], baseRevision, commitMessage: "" }
+      : { files, baseRevision, commitMessage: "" },
   );
 }
 

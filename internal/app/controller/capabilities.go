@@ -59,6 +59,8 @@ func buildGlobalCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[
 
 func buildDisabledServiceActionCapabilities(reason string) *controllerv1.ServiceActionCapabilities {
 	return &controllerv1.ServiceActionCapabilities{
+		Restart:              disabledCapability(reason),
+		ImageCheck:           disabledCapability(reason),
 		Backup:               disabledCapability(reason),
 		Restore:              disabledCapability(reason),
 		Migrate:              disabledCapability(reason),
@@ -70,6 +72,8 @@ func buildDisabledServiceActionCapabilities(reason string) *controllerv1.Service
 
 func buildServiceActionCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, service repo.Service) *controllerv1.ServiceActionCapabilities {
 	return &controllerv1.ServiceActionCapabilities{
+		Restart:              &controllerv1.Capability{Enabled: !service.Meta.IsConfigInfra()},
+		ImageCheck:           &controllerv1.Capability{Enabled: canCheckServiceImages(service)},
 		Backup:               serviceBackupCapability(cfg, availableNodeIDs, snapshotByNodeID, service),
 		Restore:              serviceRestoreCapability(cfg, availableNodeIDs, service),
 		Migrate:              serviceMigrateCapability(cfg, availableNodeIDs, service),
@@ -191,12 +195,26 @@ func rusticMaintenanceGlobalCapability(cfg *config.ControllerConfig, availableNo
 	return disabledCapability(reasonMissingOnlineRusticNode)
 }
 
+func canCheckServiceImages(service repo.Service) bool {
+	update := service.Meta.Update
+	return !service.Meta.IsConfigInfra() && update != nil && (update.Enabled == nil || *update.Enabled) && len(update.Images) > 0
+}
+
 func serviceBackupCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, service repo.Service) *controllerv1.Capability {
-	if capability := backupIntegrationCapability(cfg, availableNodeIDs); !capability.GetEnabled() {
-		return capability
+	if cfg == nil {
+		return disabledCapability(reasonMissingBackupIntegration)
+	}
+	rustic, err := repo.FindRusticInfraService(cfg.RepoDir, availableNodeIDs)
+	if err != nil {
+		return disabledCapability(reasonMissingBackupIntegration)
 	}
 	if len(repo.EnabledBackupDataNames(service)) == 0 {
 		return disabledCapability(reasonMissingBackupDefinition)
+	}
+	for _, node := range service.TargetNodes {
+		if validateRusticServiceTargetNode(rustic, node) != nil {
+			return disabledCapability(reasonNodeNotRusticManaged)
+		}
 	}
 	return taskTargetNodesCapability(cfg, snapshotByNodeID, service.TargetNodes, task.TypeBackup)
 }
@@ -255,8 +273,12 @@ func backupRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map[
 	if strings.TrimSpace(backup.ArtifactRef) == "" {
 		return disabledCapability(reasonBackupArtifactMissing)
 	}
-	if capability := backupIntegrationCapability(cfg, availableNodeIDs); !capability.GetEnabled() {
-		return capability
+	if cfg == nil {
+		return disabledCapability(reasonMissingBackupIntegration)
+	}
+	rustic, err := repo.FindRusticInfraService(cfg.RepoDir, availableNodeIDs)
+	if err != nil {
+		return disabledCapability(reasonMissingBackupIntegration)
 	}
 	service, err := repo.FindService(cfg.RepoDir, availableNodeIDs, backup.ServiceName)
 	if err != nil {
@@ -265,7 +287,9 @@ func backupRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map[
 	if !serviceHasRestoreDefinition(service, backup.DataName) {
 		return disabledCapability(reasonMissingRestoreDefinition)
 	}
-	if !anyNodeEligibleForTask(cfg, snapshotByNodeID, task.TypeRestore) {
+	if !slices.ContainsFunc(rustic.TargetNodes, func(nodeID string) bool {
+		return taskTargetNodeCapability(cfg, snapshotByNodeID, nodeID, task.TypeRestore).GetEnabled()
+	}) {
 		return disabledCapability(reasonMissingRestoreTargetNode)
 	}
 	return enabledCapability()
@@ -327,18 +351,6 @@ func taskTargetNodeCapability(cfg *config.ControllerConfig, snapshotByNodeID map
 		return disabledCapability(reasonNodeOffline)
 	}
 	return enabledCapability()
-}
-
-func anyNodeEligibleForTask(cfg *config.ControllerConfig, snapshotByNodeID map[string]store.NodeSnapshot, taskType task.Type) bool {
-	if cfg == nil {
-		return false
-	}
-	for _, node := range cfg.Nodes {
-		if taskTargetNodeCapability(cfg, snapshotByNodeID, node.ID, taskType).GetEnabled() {
-			return true
-		}
-	}
-	return false
 }
 
 func lookupConfiguredNode(cfg *config.ControllerConfig, nodeID string) (config.NodeConfig, bool) {

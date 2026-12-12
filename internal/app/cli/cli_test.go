@@ -14,9 +14,51 @@ import (
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/version"
 )
+
+type serviceTestClient struct {
+	controllerv1connect.RepoQueryServiceClient
+	controllerv1connect.RepoCommandServiceClient
+	controllerv1connect.ServiceCommandServiceClient
+	controllerv1connect.TaskServiceClient
+	created *controllerv1.CreateRepoServiceFolderRequest
+}
+
+func (c *serviceTestClient) GetRepoHead(context.Context, *controllerv1.GetRepoHeadRequest) (*controllerv1.GetRepoHeadResponse, error) {
+	return &controllerv1.GetRepoHeadResponse{HeadRevision: "base"}, nil
+}
+
+func (c *serviceTestClient) CreateRepoServiceFolder(_ context.Context, req *controllerv1.CreateRepoServiceFolderRequest) (*controllerv1.RepoWriteResult, error) {
+	c.created = req
+	return &controllerv1.RepoWriteResult{CommitId: "new"}, nil
+}
+
+func (c *serviceTestClient) RunServiceAction(context.Context, *controllerv1.RunServiceActionRequest) (*controllerv1.RunServiceActionResponse, error) {
+	return &controllerv1.RunServiceActionResponse{Tasks: []*controllerv1.TaskActionResponse{{TaskId: "a"}, {TaskId: "b"}}}, nil
+}
+
+func (c *serviceTestClient) GetTask(_ context.Context, req *controllerv1.GetTaskRequest) (*controllerv1.GetTaskResponse, error) {
+	if req.TaskId == "a" {
+		return &controllerv1.GetTaskResponse{NodeId: "main", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}, nil
+	}
+	return &controllerv1.GetTaskResponse{NodeId: "edge", Status: controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED}, nil
+}
+
+func TestServiceCreateAndMultiNodeUp(t *testing.T) {
+	client := &serviceTestClient{}
+	var out bytes.Buffer
+	app := app{ctx: t.Context(), out: &out, client: &controllerClient{repos: client, repoCommands: client, serviceCommands: client, tasks: client}}
+	if err := app.runService([]string{"create", "demo"}); err != nil || client.created.GetPath() != "demo" || client.created.GetBaseRevision() != "base" {
+		t.Fatalf("scaffold: %v, %v", client.created, err)
+	}
+	err := app.runService([]string{"demo", "up"})
+	if err == nil || !strings.Contains(err.Error(), "failed") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "edge") {
+		t.Fatalf("up: %s: %v", out.String(), err)
+	}
+}
 
 func TestParseGlobalFlags(t *testing.T) {
 	cfg, rest, err := parseGlobalFlags([]string{"--addr", "http://127.0.0.1:7001", "--token", "secret", "--header", "CF-Access-Client-Id: id", "--json", "service", "list"})

@@ -214,6 +214,14 @@ func (db *DB) CreateTasksIfNoActiveServiceInstanceTasks(ctx context.Context, rec
 		if err := insertTaskRecord(ctx, tx, preparedRecord); err != nil {
 			return nil, err
 		}
+		// Admission and acknowledgement must survive a restart together.
+		if preparedRecord.Source == task.SourceSchedule && (preparedRecord.Type == task.TypeBackup || preparedRecord.Type == task.TypeImageCheck) {
+			if _, err := tx.ExecContext(ctx, `UPDATE scheduled_items SET pending_since = NULL
+				WHERE service_name = ? AND type = ? AND node_id IN ('', ?) AND due_at <= ?`,
+				preparedRecord.ServiceName, preparedRecord.Type, preparedRecord.NodeID, preparedRecord.CreatedAt.Unix()); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit create task transaction: %w", err)
@@ -933,8 +941,8 @@ func (db *DB) FailLostTaskExecution(ctx context.Context, taskID string, finished
 	return tx.Commit()
 }
 
-func (db *DB) HasActiveServiceTask(ctx context.Context, serviceName string) (bool, error) {
-	return hasActiveServiceTask(ctx, db.sql, serviceName)
+func (db *DB) HasActiveServiceTask(ctx context.Context, serviceName string, except ...string) (bool, error) {
+	return hasActiveServiceTask(ctx, db.sql, serviceName, except...)
 }
 
 func hasActiveServiceTaskTx(ctx context.Context, tx *sql.Tx, serviceName string) (bool, error) {
@@ -943,19 +951,13 @@ func hasActiveServiceTaskTx(ctx context.Context, tx *sql.Tx, serviceName string)
 
 func hasActiveServiceTask(ctx context.Context, queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, serviceName string,
+}, serviceName string, except ...string,
 ) (bool, error) {
 	var count int
-	err := queryer.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM tasks
-		WHERE service_name = ? AND status IN (?, ?, ?)
-	`,
-		serviceName,
-		string(task.StatusPending),
-		string(task.StatusRunning),
-		string(task.StatusAwaitingConfirmation),
-	).Scan(&count)
+	query, args := appendStringFilterNotInClause(
+		`SELECT COUNT(*) FROM tasks WHERE service_name = ? AND status IN (?, ?, ?)`,
+		[]any{serviceName, task.StatusPending, task.StatusRunning, task.StatusAwaitingConfirmation}, "task_id", except)
+	err := queryer.QueryRowContext(ctx, query, args...).Scan(&count)
 	if err != nil {
 		return false, fmt.Errorf("count active tasks for service %q: %w", serviceName, err)
 	}
@@ -1332,6 +1334,16 @@ func updateServiceFromCompletedTask(ctx context.Context, tx *sql.Tx, taskID stri
 	}
 	if serviceName == "" || parentID != "" {
 		return nil
+	}
+	if status == task.StatusSucceeded && nodeID != "" {
+		// An older completion must not acknowledge a newer pull, or another node's deployment.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE service_instances SET pending_deploy_revision = NULL
+			WHERE service_name = ? AND node_id = ? AND pending_deploy_revision = (
+				SELECT repo_revision FROM tasks WHERE task_id = ? AND type IN ('deploy', 'update')
+			)`, serviceName, nodeID, taskID); err != nil {
+			return fmt.Errorf("acknowledge pending deployment: %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE services

@@ -275,7 +275,7 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if len(service.TargetNodes) == 0 || params.ImageCheckBatchID == "" {
 		return nil
 	}
-	if service.Meta.Update == nil || len(service.Meta.Update.Images) == 0 {
+	if !service.Enabled || !canCheckServiceImages(service) {
 		return nil
 	}
 	batch, err := server.db.ImageCheckBatch(ctx, service.Name, params.ImageCheckBatchID, service.TargetNodes)

@@ -8,6 +8,8 @@ Migrate a service from one node to another while preserving data integrity. The 
 
 ## Configuration
 
+Deploy replaces the entire service directory after restore. Do not migrate persistent data into a relative service path. Use the actual named Docker volume (here, `my-app-uploads`) on both nodes.
+
 Data items carried during migration must have both a `backup` and a `restore` action in `data_protect`. Declare them in `migrate`:
 
 ```yaml
@@ -21,11 +23,11 @@ data_protect:
       backup:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
       restore:
         strategy: files.copy
         include:
-          - ./data/uploads
+          - my-app-uploads
 
 migrate:
   data:
@@ -59,7 +61,8 @@ composia service my-app migrate --source main --target edge-1 --wait --follow --
 5. **Deploy on target** — run `docker compose up -d`, sync Caddy configuration.
 6. **Reload Caddy on target** — apply the proxy entry on the target Caddy instance.
 7. **Update DNS** — update DNS records to point to the target node.
-8. **Write configuration** — update `nodes` in `composia-meta.yaml`, commit to Git.
+8. **Verify the target** — confirm the migration in the task details. DNS has already been updated. Rejecting verification cancels the task but does not roll back the changes.
+9. **Write configuration** — update `nodes` in `composia-meta.yaml`, commit to Git.
 
 ## Considerations
 
@@ -68,7 +71,7 @@ composia service my-app migrate --source main --target edge-1 --wait --follow --
 - Configuration checks do not require target containers. Prepare file-based restore targets before migration; they must already exist. Keep persistent data outside directories replaced by Deploy/Update, which retain their existing bundle-installation behavior.
 - Migration causes brief downtime. Perform during off-peak hours.
 - Source instance is stopped before data transfer to ensure consistency.
-- For databases, use export strategies (`database.pgdumpall` / `database.pgimport`).
+- Do not use `database.pgdumpall` / `database.pgimport` in this workflow: they require running database containers, but migration stops the source before backup and deploys the target after restore.
 
 ## Rollback
 

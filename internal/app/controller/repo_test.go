@@ -722,6 +722,54 @@ func gitClone(t *testing.T, sourceDir, cloneDir string) {
 	}
 }
 
+func TestUpdateRepoFileBatch(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	createGitRepoWithContent(t, dir, map[string]string{"app/a": "old", ".gitignore": "blocked\n"})
+	cfg := &config.ControllerConfig{RepoDir: dir, Secrets: writeAgeTestConfig(t, t.TempDir())}
+	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: cfg, repoMu: &sync.Mutex{}})
+	base := mustCurrentRevision(t, dir)
+	write := &controllerv1.UpdateRepoFileRequest{BaseRevision: base, Files: []*controllerv1.RepoFileUpdate{
+		{Path: "app/a", Content: "changed"}, {Path: "app/b.enc", Content: "value"},
+	}}
+	for _, last := range []string{"app/./a", "app", "blocked", "app/b"} {
+		req := &controllerv1.UpdateRepoFileRequest{BaseRevision: base, Files: append(write.Files, &controllerv1.RepoFileUpdate{Path: last})}
+		if _, err := client.UpdateRepoFile(ctx, req); err == nil {
+			t.Fatalf("accepted invalid batch with %q", last)
+		}
+		if clean, err := repo.IsCleanWorkingTree(dir); err != nil || !clean || mustCurrentRevision(t, dir) != base {
+			t.Fatalf("batch with %q changed HEAD or worktree: %v", last, err)
+		}
+	}
+	write.Path = "mixed"
+	if _, err := client.UpdateRepoFile(ctx, write); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal(err)
+	}
+	write.Path = ""
+	result, err := client.UpdateRepoFile(ctx, write)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "HEAD^").Output() //nolint:gosec // The repository belongs to this test.
+	if err != nil || strings.TrimSpace(string(out)) != base || result.GetCommitId() != mustCurrentRevision(t, dir) {
+		t.Fatalf("expected one commit: %s %v", out, err)
+	}
+	for _, file := range write.Files {
+		raw, err := repo.ReadFile(dir, file.Path)
+		if err != nil || (file.Path == "app/b.enc" && raw.Content == file.Content) {
+			t.Fatalf("stored %s: %v", file.Path, err)
+		}
+		plain, err := repoFileContent(cfg, file.Path, raw.Content)
+		if err != nil || plain != file.Content {
+			t.Fatalf("content mismatch for %s: %v", file.Path, err)
+		}
+	}
+	if _, err := client.UpdateRepoFile(ctx, write); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatal(err)
+	}
+}
+
 func TestCreateRepoFileDoesNotOverwrite(t *testing.T) {
 	t.Parallel()
 	repoDir := filepath.Join(t.TempDir(), "repo")
