@@ -1,7 +1,7 @@
 [tools]
 go = "1.27.4"
 buf = "1.76.0"
-deno = "2.9.8"
+deno = "2.9.9"
 
 [tasks."setup"]
 description = "Prepare local development files"
