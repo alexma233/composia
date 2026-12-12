@@ -26,7 +26,7 @@ jobs:
   format:
     runs-on: docker-amd64
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-deno:2.9.8@sha256:d5e2c18e28d6dae57b19d7c8a13b5b5ee48c0ec648b710a87c6035ef9f683074
+      image: forgejo.alexma.top/alexma233/ci-images-deno:2.9.9@sha256:cc3e1f9081a4e029b24462ec10e6300051ec74e1f646cc5744c4971f9b17e6f7
 
     steps:
       - name: Checkout
@@ -42,7 +42,7 @@ jobs:
   build:
     runs-on: docker-amd64
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-deno:2.9.8@sha256:d5e2c18e28d6dae57b19d7c8a13b5b5ee48c0ec648b710a87c6035ef9f683074
+      image: forgejo.alexma.top/alexma233/ci-images-deno:2.9.9@sha256:cc3e1f9081a4e029b24462ec10e6300051ec74e1f646cc5744c4971f9b17e6f7
 
     steps:
       - name: Checkout

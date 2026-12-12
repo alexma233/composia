@@ -69,7 +69,7 @@ ENV PATH="/go/bin:${PATH}"
 
 RUN printf '%s\n' '@compose-edge https://dl-cdn.alpinelinux.org/alpine/edge/community' >> /etc/apk/repositories && \
     apk add --no-cache ca-certificates docker-cli docker-cli-buildx 'docker-cli-compose@compose-edge>=5.5.1' git && \
-    go install github.com/air-verse/air@v1.67.4
+    go install github.com/air-verse/air@v1.67.5
 
 CMD ["air", "-v"]
 
