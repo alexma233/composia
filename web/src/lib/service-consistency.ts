@@ -29,9 +29,13 @@ export function latestServiceConsistency(
   current: ServiceConsistency | undefined,
   incoming: ServiceConsistency,
 ): ServiceConsistency {
+  // A new install clears the check, even when redeploying the same revision.
+  if (!incoming.checkedAt || current?.repoRevision !== incoming.repoRevision) {
+    return incoming;
+  }
   // Controller timestamps are UTC RFC3339Nano; dropping Z preserves fractional-second ordering.
-  return current &&
-    current.checkedAt.replace(/Z$/, "") > incoming.checkedAt.replace(/Z$/, "")
+  return current.checkedAt.replace(/Z$/, "") >
+    incoming.checkedAt.replace(/Z$/, "")
     ? current
     : incoming;
 }

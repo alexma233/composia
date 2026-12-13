@@ -61,13 +61,13 @@ func (db *DB) QueuePreparedUpdates(ctx context.Context, records []task.Record, r
 	defer func() { _ = tx.Rollback() }()
 	for _, record := range records {
 		result, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET status = ?, execution_state = NULL, repo_revision = ?, result_revision = ?
+			UPDATE tasks SET status = ?, execution_state = NULL, repo_revision = ?, result_revision = ?, params_json = ?
 			WHERE task_id = ? AND execution_state = ? AND (
 				COALESCE(json_extract(params_json, '$.update_backup'), 0) = 0 OR EXISTS (
 					SELECT 1 FROM tasks AS backup WHERE backup.parent_task_id = tasks.task_id AND backup.type = ? AND backup.status = ?
 				)
 			)
-		`, task.StatusPending, revision, nullableString(resultRevision), record.TaskID, task.ExecutionPreparing, task.TypeBackup, task.StatusSucceeded)
+		`, task.StatusPending, revision, nullableString(resultRevision), record.ParamsJSON, record.TaskID, task.ExecutionPreparing, task.TypeBackup, task.StatusSucceeded)
 		if err != nil {
 			return err
 		}

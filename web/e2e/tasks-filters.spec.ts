@@ -92,7 +92,14 @@ test("paging uses applied filters, not a dismissed draft", async ({ page }) => {
     status: "succeeded",
   }));
   await page.route("**/ListTasks", (route) => {
-    const { page, pageSize } = route.request().postDataJSON();
+    const { page, pageSize, actionableOnly, exclude_type } = route.request().postDataJSON();
+    if (actionableOnly) {
+      expect(exclude_type).toEqual(["TASK_TYPE_BACKUP"]);
+      return route.fulfill({ json: { tasks: [{
+        taskId: "old-operation", type: "deploy", status: "failed", retry: { enabled: true },
+        totalCount: 3, failedCount: 1, succeededCount: 2,
+      }] } });
+    }
     return route.fulfill({
       json: {
         tasks: tasks.slice((page - 1) * pageSize, page * pageSize),
@@ -112,6 +119,9 @@ test("paging uses applied filters, not a dismissed draft", async ({ page }) => {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL("/tasks?page=2&excludeType=backup");
   await expect(page.getByText("task-20", { exact: true })).toBeVisible();
+  await expect(page.getByText("old-operation", { exact: true })).toBeVisible();
+  await expect(page.getByText("Partial failure")).toBeVisible();
+  await expect(page.getByText("3 nodes · 2 succeeded · 1 failed")).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL("/tasks?excludeType=backup");
   await expect(page.getByText("task-0", { exact: true })).toBeVisible();

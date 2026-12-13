@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
@@ -38,7 +40,7 @@ func (application *app) printTaskActionWithWait(response *controllerv1.TaskActio
 	if !options.shouldWait() {
 		return nil
 	}
-	return application.waitTask(response.GetTaskId(), options)
+	return application.waitTask(cmp.Or(response.GetOperationId(), response.GetTaskId()), options)
 }
 
 func (application *app) printServiceActionWithWait(response *controllerv1.RunServiceActionResponse, options waitOptions) error {
@@ -51,6 +53,9 @@ func (application *app) printServiceActionWithWait(response *controllerv1.RunSer
 	tasks := response.GetTasks()
 	if len(tasks) == 0 {
 		return errors.New("at least one task is required")
+	}
+	if operationID := tasks[0].GetOperationId(); operationID != "" {
+		return application.waitTask(operationID, options)
 	}
 	if len(tasks) > 1 {
 		options.follow = nil
@@ -81,10 +86,16 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 		ctx, cancel = context.WithTimeout(ctx, *options.timeout)
 		defer cancel()
 	}
+	// A log stream stays open during manual validation, so poll independently of it.
+	var logs <-chan error
 	if options.follow != nil && *options.follow {
-		if err := application.streamTaskLogs(ctx, taskID); err != nil {
-			return err
-		}
+		streamCtx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		var stream sync.WaitGroup
+		stream.Go(func() { done <- application.streamTaskLogs(streamCtx, taskID) })
+		defer stream.Wait()
+		defer cancel()
+		logs = done
 	}
 	interval := time.Second
 	if options.interval != nil && *options.interval > 0 {
@@ -98,9 +109,25 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 			return err
 		}
 		status := response.GetStatus()
+		if status == controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION {
+			return fmt.Errorf("task %s is awaiting_confirmation: validate with task get and logs before resolving", taskID)
+		}
 		if isTerminalStatus(status) {
+			if logs != nil {
+				if err := <-logs; err != nil {
+					return err
+				}
+			}
 			if !application.isJSONOutput() {
 				fields := [][2]string{{"final_status", taskStatusText(status)}}
+				if response.GetTotalCount() > 0 {
+					fields = append(fields, [2]string{"total", uintText(response.GetTotalCount())}, [2]string{"succeeded", uintText(response.GetSucceededCount())}, [2]string{"failed", uintText(response.GetFailedCount())})
+				}
+				for _, node := range response.GetNodes() {
+					if attempts := node.GetAttempts(); len(attempts) > 0 {
+						fields = append(fields, [2]string{node.GetNodeId(), taskStatusText(attempts[len(attempts)-1].GetStatus())})
+					}
+				}
 				if options.showNode && response.GetNodeId() != "" {
 					fields = append(fields, [2]string{"node", response.GetNodeId()})
 				}
@@ -116,6 +143,11 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case err := <-logs:
+			logs = nil
+			if err != nil {
+				return err
+			}
 		case <-ticker.C:
 		}
 	}

@@ -8,29 +8,6 @@ weight: 10
 
 ## Table of Contents
 
-- [proto/composia/controller/v1/task.proto](#proto_composia_controller_v1_task-proto)
-    - [CreateMigrationRollbackRequest](#composia-controller-v1-CreateMigrationRollbackRequest)
-    - [FailLostTaskExecutionRequest](#composia-controller-v1-FailLostTaskExecutionRequest)
-    - [GetTaskRequest](#composia-controller-v1-GetTaskRequest)
-    - [GetTaskResponse](#composia-controller-v1-GetTaskResponse)
-    - [ListTasksRequest](#composia-controller-v1-ListTasksRequest)
-    - [ListTasksResponse](#composia-controller-v1-ListTasksResponse)
-    - [ResolveTaskConfirmationRequest](#composia-controller-v1-ResolveTaskConfirmationRequest)
-    - [RunTaskAgainRequest](#composia-controller-v1-RunTaskAgainRequest)
-    - [TailTaskLogsRequest](#composia-controller-v1-TailTaskLogsRequest)
-    - [TailTaskLogsResponse](#composia-controller-v1-TailTaskLogsResponse)
-    - [TaskActionResponse](#composia-controller-v1-TaskActionResponse)
-    - [TaskStepSummary](#composia-controller-v1-TaskStepSummary)
-    - [TaskSummary](#composia-controller-v1-TaskSummary)
-  
-    - [TaskConfirmationDecision](#composia-controller-v1-TaskConfirmationDecision)
-    - [TaskSource](#composia-controller-v1-TaskSource)
-    - [TaskStatus](#composia-controller-v1-TaskStatus)
-    - [TaskStepName](#composia-controller-v1-TaskStepName)
-    - [TaskType](#composia-controller-v1-TaskType)
-  
-    - [TaskService](#composia-controller-v1-TaskService)
-  
 - [proto/composia/controller/v1/system.proto](#proto_composia_controller_v1_system-proto)
     - [AccessTokenSummary](#composia-controller-v1-AccessTokenSummary)
     - [BackupConfigSummary](#composia-controller-v1-BackupConfigSummary)
@@ -48,11 +25,38 @@ weight: 10
     - [ReloadControllerConfigRequest](#composia-controller-v1-ReloadControllerConfigRequest)
     - [ReloadControllerConfigResponse](#composia-controller-v1-ReloadControllerConfigResponse)
     - [SecretsConfigSummary](#composia-controller-v1-SecretsConfigSummary)
-  
+
     - [CapabilityReasonCode](#composia-controller-v1-CapabilityReasonCode)
-  
+
     - [SystemService](#composia-controller-v1-SystemService)
-  
+
+- [proto/composia/controller/v1/task.proto](#proto_composia_controller_v1_task-proto)
+    - [CreateMigrationRollbackRequest](#composia-controller-v1-CreateMigrationRollbackRequest)
+    - [FailLostTaskExecutionRequest](#composia-controller-v1-FailLostTaskExecutionRequest)
+    - [GetTaskRequest](#composia-controller-v1-GetTaskRequest)
+    - [GetTaskResponse](#composia-controller-v1-GetTaskResponse)
+    - [ListTasksRequest](#composia-controller-v1-ListTasksRequest)
+    - [ListTasksResponse](#composia-controller-v1-ListTasksResponse)
+    - [MigrationState](#composia-controller-v1-MigrationState)
+    - [ResolveTaskConfirmationRequest](#composia-controller-v1-ResolveTaskConfirmationRequest)
+    - [RestoreState](#composia-controller-v1-RestoreState)
+    - [RestoreState.TargetsEntry](#composia-controller-v1-RestoreState-TargetsEntry)
+    - [RunTaskAgainRequest](#composia-controller-v1-RunTaskAgainRequest)
+    - [TailTaskLogsRequest](#composia-controller-v1-TailTaskLogsRequest)
+    - [TailTaskLogsResponse](#composia-controller-v1-TailTaskLogsResponse)
+    - [TaskActionResponse](#composia-controller-v1-TaskActionResponse)
+    - [TaskNode](#composia-controller-v1-TaskNode)
+    - [TaskStepSummary](#composia-controller-v1-TaskStepSummary)
+    - [TaskSummary](#composia-controller-v1-TaskSummary)
+
+    - [TaskConfirmationDecision](#composia-controller-v1-TaskConfirmationDecision)
+    - [TaskSource](#composia-controller-v1-TaskSource)
+    - [TaskStatus](#composia-controller-v1-TaskStatus)
+    - [TaskStepName](#composia-controller-v1-TaskStepName)
+    - [TaskType](#composia-controller-v1-TaskType)
+
+    - [TaskService](#composia-controller-v1-TaskService)
+
 - [proto/composia/controller/v1/backup.proto](#proto_composia_controller_v1_backup-proto)
     - [BackupActionCapabilities](#composia-controller-v1-BackupActionCapabilities)
     - [BackupSummary](#composia-controller-v1-BackupSummary)
@@ -61,10 +65,12 @@ weight: 10
     - [ListBackupsRequest](#composia-controller-v1-ListBackupsRequest)
     - [ListBackupsResponse](#composia-controller-v1-ListBackupsResponse)
     - [RestoreBackupRequest](#composia-controller-v1-RestoreBackupRequest)
-  
+    - [RestoreItemChoice](#composia-controller-v1-RestoreItemChoice)
+    - [RestoreTarget](#composia-controller-v1-RestoreTarget)
+
     - [BackupCommandService](#composia-controller-v1-BackupCommandService)
     - [BackupQueryService](#composia-controller-v1-BackupQueryService)
-  
+
 - [proto/composia/controller/v1/container.proto](#proto_composia_controller_v1_container-proto)
     - [GetContainerLogsRequest](#composia-controller-v1-GetContainerLogsRequest)
     - [GetContainerLogsResponse](#composia-controller-v1-GetContainerLogsResponse)
@@ -77,19 +83,19 @@ weight: 10
     - [RunContainerActionRequest](#composia-controller-v1-RunContainerActionRequest)
     - [RunContainerExecRequest](#composia-controller-v1-RunContainerExecRequest)
     - [RunContainerExecResponse](#composia-controller-v1-RunContainerExecResponse)
-  
+
     - [ContainerAction](#composia-controller-v1-ContainerAction)
-  
+
     - [DockerCommandService](#composia-controller-v1-DockerCommandService)
-  
+
 - [proto/composia/controller/v1/controller_config.proto](#proto_composia_controller_v1_controller_config-proto)
     - [GetEditableConfigRequest](#composia-controller-v1-GetEditableConfigRequest)
     - [GetEditableConfigResponse](#composia-controller-v1-GetEditableConfigResponse)
     - [UpdateEditableConfigRequest](#composia-controller-v1-UpdateEditableConfigRequest)
     - [UpdateEditableConfigResponse](#composia-controller-v1-UpdateEditableConfigResponse)
-  
+
     - [ControllerConfigService](#composia-controller-v1-ControllerConfigService)
-  
+
 - [proto/composia/controller/v1/node.proto](#proto_composia_controller_v1_node-proto)
     - [ContainerInfo](#composia-controller-v1-ContainerInfo)
     - [ContainerInfo.LabelsEntry](#composia-controller-v1-ContainerInfo-LabelsEntry)
@@ -135,11 +141,11 @@ weight: 10
     - [SyncNodeCaddyFilesResponse](#composia-controller-v1-SyncNodeCaddyFilesResponse)
     - [VolumeInfo](#composia-controller-v1-VolumeInfo)
     - [VolumeInfo.LabelsEntry](#composia-controller-v1-VolumeInfo-LabelsEntry)
-  
+
     - [DockerQueryService](#composia-controller-v1-DockerQueryService)
     - [NodeMaintenanceService](#composia-controller-v1-NodeMaintenanceService)
     - [NodeQueryService](#composia-controller-v1-NodeQueryService)
-  
+
 - [proto/composia/controller/v1/repo.proto](#proto_composia_controller_v1_repo-proto)
     - [CreateRepoDirectoryRequest](#composia-controller-v1-CreateRepoDirectoryRequest)
     - [CreateRepoFileRequest](#composia-controller-v1-CreateRepoFileRequest)
@@ -164,10 +170,10 @@ weight: 10
     - [UpdateRepoFileRequest](#composia-controller-v1-UpdateRepoFileRequest)
     - [ValidateRepoRequest](#composia-controller-v1-ValidateRepoRequest)
     - [ValidateRepoResponse](#composia-controller-v1-ValidateRepoResponse)
-  
+
     - [RepoCommandService](#composia-controller-v1-RepoCommandService)
     - [RepoQueryService](#composia-controller-v1-RepoQueryService)
-  
+
 - [proto/composia/controller/v1/service.proto](#proto_composia_controller_v1_service-proto)
     - [GetServiceImageUpdateChecksRequest](#composia-controller-v1-GetServiceImageUpdateChecksRequest)
     - [GetServiceImageUpdateChecksResponse](#composia-controller-v1-GetServiceImageUpdateChecksResponse)
@@ -193,401 +199,17 @@ weight: 10
     - [ServiceInstanceDetail](#composia-controller-v1-ServiceInstanceDetail)
     - [ServiceInstanceSummary](#composia-controller-v1-ServiceInstanceSummary)
     - [ServiceSummary](#composia-controller-v1-ServiceSummary)
+    - [ServiceVersion](#composia-controller-v1-ServiceVersion)
     - [ServiceWorkspaceSummary](#composia-controller-v1-ServiceWorkspaceSummary)
-  
+
     - [ComposeRecreateMode](#composia-controller-v1-ComposeRecreateMode)
     - [ServiceAction](#composia-controller-v1-ServiceAction)
-  
+
     - [ServiceCommandService](#composia-controller-v1-ServiceCommandService)
     - [ServiceInstanceService](#composia-controller-v1-ServiceInstanceService)
     - [ServiceQueryService](#composia-controller-v1-ServiceQueryService)
-  
+
 - [Scalar Value Types](#scalar-value-types)
-
-
-
-<a name="proto_composia_controller_v1_task-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## proto/composia/controller/v1/task.proto
-
-
-
-<a name="composia-controller-v1-CreateMigrationRollbackRequest"></a>
-
-### CreateMigrationRollbackRequest
-CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id identifies the original migrate task. |
-| rollback_dns | [bool](#bool) |  | rollback_dns syncs DNS back to the source node. |
-| deploy_source | [bool](#bool) |  | deploy_source starts the service on the source node again. |
-| stop_target | [bool](#bool) |  | stop_target stops the service on the migration target node. |
-| cleanup_target | [bool](#bool) |  | cleanup_target is reserved for a future destructive cleanup workflow. |
-
-
-
-
-
-
-<a name="composia-controller-v1-FailLostTaskExecutionRequest"></a>
-
-### FailLostTaskExecutionRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-| error_summary | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-GetTaskRequest"></a>
-
-### GetTaskRequest
-GetTaskRequest identifies one task by ID.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-GetTaskResponse"></a>
-
-### GetTaskResponse
-GetTaskResponse describes one task, including step state and log metadata.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-| type | [TaskType](#composia-controller-v1-TaskType) |  | type identifies the controller task kind. |
-| source | [TaskSource](#composia-controller-v1-TaskSource) |  | source identifies what triggered the task. |
-| service_name | [string](#string) |  |  |
-| node_id | [string](#string) |  |  |
-| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest task status. |
-| created_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | created_at is the task creation timestamp. |
-| started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is unset until task execution begins. |
-| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is unset until task execution reaches a terminal state. |
-| repo_revision | [string](#string) |  | repo_revision is the repo revision used when the task started. |
-| error_summary | [string](#string) |  |  |
-| steps | [TaskStepSummary](#composia-controller-v1-TaskStepSummary) | repeated | steps lists recorded step state snapshots in execution order. |
-| triggered_by | [string](#string) |  | triggered_by identifies the actor that created the task. |
-| result_revision | [string](#string) |  | result_revision is the repo revision produced by the task, when applicable. |
-| attempt_of_task_id | [string](#string) |  | attempt_of_task_id links this task to the prior task it retried. |
-| execution_state | [string](#string) |  | execution_state exposes offered, accepted, lease_lost, or completed for agent tasks. |
-| lease_expires_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-ListTasksRequest"></a>
-
-### ListTasksRequest
-ListTasksRequest filters task results by included and excluded values.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| status | [TaskStatus](#composia-controller-v1-TaskStatus) | repeated | status includes only tasks matching one of these statuses. |
-| service_name | [string](#string) | repeated | service_name includes only tasks for these services. |
-| page_size | [uint32](#uint32) |  | page_size is the requested page size. |
-| page | [uint32](#uint32) |  | page is the 1-based page number. |
-| node_id | [string](#string) | repeated | node_id includes only tasks for these nodes. |
-| type | [TaskType](#composia-controller-v1-TaskType) | repeated | type includes only tasks of these types. |
-| exclude_status | [TaskStatus](#composia-controller-v1-TaskStatus) | repeated | exclude_status removes tasks matching these statuses. |
-| exclude_service_name | [string](#string) | repeated | exclude_service_name removes tasks for these services. |
-| exclude_node_id | [string](#string) | repeated | exclude_node_id removes tasks for these nodes. |
-| exclude_type | [TaskType](#composia-controller-v1-TaskType) | repeated | exclude_type removes tasks of these types. |
-
-
-
-
-
-
-<a name="composia-controller-v1-ListTasksResponse"></a>
-
-### ListTasksResponse
-ListTasksResponse returns one page of task summaries.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| tasks | [TaskSummary](#composia-controller-v1-TaskSummary) | repeated |  |
-| total_count | [uint32](#uint32) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-ResolveTaskConfirmationRequest"></a>
-
-### ResolveTaskConfirmationRequest
-ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-| decision | [TaskConfirmationDecision](#composia-controller-v1-TaskConfirmationDecision) |  | decision resolves the confirmation gate. |
-| comment | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-RunTaskAgainRequest"></a>
-
-### RunTaskAgainRequest
-RunTaskAgainRequest identifies the task to retry as a new task.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-TailTaskLogsRequest"></a>
-
-### TailTaskLogsRequest
-TailTaskLogsRequest identifies the task log stream to follow.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-TailTaskLogsResponse"></a>
-
-### TailTaskLogsResponse
-TailTaskLogsResponse carries one incremental log chunk.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| content | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="composia-controller-v1-TaskActionResponse"></a>
-
-### TaskActionResponse
-TaskActionResponse reports the async task created by a command RPC.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the initial status of the created task. |
-| repo_revision | [string](#string) |  | repo_revision is the repo revision associated with the created task. |
-
-
-
-
-
-
-<a name="composia-controller-v1-TaskStepSummary"></a>
-
-### TaskStepSummary
-TaskStepSummary describes one recorded step within a task.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| step_name | [TaskStepName](#composia-controller-v1-TaskStepName) |  |  |
-| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest step status. |
-| started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is unset when the step has not started. |
-| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is unset until the step finishes. |
-| steps | [TaskStepSummary](#composia-controller-v1-TaskStepSummary) | repeated | steps contains the operation&#39;s own steps when this step delegates to another executor. |
-
-
-
-
-
-
-<a name="composia-controller-v1-TaskSummary"></a>
-
-### TaskSummary
-TaskSummary describes one task in list results.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
-| type | [TaskType](#composia-controller-v1-TaskType) |  | type identifies the controller task kind. |
-| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest task status. |
-| service_name | [string](#string) |  |  |
-| node_id | [string](#string) |  |  |
-| created_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | created_at is the task creation timestamp. |
-
-
-
-
-
- 
-
-
-<a name="composia-controller-v1-TaskConfirmationDecision"></a>
-
-### TaskConfirmationDecision
-TaskConfirmationDecision identifies how an operator resolved a confirmation gate.
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| TASK_CONFIRMATION_DECISION_UNSPECIFIED | 0 |  |
-| TASK_CONFIRMATION_DECISION_APPROVE | 1 |  |
-| TASK_CONFIRMATION_DECISION_REJECT | 2 |  |
-
-
-
-<a name="composia-controller-v1-TaskSource"></a>
-
-### TaskSource
-TaskSource identifies what created a task.
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| TASK_SOURCE_UNSPECIFIED | 0 |  |
-| TASK_SOURCE_WEB | 1 |  |
-| TASK_SOURCE_CLI | 2 |  |
-| TASK_SOURCE_OTHERS | 3 |  |
-| TASK_SOURCE_SCHEDULE | 4 |  |
-| TASK_SOURCE_SYSTEM | 5 |  |
-| TASK_SOURCE_AUTO_DEPLOY | 6 |  |
-
-
-
-<a name="composia-controller-v1-TaskStatus"></a>
-
-### TaskStatus
-TaskStatus identifies a task lifecycle status.
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| TASK_STATUS_UNSPECIFIED | 0 |  |
-| TASK_STATUS_PENDING | 1 |  |
-| TASK_STATUS_RUNNING | 2 |  |
-| TASK_STATUS_AWAITING_CONFIRMATION | 3 |  |
-| TASK_STATUS_SUCCEEDED | 4 |  |
-| TASK_STATUS_FAILED | 5 |  |
-| TASK_STATUS_CANCELLED | 6 |  |
-
-
-
-<a name="composia-controller-v1-TaskStepName"></a>
-
-### TaskStepName
-TaskStepName identifies one recorded task step.
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| TASK_STEP_NAME_UNSPECIFIED | 0 |  |
-| TASK_STEP_NAME_RENDER | 1 |  |
-| TASK_STEP_NAME_PULL | 2 |  |
-| TASK_STEP_NAME_BACKUP | 3 |  |
-| TASK_STEP_NAME_COMPOSE_DOWN | 4 |  |
-| TASK_STEP_NAME_COMPOSE_UP | 5 |  |
-| TASK_STEP_NAME_TRANSFER | 6 |  |
-| TASK_STEP_NAME_RESTORE | 7 |  |
-| TASK_STEP_NAME_DNS_UPDATE | 8 |  |
-| TASK_STEP_NAME_CADDY_SYNC | 9 |  |
-| TASK_STEP_NAME_CADDY_RELOAD | 10 |  |
-| TASK_STEP_NAME_IMAGE_CHECK | 11 |  |
-| TASK_STEP_NAME_INIT | 12 |  |
-| TASK_STEP_NAME_PRUNE | 13 |  |
-| TASK_STEP_NAME_AWAITING_CONFIRMATION | 14 |  |
-| TASK_STEP_NAME_PERSIST_REPO | 15 |  |
-| TASK_STEP_NAME_FINALIZE | 16 |  |
-| TASK_STEP_NAME_DOCKER_START | 17 |  |
-| TASK_STEP_NAME_DOCKER_STOP | 18 |  |
-| TASK_STEP_NAME_DOCKER_RESTART | 19 |  |
-| TASK_STEP_NAME_DOCKER_REMOVE | 20 |  |
-| TASK_STEP_NAME_CLOUDFLARE_TUNNEL_SYNC | 21 |  |
-
-
-
-<a name="composia-controller-v1-TaskType"></a>
-
-### TaskType
-TaskType identifies a controller task kind.
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| TASK_TYPE_UNSPECIFIED | 0 |  |
-| TASK_TYPE_DEPLOY | 1 |  |
-| TASK_TYPE_STOP | 2 |  |
-| TASK_TYPE_RESTART | 3 |  |
-| TASK_TYPE_UPDATE | 4 |  |
-| TASK_TYPE_BACKUP | 5 |  |
-| TASK_TYPE_RESTORE | 6 |  |
-| TASK_TYPE_MIGRATE | 7 |  |
-| TASK_TYPE_DNS_UPDATE | 8 |  |
-| TASK_TYPE_CADDY_SYNC | 9 |  |
-| TASK_TYPE_CADDY_RELOAD | 10 |  |
-| TASK_TYPE_IMAGE_CHECK | 11 |  |
-| TASK_TYPE_PRUNE | 12 |  |
-| TASK_TYPE_RUSTIC_INIT | 13 |  |
-| TASK_TYPE_RUSTIC_FORGET | 14 |  |
-| TASK_TYPE_RUSTIC_PRUNE | 15 |  |
-| TASK_TYPE_DOCKER_START | 16 |  |
-| TASK_TYPE_DOCKER_STOP | 17 |  |
-| TASK_TYPE_DOCKER_RESTART | 18 |  |
-| TASK_TYPE_MIGRATE_ROLLBACK | 20 |  |
-| TASK_TYPE_DOCKER_REMOVE_CONTAINER | 21 |  |
-| TASK_TYPE_DOCKER_REMOVE_NETWORK | 22 |  |
-| TASK_TYPE_DOCKER_REMOVE_VOLUME | 23 |  |
-| TASK_TYPE_DOCKER_REMOVE_IMAGE | 24 |  |
-| TASK_TYPE_CLOUDFLARE_TUNNEL_SYNC | 25 |  |
-
-
- 
-
- 
-
-
-<a name="composia-controller-v1-TaskService"></a>
-
-### TaskService
-TaskService exposes task queries, log streaming, retry operations, and confirmation resolution.
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| ListTasks | [ListTasksRequest](#composia-controller-v1-ListTasksRequest) | [ListTasksResponse](#composia-controller-v1-ListTasksResponse) | ListTasks returns task summaries using include and exclude filters. |
-| GetTask | [GetTaskRequest](#composia-controller-v1-GetTaskRequest) | [GetTaskResponse](#composia-controller-v1-GetTaskResponse) | GetTask returns the full detail for one task. |
-| TailTaskLogs | [TailTaskLogsRequest](#composia-controller-v1-TailTaskLogsRequest) | [TailTaskLogsResponse](#composia-controller-v1-TailTaskLogsResponse) stream | TailTaskLogs streams incremental log content for one task. |
-| RunTaskAgain | [RunTaskAgainRequest](#composia-controller-v1-RunTaskAgainRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | RunTaskAgain starts a new task based on an existing task. |
-| FailLostTaskExecution | [FailLostTaskExecutionRequest](#composia-controller-v1-FailLostTaskExecutionRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome. |
-| ResolveTaskConfirmation | [ResolveTaskConfirmationRequest](#composia-controller-v1-ResolveTaskConfirmationRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation. |
-| CreateMigrationRollback | [CreateMigrationRollbackRequest](#composia-controller-v1-CreateMigrationRollbackRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | CreateMigrationRollback starts a rollback task from a failed or rejected migration. |
-
- 
 
 
 
@@ -845,7 +467,7 @@ SecretsConfigSummary describes the active secrets provider setup.
 
 
 
- 
+
 
 
 <a name="composia-controller-v1-CapabilityReasonCode"></a>
@@ -880,9 +502,9 @@ CapabilityReasonCode explains why a capability is disabled.
 | CAPABILITY_REASON_CODE_SERVICE_NOT_CLOUDFLARE_TUNNEL_MANAGED | 22 |  |
 
 
- 
 
- 
+
+
 
 
 <a name="composia-controller-v1-SystemService"></a>
@@ -897,7 +519,494 @@ SystemService exposes controller status and redacted config data.
 | GetCurrentConfig | [GetCurrentConfigRequest](#composia-controller-v1-GetCurrentConfigRequest) | [GetCurrentConfigResponse](#composia-controller-v1-GetCurrentConfigResponse) | GetCurrentConfig returns the active controller config as a redacted summary. |
 | GetCapabilities | [GetCapabilitiesRequest](#composia-controller-v1-GetCapabilitiesRequest) | [GetCapabilitiesResponse](#composia-controller-v1-GetCapabilitiesResponse) | GetCapabilities returns global feature availability for the current controller state. |
 
- 
+
+
+
+
+<a name="proto_composia_controller_v1_task-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## proto/composia/controller/v1/task.proto
+
+
+
+<a name="composia-controller-v1-CreateMigrationRollbackRequest"></a>
+
+### CreateMigrationRollbackRequest
+CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  | task_id identifies the original migrate task. |
+| rollback_dns | [bool](#bool) |  | Legacy action; must be false. |
+| deploy_source | [bool](#bool) |  | Explicit confirmation to resume the unchanged source, then restore ingress. |
+| stop_target | [bool](#bool) |  | Legacy action; must be false. |
+| cleanup_target | [bool](#bool) |  | Legacy action; must be false. |
+
+
+
+
+
+
+<a name="composia-controller-v1-FailLostTaskExecutionRequest"></a>
+
+### FailLostTaskExecutionRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+| error_summary | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-GetTaskRequest"></a>
+
+### GetTaskRequest
+GetTaskRequest identifies one task by ID.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-GetTaskResponse"></a>
+
+### GetTaskResponse
+GetTaskResponse describes one task, including step state and log metadata.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+| type | [TaskType](#composia-controller-v1-TaskType) |  | type identifies the controller task kind. |
+| source | [TaskSource](#composia-controller-v1-TaskSource) |  | source identifies what triggered the task. |
+| service_name | [string](#string) |  |  |
+| node_id | [string](#string) |  |  |
+| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest task status. |
+| created_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | created_at is the task creation timestamp. |
+| started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is unset until task execution begins. |
+| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is unset until task execution reaches a terminal state. |
+| repo_revision | [string](#string) |  | repo_revision is the repo revision used when the task started. |
+| error_summary | [string](#string) |  |  |
+| steps | [TaskStepSummary](#composia-controller-v1-TaskStepSummary) | repeated | steps lists recorded step state snapshots in execution order. |
+| triggered_by | [string](#string) |  | triggered_by identifies the actor that created the task. |
+| result_revision | [string](#string) |  | result_revision is the repo revision produced by the task, when applicable. |
+| attempt_of_task_id | [string](#string) |  | attempt_of_task_id links this task to the prior task it retried. |
+| execution_state | [string](#string) |  | execution_state exposes offered, accepted, lease_lost, or completed for agent tasks. |
+| lease_expires_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
+| operation_id | [string](#string) |  |  |
+| round | [uint32](#uint32) |  |  |
+| total_count | [uint32](#uint32) |  |  |
+| succeeded_count | [uint32](#uint32) |  |  |
+| failed_count | [uint32](#uint32) |  |  |
+| retry | [Capability](#composia-controller-v1-Capability) |  |  |
+| attempts | [GetTaskResponse](#composia-controller-v1-GetTaskResponse) | repeated | Only populated for a single-target operation; oldest attempt first. |
+| nodes | [TaskNode](#composia-controller-v1-TaskNode) | repeated | Only populated for a multi-target operation. |
+| original_revision | [string](#string) |  | Revision at admission, before an update could commit image changes. |
+| restore | [RestoreState](#composia-controller-v1-RestoreState) |  |  |
+| migration | [MigrationState](#composia-controller-v1-MigrationState) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-ListTasksRequest"></a>
+
+### ListTasksRequest
+ListTasksRequest filters task results by included and excluded values.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| status | [TaskStatus](#composia-controller-v1-TaskStatus) | repeated | status includes only tasks matching one of these statuses. |
+| service_name | [string](#string) | repeated | service_name includes only tasks for these services. |
+| page_size | [uint32](#uint32) |  | page_size is the requested page size. |
+| page | [uint32](#uint32) |  | page is the 1-based page number. |
+| node_id | [string](#string) | repeated | node_id includes only tasks for these nodes. |
+| type | [TaskType](#composia-controller-v1-TaskType) | repeated | type includes only tasks of these types. |
+| exclude_status | [TaskStatus](#composia-controller-v1-TaskStatus) | repeated | exclude_status removes tasks matching these statuses. |
+| exclude_service_name | [string](#string) | repeated | exclude_service_name removes tasks for these services. |
+| exclude_node_id | [string](#string) | repeated | exclude_node_id removes tasks for these nodes. |
+| exclude_type | [TaskType](#composia-controller-v1-TaskType) | repeated | exclude_type removes tasks of these types. |
+| actionable_only | [bool](#bool) |  | Return active operations and eligible failures independently of history pagination. |
+
+
+
+
+
+
+<a name="composia-controller-v1-ListTasksResponse"></a>
+
+### ListTasksResponse
+ListTasksResponse returns one page of task summaries.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tasks | [TaskSummary](#composia-controller-v1-TaskSummary) | repeated |  |
+| total_count | [uint32](#uint32) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-MigrationState"></a>
+
+### MigrationState
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| source_node_id | [string](#string) |  |  |
+| target_node_id | [string](#string) |  |  |
+| source_was_running | [bool](#bool) |  |  |
+| target_may_have_writes | [bool](#bool) |  |  |
+| resume_source | [Capability](#composia-controller-v1-Capability) |  |  |
+| config_only | [bool](#bool) |  |  |
+| source_runtime | [string](#string) |  |  |
+| target_runtime | [string](#string) |  |  |
+| source_guarded | [bool](#bool) |  |  |
+| acknowledge_migration | [Capability](#composia-controller-v1-Capability) |  |  |
+| reconciled_by | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-ResolveTaskConfirmationRequest"></a>
+
+### ResolveTaskConfirmationRequest
+ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+| decision | [TaskConfirmationDecision](#composia-controller-v1-TaskConfirmationDecision) |  | decision resolves the confirmation gate. |
+| comment | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-RestoreState"></a>
+
+### RestoreState
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| mode | [string](#string) |  |  |
+| action | [string](#string) |  |  |
+| phase | [string](#string) |  |  |
+| targets | [RestoreState.TargetsEntry](#composia-controller-v1-RestoreState-TargetsEntry) | repeated |  |
+| backup_ids | [string](#string) | repeated |  |
+| source_revision | [string](#string) |  |  |
+| previous_revision | [string](#string) |  |  |
+| was_running | [bool](#bool) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-RestoreState-TargetsEntry"></a>
+
+### RestoreState.TargetsEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-RunTaskAgainRequest"></a>
+
+### RunTaskAgainRequest
+RunTaskAgainRequest identifies the operation to retry.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-TailTaskLogsRequest"></a>
+
+### TailTaskLogsRequest
+TailTaskLogsRequest identifies the task log stream to follow.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-TailTaskLogsResponse"></a>
+
+### TailTaskLogsResponse
+TailTaskLogsResponse carries one incremental log chunk.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskActionResponse"></a>
+
+### TaskActionResponse
+TaskActionResponse reports the async task created by a command RPC.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  |  |
+| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the initial status of the created task. |
+| repo_revision | [string](#string) |  | repo_revision is the repo revision associated with the created task. |
+| operation_id | [string](#string) |  | Shared by every execution of one service action, including retries. |
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskNode"></a>
+
+### TaskNode
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| node_id | [string](#string) |  |  |
+| attempts | [GetTaskResponse](#composia-controller-v1-GetTaskResponse) | repeated |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskStepSummary"></a>
+
+### TaskStepSummary
+TaskStepSummary describes one recorded step within a task.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| step_name | [TaskStepName](#composia-controller-v1-TaskStepName) |  |  |
+| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest step status. |
+| started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is unset when the step has not started. |
+| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is unset until the step finishes. |
+| steps | [TaskStepSummary](#composia-controller-v1-TaskStepSummary) | repeated | steps contains the operation&#39;s own steps when this step delegates to another executor. |
+| task_id | [string](#string) |  | Execution backing a delegated step, also usable with TailTaskLogs. |
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskSummary"></a>
+
+### TaskSummary
+TaskSummary describes one operation, aggregating the latest attempt per node.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| task_id | [string](#string) |  | Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain. |
+| type | [TaskType](#composia-controller-v1-TaskType) |  | type identifies the controller task kind. |
+| status | [TaskStatus](#composia-controller-v1-TaskStatus) |  | status is the latest task status. |
+| service_name | [string](#string) |  |  |
+| node_id | [string](#string) |  |  |
+| created_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | created_at is the task creation timestamp. |
+| total_count | [uint32](#uint32) |  |  |
+| succeeded_count | [uint32](#uint32) |  |  |
+| failed_count | [uint32](#uint32) |  |  |
+| round | [uint32](#uint32) |  |  |
+| retry | [Capability](#composia-controller-v1-Capability) |  |  |
+| resume_source | [Capability](#composia-controller-v1-Capability) |  |  |
+| acknowledge_migration | [Capability](#composia-controller-v1-Capability) |  |  |
+
+
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskConfirmationDecision"></a>
+
+### TaskConfirmationDecision
+TaskConfirmationDecision identifies how an operator resolved a confirmation gate.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TASK_CONFIRMATION_DECISION_UNSPECIFIED | 0 |  |
+| TASK_CONFIRMATION_DECISION_APPROVE | 1 |  |
+| TASK_CONFIRMATION_DECISION_REJECT | 2 |  |
+| TASK_CONFIRMATION_DECISION_ROLLBACK | 3 | Restore the pre-restore state, discarding subsequent writes. |
+| TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED | 4 | The operator has stopped the target and reconciled the data manually. Release only; never start the source. |
+
+
+
+<a name="composia-controller-v1-TaskSource"></a>
+
+### TaskSource
+TaskSource identifies what created a task.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TASK_SOURCE_UNSPECIFIED | 0 |  |
+| TASK_SOURCE_WEB | 1 |  |
+| TASK_SOURCE_CLI | 2 |  |
+| TASK_SOURCE_OTHERS | 3 |  |
+| TASK_SOURCE_SCHEDULE | 4 |  |
+| TASK_SOURCE_SYSTEM | 5 |  |
+| TASK_SOURCE_AUTO_DEPLOY | 6 |  |
+
+
+
+<a name="composia-controller-v1-TaskStatus"></a>
+
+### TaskStatus
+TaskStatus identifies a task lifecycle status.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TASK_STATUS_UNSPECIFIED | 0 |  |
+| TASK_STATUS_PENDING | 1 |  |
+| TASK_STATUS_RUNNING | 2 |  |
+| TASK_STATUS_AWAITING_CONFIRMATION | 3 |  |
+| TASK_STATUS_SUCCEEDED | 4 |  |
+| TASK_STATUS_FAILED | 5 |  |
+| TASK_STATUS_CANCELLED | 6 |  |
+
+
+
+<a name="composia-controller-v1-TaskStepName"></a>
+
+### TaskStepName
+TaskStepName identifies one recorded task step.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TASK_STEP_NAME_UNSPECIFIED | 0 |  |
+| TASK_STEP_NAME_RENDER | 1 |  |
+| TASK_STEP_NAME_PULL | 2 |  |
+| TASK_STEP_NAME_BACKUP | 3 |  |
+| TASK_STEP_NAME_COMPOSE_DOWN | 4 |  |
+| TASK_STEP_NAME_COMPOSE_UP | 5 |  |
+| TASK_STEP_NAME_TRANSFER | 6 |  |
+| TASK_STEP_NAME_RESTORE | 7 |  |
+| TASK_STEP_NAME_DNS_UPDATE | 8 |  |
+| TASK_STEP_NAME_CADDY_SYNC | 9 |  |
+| TASK_STEP_NAME_CADDY_RELOAD | 10 |  |
+| TASK_STEP_NAME_IMAGE_CHECK | 11 |  |
+| TASK_STEP_NAME_INIT | 12 |  |
+| TASK_STEP_NAME_PRUNE | 13 |  |
+| TASK_STEP_NAME_AWAITING_CONFIRMATION | 14 |  |
+| TASK_STEP_NAME_PERSIST_REPO | 15 |  |
+| TASK_STEP_NAME_FINALIZE | 16 |  |
+| TASK_STEP_NAME_DOCKER_START | 17 |  |
+| TASK_STEP_NAME_DOCKER_STOP | 18 |  |
+| TASK_STEP_NAME_DOCKER_RESTART | 19 |  |
+| TASK_STEP_NAME_DOCKER_REMOVE | 20 |  |
+| TASK_STEP_NAME_CLOUDFLARE_TUNNEL_SYNC | 21 |  |
+
+
+
+<a name="composia-controller-v1-TaskType"></a>
+
+### TaskType
+TaskType identifies a controller task kind.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| TASK_TYPE_UNSPECIFIED | 0 |  |
+| TASK_TYPE_DEPLOY | 1 |  |
+| TASK_TYPE_STOP | 2 |  |
+| TASK_TYPE_RESTART | 3 |  |
+| TASK_TYPE_UPDATE | 4 |  |
+| TASK_TYPE_BACKUP | 5 |  |
+| TASK_TYPE_RESTORE | 6 |  |
+| TASK_TYPE_MIGRATE | 7 |  |
+| TASK_TYPE_DNS_UPDATE | 8 |  |
+| TASK_TYPE_CADDY_SYNC | 9 |  |
+| TASK_TYPE_CADDY_RELOAD | 10 |  |
+| TASK_TYPE_IMAGE_CHECK | 11 |  |
+| TASK_TYPE_PRUNE | 12 |  |
+| TASK_TYPE_RUSTIC_INIT | 13 |  |
+| TASK_TYPE_RUSTIC_FORGET | 14 |  |
+| TASK_TYPE_RUSTIC_PRUNE | 15 |  |
+| TASK_TYPE_DOCKER_START | 16 |  |
+| TASK_TYPE_DOCKER_STOP | 17 |  |
+| TASK_TYPE_DOCKER_RESTART | 18 |  |
+| TASK_TYPE_MIGRATE_ROLLBACK | 20 |  |
+| TASK_TYPE_DOCKER_REMOVE_CONTAINER | 21 |  |
+| TASK_TYPE_DOCKER_REMOVE_NETWORK | 22 |  |
+| TASK_TYPE_DOCKER_REMOVE_VOLUME | 23 |  |
+| TASK_TYPE_DOCKER_REMOVE_IMAGE | 24 |  |
+| TASK_TYPE_CLOUDFLARE_TUNNEL_SYNC | 25 |  |
+
+
+
+
+
+
+
+<a name="composia-controller-v1-TaskService"></a>
+
+### TaskService
+TaskService exposes task queries, log streaming, retry operations, and confirmation resolution.
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| ListTasks | [ListTasksRequest](#composia-controller-v1-ListTasksRequest) | [ListTasksResponse](#composia-controller-v1-ListTasksResponse) | ListTasks returns task summaries using include and exclude filters. |
+| GetTask | [GetTaskRequest](#composia-controller-v1-GetTaskRequest) | [GetTaskResponse](#composia-controller-v1-GetTaskResponse) | GetTask returns the full detail for one task. |
+| TailTaskLogs | [TailTaskLogsRequest](#composia-controller-v1-TailTaskLogsRequest) | [TailTaskLogsResponse](#composia-controller-v1-TailTaskLogsResponse) stream | TailTaskLogs streams incremental log content for one task. |
+| RunTaskAgain | [RunTaskAgainRequest](#composia-controller-v1-RunTaskAgainRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | RunTaskAgain retries the failed targets of an operation. |
+| FailLostTaskExecution | [FailLostTaskExecutionRequest](#composia-controller-v1-FailLostTaskExecutionRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome. |
+| ResolveTaskConfirmation | [ResolveTaskConfirmationRequest](#composia-controller-v1-ResolveTaskConfirmationRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation. |
+| CreateMigrationRollback | [CreateMigrationRollbackRequest](#composia-controller-v1-CreateMigrationRollbackRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | CreateMigrationRollback explicitly requests a safe source resume after migration failure. |
+
+
 
 
 
@@ -939,6 +1048,8 @@ BackupSummary describes one backup record in list results.
 | started_at | [string](#string) |  | started_at is the backup start timestamp string. |
 | finished_at | [string](#string) |  | finished_at is empty until the backup reaches a terminal state. |
 | node_id | [string](#string) |  |  |
+| source_revision | [string](#string) |  |  |
+| source_fingerprint | [string](#string) |  |  |
 
 
 
@@ -979,6 +1090,10 @@ GetBackupResponse describes one backup record in detail.
 | error_summary | [string](#string) |  | error_summary contains the failure summary when the backup fails. |
 | actions | [BackupActionCapabilities](#composia-controller-v1-BackupActionCapabilities) |  | actions describes whether backup-scoped actions may currently run. |
 | node_id | [string](#string) |  |  |
+| source_revision | [string](#string) |  |  |
+| source_fingerprint | [string](#string) |  |  |
+| restore_targets | [RestoreTarget](#composia-controller-v1-RestoreTarget) | repeated |  |
+| source_strategy | [string](#string) |  | Backup strategy from the verified source revision, if available. |
 
 
 
@@ -1035,16 +1150,55 @@ RestoreBackupRequest identifies the backup record and target node for one restor
 | ----- | ---- | ----- | ----------- |
 | backup_id | [string](#string) |  |  |
 | node_id | [string](#string) |  | node_id identifies the destination node for the restore task. |
+| mode | [string](#string) |  | backup_config or data_only. Switching configuration can conflict with unselected data. |
+| additional_backup_ids | [string](#string) | repeated | Additional file items from the same backup task, not a consistency group. |
 
 
 
 
 
- 
 
- 
+<a name="composia-controller-v1-RestoreItemChoice"></a>
 
- 
+### RestoreItemChoice
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| backup_id | [string](#string) |  |  |
+| data_name | [string](#string) |  |  |
+| modes | [string](#string) | repeated | Eligible restore modes. The controller rechecks the entire selection on submission. |
+
+
+
+
+
+
+<a name="composia-controller-v1-RestoreTarget"></a>
+
+### RestoreTarget
+Only eligible nodes are returned. An empty applied revision means a new target.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| node_id | [string](#string) |  |  |
+| applied_revision | [string](#string) |  |  |
+| applied_fingerprint | [string](#string) |  |  |
+| mode_required | [bool](#bool) |  |  |
+| modes | [string](#string) | repeated |  |
+| additional_items | [RestoreItemChoice](#composia-controller-v1-RestoreItemChoice) | repeated | Same-task file items compatible with this target and the primary item. |
+
+
+
+
+
+
+
+
+
+
 
 
 <a name="composia-controller-v1-BackupCommandService"></a>
@@ -1067,7 +1221,7 @@ BackupQueryService exposes backup record queries.
 | ListBackups | [ListBackupsRequest](#composia-controller-v1-ListBackupsRequest) | [ListBackupsResponse](#composia-controller-v1-ListBackupsResponse) | ListBackups returns backup records with filtering and pagination. |
 | GetBackup | [GetBackupRequest](#composia-controller-v1-GetBackupRequest) | [GetBackupResponse](#composia-controller-v1-GetBackupResponse) | GetBackup returns one backup record by ID. |
 
- 
+
 
 
 
@@ -1272,7 +1426,7 @@ RunContainerExecResponse returns the completed exec result.
 
 
 
- 
+
 
 
 <a name="composia-controller-v1-ContainerAction"></a>
@@ -1288,9 +1442,9 @@ ContainerAction identifies a container lifecycle action.
 | CONTAINER_ACTION_RESTART | 3 | CONTAINER_ACTION_RESTART restarts the container. |
 
 
- 
 
- 
+
+
 
 
 <a name="composia-controller-v1-DockerCommandService"></a>
@@ -1309,7 +1463,7 @@ DockerCommandService exposes node-scoped Docker command entrypoints.
 | RemoveVolume | [RemoveVolumeRequest](#composia-controller-v1-RemoveVolumeRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | RemoveVolume starts an async deletion for one volume on one node. |
 | RemoveImage | [RemoveImageRequest](#composia-controller-v1-RemoveImageRequest) | [TaskActionResponse](#composia-controller-v1-TaskActionResponse) | RemoveImage starts an async deletion for one image on one node. |
 
- 
+
 
 
 
@@ -1376,11 +1530,11 @@ DockerCommandService exposes node-scoped Docker command entrypoints.
 
 
 
- 
 
- 
 
- 
+
+
+
 
 
 <a name="composia-controller-v1-ControllerConfigService"></a>
@@ -1393,7 +1547,7 @@ ControllerConfigService edits the explicitly opt-in, non-secret controller confi
 | GetEditableConfig | [GetEditableConfigRequest](#composia-controller-v1-GetEditableConfigRequest) | [GetEditableConfigResponse](#composia-controller-v1-GetEditableConfigResponse) | GetEditableConfig returns the current whitelist-only YAML projection. |
 | UpdateEditableConfig | [UpdateEditableConfigRequest](#composia-controller-v1-UpdateEditableConfigRequest) | [UpdateEditableConfigResponse](#composia-controller-v1-UpdateEditableConfigResponse) | UpdateEditableConfig validates, atomically applies, and queues a controller runtime reload. |
 
- 
+
 
 
 
@@ -2153,11 +2307,11 @@ VolumeInfo describes one Docker volume for node-scoped list views.
 
 
 
- 
 
- 
 
- 
+
+
+
 
 
 <a name="composia-controller-v1-DockerQueryService"></a>
@@ -2203,7 +2357,7 @@ NodeQueryService exposes read-only node and node-scoped task queries.
 | GetNode | [GetNodeRequest](#composia-controller-v1-GetNodeRequest) | [GetNodeResponse](#composia-controller-v1-GetNodeResponse) | GetNode returns one node by ID. |
 | GetNodeDockerStats | [GetNodeDockerStatsRequest](#composia-controller-v1-GetNodeDockerStatsRequest) | [GetNodeDockerStatsResponse](#composia-controller-v1-GetNodeDockerStatsResponse) | GetNodeDockerStats returns the latest Docker stats snapshot for one node. |
 
- 
+
 
 
 
@@ -2585,11 +2739,11 @@ ValidateRepoResponse returns all repo validation problems found.
 
 
 
- 
 
- 
 
- 
+
+
+
 
 
 <a name="composia-controller-v1-RepoCommandService"></a>
@@ -2621,7 +2775,7 @@ RepoQueryService exposes read-only views of the controller Git repo.
 | ListRepoCommits | [ListRepoCommitsRequest](#composia-controller-v1-ListRepoCommitsRequest) | [ListRepoCommitsResponse](#composia-controller-v1-ListRepoCommitsResponse) | ListRepoCommits returns commit history using cursor pagination. |
 | ValidateRepo | [ValidateRepoRequest](#composia-controller-v1-ValidateRepoRequest) | [ValidateRepoResponse](#composia-controller-v1-ValidateRepoResponse) | ValidateRepo runs repo validation and returns structured errors. |
 
- 
+
 
 
 
@@ -2941,6 +3095,8 @@ ServiceActionCapabilities describes whether service-scoped actions may run.
 | cloudflare_tunnel_sync | [Capability](#composia-controller-v1-Capability) |  |  |
 | restart | [Capability](#composia-controller-v1-Capability) |  |  |
 | image_check | [Capability](#composia-controller-v1-Capability) |  |  |
+| update | [Capability](#composia-controller-v1-Capability) |  |  |
+| migrate_config_only | [bool](#bool) |  | No protected data is declared. Migration will transfer configuration only. |
 
 
 
@@ -3014,6 +3170,8 @@ ServiceInstanceDetail extends the instance summary with container details.
 | containers | [ServiceContainerSummary](#composia-controller-v1-ServiceContainerSummary) | repeated | containers lists runtime containers currently associated with the instance. |
 | pending_deploy_revision | [string](#string) |  | pending_deploy_revision is set when a repo change affects this service and a deploy is pending. |
 | consistency | [composia.agent.v1.ServiceConsistencyCheck](#composia-agent-v1-ServiceConsistencyCheck) |  | consistency is the most recent configuration check, not a live runtime guarantee. |
+| version | [ServiceVersion](#composia-controller-v1-ServiceVersion) |  |  |
+| actions | [ServiceActionCapabilities](#composia-controller-v1-ServiceActionCapabilities) |  |  |
 
 
 
@@ -3035,6 +3193,8 @@ ServiceInstanceSummary describes one service instance on one node.
 | is_declared | [bool](#bool) |  | is_declared reports whether this instance is part of desired state. |
 | pending_deploy_revision | [string](#string) |  | pending_deploy_revision is set when a repo change affects this service and a deploy is pending. |
 | consistency | [composia.agent.v1.ServiceConsistencyCheck](#composia-agent-v1-ServiceConsistencyCheck) |  | consistency is the most recent configuration check, not a live runtime guarantee. |
+| version | [ServiceVersion](#composia-controller-v1-ServiceVersion) |  |  |
+| actions | [ServiceActionCapabilities](#composia-controller-v1-ServiceActionCapabilities) |  |  |
 
 
 
@@ -3056,6 +3216,24 @@ ServiceSummary describes one service for list views.
 | instance_count | [uint32](#uint32) |  | instance_count is the number of known service instances. |
 | running_count | [uint32](#uint32) |  | running_count is the number of running service instances. |
 | target_node_count | [uint32](#uint32) |  | target_node_count is the number of declared target nodes. |
+
+
+
+
+
+
+<a name="composia-controller-v1-ServiceVersion"></a>
+
+### ServiceVersion
+ServiceVersion compares the saved rendered configuration to the last trusted application.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| status | [string](#string) |  | status is not_deployed, unknown, up_to_date, or pending_deploy. |
+| desired_fingerprint | [string](#string) |  |  |
+| applied_fingerprint | [string](#string) |  |  |
+| applied_revision | [string](#string) |  |  |
 
 
 
@@ -3085,7 +3263,7 @@ ServiceWorkspaceSummary describes one top-level repo workspace and any merged se
 
 
 
- 
+
 
 
 <a name="composia-controller-v1-ComposeRecreateMode"></a>
@@ -3121,9 +3299,9 @@ ServiceAction identifies an async action that targets a service.
 | SERVICE_ACTION_IMAGE_CHECK | 9 | SERVICE_ACTION_IMAGE_CHECK checks configured images for available updates. |
 
 
- 
 
- 
+
+
 
 
 <a name="composia-controller-v1-ServiceCommandService"></a>
@@ -3161,7 +3339,7 @@ ServiceQueryService exposes read-only service workspace, declared service, task,
 | GetServiceWorkspace | [GetServiceWorkspaceRequest](#composia-controller-v1-GetServiceWorkspaceRequest) | [GetServiceWorkspaceResponse](#composia-controller-v1-GetServiceWorkspaceResponse) | GetServiceWorkspace returns one top-level repo service workspace. |
 | GetServiceImageUpdateChecks | [GetServiceImageUpdateChecksRequest](#composia-controller-v1-GetServiceImageUpdateChecksRequest) | [GetServiceImageUpdateChecksResponse](#composia-controller-v1-GetServiceImageUpdateChecksResponse) | GetServiceImageUpdateChecks returns latest configured image update checks for one service. |
 
- 
+
 
 
 

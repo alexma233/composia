@@ -350,6 +350,19 @@ func (application *app) runServiceMigrate(serviceName string, args []string) err
 	if strings.TrimSpace(*targetNodeID) == "" {
 		return errorsWithUsage("target node is required", "composia service <service> migrate [--wait] [--follow] [--timeout duration] --source node --target node")
 	}
+	source, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: serviceName, NodeId: strings.TrimSpace(*sourceNodeID)})
+	if err != nil {
+		return err
+	}
+	actions := source.GetInstance().GetActions()
+	if !actions.GetMigrate().GetEnabled() {
+		return fmt.Errorf("migration is unavailable; check instance get %s %s", serviceName, *sourceNodeID)
+	}
+	if actions.GetMigrateConfigOnly() {
+		if _, err := fmt.Fprintln(application.errOut, "Configuration-only migration: no persistent data will be transferred."); err != nil {
+			return err
+		}
+	}
 	response, err := application.client.serviceCommands.MigrateService(application.ctx, &controllerv1.MigrateServiceRequest{
 		ServiceName:  serviceName,
 		SourceNodeId: strings.TrimSpace(*sourceNodeID),
@@ -467,7 +480,11 @@ func (application *app) printServiceDetail(service *controllerv1.GetServiceRespo
 		{"nodes", strings.Join(service.GetNodes(), ",")},
 		{"enabled", boolText(service.GetEnabled())},
 		{"directory", service.GetDirectory()},
+		{"migrate_config_only", boolText(service.GetActions().GetMigrateConfigOnly())},
 	}); err != nil {
+		return err
+	}
+	if err := application.printServiceCapabilities(service.GetActions()); err != nil {
 		return err
 	}
 	instances := service.GetInstances()
@@ -494,11 +511,29 @@ func (application *app) printServiceDetail(service *controllerv1.GetServiceRespo
 			boolText(instance.GetIsDeclared()),
 			strconv.Itoa(len(instance.GetContainers())),
 			instance.GetUpdatedAt(),
+			instance.GetVersion().GetStatus(), instance.GetVersion().GetAppliedRevision(),
 			files, compose, consistency.GetCheckedAt(), consistency.GetRepoRevision(), consistency.GetTaskId(),
 			strings.Join(consistency.GetFiles().GetReasons(), "; "), strings.Join(consistency.GetCompose().GetReasons(), "; "),
 		})
 	}
-	return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "CONTAINERS", "UPDATED", "RECENT FILES", "RECENT COMPOSE", "CHECKED AT", "REVISION", "CHECK TASK", "FILE REASONS", "COMPOSE REASONS"}, rows)
+	return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "CONTAINERS", "UPDATED", "CONFIG", "APPLIED REVISION", "RECENT FILES", "RECENT COMPOSE", "CHECKED AT", "REVISION", "CHECK TASK", "FILE REASONS", "COMPOSE REASONS"}, rows)
+}
+
+func (application *app) printServiceCapabilities(actions *controllerv1.ServiceActionCapabilities) error {
+	if actions == nil {
+		return nil
+	}
+	return application.writeTable([]string{"ACTION", "ENABLED", "REASON"}, [][]string{
+		capabilityRow("restart", actions.GetRestart()),
+		capabilityRow("backup", actions.GetBackup()),
+		capabilityRow("restore", actions.GetRestore()),
+		capabilityRow("image_check", actions.GetImageCheck()),
+		capabilityRow("update", actions.GetUpdate()),
+		capabilityRow("migrate", actions.GetMigrate()),
+		capabilityRow("dns_update", actions.GetDnsUpdate()),
+		capabilityRow("caddy_sync", actions.GetCaddySync()),
+		capabilityRow("cloudflare_tunnel_sync", actions.GetCloudflareTunnelSync()),
+	})
 }
 
 func serviceActionFromName(name string) (controllerv1.ServiceAction, error) {

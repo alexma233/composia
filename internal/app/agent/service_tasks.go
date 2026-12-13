@@ -18,6 +18,23 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func installTaskBundle(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) (*bundleResult, error) {
+	var bundle *bundleResult
+	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
+		var err error
+		bundle, err = downloadServiceBundle(ctx, bundleClient, cfg, pulledTask.GetTaskId(), "", func() error {
+			return reportTaskStepStateWithTimeout(ctx, client, &agentv1.ReportTaskStepStateRequest{TaskId: pulledTask.GetTaskId(), StepName: protoAgentTaskStepName(task.StepRender), Status: protoAgentTaskStatus(task.StatusRunning), BeforeInstall: true}, taskReportTimeout)
+		})
+		if err != nil {
+			return err
+		}
+		return uploadTaskLog(ctx, logUploader, "render step completed after bundle download\n")
+	}); err != nil {
+		return nil, err
+	}
+	return bundle, nil
+}
+
 func executeDeployTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
 	params, err := decodeTaskParams(pulledTask.GetParamsJson())
 	if err != nil {
@@ -26,20 +43,13 @@ func executeDeployTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote deploy task for service=%s node=%s repo_revision=%s\n", pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision())); err != nil {
 		return err
 	}
-	var bundle *bundleResult
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
-		var err error
-		bundle, err = downloadServiceBundle(ctx, bundleClient, cfg, pulledTask.GetTaskId(), "")
-		if err != nil {
-			return err
-		}
-		return uploadTaskLog(ctx, logUploader, "render step completed after bundle download\n")
-	}); err != nil {
-		return failServiceTask(ctx, client, cfg, pulledTask, err)
+	bundle, err := installTaskBundle(ctx, bundleClient, client, cfg, pulledTask, logUploader)
+	if err != nil {
+		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
 	serviceMeta, err := loadServiceTaskMeta(bundle.RootPath)
 	if err != nil {
-		return failServiceTask(ctx, client, cfg, pulledTask, err)
+		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
 	if !serviceMeta.IsConfigInfra() {
 		if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepComposeUp, func() error {
@@ -76,20 +86,13 @@ func executeUpdateTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote update task for service=%s node=%s repo_revision=%s\n", pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision())); err != nil {
 		return err
 	}
-	var bundle *bundleResult
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
-		var err error
-		bundle, err = downloadServiceBundle(ctx, bundleClient, cfg, pulledTask.GetTaskId(), "")
-		if err != nil {
-			return err
-		}
-		return uploadTaskLog(ctx, logUploader, "render step completed after bundle download\n")
-	}); err != nil {
-		return failServiceTask(ctx, client, cfg, pulledTask, err)
+	bundle, err := installTaskBundle(ctx, bundleClient, client, cfg, pulledTask, logUploader)
+	if err != nil {
+		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
 	serviceMeta, err := loadServiceTaskMeta(bundle.RootPath)
 	if err != nil {
-		return failServiceTask(ctx, client, cfg, pulledTask, err)
+		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
 	if !serviceMeta.IsConfigInfra() {
 		var compose composeCommandConfig
@@ -102,7 +105,7 @@ func executeUpdateTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 			}
 			return runComposePull(ctx, bundle.RootPath, compose, upload)
 		}); err != nil {
-			return failServiceTask(ctx, client, cfg, pulledTask, err)
+			return failTask(ctx, client, pulledTask.GetTaskId(), err)
 		}
 		if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepComposeUp, func() error {
 			return runComposeUpForServiceTask(ctx, bundle.RootPath, compose, params, upload)
@@ -151,6 +154,13 @@ func executeImageCheckTask(ctx context.Context, bundleClient agentv1connect.Bund
 		if err := reportServiceImageObservations(ctx, client, pulledTask, observations, logUploader); err != nil {
 			return err
 		}
+		params, err := decodeTaskParams(pulledTask.GetParamsJson())
+		if err != nil {
+			return err
+		}
+		if len(params.DiscoveryNodes) > 0 {
+			serviceMeta.Nodes = params.DiscoveryNodes
+		}
 		if !isImageDiscoveryNode(serviceMeta, pulledTask.GetNodeId()) {
 			return uploadTaskLog(ctx, logUploader, "running image states reported; remote discovery runs on the first target node\n")
 		}
@@ -180,6 +190,9 @@ func executeStopTask(ctx context.Context, bundleClient agentv1connect.BundleServ
 	serviceMeta, err := loadServiceTaskMeta(serviceRoot)
 	if err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+	}
+	if strings.TrimSpace(serviceMeta.Name) != pulledTask.GetServiceName() || (params.StopProject != "" && repo.ComposeProjectName(serviceMeta.ProjectName, serviceMeta.Name) != params.StopProject) {
+		return failTask(ctx, client, pulledTask.GetTaskId(), errors.New("local service identity does not match the stop task"))
 	}
 	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote stop task for service=%s dir=%s\n", pulledTask.GetServiceName(), serviceRoot)); err != nil {
 		return err
@@ -227,8 +240,12 @@ func finishAgentServiceOperation(ctx context.Context, client agentv1connect.Agen
 }
 
 func executeRestartTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	serviceRoot, err := prepareLocalServiceTask(ctx, client, cfg, pulledTask, logUploader)
-	if err != nil {
+	var serviceRoot string
+	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
+		var err error
+		serviceRoot, err = checkTaskServiceFiles(ctx, bundleClient, client, cfg.RepoDir, pulledTask, pulledTask.GetServiceDir())
+		return err
+	}); err != nil {
 		return failTask(ctx, client, pulledTask.GetTaskId(), err)
 	}
 	serviceMeta, err := loadServiceTaskMeta(serviceRoot)

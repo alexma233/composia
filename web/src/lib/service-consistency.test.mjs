@@ -44,7 +44,7 @@ Deno.test(
 );
 
 Deno.test(
-  "late instance responses cannot replace a newer consistency snapshot",
+  "only checked snapshots for the same revision compete by timestamp",
   () => {
     const unchecked = serviceConsistency();
     const old = serviceConsistency({
@@ -61,7 +61,9 @@ Deno.test(
     });
     assertEquals(latestServiceConsistency(undefined, unchecked), unchecked);
     assertEquals(latestServiceConsistency(unchecked, old), old);
-    assertEquals(latestServiceConsistency(recent, unchecked), recent);
+    assertEquals(latestServiceConsistency(recent, unchecked), unchecked);
+    const applied = { ...old, repoRevision: "next" };
+    assertEquals(latestServiceConsistency(recent, applied), applied);
     assertEquals(latestServiceConsistency(old, recent), recent);
     assertEquals(latestServiceConsistency(recent, old), recent);
     assertEquals(latestServiceConsistency(recent, newest), newest);

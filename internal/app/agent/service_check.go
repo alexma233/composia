@@ -148,13 +148,29 @@ func verifyServiceFiles(serviceRoot string, files []*agentv1.ServiceManifestFile
 	if !seen[repo.MetaFileName] {
 		return errors.New("service manifest is missing composia-meta.yaml")
 	}
-	// An untracked .env changes Compose interpolation even when every managed file matches.
-	if !seen[".env"] {
-		if _, err := root.Lstat(".env"); err == nil {
-			return driftf("local .env is not managed by the controller; remove it or add it to the repo before checking consistency")
-		} else if !errors.Is(err, fs.ErrNotExist) {
+	// Without -f, Compose can load a different main file or an override outside the manifest.
+	for _, name := range []string{
+		".env", "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml",
+		"compose.override.yaml", "compose.override.yml", "docker-compose.override.yaml", "docker-compose.override.yml",
+	} {
+		if seen[name] {
+			continue
+		}
+		if _, err := root.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
 			return err
 		}
+		if name != ".env" {
+			meta, err := loadServiceTaskMeta(serviceRoot)
+			if err != nil {
+				return err
+			}
+			if meta.IsConfigInfra() || len(meta.ComposeFiles) > 0 {
+				break
+			}
+		}
+		return driftf("local %s is not managed by the controller; remove it or add it to the repo before checking consistency", name)
 	}
 	return nil
 }
@@ -167,6 +183,9 @@ type serviceCheckContainer struct {
 	} `json:"Config"`
 	State struct {
 		Status string `json:"Status"`
+		Health *struct {
+			Status string `json:"Status"`
+		} `json:"Health"`
 	} `json:"State"`
 }
 
@@ -190,18 +209,25 @@ type checkedServiceContainers struct {
 	services  []string
 }
 
-// checkServiceContainers uses the same CLI endpoint and model as deployment, including externally created Compose containers.
-func checkServiceContainers(ctx context.Context, serviceRoot string, compose composeCommandConfig) (*checkedServiceContainers, error) {
+func checkComposeVersion(ctx context.Context, serviceRoot string) error {
 	output, err := serviceDockerOutput(ctx, serviceRoot, "compose", "version", "--short")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	version, ok := parseSimpleSemver(strings.TrimSpace(string(output)))
 	minimum, _ := parseSimpleSemver("5.5.1")
 	if !ok || version.compare(minimum) < 0 {
-		return nil, fmt.Errorf("docker compose 5.5.1 or newer is required for configuration checks (found %q)", strings.TrimSpace(string(output)))
+		return fmt.Errorf("docker compose 5.5.1 or newer is required for configuration checks (found %q)", strings.TrimSpace(string(output)))
 	}
-	output, err = serviceDockerOutput(ctx, serviceRoot, buildComposeArgs(compose, "--profile", "*", "config", "--format", "json")...)
+	return nil
+}
+
+// checkServiceContainers uses the same CLI endpoint and model as deployment, including externally created Compose containers.
+func checkServiceContainers(ctx context.Context, serviceRoot string, compose composeCommandConfig) (*checkedServiceContainers, error) {
+	if err := checkComposeVersion(ctx, serviceRoot); err != nil {
+		return nil, err
+	}
+	output, err := serviceDockerOutput(ctx, serviceRoot, buildComposeArgs(compose, "--profile", "*", "config", "--format", "json")...)
 	if err != nil {
 		return nil, err
 	}

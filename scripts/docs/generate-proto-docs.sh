@@ -38,7 +38,7 @@ weight: 10
   awk '
     NR == 1 && $0 == "---" { skip_frontmatter = 1; next }
     skip_frontmatter && $0 == "---" { skip_frontmatter = 0; next }
-    !skip_frontmatter { print }
+    !skip_frontmatter { sub(/^[[:space:]]+$/, ""); print }
   ' "$f" >> "$tmp"
   mv "$tmp" "$f"
 done

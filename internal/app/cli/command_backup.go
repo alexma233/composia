@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 )
@@ -64,9 +66,10 @@ func (application *app) runBackupList(args []string) error {
 			backup.GetStatus(),
 			backup.GetStartedAt(),
 			backup.GetFinishedAt(),
+			backup.GetSourceRevision(),
 		})
 	}
-	if err := application.writeTable([]string{"BACKUP", "TASK", "SERVICE", "NODE", "DATA", "STATUS", "STARTED", "FINISHED"}, rows); err != nil {
+	if err := application.writeTable([]string{"BACKUP", "TASK", "SERVICE", "NODE", "DATA", "STATUS", "STARTED", "FINISHED", "SOURCE REVISION"}, rows); err != nil {
 		return err
 	}
 	return application.writeCount("total_count", response.GetTotalCount())
@@ -84,13 +87,10 @@ func (application *app) runBackupGet(args []string) error {
 		return application.printMessage(response)
 	}
 	backup := response
-	restoreEnabled := false
-	restoreReason := ""
-	if backup.GetActions() != nil && backup.GetActions().GetRestore() != nil {
-		restoreEnabled = backup.GetActions().GetRestore().GetEnabled()
-		restoreReason = capabilityReasonText(backup.GetActions().GetRestore().GetReasonCode())
-	}
-	return application.writeKV([][2]string{
+	restoreEnabled, restoreReason := capabilityText(backup.GetActions().GetRestore())
+	if err := application.writeKV([][2]string{
+		{"source_revision", backup.GetSourceRevision()},
+		{"source_fingerprint", backup.GetSourceFingerprint()},
 		{"backup_id", backup.GetBackupId()},
 		{"task_id", backup.GetTaskId()},
 		{"service_name", backup.GetServiceName()},
@@ -103,23 +103,57 @@ func (application *app) runBackupGet(args []string) error {
 		{"error_summary", backup.GetErrorSummary()},
 		{"restore_enabled", boolText(restoreEnabled)},
 		{"restore_reason", restoreReason},
-	})
+	}); err != nil {
+		return err
+	}
+	var rows [][]string
+	for _, target := range backup.GetRestoreTargets() {
+		rows = append(rows, []string{target.GetNodeId(), target.GetAppliedRevision(), target.GetAppliedFingerprint(), boolText(target.GetModeRequired()), strings.Join(target.GetModes(), ",")})
+	}
+	return application.writeTable([]string{"TARGET", "APPLIED REVISION", "APPLIED FINGERPRINT", "MODE REQUIRED", "MODES"}, rows)
 }
 
 func (application *app) runBackupRestore(args []string) error {
 	fs := newCommandFlagSet("backup restore")
+	mode := fs.String("mode", "", "backup_config or data_only")
+	var additional stringListFlag
+	fs.Var(&additional, "additional-backup", "additional file backup ID from the same task; repeat or comma-separate")
 	yes := addYesFlag(fs)
 	waitOptions := addWaitFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := requireArgs(fs.Args(), 2, "composia backup restore [--yes] [--wait] [--follow] [--timeout duration] <node> <backup>"); err != nil {
+	if err := requireArgs(fs.Args(), 2, commandUsageText("backup restore")); err != nil {
 		return err
 	}
-	if err := application.confirmDestructive(fmt.Sprintf("This will restore backup %q onto node %q.", fs.Arg(1), fs.Arg(0)), yes); err != nil {
+	node, id := fs.Arg(0), fs.Arg(1)
+	backup, err := application.client.backupQueries.GetBackup(application.ctx, &controllerv1.GetBackupRequest{BackupId: id})
+	if err != nil {
 		return err
 	}
-	response, err := application.client.backupCommands.RestoreBackup(application.ctx, &controllerv1.RestoreBackupRequest{BackupId: fs.Arg(1), NodeId: fs.Arg(0)})
+	var target *controllerv1.RestoreTarget
+	for _, t := range backup.GetRestoreTargets() {
+		if t.GetNodeId() == node {
+			target = t
+			break
+		}
+	}
+	if !backup.GetActions().GetRestore().GetEnabled() || len(target.GetModes()) == 0 {
+		return fmt.Errorf("backup %q cannot be restored on %q; inspect backup get", id, node)
+	}
+	// Leave an omitted mode unset in the RPC so a new mismatch still requires an explicit choice.
+	displayMode := *mode
+	if displayMode == "" && !target.GetModeRequired() {
+		displayMode = target.GetModes()[0]
+	}
+	if !slices.Contains(target.GetModes(), displayMode) {
+		return fmt.Errorf("choose --mode %s; switching configuration may be incompatible with unselected data", strings.Join(target.GetModes(), " or "))
+	}
+	warning := fmt.Sprintf("Restore %q onto %q (%s, backup revision %q, applied revision %q). Selected data may be overwritten; switching configuration may be incompatible with unselected data.", append([]string{id}, additional...), node, displayMode, backup.GetSourceRevision(), target.GetAppliedRevision())
+	if err := application.confirmRecovery(warning, yes); err != nil {
+		return err
+	}
+	response, err := application.client.backupCommands.RestoreBackup(application.ctx, &controllerv1.RestoreBackupRequest{BackupId: id, NodeId: node, Mode: *mode, AdditionalBackupIds: additional})
 	if err != nil {
 		return err
 	}

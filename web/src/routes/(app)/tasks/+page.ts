@@ -1,7 +1,7 @@
 import type { PageLoad } from "./$types";
 import { loadPageContent } from "$lib/page-content";
 
-import { loadTasks } from "$lib/api/controller";
+import { loadTaskLists } from "$lib/api/controller";
 import { loadListFilterOptions } from "$lib/api/list-filter-options";
 import {
   parseEnumFilterValues,
@@ -58,12 +58,13 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
   };
 
   const filterOptions = loadListFilterOptions();
-  const content = loadTasks(page, 20, filters).catch(() => null).then((result) => ({
+  const content = loadTaskLists(page, filters).then((result) => ({
     ready: true,
-    error: result === null,
+    error: !result.tasks || !result.actionable,
     filterOptions,
-    tasks: result?.items ?? [],
-    totalCount: result?.totalCount ?? null,
+    tasks: result.tasks ?? [],
+    actionable: result.actionable ?? [],
+    totalCount: result.totalCount ?? null,
     page,
     filters,
   }));

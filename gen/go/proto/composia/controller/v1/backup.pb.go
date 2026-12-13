@@ -34,10 +34,12 @@ type BackupSummary struct {
 	// started_at is the backup start timestamp string.
 	StartedAt string `protobuf:"bytes,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	// finished_at is empty until the backup reaches a terminal state.
-	FinishedAt    string `protobuf:"bytes,7,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	NodeId        string `protobuf:"bytes,8,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	FinishedAt        string `protobuf:"bytes,7,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	NodeId            string `protobuf:"bytes,8,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	SourceRevision    string `protobuf:"bytes,9,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	SourceFingerprint string `protobuf:"bytes,10,opt,name=source_fingerprint,json=sourceFingerprint,proto3" json:"source_fingerprint,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *BackupSummary) Reset() {
@@ -122,6 +124,20 @@ func (x *BackupSummary) GetFinishedAt() string {
 func (x *BackupSummary) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
+	}
+	return ""
+}
+
+func (x *BackupSummary) GetSourceRevision() string {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return ""
+}
+
+func (x *BackupSummary) GetSourceFingerprint() string {
+	if x != nil {
+		return x.SourceFingerprint
 	}
 	return ""
 }
@@ -370,10 +386,15 @@ type GetBackupResponse struct {
 	// error_summary contains the failure summary when the backup fails.
 	ErrorSummary string `protobuf:"bytes,9,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
 	// actions describes whether backup-scoped actions may currently run.
-	Actions       *BackupActionCapabilities `protobuf:"bytes,10,opt,name=actions,proto3" json:"actions,omitempty"`
-	NodeId        string                    `protobuf:"bytes,11,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Actions           *BackupActionCapabilities `protobuf:"bytes,10,opt,name=actions,proto3" json:"actions,omitempty"`
+	NodeId            string                    `protobuf:"bytes,11,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	SourceRevision    string                    `protobuf:"bytes,12,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	SourceFingerprint string                    `protobuf:"bytes,13,opt,name=source_fingerprint,json=sourceFingerprint,proto3" json:"source_fingerprint,omitempty"`
+	RestoreTargets    []*RestoreTarget          `protobuf:"bytes,14,rep,name=restore_targets,json=restoreTargets,proto3" json:"restore_targets,omitempty"`
+	// Backup strategy from the verified source revision, if available.
+	SourceStrategy string `protobuf:"bytes,15,opt,name=source_strategy,json=sourceStrategy,proto3" json:"source_strategy,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetBackupResponse) Reset() {
@@ -483,6 +504,181 @@ func (x *GetBackupResponse) GetNodeId() string {
 	return ""
 }
 
+func (x *GetBackupResponse) GetSourceRevision() string {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return ""
+}
+
+func (x *GetBackupResponse) GetSourceFingerprint() string {
+	if x != nil {
+		return x.SourceFingerprint
+	}
+	return ""
+}
+
+func (x *GetBackupResponse) GetRestoreTargets() []*RestoreTarget {
+	if x != nil {
+		return x.RestoreTargets
+	}
+	return nil
+}
+
+func (x *GetBackupResponse) GetSourceStrategy() string {
+	if x != nil {
+		return x.SourceStrategy
+	}
+	return ""
+}
+
+// Only eligible nodes are returned. An empty applied revision means a new target.
+type RestoreTarget struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	NodeId             string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	AppliedRevision    string                 `protobuf:"bytes,2,opt,name=applied_revision,json=appliedRevision,proto3" json:"applied_revision,omitempty"`
+	AppliedFingerprint string                 `protobuf:"bytes,3,opt,name=applied_fingerprint,json=appliedFingerprint,proto3" json:"applied_fingerprint,omitempty"`
+	ModeRequired       bool                   `protobuf:"varint,4,opt,name=mode_required,json=modeRequired,proto3" json:"mode_required,omitempty"`
+	Modes              []string               `protobuf:"bytes,5,rep,name=modes,proto3" json:"modes,omitempty"`
+	// Same-task file items compatible with this target and the primary item.
+	AdditionalItems []*RestoreItemChoice `protobuf:"bytes,6,rep,name=additional_items,json=additionalItems,proto3" json:"additional_items,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RestoreTarget) Reset() {
+	*x = RestoreTarget{}
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreTarget) ProtoMessage() {}
+
+func (x *RestoreTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreTarget.ProtoReflect.Descriptor instead.
+func (*RestoreTarget) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RestoreTarget) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *RestoreTarget) GetAppliedRevision() string {
+	if x != nil {
+		return x.AppliedRevision
+	}
+	return ""
+}
+
+func (x *RestoreTarget) GetAppliedFingerprint() string {
+	if x != nil {
+		return x.AppliedFingerprint
+	}
+	return ""
+}
+
+func (x *RestoreTarget) GetModeRequired() bool {
+	if x != nil {
+		return x.ModeRequired
+	}
+	return false
+}
+
+func (x *RestoreTarget) GetModes() []string {
+	if x != nil {
+		return x.Modes
+	}
+	return nil
+}
+
+func (x *RestoreTarget) GetAdditionalItems() []*RestoreItemChoice {
+	if x != nil {
+		return x.AdditionalItems
+	}
+	return nil
+}
+
+type RestoreItemChoice struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	BackupId string                 `protobuf:"bytes,1,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
+	DataName string                 `protobuf:"bytes,2,opt,name=data_name,json=dataName,proto3" json:"data_name,omitempty"`
+	// Eligible restore modes. The controller rechecks the entire selection on submission.
+	Modes         []string `protobuf:"bytes,3,rep,name=modes,proto3" json:"modes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestoreItemChoice) Reset() {
+	*x = RestoreItemChoice{}
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestoreItemChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestoreItemChoice) ProtoMessage() {}
+
+func (x *RestoreItemChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestoreItemChoice.ProtoReflect.Descriptor instead.
+func (*RestoreItemChoice) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RestoreItemChoice) GetBackupId() string {
+	if x != nil {
+		return x.BackupId
+	}
+	return ""
+}
+
+func (x *RestoreItemChoice) GetDataName() string {
+	if x != nil {
+		return x.DataName
+	}
+	return ""
+}
+
+func (x *RestoreItemChoice) GetModes() []string {
+	if x != nil {
+		return x.Modes
+	}
+	return nil
+}
+
 // BackupActionCapabilities describes whether backup-scoped actions may run.
 type BackupActionCapabilities struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -493,7 +689,7 @@ type BackupActionCapabilities struct {
 
 func (x *BackupActionCapabilities) Reset() {
 	*x = BackupActionCapabilities{}
-	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[5]
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -505,7 +701,7 @@ func (x *BackupActionCapabilities) String() string {
 func (*BackupActionCapabilities) ProtoMessage() {}
 
 func (x *BackupActionCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[5]
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -518,7 +714,7 @@ func (x *BackupActionCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupActionCapabilities.ProtoReflect.Descriptor instead.
 func (*BackupActionCapabilities) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{5}
+	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BackupActionCapabilities) GetRestore() *Capability {
@@ -533,14 +729,18 @@ type RestoreBackupRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	BackupId string                 `protobuf:"bytes,1,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
 	// node_id identifies the destination node for the restore task.
-	NodeId        string `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NodeId string `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	// backup_config or data_only. Switching configuration can conflict with unselected data.
+	Mode string `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
+	// Additional file items from the same backup task, not a consistency group.
+	AdditionalBackupIds []string `protobuf:"bytes,4,rep,name=additional_backup_ids,json=additionalBackupIds,proto3" json:"additional_backup_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *RestoreBackupRequest) Reset() {
 	*x = RestoreBackupRequest{}
-	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[6]
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -552,7 +752,7 @@ func (x *RestoreBackupRequest) String() string {
 func (*RestoreBackupRequest) ProtoMessage() {}
 
 func (x *RestoreBackupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[6]
+	mi := &file_proto_composia_controller_v1_backup_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -565,7 +765,7 @@ func (x *RestoreBackupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreBackupRequest.ProtoReflect.Descriptor instead.
 func (*RestoreBackupRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{6}
+	return file_proto_composia_controller_v1_backup_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RestoreBackupRequest) GetBackupId() string {
@@ -582,11 +782,25 @@ func (x *RestoreBackupRequest) GetNodeId() string {
 	return ""
 }
 
+func (x *RestoreBackupRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *RestoreBackupRequest) GetAdditionalBackupIds() []string {
+	if x != nil {
+		return x.AdditionalBackupIds
+	}
+	return nil
+}
+
 var File_proto_composia_controller_v1_backup_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\n" +
-	")proto/composia/controller/v1/backup.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a)proto/composia/controller/v1/system.proto\"\xf6\x01\n" +
+	")proto/composia/controller/v1/backup.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a)proto/composia/controller/v1/system.proto\"\xce\x02\n" +
 	"\rBackupSummary\x12\x1b\n" +
 	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12!\n" +
@@ -597,7 +811,10 @@ const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"started_at\x18\x06 \x01(\tR\tstartedAt\x12\x1f\n" +
 	"\vfinished_at\x18\a \x01(\tR\n" +
 	"finishedAt\x12\x17\n" +
-	"\anode_id\x18\b \x01(\tR\x06nodeId\"\xe3\x02\n" +
+	"\anode_id\x18\b \x01(\tR\x06nodeId\x12'\n" +
+	"\x0fsource_revision\x18\t \x01(\tR\x0esourceRevision\x12-\n" +
+	"\x12source_fingerprint\x18\n" +
+	" \x01(\tR\x11sourceFingerprint\"\xe3\x02\n" +
 	"\x12ListBackupsRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x03(\tR\vserviceName\x12\x16\n" +
 	"\x06status\x18\x02 \x03(\tR\x06status\x12\x1b\n" +
@@ -615,7 +832,7 @@ const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\vtotal_count\x18\x02 \x01(\rR\n" +
 	"totalCount\"/\n" +
 	"\x10GetBackupRequest\x12\x1b\n" +
-	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\"\x8e\x03\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\"\xdf\x04\n" +
 	"\x11GetBackupResponse\x12\x1b\n" +
 	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12!\n" +
@@ -630,12 +847,29 @@ const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\rerror_summary\x18\t \x01(\tR\ferrorSummary\x12J\n" +
 	"\aactions\x18\n" +
 	" \x01(\v20.composia.controller.v1.BackupActionCapabilitiesR\aactions\x12\x17\n" +
-	"\anode_id\x18\v \x01(\tR\x06nodeId\"X\n" +
+	"\anode_id\x18\v \x01(\tR\x06nodeId\x12'\n" +
+	"\x0fsource_revision\x18\f \x01(\tR\x0esourceRevision\x12-\n" +
+	"\x12source_fingerprint\x18\r \x01(\tR\x11sourceFingerprint\x12N\n" +
+	"\x0frestore_targets\x18\x0e \x03(\v2%.composia.controller.v1.RestoreTargetR\x0erestoreTargets\x12'\n" +
+	"\x0fsource_strategy\x18\x0f \x01(\tR\x0esourceStrategy\"\x95\x02\n" +
+	"\rRestoreTarget\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12)\n" +
+	"\x10applied_revision\x18\x02 \x01(\tR\x0fappliedRevision\x12/\n" +
+	"\x13applied_fingerprint\x18\x03 \x01(\tR\x12appliedFingerprint\x12#\n" +
+	"\rmode_required\x18\x04 \x01(\bR\fmodeRequired\x12\x14\n" +
+	"\x05modes\x18\x05 \x03(\tR\x05modes\x12T\n" +
+	"\x10additional_items\x18\x06 \x03(\v2).composia.controller.v1.RestoreItemChoiceR\x0fadditionalItems\"c\n" +
+	"\x11RestoreItemChoice\x12\x1b\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x1b\n" +
+	"\tdata_name\x18\x02 \x01(\tR\bdataName\x12\x14\n" +
+	"\x05modes\x18\x03 \x03(\tR\x05modes\"X\n" +
 	"\x18BackupActionCapabilities\x12<\n" +
-	"\arestore\x18\x01 \x01(\v2\".composia.controller.v1.CapabilityR\arestore\"L\n" +
+	"\arestore\x18\x01 \x01(\v2\".composia.controller.v1.CapabilityR\arestore\"\x94\x01\n" +
 	"\x14RestoreBackupRequest\x12\x1b\n" +
 	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
-	"\anode_id\x18\x02 \x01(\tR\x06nodeId2\xde\x01\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +
+	"\x04mode\x18\x03 \x01(\tR\x04mode\x122\n" +
+	"\x15additional_backup_ids\x18\x04 \x03(\tR\x13additionalBackupIds2\xde\x01\n" +
 	"\x12BackupQueryService\x12f\n" +
 	"\vListBackups\x12*.composia.controller.v1.ListBackupsRequest\x1a+.composia.controller.v1.ListBackupsResponse\x12`\n" +
 	"\tGetBackup\x12(.composia.controller.v1.GetBackupRequest\x1a).composia.controller.v1.GetBackupResponse2\x81\x01\n" +
@@ -654,33 +888,37 @@ func file_proto_composia_controller_v1_backup_proto_rawDescGZIP() []byte {
 	return file_proto_composia_controller_v1_backup_proto_rawDescData
 }
 
-var file_proto_composia_controller_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_proto_composia_controller_v1_backup_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_proto_composia_controller_v1_backup_proto_goTypes = []any{
 	(*BackupSummary)(nil),            // 0: composia.controller.v1.BackupSummary
 	(*ListBackupsRequest)(nil),       // 1: composia.controller.v1.ListBackupsRequest
 	(*ListBackupsResponse)(nil),      // 2: composia.controller.v1.ListBackupsResponse
 	(*GetBackupRequest)(nil),         // 3: composia.controller.v1.GetBackupRequest
 	(*GetBackupResponse)(nil),        // 4: composia.controller.v1.GetBackupResponse
-	(*BackupActionCapabilities)(nil), // 5: composia.controller.v1.BackupActionCapabilities
-	(*RestoreBackupRequest)(nil),     // 6: composia.controller.v1.RestoreBackupRequest
-	(*Capability)(nil),               // 7: composia.controller.v1.Capability
-	(*TaskActionResponse)(nil),       // 8: composia.controller.v1.TaskActionResponse
+	(*RestoreTarget)(nil),            // 5: composia.controller.v1.RestoreTarget
+	(*RestoreItemChoice)(nil),        // 6: composia.controller.v1.RestoreItemChoice
+	(*BackupActionCapabilities)(nil), // 7: composia.controller.v1.BackupActionCapabilities
+	(*RestoreBackupRequest)(nil),     // 8: composia.controller.v1.RestoreBackupRequest
+	(*Capability)(nil),               // 9: composia.controller.v1.Capability
+	(*TaskActionResponse)(nil),       // 10: composia.controller.v1.TaskActionResponse
 }
 var file_proto_composia_controller_v1_backup_proto_depIdxs = []int32{
-	0, // 0: composia.controller.v1.ListBackupsResponse.backups:type_name -> composia.controller.v1.BackupSummary
-	5, // 1: composia.controller.v1.GetBackupResponse.actions:type_name -> composia.controller.v1.BackupActionCapabilities
-	7, // 2: composia.controller.v1.BackupActionCapabilities.restore:type_name -> composia.controller.v1.Capability
-	1, // 3: composia.controller.v1.BackupQueryService.ListBackups:input_type -> composia.controller.v1.ListBackupsRequest
-	3, // 4: composia.controller.v1.BackupQueryService.GetBackup:input_type -> composia.controller.v1.GetBackupRequest
-	6, // 5: composia.controller.v1.BackupCommandService.RestoreBackup:input_type -> composia.controller.v1.RestoreBackupRequest
-	2, // 6: composia.controller.v1.BackupQueryService.ListBackups:output_type -> composia.controller.v1.ListBackupsResponse
-	4, // 7: composia.controller.v1.BackupQueryService.GetBackup:output_type -> composia.controller.v1.GetBackupResponse
-	8, // 8: composia.controller.v1.BackupCommandService.RestoreBackup:output_type -> composia.controller.v1.TaskActionResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	0,  // 0: composia.controller.v1.ListBackupsResponse.backups:type_name -> composia.controller.v1.BackupSummary
+	7,  // 1: composia.controller.v1.GetBackupResponse.actions:type_name -> composia.controller.v1.BackupActionCapabilities
+	5,  // 2: composia.controller.v1.GetBackupResponse.restore_targets:type_name -> composia.controller.v1.RestoreTarget
+	6,  // 3: composia.controller.v1.RestoreTarget.additional_items:type_name -> composia.controller.v1.RestoreItemChoice
+	9,  // 4: composia.controller.v1.BackupActionCapabilities.restore:type_name -> composia.controller.v1.Capability
+	1,  // 5: composia.controller.v1.BackupQueryService.ListBackups:input_type -> composia.controller.v1.ListBackupsRequest
+	3,  // 6: composia.controller.v1.BackupQueryService.GetBackup:input_type -> composia.controller.v1.GetBackupRequest
+	8,  // 7: composia.controller.v1.BackupCommandService.RestoreBackup:input_type -> composia.controller.v1.RestoreBackupRequest
+	2,  // 8: composia.controller.v1.BackupQueryService.ListBackups:output_type -> composia.controller.v1.ListBackupsResponse
+	4,  // 9: composia.controller.v1.BackupQueryService.GetBackup:output_type -> composia.controller.v1.GetBackupResponse
+	10, // 10: composia.controller.v1.BackupCommandService.RestoreBackup:output_type -> composia.controller.v1.TaskActionResponse
+	8,  // [8:11] is the sub-list for method output_type
+	5,  // [5:8] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_controller_v1_backup_proto_init() }
@@ -696,7 +934,7 @@ func file_proto_composia_controller_v1_backup_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_controller_v1_backup_proto_rawDesc), len(file_proto_composia_controller_v1_backup_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -224,3 +224,65 @@ func TestFailLostTaskExecutionUpdatesRuntimeAndSteps(t *testing.T) {
 		t.Fatalf("unexpected outbox event: %+v", event)
 	}
 }
+
+func TestServiceInstallFence(t *testing.T) {
+	t.Parallel()
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	if err := syncDeclaredServicesForTests(ctx, db, "app"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	start := func(revision string) task.Record {
+		t.Helper()
+		if _, err := db.CreateTask(ctx, task.Record{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: revision, ParamsJSON: `{"service_dir":"app","fingerprint":"digest"}`}); err != nil {
+			t.Fatal(err)
+		}
+		offer, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AcknowledgeTaskExecution(ctx, offer.TaskID, offer.ExecutionID, now, now.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		return offer
+	}
+	check := func(revision string, unknown bool) {
+		t.Helper()
+		instance, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
+		if err != nil || instance.AppliedRevision != revision || instance.ApplicationUnknown != unknown {
+			t.Fatalf("unexpected version %+v: %v", instance, err)
+		}
+	}
+	check("", false)
+	first := start("v1")
+	for range 2 {
+		if err := db.BeginServiceInstall(ctx, first.TaskID, first.ExecutionID, "main"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("", true)
+	if err := db.CompleteTaskExecution(ctx, first.TaskID, first.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	before := start("v2")
+	if err := db.CompleteTaskExecution(ctx, before.TaskID, before.ExecutionID, task.StatusFailed, now, "render"); err != nil {
+		t.Fatal(err)
+	}
+	check("v1", false)
+	after := start("v3")
+	if err := db.BeginServiceInstall(ctx, after.TaskID, after.ExecutionID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteTaskExecution(ctx, after.TaskID, after.ExecutionID, task.StatusFailed, now, "compose"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteTaskExecution(ctx, first.TaskID, first.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.BeginServiceInstall(ctx, first.TaskID, first.ExecutionID, "main"); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatal("stale install accepted")
+	}
+	check("", true)
+}

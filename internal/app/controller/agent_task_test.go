@@ -52,7 +52,7 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 		t.Fatalf("sync declared services: %v", err)
 	}
 	revision := currentRevision(t, repoDir)
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", PublishService: true, CaddyReloadDir: "edge"})
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", Fingerprint: "demo-fingerprint", PublishService: true, CaddyReloadDir: "edge"})
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
@@ -98,7 +98,10 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 
-	pulled, err := taskClient.PullNextTask(ctx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1})
+	if _, err := taskClient.PullNextTask(ctx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("legacy agent could claim work: %v", err)
+	}
+	pulled, err := taskClient.PullNextTask(ctx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: task.ExecutionProtocol})
 	if err != nil {
 		t.Fatalf("pull next task: %v", err)
 	}
@@ -113,6 +116,9 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 		t.Fatalf("acknowledge task: %v", err)
 	}
 
+	if _, err := reportClient.ReportTaskStepState(ctx, &agentv1.ReportTaskStepStateRequest{TaskId: "task-remote", ExecutionId: executionID, BeforeInstall: true, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING}); err != nil {
+		t.Fatal(err)
+	}
 	startedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 1, 0, 0, time.UTC))
 	finishedAt := timestamppb.New(time.Date(2026, 4, 4, 17, 2, 0, 0, time.UTC))
 	for _, step := range []agentv1.AgentTaskStepName{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_SYNC, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_RELOAD} {
@@ -334,7 +340,7 @@ func TestAgentPullNextTaskLongPollWaitsForNewTask(t *testing.T) {
 	responseCh := make(chan *agentv1.PullNextTaskResponse, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: 1})
+		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "main", ExecutionProtocol: task.ExecutionProtocol})
 		if err != nil {
 			errCh <- err
 			return
@@ -343,7 +349,7 @@ func TestAgentPullNextTaskLongPollWaitsForNewTask(t *testing.T) {
 	}()
 
 	waitForTaskQueueSubscriber(t, notifier)
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo"})
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", Fingerprint: "demo-fingerprint"})
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
@@ -399,7 +405,7 @@ func TestAgentPullNextTaskDoesNotWaitForAnotherNodeTask(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create running task: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "bravo"})
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "bravo", Fingerprint: "bravo-fingerprint"})
 	if err != nil {
 		t.Fatalf("marshal pending task params: %v", err)
 	}
@@ -440,7 +446,7 @@ func TestAgentPullNextTaskDoesNotWaitForAnotherNodeTask(t *testing.T) {
 	responseCh := make(chan *agentv1.PullNextTaskResponse, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "node-2", ExecutionProtocol: 1})
+		response, err := taskClient.PullNextTask(pullCtx, &agentv1.PullNextTaskRequest{NodeId: "node-2", ExecutionProtocol: task.ExecutionProtocol})
 		if err != nil {
 			errCh <- err
 			return
@@ -517,7 +523,8 @@ func TestAgentReportTaskStateSkipsCaddyReloadWhenServiceDoesNotUseCaddy(t *testi
 	})
 	mux := http.NewServeMux()
 	rpcReportServer := connect.NewServer(interceptor)
-	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
+	reports := &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reports)
 	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
@@ -530,6 +537,13 @@ func TestAgentReportTaskStateSkipsCaddyReloadWhenServiceDoesNotUseCaddy(t *testi
 		t.Fatalf("report task state: %v", err)
 	}
 
+	event, err := db.NextTaskOutboxEvent(ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reports.processTaskOutboxEvent(ctx, event); err != nil {
+		t.Fatal(err)
+	}
 	reloadTasks, totalCount, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"edge"}, []string{"main"}, []string{string(task.TypeCaddyReload)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list caddy reload tasks: %v", err)
@@ -582,7 +596,8 @@ func TestAgentReportTaskStateQueuesCaddyReloadAfterStop(t *testing.T) {
 	})
 	mux := http.NewServeMux()
 	rpcReportServer := connect.NewServer(interceptor)
-	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()})
+	reports := &agentReportServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier()}
+	agentv1connect.RegisterAgentReportServiceHandler(rpcReportServer, reports)
 	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
@@ -595,6 +610,13 @@ func TestAgentReportTaskStateQueuesCaddyReloadAfterStop(t *testing.T) {
 		t.Fatalf("report task state: %v", err)
 	}
 
+	event, err := db.NextTaskOutboxEvent(ctx, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reports.processTaskOutboxEvent(ctx, event); err != nil {
+		t.Fatal(err)
+	}
 	reloadTasks, totalCount, err := db.ListTasks(ctx, []string{string(task.StatusPending)}, []string{"edge"}, []string{"main"}, []string{string(task.TypeCaddyReload)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list caddy reload tasks: %v", err)

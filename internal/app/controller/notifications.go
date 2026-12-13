@@ -17,10 +17,6 @@ func dispatchTaskRecordNotification(notifier *appnotify.Notifier, eventType core
 	notifier.Dispatch(taskRecordNotificationEvent(eventType, record))
 }
 
-func sendTaskRecordNotification(ctx context.Context, notifier *appnotify.Notifier, eventType corenotify.EventType, record task.Record) error {
-	return notifier.Send(ctx, taskRecordNotificationEvent(eventType, record))
-}
-
 func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Record) appnotify.Event {
 	return appnotify.Event{
 		Type:       eventType,
@@ -40,25 +36,42 @@ func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Rec
 	}
 }
 
-func dispatchBackupNotification(notifier *appnotify.Notifier, eventType corenotify.EventType, source task.Source, detail store.BackupDetail) {
-	if notifier == nil {
-		return
+func (server *agentReportServer) outcomeNotification(ctx context.Context, record task.Record) (appnotify.Event, error) {
+	latest := []task.Record{record}
+	var succeeded uint32
+	if record.OperationID != "" {
+		attempts, err := server.db.OperationAttempts(ctx, record.OperationID, record.Round)
+		if err != nil {
+			return appnotify.Event{}, err
+		}
+		if len(attempts) == 0 {
+			return appnotify.Event{}, store.ErrTaskNotFound
+		}
+		op := summarizeOperation(attempts)
+		op.record.Source, op.record.TriggeredBy = record.Source, record.TriggeredBy
+		record, latest, succeeded = op.record, op.latest, op.succeeded
+	} else if record.Status == task.StatusSucceeded {
+		succeeded = 1
 	}
-	notifier.Dispatch(appnotify.Event{
-		Type:       eventType,
-		OccurredAt: timeFromBackup(detail),
-		Source:     source,
-		Backup: &appnotify.BackupEvent{
-			TaskID:       detail.TaskID,
-			BackupID:     detail.BackupID,
-			ServiceName:  detail.ServiceName,
-			NodeID:       detail.NodeID,
-			DataName:     detail.DataName,
-			Status:       detail.Status,
-			ArtifactRef:  detail.ArtifactRef,
-			ErrorSummary: detail.ErrorSummary,
-		},
-	})
+	eventType, ok := taskEventTypeForStatus(record.Status)
+	if !ok {
+		return appnotify.Event{}, store.ErrTaskExecutionConflict
+	}
+	event := taskRecordNotificationEvent(eventType, record)
+	event.Task.Round, event.Task.TotalCount, event.Task.SucceededCount = record.Round, len(latest), succeeded
+	if record.Type == task.TypeBackup {
+		event.AlternateType, _ = backupEventTypeForStatus(string(record.Status))
+		for _, target := range latest {
+			backups, err := server.db.ListBackupsForTask(ctx, target.TaskID)
+			if err != nil {
+				return appnotify.Event{}, err
+			}
+			for _, b := range backups {
+				event.Task.Backups = append(event.Task.Backups, appnotify.BackupEvent{BackupID: b.BackupID, NodeID: b.NodeID, DataName: b.DataName, Status: b.Status, ArtifactRef: b.ArtifactRef, ErrorSummary: b.ErrorSummary})
+			}
+		}
+	}
+	return event, nil
 }
 
 func dispatchImageUpdateAvailableNotification(notifier *appnotify.Notifier, source task.Source, taskID string, check store.ServiceImageUpdateCheck) {
@@ -80,10 +93,6 @@ func dispatchImageUpdateAvailableNotification(notifier *appnotify.Notifier, sour
 			CheckStatus:     check.CheckStatus,
 		},
 	})
-}
-
-func sendImageUpdateAppliedNotification(ctx context.Context, notifier *appnotify.Notifier, sourceRecord, updateRecord task.Record, imageNames []string) error {
-	return notifier.Send(ctx, imageUpdateAppliedNotificationEvent(sourceRecord, updateRecord, imageNames))
 }
 
 func imageUpdateAppliedNotificationEvent(sourceRecord, updateRecord task.Record, imageNames []string) appnotify.Event {

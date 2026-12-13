@@ -64,6 +64,9 @@ func serviceInstanceDetailMessage(record store.ServiceInstanceSnapshot, containe
 }
 
 func buildServiceInstanceDetail(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, dockerQueries *dockerQueryBroker, service repo.Service, instance store.ServiceInstanceSnapshot) (*controllerv1.ServiceInstanceDetail, error) {
+	if local, err := appliedService(cfg, instance); err == nil {
+		service = local
+	}
 	dockerQuery := &dockerQueryServer{db: db, cfg: cfg, dockerQueries: dockerQueries}
 	containers, err := listServiceInstanceContainers(ctx, dockerQuery, service, instance.NodeID)
 	if err != nil {
@@ -103,7 +106,8 @@ func (server *serviceInstanceServer) ListServiceInstances(ctx context.Context, r
 	if req == nil || req.GetServiceName() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
-	if _, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName()); err != nil {
+	service, err := repo.FindService(server.cfg.RepoDir, server.availableNodeIDs, req.GetServiceName())
+	if err != nil {
 		return nil, rpcError(connect.CodeNotFound, err)
 	}
 	instances, err := server.db.ListServiceInstances(ctx, req.GetServiceName())
@@ -111,8 +115,20 @@ func (server *serviceInstanceServer) ListServiceInstances(ctx context.Context, r
 		return nil, rpcError(connect.CodeInternal, err)
 	}
 	response := &controllerv1.ListServiceInstancesResponse{Instances: make([]*controllerv1.ServiceInstanceSummary, 0, len(instances))}
+	nodes, err := buildNodeSnapshotMap(ctx, server.db)
+	if err != nil {
+		return nil, rpcError(connect.CodeInternal, err)
+	}
+	revision, desired := desiredServiceVersion(ctx, server.cfg, service)
 	for _, instance := range instances {
-		response.Instances = append(response.Instances, serviceInstanceSummaryMessage(instance))
+		summary := serviceInstanceSummaryMessage(instance)
+		summary.Version = serviceVersion(instance, desired)
+		summary.Actions = instanceVersionActions(ctx, server.db, server.cfg, nodes, instance, summary.Version)
+		summary.PendingDeployRevision = ""
+		if summary.Version.Status == versionPending && instance.IsDeclared {
+			summary.PendingDeployRevision = revision
+		}
+		response.Instances = append(response.Instances, summary)
 	}
 	return response, nil
 }
@@ -132,12 +148,19 @@ func (server *serviceInstanceServer) GetServiceInstance(ctx context.Context, req
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if !req.GetIncludeContainers() {
-		return &controllerv1.GetServiceInstanceResponse{Instance: serviceInstanceDetailMessage(instance, nil)}, nil
-	}
-	detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
+	nodes, err := buildNodeSnapshotMap(ctx, server.db)
 	if err != nil {
-		return nil, err
+		return nil, rpcError(connect.CodeInternal, err)
 	}
+	revision, desired := desiredServiceVersion(ctx, server.cfg, service)
+	detail := serviceInstanceDetailMessage(instance, nil)
+	if req.GetIncludeContainers() {
+		detail, err = buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
+		if err != nil {
+			return nil, err
+		}
+	}
+	actions := instanceVersionActions(ctx, server.db, server.cfg, nodes, instance, serviceVersion(instance, desired))
+	setInstanceVersion(detail, instance, revision, desired, actions)
 	return &controllerv1.GetServiceInstanceResponse{Instance: detail}, nil
 }

@@ -51,6 +51,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 	}
 	windowStart := schedule.WindowStart(now)
 	items := make([]store.ScheduledItem, 0)
+	imageGroups := make(map[store.ScheduleTarget][]string)
 	for _, service := range services {
 		if !service.Enabled {
 			continue
@@ -69,20 +70,40 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 				Name:           name, Due: schedule.DueNow(parsed, windowStart),
 			})
 		}
-		if service.Meta.Backup != nil {
-			for _, item := range service.Meta.Backup.Data {
-				if item.Enabled != nil && !*item.Enabled {
-					continue
+		groups := make(map[string][]string)
+		for _, node := range service.TargetNodes {
+			instance, err := db.GetServiceInstanceSnapshot(ctx, service.Name, node)
+			if err != nil {
+				return err
+			}
+			if instance.AppliedFingerprint == "" {
+				continue
+			}
+			local, err := appliedService(cfg, instance)
+			if err != nil {
+				log.Printf("scheduler: read applied configuration for %s@%s: %v", service.Name, node, err)
+				continue
+			}
+			if !local.Enabled {
+				continue
+			}
+			if local.Meta.Backup != nil {
+				for _, item := range local.Meta.Backup.Data {
+					if item.Enabled == nil || *item.Enabled {
+						add(task.TypeBackup, node, item.Name, effectiveBackupSchedule(cfg, item.Schedule))
+					}
 				}
-				for _, node := range service.TargetNodes {
-					add(task.TypeBackup, node, item.Name, effectiveBackupSchedule(cfg, item.Schedule))
+			}
+			if canCheckServiceImages(local) {
+				groups[instance.AppliedFingerprint] = append(groups[instance.AppliedFingerprint], node)
+				for name, image := range local.Meta.Update.Images {
+					add(task.TypeImageCheck, node, name, effectiveImageCheckSchedule(cfg, local.Meta.Update.CheckSchedule, image.CheckSchedule))
 				}
 			}
 		}
-		if canCheckServiceImages(service) {
-			// Image discovery and auto-apply require a single batch across all target nodes.
-			for name, image := range service.Meta.Update.Images {
-				add(task.TypeImageCheck, "", name, effectiveImageCheckSchedule(cfg, service.Meta.Update.CheckSchedule, image.CheckSchedule))
+		for _, group := range groups {
+			for _, node := range group {
+				imageGroups[store.ScheduleTarget{Service: service.Name, Node: node, Type: task.TypeImageCheck}] = group
 			}
 		}
 	}
@@ -91,17 +112,51 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		return err
 	}
 	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue}
+	// Pending work belongs to each node. Only share discovery for identical Applied and due images.
+	images := make(map[store.ScheduleTarget][]string)
+	for _, batch := range batches {
+		if batch.Type == task.TypeImageCheck {
+			images[batch.ScheduleTarget] = batch.Names
+		}
+	}
+	var order []store.ScheduleTarget
+	pending := make(map[store.ScheduleTarget][]task.Record)
 	for _, batch := range batches {
 		options := serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &windowStart}
 		var nodes, data []string
 		if batch.Type == task.TypeImageCheck {
+			if _, pending := images[batch.ScheduleTarget]; !pending {
+				continue
+			}
+			for _, node := range imageGroups[batch.ScheduleTarget] {
+				key := store.ScheduleTarget{Service: batch.Service, Node: node, Type: batch.Type}
+				if slices.Equal(images[key], batch.Names) {
+					nodes = append(nodes, node)
+					delete(images, key)
+				}
+			}
+			if len(nodes) == 0 {
+				continue
+			}
 			options.ImageNames = batch.Names
 			options.SemverAllow = effectiveControllerSemverAllow(cfg)
 		} else {
 			nodes, data = []string{batch.Node}, batch.Names
 		}
-		if _, err := server.createServiceTasksWithOptions(ctx, batch.Service, nodes, batch.Type, data, options); err != nil {
+		records, err := server.planServiceTasks(ctx, batch.Service, nodes, batch.Type, data, options)
+		if err != nil {
 			log.Printf("scheduler deferred %s for %s: %v", batch.Type, batch.Service, err)
+			continue
+		}
+		key := store.ScheduleTarget{Service: batch.Service, Type: batch.Type}
+		if len(pending[key]) == 0 {
+			order = append(order, key)
+		}
+		pending[key] = append(pending[key], records...)
+	}
+	for _, key := range order {
+		if _, err := server.admitServiceTasks(ctx, pending[key], ""); err != nil {
+			log.Printf("scheduler deferred %s for %s: %v", key.Type, key.Service, err)
 		}
 	}
 	if err := scheduleRusticMaintenance(ctx, db, cfg, availableNodeIDs, taskQueue, windowStart); err != nil {

@@ -39,6 +39,15 @@ service ServiceInstanceService {
   rpc GetServiceInstance(GetServiceInstanceRequest) returns (GetServiceInstanceResponse);
 }
 
+// ServiceVersion compares the saved rendered configuration to the last trusted application.
+message ServiceVersion {
+  // status is not_deployed, unknown, up_to_date, or pending_deploy.
+  string status = 1;
+  string desired_fingerprint = 2;
+  string applied_fingerprint = 3;
+  string applied_revision = 4;
+}
+
 // ServiceInstanceSummary describes one service instance on one node.
 message ServiceInstanceSummary {
   // service_name is the logical service name.
@@ -55,6 +64,8 @@ message ServiceInstanceSummary {
   string pending_deploy_revision = 6;
   // consistency is the most recent configuration check, not a live runtime guarantee.
   composia.agent.v1.ServiceConsistencyCheck consistency = 7;
+  ServiceVersion version = 8;
+  ServiceActionCapabilities actions = 9;
 }
 
 // ServiceContainerSummary describes one container belonging to a service instance.
@@ -94,6 +105,8 @@ message ServiceInstanceDetail {
   string pending_deploy_revision = 7;
   // consistency is the most recent configuration check, not a live runtime guarantee.
   composia.agent.v1.ServiceConsistencyCheck consistency = 8;
+  ServiceVersion version = 9;
+  ServiceActionCapabilities actions = 10;
 }
 
 // ServiceActionCapabilities describes whether service-scoped actions may run.
@@ -106,6 +119,9 @@ message ServiceActionCapabilities {
   Capability cloudflare_tunnel_sync = 6;
   Capability restart = 7;
   Capability image_check = 8;
+  Capability update = 9;
+  // No protected data is declared. Migration will transfer configuration only.
+  bool migrate_config_only = 10;
 }
 
 // GetServiceRequest addresses one service by logical name.

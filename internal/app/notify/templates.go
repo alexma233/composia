@@ -14,6 +14,9 @@ func renderEvent(event Event) (string, string, error) {
 	case corenotify.EventTaskFailed, corenotify.EventTaskCancelled, corenotify.EventTaskCompleted, corenotify.EventTaskAwaitingConfirmation:
 		return renderTaskEvent(event)
 	case corenotify.EventBackupCompleted, corenotify.EventBackupFailed:
+		if event.Task != nil {
+			return renderTaskEvent(event)
+		}
 		return renderBackupEvent(event)
 	case corenotify.EventImageUpdateAvailable, corenotify.EventImageUpdateApplied:
 		return renderImageUpdateEvent(event)
@@ -43,6 +46,22 @@ func renderTaskEvent(event Event) (string, string, error) {
 		"Started At: " + formatOptionalTime(event.Task.StartedAt),
 		"Finished At: " + formatOptionalTime(event.Task.FinishedAt),
 		"Observed At: " + formatTime(event.OccurredAt),
+	}
+	if event.Task.TotalCount > 0 {
+		lines = append(lines, fmt.Sprintf("Round %d: %d/%d succeeded", event.Task.Round, event.Task.SucceededCount, event.Task.TotalCount))
+		if event.Task.Round > 1 && event.Type != corenotify.EventTaskCancelled {
+			if int(event.Task.SucceededCount) == event.Task.TotalCount {
+				lines = append(lines, "Recovered on retry")
+			} else {
+				lines = append(lines, "Retry finished with remaining failures")
+			}
+		}
+	}
+	for _, backup := range event.Task.Backups {
+		lines = append(lines, fmt.Sprintf("Backup %s on %s: %s (%s), artifact: %s", backup.BackupID, backup.NodeID, backup.DataName, backup.Status, displayString(backup.ArtifactRef)))
+		if backup.ErrorSummary != "" {
+			lines = append(lines, "Backup error: "+backup.ErrorSummary)
+		}
 	}
 	if strings.TrimSpace(event.Task.ErrorSummary) != "" {
 		lines = append(lines, "Error: "+event.Task.ErrorSummary)

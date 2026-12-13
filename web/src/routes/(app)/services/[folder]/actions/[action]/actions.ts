@@ -88,10 +88,14 @@ function parseComposeRecreateMode(
 
 function serviceCapabilityAction(
   action: ServiceAction,
-): "backup" | "dnsUpdate" | "caddySync" | "cloudflareTunnelSync" | null {
+): "restart" | "imageCheck" | "update" | "backup" | "dnsUpdate" | "caddySync" | "cloudflareTunnelSync" | null {
   switch (action) {
+    case "update":
+    case "restart":
     case "backup":
-      return "backup";
+      return action;
+    case "image_check":
+      return "imageCheck";
     case "dns_update":
       return "dnsUpdate";
     case "caddy_sync":

@@ -49,6 +49,8 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "alpha")
+	seedAppliedService(t, db, repoDir, "rustic")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 19, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -74,7 +76,6 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 		nil,
 		nil,
 		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: availableNodeIDs, repoMu: &sync.Mutex{}},
-		nil,
 		nil,
 		nil,
 		nil,
@@ -130,7 +131,7 @@ func TestControllerJSONWireCompatibility(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil, nil, nil)
+	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil, nil)
 	const procedure = "/api/controller/composia.controller.v1.SystemService/GetCurrentConfig"
 	for _, tc := range []struct {
 		token      string

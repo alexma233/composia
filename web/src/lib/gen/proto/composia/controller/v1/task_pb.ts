@@ -6,13 +6,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Capability } from "./system_pb";
+import { file_proto_composia_controller_v1_system } from "./system_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file proto/composia/controller/v1/task.proto.
  */
 export const file_proto_composia_controller_v1_task: GenFile = /*@__PURE__*/
-  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3Rhc2sucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEicAoSVGFza0FjdGlvblJlc3BvbnNlEg8KB3Rhc2tfaWQYASABKAkSMgoGc3RhdHVzGAIgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhUKDXJlcG9fcmV2aXNpb24YAyABKAki6QIKEExpc3RUYXNrc1JlcXVlc3QSMgoGc3RhdHVzGAEgAygOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhQKDHNlcnZpY2VfbmFtZRgCIAMoCRIRCglwYWdlX3NpemUYAyABKA0SDAoEcGFnZRgEIAEoDRIPCgdub2RlX2lkGAUgAygJEi4KBHR5cGUYBiADKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjoKDmV4Y2x1ZGVfc3RhdHVzGAcgAygOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhwKFGV4Y2x1ZGVfc2VydmljZV9uYW1lGAggAygJEhcKD2V4Y2x1ZGVfbm9kZV9pZBgJIAMoCRI2CgxleGNsdWRlX3R5cGUYCiADKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlItkBCgtUYXNrU3VtbWFyeRIPCgd0YXNrX2lkGAEgASgJEi4KBHR5cGUYAiABKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjIKBnN0YXR1cxgDIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIUCgxzZXJ2aWNlX25hbWUYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJcChFMaXN0VGFza3NSZXNwb25zZRIyCgV0YXNrcxgBIAMoCzIjLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N1bW1hcnkSEwoLdG90YWxfY291bnQYAiABKA0iIQoOR2V0VGFza1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCSKXAgoPVGFza1N0ZXBTdW1tYXJ5EjcKCXN0ZXBfbmFtZRgBIAEoDjIkLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0ZXBOYW1lEjIKBnN0YXR1cxgCIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNgoFc3RlcHMYBSADKAsyJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGVwU3VtbWFyeSL4BAoPR2V0VGFza1Jlc3BvbnNlEg8KB3Rhc2tfaWQYASABKAkSLgoEdHlwZRgCIAEoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSMgoGc291cmNlGAMgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU291cmNlEhQKDHNlcnZpY2VfbmFtZRgEIAEoCRIPCgdub2RlX2lkGAUgASgJEjIKBnN0YXR1cxgGIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcmVwb19yZXZpc2lvbhgKIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GAsgASgJEjYKBXN0ZXBzGA0gAygLMicuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RlcFN1bW1hcnkSFAoMdHJpZ2dlcmVkX2J5GA4gASgJEhcKD3Jlc3VsdF9yZXZpc2lvbhgPIAEoCRIaChJhdHRlbXB0X29mX3Rhc2tfaWQYECABKAkSFwoPZXhlY3V0aW9uX3N0YXRlGBEgASgJEjQKEGxlYXNlX2V4cGlyZXNfYXQYEiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSgQIDBANIkYKHEZhaWxMb3N0VGFza0V4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GAIgASgJIiYKE1RhaWxUYXNrTG9nc1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCSInChRUYWlsVGFza0xvZ3NSZXNwb25zZRIPCgdjb250ZW50GAEgASgJIiYKE1J1blRhc2tBZ2FpblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCSKGAQoeUmVzb2x2ZVRhc2tDb25maXJtYXRpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSQgoIZGVjaXNpb24YAiABKA4yMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tDb25maXJtYXRpb25EZWNpc2lvbhIPCgdjb21tZW50GAMgASgJIosBCh5DcmVhdGVNaWdyYXRpb25Sb2xsYmFja1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIUCgxyb2xsYmFja19kbnMYAiABKAgSFQoNZGVwbG95X3NvdXJjZRgDIAEoCBITCgtzdG9wX3RhcmdldBgEIAEoCBIWCg5jbGVhbnVwX3RhcmdldBgFIAEoCCrhBQoIVGFza1R5cGUSGQoVVEFTS19UWVBFX1VOU1BFQ0lGSUVEEAASFAoQVEFTS19UWVBFX0RFUExPWRABEhIKDlRBU0tfVFlQRV9TVE9QEAISFQoRVEFTS19UWVBFX1JFU1RBUlQQAxIUChBUQVNLX1RZUEVfVVBEQVRFEAQSFAoQVEFTS19UWVBFX0JBQ0tVUBAFEhUKEVRBU0tfVFlQRV9SRVNUT1JFEAYSFQoRVEFTS19UWVBFX01JR1JBVEUQBxIYChRUQVNLX1RZUEVfRE5TX1VQREFURRAIEhgKFFRBU0tfVFlQRV9DQUREWV9TWU5DEAkSGgoWVEFTS19UWVBFX0NBRERZX1JFTE9BRBAKEhkKFVRBU0tfVFlQRV9JTUFHRV9DSEVDSxALEhMKD1RBU0tfVFlQRV9QUlVORRAMEhkKFVRBU0tfVFlQRV9SVVNUSUNfSU5JVBANEhsKF1RBU0tfVFlQRV9SVVNUSUNfRk9SR0VUEA4SGgoWVEFTS19UWVBFX1JVU1RJQ19QUlVORRAPEhoKFlRBU0tfVFlQRV9ET0NLRVJfU1RBUlQQEBIZChVUQVNLX1RZUEVfRE9DS0VSX1NUT1AQERIcChhUQVNLX1RZUEVfRE9DS0VSX1JFU1RBUlQQEhIeChpUQVNLX1RZUEVfTUlHUkFURV9ST0xMQkFDSxAUEiUKIVRBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX0NPTlRBSU5FUhAVEiMKH1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX05FVFdPUksQFhIiCh5UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9WT0xVTUUQFxIhCh1UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9JTUFHRRAYEiQKIFRBU0tfVFlQRV9DTE9VREZMQVJFX1RVTk5FTF9TWU5DEBkiBAgTEBMqF1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFKtABCgpUYXNrU3RhdHVzEhsKF1RBU0tfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTVEFTS19TVEFUVVNfUEVORElORxABEhcKE1RBU0tfU1RBVFVTX1JVTk5JTkcQAhIlCiFUQVNLX1NUQVRVU19BV0FJVElOR19DT05GSVJNQVRJT04QAxIZChVUQVNLX1NUQVRVU19TVUNDRUVERUQQBBIWChJUQVNLX1NUQVRVU19GQUlMRUQQBRIZChVUQVNLX1NUQVRVU19DQU5DRUxMRUQQBiq6AQoKVGFza1NvdXJjZRIbChdUQVNLX1NPVVJDRV9VTlNQRUNJRklFRBAAEhMKD1RBU0tfU09VUkNFX1dFQhABEhMKD1RBU0tfU09VUkNFX0NMSRACEhYKElRBU0tfU09VUkNFX09USEVSUxADEhgKFFRBU0tfU09VUkNFX1NDSEVEVUxFEAQSFgoSVEFTS19TT1VSQ0VfU1lTVEVNEAUSGwoXVEFTS19TT1VSQ0VfQVVUT19ERVBMT1kQBirBBQoMVGFza1N0ZXBOYW1lEh4KGlRBU0tfU1RFUF9OQU1FX1VOU1BFQ0lGSUVEEAASGQoVVEFTS19TVEVQX05BTUVfUkVOREVSEAESFwoTVEFTS19TVEVQX05BTUVfUFVMTBACEhkKFVRBU0tfU1RFUF9OQU1FX0JBQ0tVUBADEh8KG1RBU0tfU1RFUF9OQU1FX0NPTVBPU0VfRE9XThAEEh0KGVRBU0tfU1RFUF9OQU1FX0NPTVBPU0VfVVAQBRIbChdUQVNLX1NURVBfTkFNRV9UUkFOU0ZFUhAGEhoKFlRBU0tfU1RFUF9OQU1FX1JFU1RPUkUQBxIdChlUQVNLX1NURVBfTkFNRV9ETlNfVVBEQVRFEAgSHQoZVEFTS19TVEVQX05BTUVfQ0FERFlfU1lOQxAJEh8KG1RBU0tfU1RFUF9OQU1FX0NBRERZX1JFTE9BRBAKEh4KGlRBU0tfU1RFUF9OQU1FX0lNQUdFX0NIRUNLEAsSFwoTVEFTS19TVEVQX05BTUVfSU5JVBAMEhgKFFRBU0tfU1RFUF9OQU1FX1BSVU5FEA0SKAokVEFTS19TVEVQX05BTUVfQVdBSVRJTkdfQ09ORklSTUFUSU9OEA4SHwobVEFTS19TVEVQX05BTUVfUEVSU0lTVF9SRVBPEA8SGwoXVEFTS19TVEVQX05BTUVfRklOQUxJWkUQEBIfChtUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RBUlQQERIeChpUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RPUBASEiEKHVRBU0tfU1RFUF9OQU1FX0RPQ0tFUl9SRVNUQVJUEBMSIAocVEFTS19TVEVQX05BTUVfRE9DS0VSX1JFTU9WRRAUEikKJVRBU0tfU1RFUF9OQU1FX0NMT1VERkxBUkVfVFVOTkVMX1NZTkMQFSqVAQoYVGFza0NvbmZpcm1hdGlvbkRlY2lzaW9uEioKJlRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1VOU1BFQ0lGSUVEEAASJgoiVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fQVBQUk9WRRABEiUKIVRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1JFSkVDVBACMpoGCgtUYXNrU2VydmljZRJgCglMaXN0VGFza3MSKC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RUYXNrc1JlcXVlc3QaKS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RUYXNrc1Jlc3BvbnNlEloKB0dldFRhc2sSJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFRhc2tSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRUYXNrUmVzcG9uc2USawoMVGFpbFRhc2tMb2dzEisuY29tcG9zaWEuY29udHJvbGxlci52MS5UYWlsVGFza0xvZ3NSZXF1ZXN0GiwuY29tcG9zaWEuY29udHJvbGxlci52MS5UYWlsVGFza0xvZ3NSZXNwb25zZTABEmcKDFJ1blRhc2tBZ2FpbhIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUnVuVGFza0FnYWluUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlEnkKFUZhaWxMb3N0VGFza0V4ZWN1dGlvbhI0LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuRmFpbExvc3RUYXNrRXhlY3V0aW9uUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlEn0KF1Jlc29sdmVUYXNrQ29uZmlybWF0aW9uEjYuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXNvbHZlVGFza0NvbmZpcm1hdGlvblJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRJ9ChdDcmVhdGVNaWdyYXRpb25Sb2xsYmFjaxI2LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ3JlYXRlTWlncmF0aW9uUm9sbGJhY2tSZXF1ZXN0GiouY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrQWN0aW9uUmVzcG9uc2VCWFpWZm9yZ2Vqby5hbGV4bWEudG9wL2FsZXhtYTIzMy9jb21wb3NpYS9nZW4vZ28vcHJvdG8vY29tcG9zaWEvY29udHJvbGxlci92MTtjb250cm9sbGVydjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3Rhc2sucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEihgEKElRhc2tBY3Rpb25SZXNwb25zZRIPCgd0YXNrX2lkGAEgASgJEjIKBnN0YXR1cxgCIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIVCg1yZXBvX3JldmlzaW9uGAMgASgJEhQKDG9wZXJhdGlvbl9pZBgEIAEoCSKCAwoQTGlzdFRhc2tzUmVxdWVzdBIyCgZzdGF0dXMYASADKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSFAoMc2VydmljZV9uYW1lGAIgAygJEhEKCXBhZ2Vfc2l6ZRgDIAEoDRIMCgRwYWdlGAQgASgNEg8KB25vZGVfaWQYBSADKAkSLgoEdHlwZRgGIAMoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSOgoOZXhjbHVkZV9zdGF0dXMYByADKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSHAoUZXhjbHVkZV9zZXJ2aWNlX25hbWUYCCADKAkSFwoPZXhjbHVkZV9ub2RlX2lkGAkgAygJEjYKDGV4Y2x1ZGVfdHlwZRgKIAMoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSFwoPYWN0aW9uYWJsZV9vbmx5GAsgASgIIt0DCgtUYXNrU3VtbWFyeRIPCgd0YXNrX2lkGAEgASgJEi4KBHR5cGUYAiABKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjIKBnN0YXR1cxgDIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIUCgxzZXJ2aWNlX25hbWUYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgt0b3RhbF9jb3VudBgHIAEoDRIXCg9zdWNjZWVkZWRfY291bnQYCCABKA0SFAoMZmFpbGVkX2NvdW50GAkgASgNEg0KBXJvdW5kGAogASgNEjEKBXJldHJ5GAsgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjkKDXJlc3VtZV9zb3VyY2UYDCABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSQQoVYWNrbm93bGVkZ2VfbWlncmF0aW9uGA0gASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5IlwKEUxpc3RUYXNrc1Jlc3BvbnNlEjIKBXRhc2tzGAEgAygLMiMuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3VtbWFyeRITCgt0b3RhbF9jb3VudBgCIAEoDSIhCg5HZXRUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIqgCCg9UYXNrU3RlcFN1bW1hcnkSNwoJc3RlcF9uYW1lGAEgASgOMiQuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RlcE5hbWUSMgoGc3RhdHVzGAIgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CgVzdGVwcxgFIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0ZXBTdW1tYXJ5Eg8KB3Rhc2tfaWQYBiABKAkijQgKD0dldFRhc2tSZXNwb25zZRIPCgd0YXNrX2lkGAEgASgJEi4KBHR5cGUYAiABKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjIKBnNvdXJjZRgDIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1NvdXJjZRIUCgxzZXJ2aWNlX25hbWUYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIyCgZzdGF0dXMYBiABKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDXJlcG9fcmV2aXNpb24YCiABKAkSFQoNZXJyb3Jfc3VtbWFyeRgLIAEoCRI2CgVzdGVwcxgNIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0ZXBTdW1tYXJ5EhQKDHRyaWdnZXJlZF9ieRgOIAEoCRIXCg9yZXN1bHRfcmV2aXNpb24YDyABKAkSGgoSYXR0ZW1wdF9vZl90YXNrX2lkGBAgASgJEhcKD2V4ZWN1dGlvbl9zdGF0ZRgRIAEoCRI0ChBsZWFzZV9leHBpcmVzX2F0GBIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxvcGVyYXRpb25faWQYEyABKAkSDQoFcm91bmQYFCABKA0SEwoLdG90YWxfY291bnQYFSABKA0SFwoPc3VjY2VlZGVkX2NvdW50GBYgASgNEhQKDGZhaWxlZF9jb3VudBgXIAEoDRIxCgVyZXRyeRgYIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRI5CghhdHRlbXB0cxgZIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlEi8KBW5vZGVzGBogAygLMiAuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrTm9kZRIZChFvcmlnaW5hbF9yZXZpc2lvbhgbIAEoCRI1CgdyZXN0b3JlGBwgASgLMiQuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXN0b3JlU3RhdGUSOQoJbWlncmF0aW9uGB0gASgLMiYuY29tcG9zaWEuY29udHJvbGxlci52MS5NaWdyYXRpb25TdGF0ZUoECAwQDSLuAgoOTWlncmF0aW9uU3RhdGUSFgoOc291cmNlX25vZGVfaWQYASABKAkSFgoOdGFyZ2V0X25vZGVfaWQYAiABKAkSGgoSc291cmNlX3dhc19ydW5uaW5nGAMgASgIEh4KFnRhcmdldF9tYXlfaGF2ZV93cml0ZXMYBCABKAgSOQoNcmVzdW1lX3NvdXJjZRgFIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRITCgtjb25maWdfb25seRgGIAEoCBIWCg5zb3VyY2VfcnVudGltZRgHIAEoCRIWCg50YXJnZXRfcnVudGltZRgIIAEoCRIWCg5zb3VyY2VfZ3VhcmRlZBgJIAEoCBJBChVhY2tub3dsZWRnZV9taWdyYXRpb24YCiABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSFQoNcmVjb25jaWxlZF9ieRgLIAEoCSKMAgoMUmVzdG9yZVN0YXRlEgwKBG1vZGUYASABKAkSDgoGYWN0aW9uGAIgASgJEg0KBXBoYXNlGAMgASgJEkIKB3RhcmdldHMYBCADKAsyMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlc3RvcmVTdGF0ZS5UYXJnZXRzRW50cnkSEgoKYmFja3VwX2lkcxgFIAMoCRIXCg9zb3VyY2VfcmV2aXNpb24YBiABKAkSGQoRcHJldmlvdXNfcmV2aXNpb24YByABKAkSEwoLd2FzX3J1bm5pbmcYCCABKAgaLgoMVGFyZ2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiVgoIVGFza05vZGUSDwoHbm9kZV9pZBgBIAEoCRI5CghhdHRlbXB0cxgCIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlIkYKHEZhaWxMb3N0VGFza0V4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GAIgASgJIiYKE1RhaWxUYXNrTG9nc1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCSInChRUYWlsVGFza0xvZ3NSZXNwb25zZRIPCgdjb250ZW50GAEgASgJIiYKE1J1blRhc2tBZ2FpblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCSKGAQoeUmVzb2x2ZVRhc2tDb25maXJtYXRpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSQgoIZGVjaXNpb24YAiABKA4yMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tDb25maXJtYXRpb25EZWNpc2lvbhIPCgdjb21tZW50GAMgASgJIosBCh5DcmVhdGVNaWdyYXRpb25Sb2xsYmFja1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIUCgxyb2xsYmFja19kbnMYAiABKAgSFQoNZGVwbG95X3NvdXJjZRgDIAEoCBITCgtzdG9wX3RhcmdldBgEIAEoCBIWCg5jbGVhbnVwX3RhcmdldBgFIAEoCCrhBQoIVGFza1R5cGUSGQoVVEFTS19UWVBFX1VOU1BFQ0lGSUVEEAASFAoQVEFTS19UWVBFX0RFUExPWRABEhIKDlRBU0tfVFlQRV9TVE9QEAISFQoRVEFTS19UWVBFX1JFU1RBUlQQAxIUChBUQVNLX1RZUEVfVVBEQVRFEAQSFAoQVEFTS19UWVBFX0JBQ0tVUBAFEhUKEVRBU0tfVFlQRV9SRVNUT1JFEAYSFQoRVEFTS19UWVBFX01JR1JBVEUQBxIYChRUQVNLX1RZUEVfRE5TX1VQREFURRAIEhgKFFRBU0tfVFlQRV9DQUREWV9TWU5DEAkSGgoWVEFTS19UWVBFX0NBRERZX1JFTE9BRBAKEhkKFVRBU0tfVFlQRV9JTUFHRV9DSEVDSxALEhMKD1RBU0tfVFlQRV9QUlVORRAMEhkKFVRBU0tfVFlQRV9SVVNUSUNfSU5JVBANEhsKF1RBU0tfVFlQRV9SVVNUSUNfRk9SR0VUEA4SGgoWVEFTS19UWVBFX1JVU1RJQ19QUlVORRAPEhoKFlRBU0tfVFlQRV9ET0NLRVJfU1RBUlQQEBIZChVUQVNLX1RZUEVfRE9DS0VSX1NUT1AQERIcChhUQVNLX1RZUEVfRE9DS0VSX1JFU1RBUlQQEhIeChpUQVNLX1RZUEVfTUlHUkFURV9ST0xMQkFDSxAUEiUKIVRBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX0NPTlRBSU5FUhAVEiMKH1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX05FVFdPUksQFhIiCh5UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9WT0xVTUUQFxIhCh1UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9JTUFHRRAYEiQKIFRBU0tfVFlQRV9DTE9VREZMQVJFX1RVTk5FTF9TWU5DEBkiBAgTEBMqF1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFKtABCgpUYXNrU3RhdHVzEhsKF1RBU0tfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTVEFTS19TVEFUVVNfUEVORElORxABEhcKE1RBU0tfU1RBVFVTX1JVTk5JTkcQAhIlCiFUQVNLX1NUQVRVU19BV0FJVElOR19DT05GSVJNQVRJT04QAxIZChVUQVNLX1NUQVRVU19TVUNDRUVERUQQBBIWChJUQVNLX1NUQVRVU19GQUlMRUQQBRIZChVUQVNLX1NUQVRVU19DQU5DRUxMRUQQBiq6AQoKVGFza1NvdXJjZRIbChdUQVNLX1NPVVJDRV9VTlNQRUNJRklFRBAAEhMKD1RBU0tfU09VUkNFX1dFQhABEhMKD1RBU0tfU09VUkNFX0NMSRACEhYKElRBU0tfU09VUkNFX09USEVSUxADEhgKFFRBU0tfU09VUkNFX1NDSEVEVUxFEAQSFgoSVEFTS19TT1VSQ0VfU1lTVEVNEAUSGwoXVEFTS19TT1VSQ0VfQVVUT19ERVBMT1kQBirBBQoMVGFza1N0ZXBOYW1lEh4KGlRBU0tfU1RFUF9OQU1FX1VOU1BFQ0lGSUVEEAASGQoVVEFTS19TVEVQX05BTUVfUkVOREVSEAESFwoTVEFTS19TVEVQX05BTUVfUFVMTBACEhkKFVRBU0tfU1RFUF9OQU1FX0JBQ0tVUBADEh8KG1RBU0tfU1RFUF9OQU1FX0NPTVBPU0VfRE9XThAEEh0KGVRBU0tfU1RFUF9OQU1FX0NPTVBPU0VfVVAQBRIbChdUQVNLX1NURVBfTkFNRV9UUkFOU0ZFUhAGEhoKFlRBU0tfU1RFUF9OQU1FX1JFU1RPUkUQBxIdChlUQVNLX1NURVBfTkFNRV9ETlNfVVBEQVRFEAgSHQoZVEFTS19TVEVQX05BTUVfQ0FERFlfU1lOQxAJEh8KG1RBU0tfU1RFUF9OQU1FX0NBRERZX1JFTE9BRBAKEh4KGlRBU0tfU1RFUF9OQU1FX0lNQUdFX0NIRUNLEAsSFwoTVEFTS19TVEVQX05BTUVfSU5JVBAMEhgKFFRBU0tfU1RFUF9OQU1FX1BSVU5FEA0SKAokVEFTS19TVEVQX05BTUVfQVdBSVRJTkdfQ09ORklSTUFUSU9OEA4SHwobVEFTS19TVEVQX05BTUVfUEVSU0lTVF9SRVBPEA8SGwoXVEFTS19TVEVQX05BTUVfRklOQUxJWkUQEBIfChtUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RBUlQQERIeChpUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RPUBASEiEKHVRBU0tfU1RFUF9OQU1FX0RPQ0tFUl9SRVNUQVJUEBMSIAocVEFTS19TVEVQX05BTUVfRE9DS0VSX1JFTU9WRRAUEikKJVRBU0tfU1RFUF9OQU1FX0NMT1VERkxBUkVfVFVOTkVMX1NZTkMQFSr/AQoYVGFza0NvbmZpcm1hdGlvbkRlY2lzaW9uEioKJlRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1VOU1BFQ0lGSUVEEAASJgoiVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fQVBQUk9WRRABEiUKIVRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1JFSkVDVBACEicKI1RBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1JPTExCQUNLEAMSPwo7VEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fQUNLTk9XTEVER0VfTUlHUkFUSU9OX1JFQ09OQ0lMRUQQBDKaBgoLVGFza1NlcnZpY2USYAoJTGlzdFRhc2tzEiguY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0VGFza3NSZXF1ZXN0GikuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0VGFza3NSZXNwb25zZRJaCgdHZXRUYXNrEiYuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRUYXNrUmVxdWVzdBonLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlEmsKDFRhaWxUYXNrTG9ncxIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFpbFRhc2tMb2dzUmVxdWVzdBosLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFpbFRhc2tMb2dzUmVzcG9uc2UwARJnCgxSdW5UYXNrQWdhaW4SKy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJ1blRhc2tBZ2FpblJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRJ5ChVGYWlsTG9zdFRhc2tFeGVjdXRpb24SNC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkZhaWxMb3N0VGFza0V4ZWN1dGlvblJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRJ9ChdSZXNvbHZlVGFza0NvbmZpcm1hdGlvbhI2LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVzb2x2ZVRhc2tDb25maXJtYXRpb25SZXF1ZXN0GiouY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrQWN0aW9uUmVzcG9uc2USfQoXQ3JlYXRlTWlncmF0aW9uUm9sbGJhY2sSNi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNyZWF0ZU1pZ3JhdGlvblJvbGxiYWNrUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_proto_composia_controller_v1_system]);
 
 /**
  * TaskActionResponse reports the async task created by a command RPC.
@@ -38,6 +40,13 @@ export type TaskActionResponse = Message<"composia.controller.v1.TaskActionRespo
    * @generated from field: string repo_revision = 3;
    */
   repoRevision: string;
+
+  /**
+   * Shared by every execution of one service action, including retries.
+   *
+   * @generated from field: string operation_id = 4;
+   */
+  operationId: string;
 };
 
 /**
@@ -122,6 +131,13 @@ export type ListTasksRequest = Message<"composia.controller.v1.ListTasksRequest"
    * @generated from field: repeated composia.controller.v1.TaskType exclude_type = 10;
    */
   excludeType: TaskType[];
+
+  /**
+   * Return active operations and eligible failures independently of history pagination.
+   *
+   * @generated from field: bool actionable_only = 11;
+   */
+  actionableOnly: boolean;
 };
 
 /**
@@ -132,12 +148,14 @@ export const ListTasksRequestSchema: GenMessage<ListTasksRequest> = /*@__PURE__*
   messageDesc(file_proto_composia_controller_v1_task, 1);
 
 /**
- * TaskSummary describes one task in list results.
+ * TaskSummary describes one operation, aggregating the latest attempt per node.
  *
  * @generated from message composia.controller.v1.TaskSummary
  */
 export type TaskSummary = Message<"composia.controller.v1.TaskSummary"> & {
   /**
+   * Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain.
+   *
    * @generated from field: string task_id = 1;
    */
   taskId: string;
@@ -172,6 +190,41 @@ export type TaskSummary = Message<"composia.controller.v1.TaskSummary"> & {
    * @generated from field: google.protobuf.Timestamp created_at = 6;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: uint32 total_count = 7;
+   */
+  totalCount: number;
+
+  /**
+   * @generated from field: uint32 succeeded_count = 8;
+   */
+  succeededCount: number;
+
+  /**
+   * @generated from field: uint32 failed_count = 9;
+   */
+  failedCount: number;
+
+  /**
+   * @generated from field: uint32 round = 10;
+   */
+  round: number;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability retry = 11;
+   */
+  retry?: Capability | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability resume_source = 12;
+   */
+  resumeSource?: Capability | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability acknowledge_migration = 13;
+   */
+  acknowledgeMigration?: Capability | undefined;
 };
 
 /**
@@ -262,6 +315,13 @@ export type TaskStepSummary = Message<"composia.controller.v1.TaskStepSummary"> 
    * @generated from field: repeated composia.controller.v1.TaskStepSummary steps = 5;
    */
   steps: TaskStepSummary[];
+
+  /**
+   * Execution backing a delegated step, also usable with TailTaskLogs.
+   *
+   * @generated from field: string task_id = 6;
+   */
+  taskId: string;
 };
 
 /**
@@ -385,6 +445,67 @@ export type GetTaskResponse = Message<"composia.controller.v1.GetTaskResponse"> 
    * @generated from field: google.protobuf.Timestamp lease_expires_at = 18;
    */
   leaseExpiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string operation_id = 19;
+   */
+  operationId: string;
+
+  /**
+   * @generated from field: uint32 round = 20;
+   */
+  round: number;
+
+  /**
+   * @generated from field: uint32 total_count = 21;
+   */
+  totalCount: number;
+
+  /**
+   * @generated from field: uint32 succeeded_count = 22;
+   */
+  succeededCount: number;
+
+  /**
+   * @generated from field: uint32 failed_count = 23;
+   */
+  failedCount: number;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability retry = 24;
+   */
+  retry?: Capability | undefined;
+
+  /**
+   * Only populated for a single-target operation; oldest attempt first.
+   *
+   * @generated from field: repeated composia.controller.v1.GetTaskResponse attempts = 25;
+   */
+  attempts: GetTaskResponse[];
+
+  /**
+   * Only populated for a multi-target operation.
+   *
+   * @generated from field: repeated composia.controller.v1.TaskNode nodes = 26;
+   */
+  nodes: TaskNode[];
+
+  /**
+   * Revision at admission, before an update could commit image changes.
+   *
+   * @generated from field: string original_revision = 27;
+   */
+  originalRevision: string;
+
+  /**
+   * @generated from field: composia.controller.v1.RestoreState restore = 28;
+   */
+  restore?: RestoreState | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.MigrationState migration = 29;
+   */
+  migration?: MigrationState | undefined;
 };
 
 /**
@@ -393,6 +514,147 @@ export type GetTaskResponse = Message<"composia.controller.v1.GetTaskResponse"> 
  */
 export const GetTaskResponseSchema: GenMessage<GetTaskResponse> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 6);
+
+/**
+ * @generated from message composia.controller.v1.MigrationState
+ */
+export type MigrationState = Message<"composia.controller.v1.MigrationState"> & {
+  /**
+   * @generated from field: string source_node_id = 1;
+   */
+  sourceNodeId: string;
+
+  /**
+   * @generated from field: string target_node_id = 2;
+   */
+  targetNodeId: string;
+
+  /**
+   * @generated from field: bool source_was_running = 3;
+   */
+  sourceWasRunning: boolean;
+
+  /**
+   * @generated from field: bool target_may_have_writes = 4;
+   */
+  targetMayHaveWrites: boolean;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability resume_source = 5;
+   */
+  resumeSource?: Capability | undefined;
+
+  /**
+   * @generated from field: bool config_only = 6;
+   */
+  configOnly: boolean;
+
+  /**
+   * @generated from field: string source_runtime = 7;
+   */
+  sourceRuntime: string;
+
+  /**
+   * @generated from field: string target_runtime = 8;
+   */
+  targetRuntime: string;
+
+  /**
+   * @generated from field: bool source_guarded = 9;
+   */
+  sourceGuarded: boolean;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability acknowledge_migration = 10;
+   */
+  acknowledgeMigration?: Capability | undefined;
+
+  /**
+   * @generated from field: string reconciled_by = 11;
+   */
+  reconciledBy: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.MigrationState.
+ * Use `create(MigrationStateSchema)` to create a new message.
+ */
+export const MigrationStateSchema: GenMessage<MigrationState> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 7);
+
+/**
+ * @generated from message composia.controller.v1.RestoreState
+ */
+export type RestoreState = Message<"composia.controller.v1.RestoreState"> & {
+  /**
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: string action = 2;
+   */
+  action: string;
+
+  /**
+   * @generated from field: string phase = 3;
+   */
+  phase: string;
+
+  /**
+   * @generated from field: map<string, string> targets = 4;
+   */
+  targets: { [key: string]: string };
+
+  /**
+   * @generated from field: repeated string backup_ids = 5;
+   */
+  backupIds: string[];
+
+  /**
+   * @generated from field: string source_revision = 6;
+   */
+  sourceRevision: string;
+
+  /**
+   * @generated from field: string previous_revision = 7;
+   */
+  previousRevision: string;
+
+  /**
+   * @generated from field: bool was_running = 8;
+   */
+  wasRunning: boolean;
+};
+
+/**
+ * Describes the message composia.controller.v1.RestoreState.
+ * Use `create(RestoreStateSchema)` to create a new message.
+ */
+export const RestoreStateSchema: GenMessage<RestoreState> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 8);
+
+/**
+ * @generated from message composia.controller.v1.TaskNode
+ */
+export type TaskNode = Message<"composia.controller.v1.TaskNode"> & {
+  /**
+   * @generated from field: string node_id = 1;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: repeated composia.controller.v1.GetTaskResponse attempts = 2;
+   */
+  attempts: GetTaskResponse[];
+};
+
+/**
+ * Describes the message composia.controller.v1.TaskNode.
+ * Use `create(TaskNodeSchema)` to create a new message.
+ */
+export const TaskNodeSchema: GenMessage<TaskNode> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 9);
 
 /**
  * @generated from message composia.controller.v1.FailLostTaskExecutionRequest
@@ -414,7 +676,7 @@ export type FailLostTaskExecutionRequest = Message<"composia.controller.v1.FailL
  * Use `create(FailLostTaskExecutionRequestSchema)` to create a new message.
  */
 export const FailLostTaskExecutionRequestSchema: GenMessage<FailLostTaskExecutionRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 7);
+  messageDesc(file_proto_composia_controller_v1_task, 10);
 
 /**
  * TailTaskLogsRequest identifies the task log stream to follow.
@@ -433,7 +695,7 @@ export type TailTaskLogsRequest = Message<"composia.controller.v1.TailTaskLogsRe
  * Use `create(TailTaskLogsRequestSchema)` to create a new message.
  */
 export const TailTaskLogsRequestSchema: GenMessage<TailTaskLogsRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 8);
+  messageDesc(file_proto_composia_controller_v1_task, 11);
 
 /**
  * TailTaskLogsResponse carries one incremental log chunk.
@@ -452,10 +714,10 @@ export type TailTaskLogsResponse = Message<"composia.controller.v1.TailTaskLogsR
  * Use `create(TailTaskLogsResponseSchema)` to create a new message.
  */
 export const TailTaskLogsResponseSchema: GenMessage<TailTaskLogsResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 9);
+  messageDesc(file_proto_composia_controller_v1_task, 12);
 
 /**
- * RunTaskAgainRequest identifies the task to retry as a new task.
+ * RunTaskAgainRequest identifies the operation to retry.
  *
  * @generated from message composia.controller.v1.RunTaskAgainRequest
  */
@@ -471,7 +733,7 @@ export type RunTaskAgainRequest = Message<"composia.controller.v1.RunTaskAgainRe
  * Use `create(RunTaskAgainRequestSchema)` to create a new message.
  */
 export const RunTaskAgainRequestSchema: GenMessage<RunTaskAgainRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 10);
+  messageDesc(file_proto_composia_controller_v1_task, 13);
 
 /**
  * ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
@@ -502,7 +764,7 @@ export type ResolveTaskConfirmationRequest = Message<"composia.controller.v1.Res
  * Use `create(ResolveTaskConfirmationRequestSchema)` to create a new message.
  */
 export const ResolveTaskConfirmationRequestSchema: GenMessage<ResolveTaskConfirmationRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 11);
+  messageDesc(file_proto_composia_controller_v1_task, 14);
 
 /**
  * CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
@@ -518,28 +780,28 @@ export type CreateMigrationRollbackRequest = Message<"composia.controller.v1.Cre
   taskId: string;
 
   /**
-   * rollback_dns syncs DNS back to the source node.
+   * Legacy action; must be false.
    *
    * @generated from field: bool rollback_dns = 2;
    */
   rollbackDns: boolean;
 
   /**
-   * deploy_source starts the service on the source node again.
+   * Explicit confirmation to resume the unchanged source, then restore ingress.
    *
    * @generated from field: bool deploy_source = 3;
    */
   deploySource: boolean;
 
   /**
-   * stop_target stops the service on the migration target node.
+   * Legacy action; must be false.
    *
    * @generated from field: bool stop_target = 4;
    */
   stopTarget: boolean;
 
   /**
-   * cleanup_target is reserved for a future destructive cleanup workflow.
+   * Legacy action; must be false.
    *
    * @generated from field: bool cleanup_target = 5;
    */
@@ -551,7 +813,7 @@ export type CreateMigrationRollbackRequest = Message<"composia.controller.v1.Cre
  * Use `create(CreateMigrationRollbackRequestSchema)` to create a new message.
  */
 export const CreateMigrationRollbackRequestSchema: GenMessage<CreateMigrationRollbackRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 12);
+  messageDesc(file_proto_composia_controller_v1_task, 15);
 
 /**
  * TaskType identifies a controller task kind.
@@ -930,6 +1192,20 @@ export enum TaskConfirmationDecision {
    * @generated from enum value: TASK_CONFIRMATION_DECISION_REJECT = 2;
    */
   REJECT = 2,
+
+  /**
+   * Restore the pre-restore state, discarding subsequent writes.
+   *
+   * @generated from enum value: TASK_CONFIRMATION_DECISION_ROLLBACK = 3;
+   */
+  ROLLBACK = 3,
+
+  /**
+   * The operator has stopped the target and reconciled the data manually. Release only; never start the source.
+   *
+   * @generated from enum value: TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED = 4;
+   */
+  ACKNOWLEDGE_MIGRATION_RECONCILED = 4,
 }
 
 /**
@@ -975,7 +1251,7 @@ export const TaskService: GenService<{
     output: typeof TailTaskLogsResponseSchema;
   },
   /**
-   * RunTaskAgain starts a new task based on an existing task.
+   * RunTaskAgain retries the failed targets of an operation.
    *
    * @generated from rpc composia.controller.v1.TaskService.RunTaskAgain
    */
@@ -1005,7 +1281,7 @@ export const TaskService: GenService<{
     output: typeof TaskActionResponseSchema;
   },
   /**
-   * CreateMigrationRollback starts a rollback task from a failed or rejected migration.
+   * CreateMigrationRollback explicitly requests a safe source resume after migration failure.
    *
    * @generated from rpc composia.controller.v1.TaskService.CreateMigrationRollback
    */

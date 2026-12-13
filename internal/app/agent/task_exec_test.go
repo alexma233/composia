@@ -609,39 +609,6 @@ func TestBuildBackupVolumeFlagsRejectsMissingServicePath(t *testing.T) {
 	}
 }
 
-func TestPrepareRestoreVolumeFlagsServicePath(t *testing.T) {
-	t.Parallel()
-
-	serviceRoot := t.TempDir()
-	stagingDir := t.TempDir()
-	targetDir := filepath.Join(serviceRoot, "volumes", "data")
-	if err := os.MkdirAll(filepath.Join(targetDir, "nested"), 0o750); err != nil {
-		t.Fatalf("create target dir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(targetDir, "nested", "old.txt"), []byte("old\n"), 0o600); err != nil {
-		t.Fatalf("write old file: %v", err)
-	}
-
-	item := backupcfg.RestoreItem{Name: "db", Strategy: "files.copy", Include: []string{"./volumes/data"}, ArtifactRef: "aaa999"}
-	flags, err := prepareRestoreVolumeFlags(context.Background(), serviceRoot, stagingDir, "/data-protect/restore-xxx", item)
-	if err != nil {
-		t.Fatalf("prepare restore volume flags: %v", err)
-	}
-	if len(flags) != 2 || flags[0] != "-v" {
-		t.Fatalf("unexpected flags: %v", flags)
-	}
-	expected := targetDir + ":/data-protect/restore-xxx/db/paths/volumes_data"
-	if flags[1] != expected {
-		t.Fatalf("expected %q, got %q", expected, flags[1])
-	}
-	if _, err := os.Stat(filepath.Join(targetDir, "nested", "old.txt")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected old file removed, got %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(stagingDir, "db", "paths")); err != nil {
-		t.Fatalf("expected restore staging path dirs: %v", err)
-	}
-}
-
 func TestApplyRestoreItemRejectsFilesCopy(t *testing.T) {
 	t.Parallel()
 
@@ -649,91 +616,6 @@ func TestApplyRestoreItemRejectsFilesCopy(t *testing.T) {
 	err := applyRestoreItem(context.Background(), t.TempDir(), t.TempDir(), item, nil)
 	if err == nil {
 		t.Fatal("expected error for files.copy strategy")
-	}
-}
-
-func TestPrepareRestoreVolumeFlagsServiceFile(t *testing.T) {
-	t.Parallel()
-
-	serviceRoot := t.TempDir()
-	stagingDir := t.TempDir()
-	targetPath := filepath.Join(serviceRoot, "config", "app.env")
-	if err := os.MkdirAll(filepath.Dir(targetPath), 0o750); err != nil {
-		t.Fatalf("create target parent: %v", err)
-	}
-	if err := os.WriteFile(targetPath, []byte("old\n"), 0o600); err != nil {
-		t.Fatalf("write old file: %v", err)
-	}
-
-	item := backupcfg.RestoreItem{Name: "config", Strategy: "files.copy", Include: []string{"./config/app.env"}, ArtifactRef: "aaa999"}
-	flags, err := prepareRestoreVolumeFlags(context.Background(), serviceRoot, stagingDir, "/data-protect/restore-xxx", item)
-	if err != nil {
-		t.Fatalf("prepare restore volume flags: %v", err)
-	}
-	expected := targetPath + ":/data-protect/restore-xxx/config/paths/config_app.env"
-	if len(flags) != 2 || flags[1] != expected {
-		t.Fatalf("expected %q, got %v", expected, flags)
-	}
-	info, err := os.Stat(targetPath)
-	if err != nil {
-		t.Fatalf("expected target file placeholder: %v", err)
-	}
-	if info.IsDir() {
-		t.Fatal("expected target file placeholder, got directory")
-	}
-}
-
-func TestRestoreRuntimeItemDirectMountsItemPath(t *testing.T) {
-	rootDir := t.TempDir()
-	binDir := filepath.Join(rootDir, "bin")
-	dockerLogFile := filepath.Join(rootDir, "docker.log")
-	if err := os.MkdirAll(binDir, 0o750); err != nil {
-		t.Fatalf("create bin dir: %v", err)
-	}
-	dockerPath := filepath.Join(binDir, "docker")
-	script := "#!/bin/sh\nprintf '%s\n' \"$*\" >> \"$TEST_DOCKER_LOG_FILE\"\nexit 0\n"
-	if err := os.WriteFile(dockerPath, []byte(script), 0o750); err != nil { //nolint:gosec
-		t.Fatalf("write fake docker script: %v", err)
-	}
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("TEST_DOCKER_LOG_FILE", dockerLogFile)
-
-	cfg := &config.AgentConfig{StateDir: filepath.Join(rootDir, "state")}
-	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
-		t.Fatalf("create state dir: %v", err)
-	}
-	serviceRoot := filepath.Join(rootDir, "repo", "demo")
-	targetDir := filepath.Join(serviceRoot, "config")
-	if err := os.MkdirAll(targetDir, 0o750); err != nil {
-		t.Fatalf("create restore target: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(targetDir, "stale.txt"), []byte("stale\n"), 0o600); err != nil {
-		t.Fatalf("write stale file: %v", err)
-	}
-	rusticRoot := filepath.Join(rootDir, "repo", "backup")
-	if err := os.MkdirAll(rusticRoot, 0o750); err != nil {
-		t.Fatalf("create rustic root: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(rusticRoot, "composia-meta.yaml"), []byte("name: backup\nproject_name: infra-rustic\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n"), 0o600); err != nil {
-		t.Fatalf("write rustic meta: %v", err)
-	}
-
-	item := backupcfg.RestoreItem{Name: "config", Strategy: "files.copy", Include: []string{"./config"}, ArtifactRef: "abc123"}
-	rustic := &backupcfg.RusticConfig{ServiceName: "backup", ComposeService: "rustic", DataProtectDir: "/data-protect"}
-	if err := restoreRuntimeItem(context.Background(), cfg, serviceRoot, rusticRoot, "task-restore", item, rustic, nil); err != nil {
-		t.Fatalf("restore runtime item: %v", err)
-	}
-
-	if _, err := os.Stat(filepath.Join(targetDir, "stale.txt")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected stale target cleared, got %v", err)
-	}
-	dockerLog, err := os.ReadFile(dockerLogFile) //nolint:gosec
-	if err != nil {
-		t.Fatalf("read docker log: %v", err)
-	}
-	logText := string(dockerLog)
-	if !strings.Contains(logText, "run --rm -v ") || !strings.Contains(logText, targetDir+":/data-protect/restore-") || !strings.Contains(logText, "/config/paths/config") || !strings.Contains(logText, " rustic restore abc123 /data-protect/restore-") {
-		t.Fatalf("expected direct restore bind mount under item path, got %q", logText)
 	}
 }
 

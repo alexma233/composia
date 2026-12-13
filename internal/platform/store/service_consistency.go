@@ -52,7 +52,7 @@ func decodeServiceConsistency(raw sql.NullString, snapshot *ServiceInstanceSnaps
 // RecordServiceConsistencyCheck derives provenance and fences the write against execution changes.
 // Related-service authority is resolved by the controller before entering the store.
 // Runtime status and its timestamp deliberately remain untouched.
-func (db *DB) RecordServiceConsistencyCheck(ctx context.Context, taskID, executionID, nodeID, serviceName string, files, compose ServiceConsistencyOutcome) error {
+func (db *DB) RecordServiceConsistencyCheck(ctx context.Context, taskID, executionID, nodeID, serviceName, revision string, files, compose ServiceConsistencyOutcome) error {
 	if !IsValidConsistencyStatus(files.Status) || !IsValidConsistencyStatus(compose.Status) {
 		return errors.New("invalid consistency status")
 	}
@@ -69,15 +69,18 @@ func (db *DB) RecordServiceConsistencyCheck(ctx context.Context, taskID, executi
 	if serviceName == "" || record.RepoRevision == "" {
 		return errors.New("consistency requires a service-scoped task with a repo revision")
 	}
-	snapshot := ServiceConsistencyCheck{Files: files, Compose: compose, CheckedAt: time.Now().UTC().Format(time.RFC3339Nano), RepoRevision: record.RepoRevision, TaskID: record.TaskID}
+	if revision == "" {
+		revision = record.RepoRevision
+	}
+	snapshot := ServiceConsistencyCheck{Files: files, Compose: compose, CheckedAt: time.Now().UTC().Format(time.RFC3339Nano), RepoRevision: revision, TaskID: record.TaskID}
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}
 	result, err := db.sql.ExecContext(ctx, `UPDATE service_instances SET consistency_json = ?
- WHERE service_name = ? AND node_id = ? AND EXISTS (
+ WHERE service_name = ? AND node_id = ? AND (? = ? OR applied_revision = ?) AND EXISTS (
  SELECT 1 FROM tasks WHERE task_id = ? AND execution_id = ? AND node_id = ? AND COALESCE(service_name, '') = ? AND repo_revision = ?
- AND status = 'running' AND execution_state IN ('accepted', 'lease_lost'))`, string(encoded), serviceName, nodeID, taskID, executionID, nodeID, record.ServiceName, record.RepoRevision)
+ AND status = 'running' AND execution_state IN ('accepted', 'lease_lost'))`, string(encoded), serviceName, nodeID, revision, record.RepoRevision, revision, taskID, executionID, nodeID, record.ServiceName, record.RepoRevision)
 	if err != nil {
 		return fmt.Errorf("record service consistency: %w", err)
 	}

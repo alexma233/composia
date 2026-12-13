@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -26,11 +27,11 @@ func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, se
 	if override == nil && len(repo.EnabledBackupDataNames(service)) == 0 {
 		options.PrepareBackup = false
 	}
-	var backupParams string
+	var backupData []string
 	if options.PrepareBackup {
-		backupParams, err = server.updateBackupParams(service, targets)
+		backupData, err = resolveUpdateBackupDataNames(service)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
 	options.PrepareRepoEdit = apply != nil
@@ -38,46 +39,35 @@ func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, se
 	if err != nil || (!options.PrepareBackup && apply == nil) {
 		return updates, nil, err
 	}
-	if options.PrepareBackup && server.startUpdatePreparation != nil {
+	return server.startPreparedUpdates(ctx, updates, backupData, apply)
+}
+
+func (server *serviceCommandServer) startPreparedUpdates(ctx context.Context, updates []task.Record, backupData []string, apply updateRepoEdit) ([]task.Record, *repoWriteResult, error) {
+	if len(backupData) > 0 && server.startUpdatePreparation != nil {
 		pending := append([]task.Record(nil), updates...)
 		server.startUpdatePreparation(func(ctx context.Context) {
-			if _, err := server.runUpdatePreparation(ctx, pending, backupParams, apply); err != nil {
+			if _, err := server.runUpdatePreparation(ctx, pending, backupData, apply); err != nil {
 				log.Printf("persist update preparation result: %v", err)
 			}
 		})
 		return updates, nil, nil
 	}
-	result, err := server.runUpdatePreparation(ctx, updates, backupParams, apply)
+	result, err := server.runUpdatePreparation(ctx, updates, backupData, apply)
 	return updates, result, err
 }
 
-func (server *serviceCommandServer) updateBackupParams(service repo.Service, nodeIDs []string) (string, error) {
-	dataNames, err := resolveUpdateBackupDataNames(service)
-	if err != nil {
-		return "", rpcError(connect.CodeFailedPrecondition, err)
-	}
-	rustic, err := repo.FindRusticInfraService(server.cfg.RepoDir, server.availableNodeIDs)
-	if err != nil {
-		return "", rpcError(connect.CodeFailedPrecondition, err)
-	}
-	for _, nodeID := range nodeIDs {
-		if err := validateRusticServiceTargetNode(rustic, nodeID); err != nil {
-			return "", rpcError(connect.CodeFailedPrecondition, err)
+func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, updates []task.Record, backupData []string, apply updateRepoEdit) (*repoWriteResult, error) {
+	// Only a shared Git edit requires every target's backup to finish first.
+	if len(updates) > 1 && apply == nil {
+		var group sync.WaitGroup
+		errs := make([]error, len(updates))
+		for i := range updates {
+			group.Go(func() { _, errs[i] = server.runUpdatePreparation(ctx, updates[i:i+1], backupData, nil) })
 		}
+		group.Wait()
+		return nil, errors.Join(errs...)
 	}
-	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
-	if err != nil {
-		return "", rpcError(connect.CodeInternal, err)
-	}
-	backupParams, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, DataNames: dataNames})
-	if err != nil {
-		return "", rpcError(connect.CodeInternal, err)
-	}
-	return string(backupParams), nil
-}
-
-func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, apply updateRepoEdit) (*repoWriteResult, error) {
-	result, err := server.finishUpdatePreparation(ctx, updates, backupParams, apply)
+	result, err := server.finishUpdatePreparation(ctx, updates, backupData, apply)
 	if err != nil {
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
@@ -90,13 +80,10 @@ func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, up
 				persistErr = errors.Join(persistErr, failErr)
 				continue
 			}
-			if enqueueErr := server.db.EnqueueTaskOutboxEvent(finishCtx, update.TaskID, "task_completed", finishedAt); enqueueErr != nil {
-				log.Printf("enqueue failed update %q notification: %v", update.TaskID, enqueueErr)
-			}
 			update.Status, update.FinishedAt, update.ErrorSummary = task.StatusFailed, &finishedAt, err.Error()
 			notifyTaskResult(server.taskResults, update.TaskID)
 		}
-		if backupParams == "" && result == nil {
+		if len(backupData) == 0 && result == nil {
 			return nil, errors.Join(err, persistErr)
 		}
 		return result, persistErr
@@ -104,17 +91,33 @@ func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, up
 	return result, nil
 }
 
-func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, updates []task.Record, backupParams string) error {
+func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, updates []task.Record, backupData []string) error {
 	backups := make([]task.Record, 0, len(updates))
 	for _, update := range updates {
 		if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepBackup, false); err != nil {
+			return err
+		}
+		params, err := taskParams(update.ParamsJSON)
+		if err != nil {
+			return err
+		}
+		pinned := serviceTaskParams{DataNames: backupData}
+		instance, err := requireCurrentVersion(ctx, server.db, update.ServiceName, update.NodeID, desiredVersion{params.ServiceDir, params.Fingerprint})
+		if err != nil {
+			return err
+		}
+		pinned.ServiceDir, pinned.Fingerprint = instance.AppliedServiceDir, instance.AppliedFingerprint
+		pinned.AppliedRevision, pinned.AppliedFingerprint = instance.AppliedRevision, instance.AppliedFingerprint
+		pinned.RusticRevision, pinned.RusticFingerprint, pinned.RusticDir = params.RusticRevision, params.RusticFingerprint, params.RusticDir
+		encoded, err := json.Marshal(pinned)
+		if err != nil {
 			return err
 		}
 		id := uuid.NewString()
 		backup, err := server.db.CreateTask(ctx, task.Record{
 			TaskID: id, Type: task.TypeBackup, Source: update.Source, TriggeredBy: update.TriggeredBy,
 			ParentTaskID: update.TaskID, ServiceName: update.ServiceName, NodeID: update.NodeID,
-			ParamsJSON: backupParams, RepoRevision: update.RepoRevision, LogPath: filepath.Join(server.cfg.LogDir, "tasks", id+".log"),
+			ParamsJSON: string(encoded), RepoRevision: instance.AppliedRevision, LogPath: filepath.Join(server.cfg.LogDir, "tasks", id+".log"),
 		})
 		if err != nil {
 			return err
@@ -127,7 +130,7 @@ func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, update
 	var backupErr error
 	for _, backup := range backups {
 		if err := server.waitTask(backupCtx, backup.TaskID, 10*time.Minute); err != nil {
-			backupErr = errors.Join(backupErr, err)
+			backupErr = errors.Join(backupErr, fmt.Errorf("backup on %s: %w", backup.NodeID, err))
 			continue
 		}
 		if err := server.setUpdatePreparationStep(ctx, backup.ParentTaskID, task.StepBackup, true); err != nil {
@@ -137,9 +140,9 @@ func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, update
 	return backupErr
 }
 
-func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context, updates []task.Record, backupParams string, applySelections updateRepoEdit) (*repoWriteResult, error) {
-	if backupParams != "" {
-		if err := server.runUpdateBackups(ctx, updates, backupParams); err != nil {
+func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context, updates []task.Record, backupData []string, applySelections updateRepoEdit) (*repoWriteResult, error) {
+	if len(backupData) > 0 {
+		if err := server.runUpdateBackups(ctx, updates, backupData); err != nil {
 			return nil, err
 		}
 	}
@@ -176,6 +179,23 @@ func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context,
 			if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepPersistRepo, true); err != nil {
 				return result, err
 			}
+		}
+	}
+	if revision != updates[0].RepoRevision {
+		for i := range updates {
+			params, err := taskParams(updates[i].ParamsJSON)
+			if err != nil {
+				return result, err
+			}
+			params.Fingerprint, err = serviceFingerprint(ctx, server.cfg, revision, params.ServiceDir)
+			if err != nil {
+				return result, err
+			}
+			encoded, err := json.Marshal(params)
+			if err != nil {
+				return result, err
+			}
+			updates[i].ParamsJSON = string(encoded)
 		}
 	}
 	if err := server.db.QueuePreparedUpdates(ctx, updates, revision, resultRevision); err != nil {

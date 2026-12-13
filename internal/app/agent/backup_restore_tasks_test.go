@@ -45,26 +45,26 @@ func TestLoadRestoreRuntimeConfig(t *testing.T) {
 }
 
 func TestColdRuntimeItemsPreserveProjectState(t *testing.T) {
-	for _, operation := range []string{"backup", "restore"} {
-		for _, tc := range []struct {
-			name    string
-			running bool
-			failure string
-			items   int
-			state   string
-		}{
-			{name: "stopped", items: 1},
-			{name: "stopped_multiple", items: 2},
-			{name: "stopped_failure", failure: "rustic", items: 1},
-			{name: "running", running: true, items: 1},
-			{name: "running_multiple", running: true, items: 2},
-			{name: "running_failure", running: true, failure: "rustic", items: 1},
-			{name: "paused", running: true, state: "paused", items: 1},
-			{name: "restarting", running: true, state: "restarting", items: 1},
-			{name: "inspection_failure", running: true, failure: "inspect", items: 1},
-		} {
-			t.Run(operation+"/"+tc.name, func(t *testing.T) {
-				logFile := installFakeDockerScript(t, `#!/bin/sh
+	const operation = "backup"
+	for _, tc := range []struct {
+		name    string
+		running bool
+		failure string
+		items   int
+		state   string
+	}{
+		{name: "stopped", items: 1},
+		{name: "stopped_multiple", items: 2},
+		{name: "stopped_failure", failure: "rustic", items: 1},
+		{name: "running", running: true, items: 1},
+		{name: "running_multiple", running: true, items: 2},
+		{name: "running_failure", running: true, failure: "rustic", items: 1},
+		{name: "paused", running: true, state: "paused", items: 1},
+		{name: "restarting", running: true, state: "restarting", items: 1},
+		{name: "inspection_failure", running: true, failure: "inspect", items: 1},
+	} {
+		t.Run(operation+"/"+tc.name, func(t *testing.T) {
+			logFile := installFakeDockerScript(t, `#!/bin/sh
 printf '%s\n' "$*" >> "$TEST_DOCKER_LOG_FILE"
 case "$*" in
   *' ps --all --status running --status paused --status restarting -q')
@@ -82,77 +82,71 @@ case "$*" in
 esac
 exit 0
 `)
-				root := t.TempDir()
-				stateFile := filepath.Join(root, "runtime-state")
-				initialState := "stopped"
-				if tc.running {
-					initialState = "running"
+			root := t.TempDir()
+			stateFile := filepath.Join(root, "runtime-state")
+			initialState := "stopped"
+			if tc.running {
+				initialState = "running"
+			}
+			finalState := initialState
+			if tc.state != "" {
+				initialState = tc.state
+			}
+			writeAgentTestFile(t, stateFile, initialState)
+			t.Setenv("TEST_STATE_FILE", stateFile)
+			t.Setenv("TEST_FAILURE", tc.failure)
+			serviceRoot, rusticRoot := filepath.Join(root, "different-folder"), filepath.Join(root, "rustic")
+			writeAgentTestFile(t, filepath.Join(serviceRoot, "composia-meta.yaml"), "name: app\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
+			writeAgentTestFile(t, filepath.Join(rusticRoot, "composia-meta.yaml"), "name: rustic\nproject_name: rustic\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
+			target := filepath.Join(serviceRoot, "data.txt")
+			writeAgentTestFile(t, target, "original data")
+			cfg := &config.AgentConfig{StateDir: filepath.Join(root, "state")}
+			rustic := &backupcfg.RusticConfig{ServiceName: "rustic", ComposeService: "rustic", NodeID: "main"}
+			var wantCommands []string
+			for i, name := range []string{"first", "second"}[:tc.items] {
+				_, _, _, err := backupRuntimeItem(context.Background(), cfg, serviceRoot, rusticRoot, "task", backupcfg.RuntimeItem{Name: name, Strategy: backupStrategyFilesCopyAfterStop, Include: []string{"./data.txt"}}, rustic, nil)
+				if tc.failure == "" && err != nil || tc.failure != "" && err == nil {
+					t.Fatalf("item %d: unexpected error: %v", i, err)
 				}
-				finalState := initialState
-				if tc.state != "" {
-					initialState = tc.state
+				if tc.failure == "inspect" && !strings.Contains(err.Error(), "inspect compose project running state") {
+					t.Fatalf("unexpected inspection error: %v", err)
 				}
-				writeAgentTestFile(t, stateFile, initialState)
-				t.Setenv("TEST_STATE_FILE", stateFile)
-				t.Setenv("TEST_FAILURE", tc.failure)
-				serviceRoot, rusticRoot := filepath.Join(root, "different-folder"), filepath.Join(root, "rustic")
-				writeAgentTestFile(t, filepath.Join(serviceRoot, "composia-meta.yaml"), "name: app\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
-				writeAgentTestFile(t, filepath.Join(rusticRoot, "composia-meta.yaml"), "name: rustic\nproject_name: rustic\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n")
-				target := filepath.Join(serviceRoot, "data.txt")
-				writeAgentTestFile(t, target, "original data")
-				cfg := &config.AgentConfig{StateDir: filepath.Join(root, "state")}
-				rustic := &backupcfg.RusticConfig{ServiceName: "rustic", ComposeService: "rustic", NodeID: "main"}
-				var wantCommands []string
-				for i, name := range []string{"first", "second"}[:tc.items] {
-					var err error
-					if operation == "backup" {
-						_, _, _, err = backupRuntimeItem(context.Background(), cfg, serviceRoot, rusticRoot, "task", backupcfg.RuntimeItem{Name: name, Strategy: backupStrategyFilesCopyAfterStop, Include: []string{"./data.txt"}}, rustic, nil)
-					} else {
-						err = restoreRuntimeItem(context.Background(), cfg, serviceRoot, rusticRoot, "task", backupcfg.RestoreItem{Name: name, Strategy: backupStrategyFilesCopyAfterStop, Include: []string{"./data.txt"}, ArtifactRef: "aaa999"}, rustic, nil)
+				wantCommands = append(wantCommands, "inspect")
+				if tc.failure != "inspect" {
+					if tc.running {
+						wantCommands = append(wantCommands, "down")
 					}
-					if tc.failure == "" && err != nil || tc.failure != "" && err == nil {
-						t.Fatalf("item %d: unexpected error: %v", i, err)
-					}
-					if tc.failure == "inspect" && !strings.Contains(err.Error(), "inspect compose project running state") {
-						t.Fatalf("unexpected inspection error: %v", err)
-					}
-					wantCommands = append(wantCommands, "inspect")
-					if tc.failure != "inspect" {
-						if tc.running {
-							wantCommands = append(wantCommands, "down")
-						}
-						wantCommands = append(wantCommands, operation)
-						if tc.running {
-							wantCommands = append(wantCommands, "up")
-						}
+					wantCommands = append(wantCommands, operation)
+					if tc.running {
+						wantCommands = append(wantCommands, "up")
 					}
 				}
-				var commands []string
-				for _, line := range strings.Split(strings.TrimSpace(readAgentTestFile(t, logFile)), "\n") {
-					switch {
-					case line == "compose --project-name app -f compose.yaml ps --all --status running --status paused --status restarting -q":
-						commands = append(commands, "inspect")
-					case line == "compose --project-name app -f compose.yaml down":
-						commands = append(commands, "down")
-					case line == "compose --project-name app -f compose.yaml up -d":
-						commands = append(commands, "up")
-					case strings.HasPrefix(line, "compose --project-name rustic -f compose.yaml run --rm -v ") && strings.Contains(line, " rustic "+operation+" "):
-						commands = append(commands, operation)
-					default:
-						t.Fatalf("unexpected Docker command: %s", line)
-					}
+			}
+			var commands []string
+			for _, line := range strings.Split(strings.TrimSpace(readAgentTestFile(t, logFile)), "\n") {
+				switch {
+				case line == "compose --project-name app -f compose.yaml ps --all --status running --status paused --status restarting -q":
+					commands = append(commands, "inspect")
+				case line == "compose --project-name app -f compose.yaml down":
+					commands = append(commands, "down")
+				case line == "compose --project-name app -f compose.yaml up -d":
+					commands = append(commands, "up")
+				case strings.HasPrefix(line, "compose --project-name rustic -f compose.yaml run --rm -v ") && strings.Contains(line, " rustic "+operation+" "):
+					commands = append(commands, operation)
+				default:
+					t.Fatalf("unexpected Docker command: %s", line)
 				}
-				if strings.Join(commands, ",") != strings.Join(wantCommands, ",") {
-					t.Fatalf("commands = %v, want %v", commands, wantCommands)
-				}
-				if got := readAgentTestFile(t, stateFile); got != finalState {
-					t.Fatalf("final state = %q, want %q", got, finalState)
-				}
-				if tc.failure == "inspect" && readAgentTestFile(t, target) != "original data" {
-					t.Fatal("inspection failure mutated service data")
-				}
-			})
-		}
+			}
+			if strings.Join(commands, ",") != strings.Join(wantCommands, ",") {
+				t.Fatalf("commands = %v, want %v", commands, wantCommands)
+			}
+			if got := readAgentTestFile(t, stateFile); got != finalState {
+				t.Fatalf("final state = %q, want %q", got, finalState)
+			}
+			if tc.failure == "inspect" && readAgentTestFile(t, target) != "original data" {
+				t.Fatal("inspection failure mutated service data")
+			}
+		})
 	}
 }
 
@@ -165,140 +159,6 @@ func TestLoadRestoreRuntimeConfigRejectsMissingItems(t *testing.T) {
 	_, err := parseRestoreRuntimeConfig(readAgentTestFile(t, filepath.Join(serviceRoot, ".composia-restore.json")))
 	if err == nil || !strings.Contains(err.Error(), "did not include any items") {
 		t.Fatalf("expected missing items error, got %v", err)
-	}
-}
-
-func TestPrepareRestoreVolumeFlagsRecreatesServicePathTargets(t *testing.T) {
-	t.Parallel()
-
-	serviceRoot := t.TempDir()
-	stagingDir := t.TempDir()
-	containerStagingDir := "/var/lib/composia/data-protect"
-	configDir := filepath.Join(serviceRoot, "config")
-	dataFile := filepath.Join(serviceRoot, "data.txt")
-	writeAgentTestFile(t, filepath.Join(configDir, "old.txt"), "old")
-	writeAgentTestFile(t, dataFile, "old data")
-
-	flags, err := prepareRestoreVolumeFlags(context.Background(), serviceRoot, stagingDir, containerStagingDir, backupcfg.RestoreItem{
-		Name:     "data",
-		Strategy: "files.copy",
-		Include:  []string{"./config", "./data.txt"},
-	})
-	if err != nil {
-		t.Fatalf("prepareRestoreVolumeFlags returned error: %v", err)
-	}
-
-	if _, err := os.Stat(configDir); err != nil {
-		t.Fatalf("expected config dir to be recreated: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(configDir, "old.txt")); !os.IsNotExist(err) {
-		t.Fatalf("expected old config file to be removed, stat err=%v", err)
-	}
-	if got := readAgentTestFile(t, dataFile); got != "" {
-		t.Fatalf("expected data file to be truncated, got %q", got)
-	}
-
-	wantFlags := []string{
-		"-v", configDir + ":" + filepath.Join(containerStagingDir, "data", "paths", "config"),
-		"-v", dataFile + ":" + filepath.Join(containerStagingDir, "data", "paths", "data.txt"),
-	}
-	if strings.Join(flags, "\n") != strings.Join(wantFlags, "\n") {
-		t.Fatalf("flags = %+v, want %+v", flags, wantFlags)
-	}
-}
-
-func TestRestoreValidatesAllTargetsBeforeClearing(t *testing.T) {
-	root := t.TempDir()
-	original := filepath.Join(root, "first", "file")
-	writeAgentTestFile(t, original, "keep")
-	item := backupcfg.RestoreItem{Name: "data", Strategy: "files.copy", Include: []string{"./first", "./missing"}, ArtifactRef: "snapshot"}
-	if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", item); err == nil {
-		t.Fatal("accepted a missing second target")
-	}
-	if got := readAgentTestFile(t, original); got != "keep" {
-		t.Fatalf("first target changed: %q", got)
-	}
-	overlap := item
-	overlap.Include = []string{"./first", "./first/file"}
-	if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", overlap); err == nil {
-		t.Fatal("accepted overlapping targets")
-	}
-	rustic := t.TempDir()
-	writeAgentTestFile(t, filepath.Join(rustic, "composia-meta.yaml"), "name: rustic\nnodes: [main]\n")
-	logFile := installFakeDocker(t)
-	first := item
-	first.Include = []string{"./first"}
-	item.Include = []string{"./missing"}
-	cfg := &backupcfg.RestoreConfig{Rustic: &backupcfg.RusticConfig{ComposeService: "rustic"}, Items: []backupcfg.RestoreItem{first, item}}
-	if err := preflightRestore(t.Context(), root, rustic, cfg); err == nil {
-		t.Fatal("accepted missing target in a later item")
-	}
-	if got := readAgentTestFile(t, logFile); !strings.Contains(got, "ls snapshot") || strings.Contains(got, "restore snapshot") {
-		t.Fatalf("unexpected commands: %s", got)
-	}
-	if got := readAgentTestFile(t, original); got != "keep" {
-		t.Fatalf("first target changed: %q", got)
-	}
-}
-
-func TestRestoreRejectsSymlinkComponentsAndRuntimeRoot(t *testing.T) {
-	root, outside, rustic := t.TempDir(), t.TempDir(), t.TempDir()
-	writeAgentTestFile(t, filepath.Join(rustic, "composia-meta.yaml"), "name: rustic\nnodes: [main]\n")
-	writeAgentTestFile(t, filepath.Join(root, "local"), "keep")
-	marker := filepath.Join(outside, "uploads", "marker")
-	writeAgentTestFile(t, marker, "keep")
-	if err := os.Symlink(outside, filepath.Join(root, "data")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
-	}
-	logFile := installFakeDocker(t)
-	for _, include := range []string{"./data/uploads", "./..enc", "./data/.."} {
-		item := backupcfg.RestoreItem{Name: "data", Strategy: backupStrategyFilesCopyAfterStop, Include: []string{include}, ArtifactRef: "snapshot"}
-		cfg := &backupcfg.RestoreConfig{Rustic: &backupcfg.RusticConfig{ComposeService: "rustic"}, Items: []backupcfg.RestoreItem{item}}
-		if err := preflightRestore(t.Context(), root, rustic, cfg); err == nil {
-			t.Errorf("preflight accepted %q", include)
-		}
-		if _, err := prepareRestoreVolumeFlags(t.Context(), root, t.TempDir(), "/stage", item); err == nil {
-			t.Errorf("cleanup accepted %q", include)
-		}
-	}
-	if commands, _ := os.ReadFile(logFile); len(commands) > 0 { //nolint:gosec // The test installs its own Docker command log.
-		t.Fatalf("unexpected Docker commands: %s", commands)
-	}
-	for _, path := range []string{marker, filepath.Join(root, "local")} {
-		if got := readAgentTestFile(t, path); got != "keep" {
-			t.Fatalf("modified %s: %q", path, got)
-		}
-	}
-}
-
-func TestPrepareRestoreVolumeFlagsRejectsMissingServicePathTarget(t *testing.T) {
-	t.Parallel()
-
-	_, err := prepareRestoreVolumeFlags(context.Background(), t.TempDir(), t.TempDir(), "/stage", backupcfg.RestoreItem{
-		Name:    "data",
-		Include: []string{"./missing"},
-	})
-	if err == nil || !strings.Contains(err.Error(), "must exist for direct restore") {
-		t.Fatalf("expected missing target error, got %v", err)
-	}
-}
-
-func TestPrepareRestoreVolumeFlagsClearsDockerVolume(t *testing.T) {
-	logFile := installFakeDocker(t)
-
-	flags, err := prepareRestoreVolumeFlags(context.Background(), t.TempDir(), t.TempDir(), "/stage", backupcfg.RestoreItem{
-		Name:    "data",
-		Include: []string{"app-data"},
-	})
-	if err != nil {
-		t.Fatalf("prepareRestoreVolumeFlags returned error: %v", err)
-	}
-	if strings.TrimSpace(readAgentTestFile(t, logFile)) != "run --rm -v app-data:/target alpine:3.20 sh -c rm -rf /target/..?* /target/.[!.]* /target/*" {
-		t.Fatalf("unexpected docker volume clear command:\n%s", readAgentTestFile(t, logFile))
-	}
-	want := []string{"-v", "app-data:" + filepath.Join("/stage", "data", "volumes", "app-data")}
-	if strings.Join(flags, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("flags = %+v, want %+v", flags, want)
 	}
 }
 
@@ -372,11 +232,11 @@ func TestExecuteRestoreTaskRestoresFilesCopyItem(t *testing.T) {
 	if err := os.MkdirAll(cfg.StateDir, 0o750); err != nil {
 		t.Fatalf("create state dir: %v", err)
 	}
-	logFile := installFakeDocker(t)
+	logFile := installRestoreDocker(t)
 	serviceBundle := buildBundleArchive(t, map[string]string{
-		"app/composia-meta.yaml":     "name: app\nnodes:\n  - main\n",
-		"app/config/old.txt":         "old\n",
-		"app/.composia-restore.json": `{"rustic":{"service_name":"rustic","service_dir":"rustic","compose_service":"rustic","node_id":"` + agentTestMainNodeID + `"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"snap-config"}]}`,
+		"app/composia-meta.yaml": "name: app\nnodes:\n  - main\n",
+
+		"app/.composia-restore.json": `{"plan":{"mode":"data_only","action":"apply","source_node_id":"main","previous_revision":"deadbeef","includes":["./config"]},"rustic":{"service_name":"rustic","service_dir":"rustic","compose_service":"rustic","node_id":"` + agentTestMainNodeID + `"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"fa123456"}]}`,
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"rustic/composia-meta.yaml": "name: rustic\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n",
@@ -416,15 +276,19 @@ func TestExecuteRestoreTaskRestoresFilesCopyItem(t *testing.T) {
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	logUploader := newTaskLogUploader(reportClient, "task-restore")
 	defer func() { _ = logUploader.Close() }()
-	pulledTask := &agentv1.AgentTask{TaskId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "app"}
+	pulledTask := &agentv1.AgentTask{TaskId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "app", ParamsJson: `{"rustic_revision":"deadbeef"}`}
 
+	writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "app", "config", "old.txt"), "old")
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
 	if err := executeRestoreTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
 		t.Fatalf("executeRestoreTask returned error: %v", err)
 	}
-	if got := readAgentTestFile(t, logFile); !strings.Contains(got, "compose --project-name infra-rustic -f compose.yaml run --rm") || !strings.Contains(got, "restore snap-config") {
+	if got := readAgentTestFile(t, logFile); !strings.Contains(got, "compose --project-name infra-rustic -f compose.yaml run --rm") || !strings.Contains(got, "restore fa123456") {
 		t.Fatalf("docker log missing rustic restore command:\n%s", got)
+	}
+	if readAgentTestFile(t, filepath.Join(cfg.RepoDir, "app", "config", "new.txt")) != "new" {
+		t.Fatal("staged data was not installed")
 	}
 	reportServer.mu.Lock()
 	defer reportServer.mu.Unlock()

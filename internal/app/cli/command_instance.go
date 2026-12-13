@@ -25,9 +25,10 @@ func (application *app) runInstanceList(args []string) error {
 			instance.GetRuntimeStatus(),
 			boolText(instance.GetIsDeclared()),
 			instance.GetUpdatedAt(),
+			instance.GetVersion().GetStatus(), instance.GetVersion().GetAppliedRevision(),
 		})
 	}
-	return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "UPDATED"}, rows)
+	return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "UPDATED", "CONFIG", "APPLIED REVISION"}, rows)
 }
 
 func (application *app) runInstanceGet(args []string) error {
@@ -110,7 +111,15 @@ func (application *app) printInstanceDetail(instance *controllerv1.ServiceInstan
 		{"runtime_status", instance.GetRuntimeStatus()},
 		{"updated_at", instance.GetUpdatedAt()},
 		{"is_declared", boolText(instance.GetIsDeclared())},
+		{"config_status", instance.GetVersion().GetStatus()},
+		{"desired_fingerprint", instance.GetVersion().GetDesiredFingerprint()},
+		{"applied_fingerprint", instance.GetVersion().GetAppliedFingerprint()},
+		{"applied_revision", instance.GetVersion().GetAppliedRevision()},
+		{"migrate_config_only", boolText(instance.GetActions().GetMigrateConfigOnly())},
 	}); err != nil {
+		return err
+	}
+	if err := application.printServiceCapabilities(instance.GetActions()); err != nil {
 		return err
 	}
 	containers := instance.GetContainers()

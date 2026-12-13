@@ -8,13 +8,13 @@ Composia detects new image tags and can apply updates automatically. Image check
 
 ## How it works
 
-The controller schedules periodic `image_check` tasks according to the service's update configuration. Each check:
+Manual and scheduled `image_check` tasks use the Applied configuration on each instance, including its schedule and image definitions. Pending edits do not take effect until deployment. Instances without trusted Applied cannot be checked. Each check:
 
-1. The agent downloads the service bundle.
+1. The agent verifies local files against the Applied manifest and checks Compose configuration without installing a bundle.
 2. Reads `docker compose config --format json` to discover running images.
 3. Reports local and remote digests for each image.
 4. For images configured in `update.images`, checks for new candidate tags using the configured discovery sources.
-5. Reports results to the controller. The controller records available updates and can auto-apply them.
+5. Reports results to the controller. The controller records available updates. Manual Update requires all targeted instances to be up to date. Auto-apply skips an ineligible service rather than deploying pending edits.
 
 ## Check scheduling and frequency
 

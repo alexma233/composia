@@ -195,18 +195,21 @@ var commandUsages = map[string]string{ //nolint:gosec
 	"instance stop":         "usage: composia instance stop [--wait] [--follow] [--timeout duration] <service> <node>\n",
 	"instance restart":      "usage: composia instance restart [--wait] [--follow] [--timeout duration] <service> <node>\n",
 	"instance backup":       "usage: composia instance backup [--wait] [--follow] [--timeout duration] [--data name] <service> <node>\n",
-	"task":                  "usage: composia task <list|get|logs|wait|run-again|approve|reject>\n",
-	"task list":             "usage: composia task list [filters]\n",
+	"task":                  "usage: composia task <list|get|logs|wait|run-again|fail-lost|approve|rollback|reject|resume-source|acknowledge-migration-reconciled>\n",
+	"task list":             "usage: composia task list [--actionable] [filters]\n",
 	"task get":              "usage: composia task get <task>\n",
 	"task logs":             "usage: composia task logs <task>\n",
 	"task wait":             "usage: composia task wait [--follow] [--timeout duration] [--interval duration] <task>\n",
 	"task run-again":        "usage: composia task run-again [--wait] [--follow] [--timeout duration] <task>\n",
-	"task approve":          "usage: composia task approve [--comment text] <task>\n",
+	"task approve":          "usage: composia task approve [--yes] [--comment text] [--wait] [--follow] <task>\n",
+	"task fail-lost":        "usage: composia task fail-lost [--error-summary text] <task>\n",
+	"task rollback":         "usage: composia task rollback [--yes] [--wait] [--follow] <task>\n",
+	"task resume-source":    "usage: composia task resume-source [--yes] [--wait] [--follow] <operation>\n",
 	"task reject":           "usage: composia task reject [--comment text] <task>\n",
 	"backup":                "usage: composia backup <list|get|restore>\n",
 	"backup list":           "usage: composia backup list [--service name] [--status status] [--data name]\n",
 	"backup get":            "usage: composia backup get <backup>\n",
-	"backup restore":        "usage: composia backup restore [--yes] [--wait] [--follow] [--timeout duration] <node> <backup>\n",
+	"backup restore":        "usage: composia backup restore [--mode backup_config|data_only] [--additional-backup id] [--yes] [--wait] [--follow] [--timeout duration] <node> <backup>\n",
 	"node":                  "usage: composia node <list|get|tasks|stats|sync-caddy-files|reload-caddy|prune>\n",
 	"node list":             "usage: composia node list\n",
 	"node get":              "usage: composia node get <node>\n",
@@ -264,6 +267,8 @@ var commandUsages = map[string]string{ //nolint:gosec
 	"completion bash":       "usage: composia completion bash\n",
 	"completion zsh":        "usage: composia completion zsh\n",
 	"completion fish":       "usage: composia completion fish\n",
+
+	"task acknowledge-migration-reconciled": "usage: composia task acknowledge-migration-reconciled [--yes] <operation>\n",
 }
 
 var commandHelp = map[string]commandHelpInfo{
@@ -294,7 +299,7 @@ var commandHelp = map[string]commandHelpInfo{
 		examples:    []string{"composia service vaultwarden edit docker-compose.yaml", "composia service vaultwarden edit composia-meta.yaml", "composia service vaultwarden edit caddy/Caddyfile"},
 	},
 	"service up": {
-		description: "Deploy a service. By default this waits for all tasks and follows logs for a single task; use --detach to return immediately with the task ID.",
+		description: "Deploy a service. By default this follows operation logs and waits for all nodes; use --detach to return immediately.",
 		examples:    []string{"composia service vaultwarden up", "composia service vaultwarden up --node miniserver", "composia service vaultwarden up --detach"},
 	},
 	"service down": {
@@ -330,7 +335,7 @@ var commandHelp = map[string]commandHelpInfo{
 		examples:    []string{"composia service vaultwarden tunnel-sync"},
 	},
 	"service migrate": {
-		description: "Migrate a service from one node to another.",
+		description: "Move an up-to-date instance. Without protected data this moves configuration only.",
 		examples:    []string{"composia service vaultwarden migrate --from old-node --to new-node"},
 	},
 	"service updates": {
@@ -657,6 +662,7 @@ func (application *app) printTaskAction(response *controllerv1.TaskActionRespons
 	}
 	return application.writeKV([][2]string{
 		{"task_id", response.GetTaskId()},
+		{"operation_id", response.GetOperationId()},
 		{"status", taskStatusText(response.GetStatus())},
 		{"repo_revision", response.GetRepoRevision()},
 	})
@@ -677,9 +683,9 @@ func (application *app) printServiceAction(response *controllerv1.RunServiceActi
 		}
 		rows := make([][]string, 0, len(tasks))
 		for _, task := range tasks {
-			rows = append(rows, []string{task.GetTaskId(), taskStatusText(task.GetStatus()), task.GetRepoRevision()})
+			rows = append(rows, []string{task.GetTaskId(), taskStatusText(task.GetStatus()), task.GetRepoRevision(), task.GetOperationId()})
 		}
-		if err := application.writeTable([]string{"TASK ID", "STATUS", "REPO REVISION"}, rows); err != nil {
+		if err := application.writeTable([]string{"TASK ID", "STATUS", "REPO REVISION", "OPERATION ID"}, rows); err != nil {
 			return err
 		}
 	}

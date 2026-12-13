@@ -11,8 +11,8 @@ import (
 
 func TestServiceDetailIncludesRecentConsistencyWithoutContainers(t *testing.T) {
 	t.Parallel()
-	service := &controllerv1.GetServiceResponse{Name: "demo", Instances: []*controllerv1.ServiceInstanceDetail{
-		{ServiceName: "demo", NodeId: "main", Consistency: &agentv1.ServiceConsistencyCheck{
+	service := &controllerv1.GetServiceResponse{Name: "demo", Actions: &controllerv1.ServiceActionCapabilities{ImageCheck: &controllerv1.Capability{Enabled: true}}, Instances: []*controllerv1.ServiceInstanceDetail{
+		{ServiceName: "demo", NodeId: "main", Version: &controllerv1.ServiceVersion{Status: "pending_deploy", AppliedRevision: "installed"}, Consistency: &agentv1.ServiceConsistencyCheck{
 			Files:     &agentv1.ServiceConsistencyOutcome{Status: "consistent"},
 			Compose:   &agentv1.ServiceConsistencyOutcome{Status: "drifted", Reasons: []string{"config differs"}},
 			CheckedAt: "2026-09-22T12:00:00Z", RepoRevision: "revision", TaskId: "task-id",
@@ -24,7 +24,7 @@ func TestServiceDetailIncludesRecentConsistencyWithoutContainers(t *testing.T) {
 	if err := application.printServiceDetail(service); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"RECENT FILES", "RECENT COMPOSE", "CHECKED AT", "consistent", "drifted", "config differs", "revision", "task-id", "2026-09-22T12:00:00Z", "unknown"} {
+	for _, want := range []string{"pending_deploy", "installed", "image_check", "RECENT FILES", "RECENT COMPOSE", "CHECKED AT", "consistent", "drifted", "config differs", "revision", "task-id", "2026-09-22T12:00:00Z", "unknown"} {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("missing %q in %s", want, output.String())
 		}
@@ -34,7 +34,7 @@ func TestServiceDetailIncludesRecentConsistencyWithoutContainers(t *testing.T) {
 	if err := application.printMessage(service); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"consistency"`, `"files"`, `"compose"`, `"checked_at"`, `"repo_revision"`, `"task_id"`, `"config differs"`} {
+	for _, want := range []string{`"applied_revision"`, `"pending_deploy"`, `"consistency"`, `"files"`, `"compose"`, `"checked_at"`, `"repo_revision"`, `"task_id"`, `"config differs"`} {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("missing JSON field %q in %s", want, output.String())
 		}

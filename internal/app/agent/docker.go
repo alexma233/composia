@@ -935,7 +935,7 @@ func executeDockerTask(ctx context.Context, client agentv1connect.AgentReportSer
 		return err
 	}
 	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), dockerTaskStepName(params.Action), func() error {
-		return runDockerMutation(ctx, params)
+		return runDockerMutation(ctx, client, pulledTask.TaskId, params)
 	}); err != nil {
 		_ = reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusFailed, err.Error())
 		return err
@@ -1008,7 +1008,7 @@ func dockerTaskStepName(action string) task.StepName {
 	}
 }
 
-func runDockerMutation(ctx context.Context, params dockerTaskParams) error {
+func runDockerMutation(ctx context.Context, reports agentv1connect.AgentReportServiceClient, id string, params dockerTaskParams) error {
 	server, err := newDockerServer()
 	if err != nil {
 		return err
@@ -1017,6 +1017,20 @@ func runDockerMutation(ctx context.Context, params dockerTaskParams) error {
 		_ = server.client.Close()
 	}()
 
+	if params.Action == dockerActionsStart || params.Action == dockerActionsRestart {
+		container, err := server.client.ContainerInspect(ctx, params.ID)
+		if err != nil {
+			return err
+		}
+		if container.Config == nil || container.ID == "" {
+			return errors.New("cannot verify container identity for startup")
+		}
+		project := container.Config.Labels["com.docker.compose.project"]
+		if err := reportTaskStepStateWithTimeout(ctx, reports, &agentv1.ReportTaskStepStateRequest{TaskId: id, StepName: protoAgentTaskStepName(dockerTaskStepName(params.Action)), Status: protoAgentTaskStatus(task.StatusRunning), DockerProject: &project}, taskReportTimeout); err != nil {
+			return err
+		}
+		params.ID = container.ID
+	}
 	switch params.Action {
 	case dockerActionsStart:
 		_, err = server.RunContainerAction(ctx, &agentv1.RunContainerActionRequest{ContainerId: params.ID, Action: agentv1.ContainerAction_CONTAINER_ACTION_START})

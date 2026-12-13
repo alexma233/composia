@@ -25,10 +25,10 @@ func (db *DB) NextTaskOutboxEvent(ctx context.Context, now time.Time) (TaskOutbo
 	var event TaskOutboxEvent
 	err := db.sql.QueryRowContext(ctx, `
 		SELECT event_id, task_id, event_type, attempts,
-		       followups_completed_at IS NOT NULL, notification_dispatched_at IS NOT NULL
+		       followups_completed_at IS NOT NULL, notification_dispatched_at IS NOT NULL OR (event_type='task_completed' AND outcome_key IS NULL)
 		FROM task_outbox
 		WHERE processed_at IS NULL AND next_attempt_at <= ?
-		ORDER BY created_at, event_id
+		ORDER BY created_at, rowid
 		LIMIT 1
 	`, now.UTC().Format(time.RFC3339)).Scan(&event.EventID, &event.TaskID, &event.EventType, &event.Attempts, &event.FollowupsCompleted, &event.NotificationDispatched)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -41,11 +41,22 @@ func (db *DB) NextTaskOutboxEvent(ctx context.Context, now time.Time) (TaskOutbo
 }
 
 func (db *DB) EnqueueTaskOutboxEvent(ctx context.Context, taskID, eventType string, createdAt time.Time) error {
-	_, err := db.sql.ExecContext(ctx, `
-		INSERT INTO task_outbox (event_id, task_id, event_type, next_attempt_at, created_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(task_id, event_type) DO NOTHING
-	`, uuid.NewString(), taskID, eventType, createdAt.UTC().Format(time.RFC3339), createdAt.UTC().Format(time.RFC3339))
+	return enqueueTaskOutboxEvent(ctx, db.sql, taskID, eventType, createdAt)
+}
+
+// Only the last terminal execution of each round owns its notification. All
+// executions still have their own followups, including publication and image checks.
+func enqueueTaskOutboxEvent(ctx context.Context, db sqlTaskExecer, taskID, eventType string, createdAt time.Time) error {
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO task_outbox(event_id,task_id,event_type,next_attempt_at,created_at,outcome_key)
+		SELECT ?1,t.task_id,?2,?3,?3,
+		CASE WHEN ?2='task_completed' AND t.parent_task_id IS NULL AND NOT EXISTS (
+			SELECT 1 FROM tasks sibling WHERE sibling.operation_id=t.operation_id AND sibling.operation_round=t.operation_round
+			AND sibling.status IN ('pending','running','awaiting_confirmation')
+		) THEN COALESCE(t.operation_id,t.task_id)||':'||t.operation_round END
+		FROM tasks t WHERE t.task_id=?4
+		ON CONFLICT DO NOTHING
+	`, uuid.NewString(), eventType, createdAt.UTC().Format(time.RFC3339), taskID)
 	if err != nil {
 		return fmt.Errorf("enqueue task outbox event for %q: %w", taskID, err)
 	}
@@ -82,4 +93,22 @@ func (db *DB) RetryTaskOutboxEvent(ctx context.Context, eventID string, attempts
 		return fmt.Errorf("retry task outbox event %q: %w", eventID, err)
 	}
 	return nil
+}
+
+// The controller runs a single outbox consumer; do not hold a SQLite lock over network I/O.
+func (db *DB) DeliverTaskNotification(ctx context.Context, id, channel string, send func() error) error {
+	var delivered bool
+	if err := db.sql.QueryRowContext(ctx, `SELECT notification_dispatched_at IS NOT NULL OR EXISTS (
+ SELECT 1 FROM task_notification_deliveries WHERE event_id=?1 AND channel=?2
+ ) FROM task_outbox WHERE event_id=?1`, id, channel).Scan(&delivered); err != nil {
+		return err
+	}
+	if delivered {
+		return nil
+	}
+	if err := send(); err != nil {
+		return err
+	}
+	_, err := db.sql.ExecContext(context.WithoutCancel(ctx), `INSERT INTO task_notification_deliveries(event_id,channel) VALUES(?,?) ON CONFLICT DO NOTHING`, id, channel)
+	return err
 }

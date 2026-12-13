@@ -69,6 +69,8 @@
     | "cloudflare_tunnel_sync"
     | "caddy_sync"
     | "caddy_reload"
+    | "image_check"
+    | "rustic_init"
     | "prune"
     | "rustic_forget"
     | "rustic_prune"
@@ -112,6 +114,8 @@
     "cloudflare_tunnel_sync",
     "caddy_sync",
     "caddy_reload",
+    "image_check",
+    "rustic_init",
     "prune",
     "rustic_forget",
     "rustic_prune",
@@ -234,7 +238,7 @@
   onMount(() =>
     startPolling(() => invalidate("app:tasks"), {
       intervalMs: () =>
-        hasActiveOperations(data.tasks.map((task) => task.status))
+        hasActiveOperations([...data.actionable, ...data.tasks].map((task) => task.status))
           ? 5000
           : 30000,
     }),
@@ -454,6 +458,26 @@
     void goto(currentPath);
   }
 </script>
+
+{#snippet taskTable(tasks: typeof data.tasks, caption: string)}
+  <Table>
+    <TableCaption class="sr-only"
+      >{caption}</TableCaption
+    >
+    <TableHeader>
+      <TableRow>
+        <TableHead>{$messages.nav.tasks}</TableHead>
+        <TableHead>{$messages.common.status}</TableHead>
+        <TableHead class="w-56">{$messages.common.created}</TableHead>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {#each tasks as task (task.taskId)}
+        <TaskRow {task} showService showNode />
+      {/each}
+    </TableBody>
+  </Table>
+{/snippet}
 
 <div class="page-shell">
   <Card>
@@ -868,27 +892,16 @@
     </CardHeader>
 
     <CardContent>
-      {#if data.error}
-        <!-- Load failure is already rendered in the header. -->
-      {:else if data.tasks.length}
-        <Table>
-          <TableCaption class="sr-only"
-            >{$messages.tasks.tableCaption}</TableCaption
-          >
-          <TableHeader>
-            <TableRow>
-              <TableHead>{$messages.nav.tasks}</TableHead>
-              <TableHead>{$messages.common.status}</TableHead>
-              <TableHead class="w-56">{$messages.common.created}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {#each data.tasks as task (task.taskId)}
-              <TaskRow {task} showService showNode />
-            {/each}
-          </TableBody>
-        </Table>
-      {:else}
+      {#if data.actionable.length}
+        <h2 class="section-title">{$messages.tasks.actionable}</h2>
+        {@render taskTable(data.actionable, $messages.tasks.actionable)}
+      {/if}
+      {#if data.tasks.length}
+        {#if data.actionable.length}
+          <h2 class="section-title mt-6">{$messages.tasks.tableCaption}</h2>
+        {/if}
+        {@render taskTable(data.tasks, $messages.tasks.tableCaption)}
+      {:else if !data.error && !data.actionable.length}
         <div class="empty-state">
           {#if !activeFilterCount}
             {$messages.tasks.noTasks}

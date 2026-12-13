@@ -301,7 +301,8 @@ func TestTaskServiceRunTaskAgainCreatesNewPendingTask(t *testing.T) {
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 17, 59, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-old", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	fp := seedAppliedService(t, db, repoDir, "alpha")
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-old", OperationID: "op-old", RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","fingerprint":"` + fp + `"}`, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create old task: %v", err)
 	}
 
@@ -347,7 +348,7 @@ func TestTaskServiceRunTaskAgainSupportsBackup(t *testing.T) {
 	repoDir := filepath.Join(rootDir, "repo")
 	logDir := filepath.Join(rootDir, "logs")
 	createGitRepoWithContent(t, repoDir, map[string]string{
-		"alpha/composia-meta.yaml":  "name: alpha\nnodes:\n  - main\n",
+		"alpha/composia-meta.yaml":  "name: alpha\nnodes: [main]\ndata_protect:\n  data:\n    - name: config\n      backup: {strategy: files.copy, include: [./config]}\nbackup:\n  data:\n    - name: config\n",
 		"rustic/composia-meta.yaml": "name: rustic\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n",
 	})
 	if err := os.MkdirAll(filepath.Join(logDir, "tasks"), 0o750); err != nil {
@@ -367,7 +368,9 @@ func TestTaskServiceRunTaskAgainSupportsBackup(t *testing.T) {
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 17, 59, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, ParamsJSON: `{"service_dir":"alpha","data_names":["config"]}`, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	rusticFP := seedAppliedService(t, db, repoDir, "rustic")
+	fp := seedAppliedService(t, db, repoDir, "alpha")
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup", OperationID: "op-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","fingerprint":"` + fp + `","rustic_dir":"rustic","rustic_fingerprint":"` + rusticFP + `","data_names":["config"]}`, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 
@@ -532,7 +535,7 @@ func TestTaskServiceResolveTaskConfirmationRejectCancelsMigrateTask(t *testing.T
 	}
 }
 
-func TestTaskServiceCreateMigrationRollbackCreatesPendingTask(t *testing.T) {
+func TestTaskServiceCreateMigrationRollbackRejectsLegacyActions(t *testing.T) {
 	t.Parallel()
 
 	db := openControllerTestDB(t)
@@ -581,28 +584,8 @@ func TestTaskServiceCreateMigrationRollbackCreatesPendingTask(t *testing.T) {
 	defer httpServer.Close()
 
 	client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	response, err := client.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{TaskId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true})
-	if err != nil {
-		t.Fatalf("create migration rollback: %v", err)
-	}
-	if response.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
-		t.Fatalf("expected pending status, got %q", response.GetStatus())
-	}
-	detail, err := db.GetTask(ctx, response.GetTaskId())
-	if err != nil {
-		t.Fatalf("get rollback task: %v", err)
-	}
-	if detail.Record.Type != task.TypeMigrateRollback {
-		t.Fatalf("expected migrate_rollback task, got %q", detail.Record.Type)
-	}
-	if detail.Record.AttemptOfTaskID != "task-migrate-cancelled" {
-		t.Fatalf("expected attempt_of_task_id original task, got %q", detail.Record.AttemptOfTaskID)
-	}
-	rollbackParams, err := taskParams(detail.Record.ParamsJSON)
-	if err != nil {
-		t.Fatalf("decode rollback params: %v", err)
-	}
-	if rollbackParams.OriginalMigrateTaskID != "task-migrate-cancelled" || !rollbackParams.RollbackDNS || !rollbackParams.DeploySource || !rollbackParams.StopTarget {
-		t.Fatalf("unexpected rollback params: %+v", rollbackParams)
+	_, err = client.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{TaskId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true})
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("unsafe legacy rollback accepted: %v", err)
 	}
 }

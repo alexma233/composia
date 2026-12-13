@@ -28,6 +28,7 @@ type persistedTaskExecution struct {
 	ExecutionID   string                  `json:"execution_id"`
 	Acknowledged  bool                    `json:"acknowledged"`
 	Completion    *completion             `json:"completion,omitempty"`
+	Restore       *restoreJournal         `json:"restore,omitempty"`
 	BackupResults []persistedBackupResult `json:"backup_results,omitempty"`
 }
 
@@ -81,6 +82,10 @@ func taskExecutionTaskID(ctx context.Context) string {
 }
 
 func persistTaskExecution(path string, state persistedTaskExecution) error {
+	return persistExecutionJSON(path, state)
+}
+
+func persistExecutionJSON(path string, state any) error {
 	content, err := json.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("encode task execution state: %w", err)
@@ -175,7 +180,28 @@ func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClie
 	}
 	state = runtime.state
 	if state.Completion == nil {
-		state.Completion = &completion{Status: task.StatusFailed, ErrorSummary: "agent restarted during an accepted task execution; outcome may be partial", FinishedAt: time.Now().UTC()}
+		summary := "agent restarted during an accepted task execution; outcome may be partial"
+		if state.Restore != nil {
+			// A restart can outlive the lease. Reestablish the same execution fence before touching data.
+			callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
+			_, err := taskClient.RenewTaskLease(callCtx, &agentv1.RenewTaskLeaseRequest{TaskId: state.TaskID, ExecutionId: state.ExecutionID})
+			cancel()
+			if err != nil && !isRejectedTaskExecution(err) {
+				return err
+			}
+			if err == nil {
+				recoveryCtx, stop := context.WithCancel(withTaskExecution(ctx, runtime))
+				go renewTaskLease(recoveryCtx, taskClient, state.TaskID, state.ExecutionID)
+				err = recoverRestore(recoveryCtx, cfg, reportClient, state.Restore)
+				stop()
+			}
+			if err != nil {
+				summary = "agent restarted during restore: " + err.Error()
+			} else {
+				summary = "agent restarted during restore; original state recovered"
+			}
+		}
+		state.Completion = &completion{Status: task.StatusFailed, ErrorSummary: summary, FinishedAt: time.Now().UTC()}
 		runtime.state = state
 		if err := persistTaskExecution(path, state); err != nil {
 			return err

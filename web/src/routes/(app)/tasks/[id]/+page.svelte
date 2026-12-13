@@ -1,20 +1,21 @@
 <script lang="ts">
   import { rerunTask } from "./rerun/actions";
   import { confirmTask } from "./confirmation/actions";
-  import { rollbackTask } from "./rollback/actions";
+  import { resumeSource } from "./rollback/actions";
   import { onDestroy } from 'svelte';
   import { RotateCcw } from '@lucide/svelte';
   import { toast } from 'svelte-sonner';
   import { goto, invalidate } from '$app/navigation';
 
   import type { PageData } from './$types';
-  import type { TaskDetail, TaskStepSummary } from '$lib/api/controller';
+  import { runServiceAction, type TaskDetail, type TaskStepSummary } from '$lib/api/controller';
   import { getMessages } from '$lib/i18n';
   import { logLiveMode } from '$lib/log-accessibility';
 
   const messages = getMessages();
-  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
+  import { actionErrorMessage, LocalizedActionError, taskRecoveryActions, type TaskRecovery } from '$lib/capabilities';
 
+  import TaskStatus from '$lib/components/app/task-status.svelte';
   import TerminalSurface from '$lib/components/app/terminal-surface.svelte';
   import TerminalColumnControl from '$lib/components/app/terminal-column-control.svelte';
   import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert';
@@ -22,10 +23,9 @@
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
   import * as Dialog from '$lib/components/ui/dialog';
-  import { Label } from '$lib/components/ui/label';
   import { startPolling } from '$lib/refresh';
   import { terminalColumns } from '$lib/preferences';
-  import { formatTimestamp, taskStatusLabel, taskStatusTone, taskStepNameLabel, taskTypeLabel } from '$lib/presenters';
+  import { formatTimestamp, restoreModeLabel, runtimeStatusLabel, taskStatusLabel, taskStatusTone, taskStepNameLabel, taskTypeLabel } from '$lib/presenters';
   interface Props {
     data: PageData;
   }
@@ -51,14 +51,13 @@
   let accessibleLogChunks = $state<string[]>([]);
   let logState = $state('idle');
   let logStreamTaskId = $state('');
+  let logStreamRound = $state(0);
   let logStreamController = $state<AbortController | null>(null);
   let rerunning = $state(false);
   let resolvingConfirmation = $state(false);
-  let rollbackDialogOpen = $state(false);
-  let creatingRollback = $state(false);
-  let rollbackDns = $state(true);
-  let deploySource = $state(false);
-  let stopTarget = $state(false);
+  let logStreamAction = $state('');
+  let recoveries = $derived(data.task ? taskRecoveryActions(data.task) : []);
+  let recovery = $state<{ taskId: string; decision: TaskRecovery } | null>(null);
   let stopTaskRefreshHandle: null | (() => void) = null;
   let taskRefreshTaskId = '';
   let pendingAccessibleLogChunk = '';
@@ -122,7 +121,7 @@
   $effect(() => {
     const taskId = data.taskId;
     const taskStatus = task?.status ?? '';
-    if ((data.failure && data.failure !== 'retrying') || isTerminalStatus(taskStatus)) {
+    if (data.failure ? data.failure !== 'retrying' : isTerminalStatus(taskStatus)) {
       stopTaskRefresh();
       return;
     }
@@ -150,39 +149,9 @@
     taskRefreshTaskId = '';
   }
 
-  function isAwaitingMigrationConfirmation(): boolean {
-    return task?.type === 'migrate' && task?.status === 'awaiting_confirmation';
-  }
-
-  function canCreateMigrationRollback(): boolean {
-    return (
-      task?.type === 'migrate' &&
-      ['awaiting_confirmation', 'cancelled', 'failed'].includes(task.status)
-    );
-  }
-
-  function hasSucceededStep(stepName: string): boolean {
-    return task?.steps?.some((step) => step.stepName === stepName && step.status === 'succeeded') ?? false;
-  }
-
-  function canRollbackDns(): boolean {
-    return hasSucceededStep('dns_update');
-  }
-
-  function canDeploySource(): boolean {
-    return migrationRuntimeChanged('compose_down');
-  }
-
-  function canStopTarget(): boolean {
-    return migrationRuntimeChanged('compose_up');
-  }
-
-  function migrationRuntimeChanged(stepName: string): boolean {
-    const operation = task?.steps.find((step) => step.stepName === stepName);
-    return operation?.status === 'succeeded' || (operation?.steps.some((step) =>
-      (step.stepName === stepName && step.status === 'succeeded') ||
-      ['caddy_sync', 'caddy_reload', 'cloudflare_tunnel_sync'].includes(step.stepName),
-    ) ?? false);
+  function restorePhaseLabel(phase: string) {
+    const phases = $messages.tasks.restorePhases;
+    return Object.hasOwn(phases, phase) ? phases[phase as keyof typeof phases] : $messages.common.unknown;
   }
 
   function stepLabel(stepName: string, topLevel: boolean): string {
@@ -194,17 +163,7 @@
     return taskStepNameLabel(stepName, $messages);
   }
 
-  function openRollbackDialog() {
-    rollbackDns = canRollbackDns();
-    deploySource = false;
-    stopTarget = false;
-    rollbackDialogOpen = true;
-  }
-
-  let canRunAgain = $derived(Boolean(
-    task?.serviceName && isTerminalStatus(task.status) &&
-      ["deploy", "update", "stop", "restart", "backup"].includes(task.type),
-  ));
+  let canRunAgain = $derived(!data.failure && task?.status === 'failed' && task.retry.enabled);
 
   async function runAgain() {
     if (!task?.taskId || !canRunAgain || rerunning) {
@@ -214,15 +173,17 @@
     rerunning = true;
 
     try {
-      const response = await rerunTask(task.taskId);
-
+      const operationId = task.operationId || task.taskId;
+      const response = await rerunTask(operationId);
       const payload = await response.json();
+      if (data.taskId !== operationId) return;
       if (!response.ok || !payload.taskId) {
+        await invalidate('app:task-detail');
         throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.rerunFailed));
       }
 
-      toast.success($messages.tasks.rerunStarted.replace('{taskId}', payload.taskId.slice(0, 12)));
-      goto(`/tasks/${payload.taskId}`);
+      toast.success($messages.tasks.rerunStarted.replace('{taskId}', operationId.slice(0, 12)));
+      await invalidate('app:task-detail');
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.rerunFailed);
     } finally {
@@ -230,27 +191,39 @@
     }
   }
 
-  async function resolveConfirmation(decision: 'approve' | 'reject') {
-    if (!task?.taskId || resolvingConfirmation) {
-      return;
-    }
-
+  async function runTargetAction(nodeId: string, action: 'stop' | 'restart' | 'backup') {
+    if (!task || !nodeId || rerunning || resolvingConfirmation) return;
     resolvingConfirmation = true;
-
     try {
-      const response = await confirmTask(task.taskId, { decision });
+      const { tasks } = await runServiceAction(task.serviceName, action, { nodeIds: [nodeId] });
+      await goto(`/tasks/${tasks[0].operationId || tasks[0].taskId}`);
+    } catch {
+      toast.error($messages.services.actions.runFailed.replace('{action}', taskTypeLabel(action, $messages)));
+    } finally {
+      resolvingConfirmation = false;
+    }
+  }
 
+  async function resolveRecovery() {
+    if (!task || !recovery || recovery.taskId !== task.taskId || !recoveries.includes(recovery.decision) || resolvingConfirmation) return;
+    const { taskId, decision } = recovery;
+    resolvingConfirmation = true;
+    try {
+      const response = decision === 'resume_source'
+        ? await resumeSource(taskId)
+        : await confirmTask(taskId, { decision });
       const payload = await response.json();
+      if (data.taskId !== taskId) return;
+      recovery = null;
       if (!response.ok || !payload.taskId) {
+        await invalidate('app:task-detail');
         throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.resolveConfirmationFailed));
       }
-
-      if (decision === 'approve') {
-        toast.success($messages.tasks.resumed.replace('{taskId}', payload.taskId.slice(0, 12)));
+      if (decision === 'resume_source') {
+        await goto(`/tasks/${payload.operationId || payload.taskId}`);
       } else {
-        toast.success($messages.tasks.cancelledWithTaskId.replace('{taskId}', payload.taskId.slice(0, 12)));
+        await invalidate('app:task-detail');
       }
-      goto(`/tasks/${payload.taskId}`);
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.resolveConfirmationFailed);
     } finally {
@@ -258,40 +231,12 @@
     }
   }
 
-  async function createRollback() {
-    if (!task?.taskId || creatingRollback) {
-      return;
-    }
-
-    creatingRollback = true;
-
-    try {
-      const response = await rollbackTask(task.taskId, {
-          rollbackDns,
-          deploySource,
-          stopTarget,
-          cleanupTarget: false,
-        });
-
-      const payload = await response.json();
-      if (!response.ok || !payload.taskId) {
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.rollbackFailed));
-      }
-
-      toast.success($messages.tasks.rollbackQueued.replace('{taskId}', payload.taskId.slice(0, 12)));
-      rollbackDialogOpen = false;
-      goto(`/tasks/${payload.taskId}`);
-    } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.rollbackFailed);
-    } finally {
-      creatingRollback = false;
-    }
-  }
-
   $effect(() => {
-    const nextTaskId = task?.taskId ?? '';
-    if (nextTaskId && nextTaskId !== logStreamTaskId) {
-      void startLogStream(nextTaskId);
+    const action = task?.restore?.action ?? '';
+    if (task && (task.taskId !== logStreamTaskId || task.round !== logStreamRound || action !== logStreamAction)) {
+      logStreamAction = action;
+      logStreamRound = task.round;
+      void startLogStream(task.taskId);
     }
   });
 
@@ -370,51 +315,19 @@
             <div class="page-heading">
               <CardTitle class="page-title" level="1">{taskTypeLabel(task.type, $messages)}</CardTitle>
               <div class="page-meta">
-                {task.taskId} · {task.serviceName || `${$messages.tasks.nodeLevel}: ${task.nodeId || $messages.common.na}`}
+                {task.taskId} · {task.serviceName || $messages.tasks.nodeLevel}
+                {#if task.nodeId} · {task.nodeId}{/if}
+                {#if task.operationId && task.operationId !== task.taskId}
+                  · <a href={`/tasks/${task.operationId}`} class="underline">{$messages.tasks.operation}</a>
+                {/if}
               </div>
             </div>
-            <div class="flex items-center gap-2">
-              <Badge variant={taskStatusTone(task.status)}>
-                {taskStatusLabel(task.status, $messages)}
-              </Badge>
-              {#if isTerminalStatus(task.status)}
-                {#if canCreateMigrationRollback()}
-                  <Button type="button" variant="outline" size="sm" onclick={openRollbackDialog}>
-                    {$messages.tasks.rollback}
-                  </Button>
-                {/if}
-                {#if canRunAgain}
-                  <Button type="button" variant="outline" size="sm" onclick={runAgain} disabled={rerunning}>
-                    <RotateCcw class="mr-2 size-4" />
-                    {rerunning ? $messages.tasks.running : $messages.tasks.runAgain}
-                  </Button>
-                {/if}
-              {:else if isAwaitingMigrationConfirmation()}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onclick={openRollbackDialog}
-                  disabled={resolvingConfirmation}
-                >
-                  {$messages.tasks.rollback}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onclick={() => resolveConfirmation('reject')}
-                  disabled={resolvingConfirmation}
-                >
-                  {resolvingConfirmation ? $messages.tasks.resolving : $messages.tasks.reject}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onclick={() => resolveConfirmation('approve')}
-                  disabled={resolvingConfirmation}
-                >
-                  {resolvingConfirmation ? $messages.tasks.resolving : $messages.tasks.approve}
+            <div class="flex flex-wrap items-center gap-2">
+              <TaskStatus {task} />
+              {#if canRunAgain}
+                <Button type="button" variant="outline" size="sm" onclick={runAgain} disabled={rerunning || resolvingConfirmation}>
+                  <RotateCcw class="mr-2 size-4" />
+                  {rerunning ? $messages.tasks.running : task.type === 'migrate' ? $messages.tasks.retryPublication : $messages.tasks.runAgain}
                 </Button>
               {/if}
             </div>
@@ -431,6 +344,82 @@
 
       {#if task}
         <CardContent class="space-y-4">
+          {#if task.restore}
+            {@const restore = task.restore}
+            <div class="inset-card space-y-2 break-all text-sm">
+              <div class="font-medium">
+                {restoreModeLabel(restore.mode, $messages)}
+                {#if restore.action === 'rollback'} · {$messages.tasks.recovery.rollback.label}{/if}
+                {#if restore.action === 'confirm'} · {$messages.tasks.recovery.approve.label}{/if}
+                {#if restore.phase} · {restorePhaseLabel(restore.phase)}{/if}
+              </div>
+              <p>{$messages.backups.sourceRevision}: {restore.sourceRevision || $messages.common.unknown}</p>
+              <p>{$messages.tasks.previousRevision}: {restore.previousRevision || $messages.backups.newTarget}</p>
+              {#if restore.backupIds.length}
+                <p>{$messages.backups.backupId}:
+                  {#each restore.backupIds as id}
+                    <a class="mr-2 underline" href={`/backups/${encodeURIComponent(id)}`}>{id}</a>
+                  {/each}
+                </p>
+              {/if}
+              {#each Object.entries(restore.targets) as [path, phase]}
+                <p>{path} · {restorePhaseLabel(phase)}</p>
+              {/each}
+              {#if restore.action === 'import'}
+                <p>{$messages.backups.importWarning}</p>
+              {:else if task.status === 'awaiting_confirmation'}
+                {#if task.errorSummary && restore.action === 'apply' && restore.phase === 'switched'}
+                  <p class="text-destructive">{$messages.tasks.startupWarning}</p>
+                {/if}
+                <p>{$messages.tasks.verifyRestore}</p>
+                {#if data.verification}
+                  {@const target = data.verification}
+                  <div class="flex flex-wrap gap-2">
+                    {#each (['restart', 'backup', 'stop'] as const) as action}
+                      {#if action === 'stop' || target.actions[action].enabled}
+                        <Button size="sm" variant="outline" disabled={resolvingConfirmation}
+                          onclick={() => runTargetAction(target.nodeId, action)}>
+                          {$messages.tasks.types[action]} · {target.nodeId}
+                        </Button>
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
+              {/if}
+            </div>
+          {/if}
+          {#if task.migration}
+            {@const migration = task.migration}
+            <div class="inset-card space-y-2 text-sm">
+              <p class="font-medium">
+                {migration.sourceNodeId} ({runtimeStatusLabel(migration.sourceRuntime, $messages)}) →
+                {migration.targetNodeId} ({runtimeStatusLabel(migration.targetRuntime, $messages)})
+              </p>
+              {#if migration.configOnly}<p>{$messages.services.operations.migrate.configOnly}</p>{/if}
+              {#if migration.sourceGuarded}
+                <p class="text-destructive">{$messages.tasks.sourceGuarded}</p>
+                {#if task.status === 'failed' && migration.targetRuntime !== 'stopped'}
+                  <Button size="sm" variant="outline" disabled={resolvingConfirmation || rerunning}
+                    onclick={() => runTargetAction(migration.targetNodeId, 'stop')}>
+                    {$messages.tasks.types.stop} · {migration.targetNodeId}
+                  </Button>
+                {/if}
+              {:else if task.status === 'failed' && migration.targetMayHaveWrites && !migration.reconciledBy}
+                <p class="text-destructive">{$messages.tasks.possibleWrites}</p>
+              {/if}
+              {#if migration.reconciledBy}<p>{$messages.tasks.reconciledBy}: {migration.reconciledBy}</p>{/if}
+            </div>
+          {/if}
+          {#if recoveries.length}
+            <div class="flex flex-wrap gap-2">
+              {#each recoveries as decision}
+                <Button type="button" size="sm" variant={decision === 'rollback' ? 'destructive' : 'outline'}
+                  disabled={rerunning || resolvingConfirmation} onclick={() => recovery = { taskId: data.taskId, decision }}>
+                  {$messages.tasks.recovery[decision].label}
+                </Button>
+              {/each}
+            </div>
+          {/if}
           <div class="summary-grid">
             <div class="metric-card">
               <div class="metric-label">{$messages.tasks.taskDetails.source}</div>
@@ -450,6 +439,12 @@
             </div>
           </div>
 
+          {#if task.originalRevision && task.originalRevision !== task.repoRevision}
+            <div class="inset-card">
+              <div class="metric-label">{$messages.tasks.originalRevision}</div>
+              <div class="mt-2 break-all text-sm text-foreground">{task.originalRevision}</div>
+            </div>
+          {/if}
           <div class="grid gap-4 xl:grid-cols-2">
             <div class="inset-card">
               <div class="metric-label">{$messages.tasks.taskDetails.repoRevision}</div>
@@ -474,9 +469,42 @@
       {/if}
     </Card>
 
+    {#snippet attempts(nodeId: string, entries: TaskDetail[])}
+      <section class="space-y-2">
+        {#if nodeId}<h3 class="text-sm font-medium">{nodeId}</h3>{/if}
+        {#each entries as entry (entry.taskId)}
+          <a href={`/tasks/${entry.taskId}`} class="list-row flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="break-all">{$messages.tasks.round.replace('{round}', String(entry.round))} · {entry.taskId}</span>
+            <span class="text-xs text-muted-foreground">{formatTimestamp(entry.createdAt)}</span>
+            <Badge variant={taskStatusTone(entry.status)}>{taskStatusLabel(entry.status, $messages)}</Badge>
+          </a>
+        {/each}
+      </section>
+    {/snippet}
+
+    {#if task && (task.attempts.length || task.nodes.length)}
+      <Card>
+        <CardHeader>
+          <CardTitle class="section-title" level="2">{$messages.tasks.attempts}</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          {#each task.nodes as node (node.nodeId)}
+            {@render attempts(node.nodeId, node.attempts)}
+          {:else}
+            {@render attempts(task.nodeId, task.attempts)}
+          {/each}
+        </CardContent>
+      </Card>
+    {/if}
+
     {#snippet stepLine(step: TaskStepSummary, topLevel: boolean)}
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-sm font-medium">{stepLabel(step.stepName, topLevel)}</div>
+        <div class="text-sm font-medium">
+          {stepLabel(step.stepName, topLevel)}
+          {#if step.taskId}
+            · <a class="underline" href={`/tasks/${step.taskId}#task-logs`}>{$messages.common.logs}</a>
+          {/if}
+        </div>
         <Badge variant={taskStatusTone(step.status)}>{taskStatusLabel(step.status, $messages)}</Badge>
       </div>
       <div class="mt-2 text-sm text-muted-foreground">
@@ -484,30 +512,32 @@
       </div>
     {/snippet}
 
-		<Card>
-      <CardHeader>
-        <CardTitle class="section-title" level="2">{$messages.tasks.taskSteps}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div class="space-y-3">
-          {#each task?.steps ?? [] as step, index}
-            <div class="inset-card scroll-mt-24" id={index === failedStepIndex ? "failed-step" : undefined} tabindex="-1">
-              {@render stepLine(step, true)}
-              {#if step.steps.length}
-                <ul class="mt-3 space-y-3 border-l border-border pl-3">
-                  {#each step.steps as child}
-                    <li>{@render stepLine(child, false)}</li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/each}
-          {#if !(task?.steps?.length ?? 0)}
-            <div class="empty-state">{$messages.common.noData}</div>
-          {/if}
-        </div>
-      </CardContent>
-    </Card>
+    {#if !task?.nodes.length}
+      <Card>
+        <CardHeader>
+          <CardTitle class="section-title" level="2">{$messages.tasks.taskSteps}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div class="space-y-3">
+            {#each task?.steps ?? [] as step, index}
+              <div class="inset-card scroll-mt-24" id={index === failedStepIndex ? "failed-step" : undefined} tabindex="-1">
+                {@render stepLine(step, true)}
+                {#if step.steps.length}
+                  <ul class="mt-3 space-y-3 border-l border-border pl-3">
+                    {#each step.steps as child}
+                      <li>{@render stepLine(child, false)}</li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+            {/each}
+            {#if !(task?.steps?.length ?? 0)}
+              <div class="empty-state">{$messages.common.noData}</div>
+            {/if}
+          </div>
+        </CardContent>
+      </Card>
+    {/if}
 
 		<Card>
       <CardHeader class="section-header">
@@ -550,37 +580,22 @@
   </div>
 </div>
 
-<Dialog.Root bind:open={rollbackDialogOpen}>
-  <Dialog.Content>
-    <Dialog.Header>
-      <Dialog.Title>{$messages.tasks.rollbackTitle}</Dialog.Title>
-      <Dialog.Description>{$messages.tasks.rollbackDescription}</Dialog.Description>
-    </Dialog.Header>
-    <div class="space-y-3 py-2">
-      <Label class="flex items-center gap-3 rounded-md border border-border/60 p-3 text-sm">
-        <input type="checkbox" bind:checked={rollbackDns} disabled={!canRollbackDns()} />
-        <span>{$messages.tasks.rollbackDns}</span>
-      </Label>
-      <Label class="flex items-center gap-3 rounded-md border border-border/60 p-3 text-sm">
-        <input type="checkbox" bind:checked={deploySource} disabled={!canDeploySource()} />
-        <span>{$messages.tasks.deploySource}</span>
-      </Label>
-      <Label class="flex items-center gap-3 rounded-md border border-border/60 p-3 text-sm">
-        <input type="checkbox" bind:checked={stopTarget} disabled={!canStopTarget()} />
-        <span>{$messages.tasks.stopTarget}</span>
-      </Label>
-      <Label class="flex items-center gap-3 rounded-md border border-border/60 p-3 text-sm text-muted-foreground">
-        <input type="checkbox" disabled />
-        <span>{$messages.tasks.cleanupTarget} · {$messages.tasks.cleanupUnavailable}</span>
-      </Label>
-    </div>
-    <Dialog.Footer>
-      <Button type="button" variant="outline" onclick={() => (rollbackDialogOpen = false)} disabled={creatingRollback}>
-        {$messages.common.cancel}
-      </Button>
-      <Button type="button" onclick={createRollback} disabled={creatingRollback || (!rollbackDns && !deploySource && !stopTarget)}>
-        {creatingRollback ? $messages.tasks.rollbackCreating : $messages.tasks.rollbackCreate}
-      </Button>
-    </Dialog.Footer>
-  </Dialog.Content>
-</Dialog.Root>
+{#if recovery && recovery.taskId === data.taskId && recoveries.includes(recovery.decision)}
+  {@const prompt = $messages.tasks.recovery[recovery.decision]}
+  <Dialog.Root open onOpenChange={(open) => { if (!open) recovery = null; }}>
+    <Dialog.Content>
+      <Dialog.Header>
+        <Dialog.Title>{prompt.label}</Dialog.Title>
+        <Dialog.Description>{prompt.warning}</Dialog.Description>
+      </Dialog.Header>
+      <Dialog.Footer>
+        <Button type="button" variant="outline" onclick={() => recovery = null} disabled={resolvingConfirmation}>
+          {$messages.common.cancel}
+        </Button>
+        <Button type="button" variant="destructive" onclick={resolveRecovery} disabled={resolvingConfirmation}>
+          {resolvingConfirmation ? $messages.tasks.resolving : prompt.label}
+        </Button>
+      </Dialog.Footer>
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}

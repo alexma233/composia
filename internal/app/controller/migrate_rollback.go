@@ -2,229 +2,189 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	"forgejo.alexma.top/alexma233/composia/internal/core/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
-	"github.com/google/uuid"
 )
 
 func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *controllerv1.CreateMigrationRollbackRequest) (*controllerv1.TaskActionResponse, error) {
-	if req == nil || req.GetTaskId() == "" {
+	if req.GetTaskId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
 	}
-	if req.GetCleanupTarget() {
-		return nil, connect.NewError(connect.CodeUnimplemented, "cleanup_target is not implemented yet")
+	if !req.DeploySource || req.RollbackDns || req.StopTarget || req.CleanupTarget {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "only explicit source resume (deploy_source alone) is supported; automatic rollback and target changes are unsafe")
 	}
-	if !req.GetRollbackDns() && !req.GetDeploySource() && !req.GetStopTarget() {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "at least one rollback action is required")
+	if server.repoMu != nil {
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
 	}
-
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
-	if err != nil {
-		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, rpcError(connect.CodeNotFound, err)
-		}
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	if detail.Record.Type != task.TypeMigrate {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q does not support migration rollback", detail.Record.Type)
-	}
-	if detail.Record.Status != task.StatusAwaitingConfirmation && detail.Record.Status != task.StatusCancelled && detail.Record.Status != task.StatusFailed {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task %q is not eligible for rollback", detail.Record.TaskID)
-	}
-
-	params, err := taskParams(detail.Record.ParamsJSON)
+	attempts, err := server.db.OperationAttempts(ctx, req.TaskId, 0)
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if params.ServiceDir == "" || params.SourceNodeID == "" || params.TargetNodeID == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "migrate task is missing service_dir or source/target node ids")
+	id := req.TaskId
+	if len(attempts) > 0 {
+		id = attempts[len(attempts)-1].TaskID
 	}
-	if err := validateMigrationRollbackActions(ctx, server.db, req, detail); err != nil {
-		return nil, err
-	}
-
-	if detail.Record.Status == task.StatusAwaitingConfirmation {
-		if err := server.cancelAwaitingMigrationForRollback(ctx, detail); err != nil {
-			return nil, err
-		}
-	}
-
-	rollbackParams := serviceTaskParams{
-		ServiceDir:            params.ServiceDir,
-		SourceNodeID:          params.SourceNodeID,
-		TargetNodeID:          params.TargetNodeID,
-		OriginalMigrateTaskID: detail.Record.TaskID,
-		RollbackDNS:           req.GetRollbackDns(),
-		DeploySource:          req.GetDeploySource(),
-		StopTarget:            req.GetStopTarget(),
-		CleanupTarget:         req.GetCleanupTarget(),
-	}
-	paramsJSON, err := json.Marshal(rollbackParams)
+	detail, err := server.db.GetTask(ctx, id)
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, fmt.Errorf("encode rollback task params: %w", err))
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	triggeredBy, _ := rpcutil.BearerSubject(ctx)
-	taskID := uuid.NewString()
-	createdTask, err := server.db.CreateTaskWithConstraints(ctx, task.Record{
-		TaskID:          taskID,
-		Type:            task.TypeMigrateRollback,
-		Source:          requestTaskSource(ctx),
-		TriggeredBy:     triggeredBy,
-		ServiceName:     detail.Record.ServiceName,
-		Status:          task.StatusPending,
-		ParamsJSON:      string(paramsJSON),
-		RepoRevision:    detail.Record.RepoRevision,
-		AttemptOfTaskID: detail.Record.TaskID,
-		LogPath:         filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
-	}, store.TaskAdmissionConstraints{RequireInactiveService: true})
+	next, err := server.migrationAction(ctx, detail.Record, true)
 	if err != nil {
-		return nil, connectTaskAdmissionError(err)
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
-	}
-	notifyTaskQueue(server.taskQueue)
-	return taskActionResponse(createdTask), nil
+	return server.serviceCommands().admitMigration(ctx, next, "")
 }
 
-func validateMigrationRollbackActions(ctx context.Context, db *store.DB, req *controllerv1.CreateMigrationRollbackRequest, detail store.TaskDetail) error {
-	if req.GetRollbackDns() && !hasTaskStepStatus(detail.Steps, task.StepDNSUpdate, task.StatusSucceeded) {
-		return connect.NewError(connect.CodeFailedPrecondition, "rollback_dns requires a succeeded dns_update step")
+func (server *taskServer) migrationAction(ctx context.Context, r task.Record, resume bool) (task.Record, error) {
+	var next task.Record
+	if server.cfg == nil || r.Type != task.TypeMigrate || r.ParentTaskID != "" || r.Status != task.StatusFailed || r.OperationID == "" {
+		return next, errors.New("not a failed migration operation")
 	}
-	for _, action := range []struct {
-		requested bool
-		kind      task.Type
-		message   string
-	}{
-		{req.GetDeploySource(), task.TypeStop, "deploy_source requires the source to have stopped"},
-		{req.GetStopTarget(), task.TypeDeploy, "stop_target requires the target to have been deployed"},
-	} {
-		name := workflowStepForChild(action.kind)
-		if !action.requested || hasTaskStepStatus(detail.Steps, name, task.StatusSucceeded) {
-			continue
+	if err := server.db.ValidateMigrationAction(ctx, r.TaskID); err != nil {
+		return next, err
+	}
+	p, err := taskParams(r.ParamsJSON)
+	if err != nil || p.Migration == nil || p.Fingerprint == "" || p.AppliedRevision == "" {
+		return next, errors.New("no pinned migration evidence")
+	}
+	if resume {
+		if _, _, err := migrationRevision(ctx, server.cfg, p, false); err != nil {
+			return next, err
 		}
-		child, err := db.GetTaskChild(ctx, detail.Record.TaskID, action.kind)
-		if errors.Is(err, store.ErrTaskNotFound) {
-			return connect.NewError(connect.CodeFailedPrecondition, action.message)
-		}
-		if err != nil {
-			return rpcError(connect.CodeInternal, err)
-		}
-		steps, err := db.ListTaskSteps(ctx, child.TaskID)
-		if err != nil {
-			return rpcError(connect.CodeInternal, err)
-		}
-		// Ingress can fail after the runtime changed, including for infra.config without Compose.
-		if !hasTaskStepStatus(steps, name, task.StatusSucceeded) &&
-			!slices.ContainsFunc(steps, func(step task.StepRecord) bool {
-				return step.StepName == task.StepCaddySync || step.StepName == task.StepCaddyReload || step.StepName == task.StepCloudflareTunnelSync
-			}) {
-			return connect.NewError(connect.CodeFailedPrecondition, action.message)
+	} else if err := verifyMigrationPublication(ctx, server.db, server.cfg, r, p, true); err != nil {
+		return next, err
+	}
+	if fp, err := migrationFingerprint(ctx, server.cfg, r.RepoRevision, p); err != nil || fp != p.Fingerprint {
+		return next, store.ErrAppliedVersionChanged
+	}
+	source, err := requireCurrentVersion(ctx, server.db, r.ServiceName, p.SourceNodeID, desiredVersion{p.ServiceDir, p.AppliedFingerprint})
+	if err != nil {
+		return next, err
+	}
+	if source.AppliedRevision != p.AppliedRevision || source.RuntimeStatus != store.ServiceRuntimeStopped {
+		return next, errors.New("source must still be stopped and unchanged")
+	}
+	for _, node := range []string{p.SourceNodeID, p.TargetNodeID} {
+		if err := validateTaskTargetNode(ctx, server.db, server.cfg, node, task.TypeDeploy); err != nil {
+			return next, err
 		}
 	}
-	return nil
+	next = task.Record{Type: task.TypeMigrate, ServiceName: r.ServiceName, AttemptOfTaskID: r.TaskID, RepoRevision: r.RepoRevision, OriginalRevision: r.OriginalRevision, ParamsJSON: r.ParamsJSON}
+	if resume {
+		if r.Round != 1 || !p.Migration.Source.WasRunning || p.Migration.Source.Digest == "" {
+			return task.Record{}, errors.New("source was not running or stopped data cannot be verified")
+		}
+		stop, err := server.db.GetTaskChild(ctx, r.TaskID, task.TypeStop)
+		if err != nil || stop.Status != task.StatusSucceeded || stop.ExecutionState != task.ExecutionCompleted {
+			return task.Record{}, errors.New("source stop was not confirmed")
+		}
+		if _, err := server.db.GetTaskChild(ctx, r.TaskID, task.TypeDeploy); !errors.Is(err, store.ErrTaskNotFound) {
+			return task.Record{}, errors.New("target might have accepted writes; preserve both copies and reconcile manually")
+		}
+		restore, err := server.db.GetTaskChild(ctx, r.TaskID, task.TypeRestore)
+		if err == nil {
+			cp, err := taskParams(restore.ParamsJSON)
+			if err != nil || cp.Restore == nil || restore.ExecutionState != task.ExecutionCompleted {
+				return task.Record{}, errors.New("target restore outcome uncertain")
+			}
+			if cp.Restore.Progress.Phase != "" && cp.Restore.Progress.Phase != "staging" && (restore.Status != task.StatusSucceeded || p.Migration.TargetDigest == "") {
+				return task.Record{}, errors.New("target cutover cannot be verified")
+			}
+		} else if !errors.Is(err, store.ErrTaskNotFound) {
+			return task.Record{}, err
+		}
+		target, err := server.db.GetServiceInstanceSnapshot(ctx, r.ServiceName, p.TargetNodeID)
+		if err != nil || target.RuntimeStatus == store.ServiceRuntimeRunning {
+			return task.Record{}, errors.New("target may be running")
+		}
+		next.Type = task.TypeMigrateRollback
+		return next, nil
+	}
+	if ok, err := server.db.VerifiedMigrationTarget(ctx, r.OperationID); err != nil {
+		return next, err
+	} else if !ok {
+		return next, errors.New("retry requires a verified, running target deployment")
+	}
+	next.OperationID, next.Round = r.OperationID, r.Round+1
+	return next, nil
 }
 
-func (server *taskServer) cancelAwaitingMigrationForRollback(ctx context.Context, detail store.TaskDetail) error {
-	finishedAt := time.Now().UTC()
-	if err := appendTaskLogRaw(detail.Record.LogPath, "migration rollback requested; cancelling awaiting migration before rollback\n"); err != nil {
-		return rpcError(connect.CodeInternal, err)
+func (server *taskServer) migrationState(ctx context.Context, r task.Record) *controllerv1.MigrationState {
+	p, err := taskParams(r.ParamsJSON)
+	if err != nil || p.Migration == nil {
+		return nil
 	}
-	if err := server.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: detail.Record.TaskID, StepName: task.StepAwaitingConfirmation, Status: task.StatusCancelled, StartedAt: findTaskStepStartedAt(detail.Steps, task.StepAwaitingConfirmation), FinishedAt: &finishedAt}); err != nil {
-		return rpcError(connect.CodeInternal, err)
+	state := &controllerv1.MigrationState{SourceNodeId: p.SourceNodeID, TargetNodeId: p.TargetNodeID, SourceWasRunning: p.Migration.Source.WasRunning, ConfigOnly: len(p.Migration.Items) == 0, ResumeSource: disabledCapability("")}
+	if source, err := server.db.GetServiceInstanceSnapshot(ctx, r.ServiceName, p.SourceNodeID); err == nil {
+		state.SourceRuntime = source.RuntimeStatus
 	}
-	if err := server.db.CompleteTask(ctx, detail.Record.TaskID, task.StatusCancelled, finishedAt, "migration rollback requested"); err != nil {
-		return rpcError(connect.CodeInternal, err)
+	if target, err := server.db.GetServiceInstanceSnapshot(ctx, r.ServiceName, p.TargetNodeID); err == nil {
+		state.TargetRuntime = target.RuntimeStatus
 	}
-	detail.Record.Status = task.StatusCancelled
-	detail.Record.FinishedAt = &finishedAt
-	detail.Record.ErrorSummary = "migration rollback requested"
-	notifyTaskResult(server.taskResults, detail.Record.TaskID)
-	dispatchTaskRecordNotification(server.notifier, notify.EventTaskCancelled, detail.Record)
-	return nil
+	state.ReconciledBy = p.ReconciledBy
+	if guard, err := server.db.MigrationGuard(ctx, r.ServiceName, p.SourceNodeID); err == nil && guard != "" && guard == r.OperationID {
+		state.SourceGuarded = true
+		if ok, _ := server.db.CanAcknowledgeMigration(ctx, r.TaskID); ok && server.sourceSelected(r, p) {
+			state.AcknowledgeMigration = enabledCapability()
+		}
+	}
+	_, lookup := server.db.GetTaskChild(ctx, r.TaskID, task.TypeDeploy)
+	state.TargetMayHaveWrites = r.Round > 1 || !errors.Is(lookup, store.ErrTaskNotFound) || state.TargetRuntime == store.ServiceRuntimeRunning
+	if !state.TargetMayHaveWrites && r.Status == task.StatusFailed {
+		if _, err := server.migrationAction(ctx, r, true); err == nil {
+			state.ResumeSource = enabledCapability()
+		}
+	}
+	return state
 }
 
-func (executor *controllerTaskExecutor) executeMigrateRollbackTask(ctx context.Context, record task.Record) error {
-	params, err := taskParams(record.ParamsJSON)
+func (server *taskServer) sourceSelected(r task.Record, p serviceTaskParams) bool {
+	if server.cfg == nil {
+		return false
+	}
+	revision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+		return false
 	}
-	if params.ServiceDir == "" || params.SourceNodeID == "" || params.TargetNodeID == "" || params.OriginalMigrateTaskID == "" {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, errors.New("migrate rollback task is missing service_dir, source/target node ids, or original task id"))
+	service, err := savedService(server.cfg, server.availableNodeIDs, r.ServiceName, revision)
+	return err == nil && slices.Contains(service.TargetNodes, p.SourceNodeID) && !slices.Contains(service.TargetNodes, p.TargetNodeID)
+}
+
+func (server *taskServer) acknowledgeMigration(ctx context.Context, id string) (*controllerv1.TaskActionResponse, error) {
+	actor, ok := rpcutil.BearerSubject(ctx)
+	if !ok || actor == "" {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "an authenticated operator is required")
 	}
-	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir, executor.availableNodeIDs)
+	if server.repoMu != nil {
+		server.repoMu.Lock()
+		defer server.repoMu.Unlock()
+	}
+	attempts, err := server.db.OperationAttempts(ctx, id, 0)
 	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("starting migrate rollback task for service=%s source=%s target=%s original_task=%s rollback_dns=%t deploy_source=%t stop_target=%t\n", record.ServiceName, params.SourceNodeID, params.TargetNodeID, params.OriginalMigrateTaskID, params.RollbackDNS, params.DeploySource, params.StopTarget)); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+	if len(attempts) > 0 {
+		id = attempts[len(attempts)-1].TaskID
 	}
-
-	if params.RollbackDNS {
-		if err := executor.runControllerStep(ctx, record, task.StepDNSUpdate, func() error {
-			if service.Meta.Network == nil || service.Meta.Network.DNS == nil || len(service.Meta.Network.DNS.Entries()) == 0 {
-				return errors.New("service does not declare network.dns")
-			}
-			return executor.syncServiceDNSForService(ctx, service, record.LogPath)
-		}); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-		}
+	detail, err := server.db.GetTask(ctx, id)
+	if err != nil {
+		return nil, rpcError(connect.CodeNotFound, err)
 	}
-
-	if params.DeploySource {
-		if err := executor.runControllerStep(ctx, record, task.StepComposeUp, func() error {
-			deployTask, err := executor.createMigrationChild(ctx, record, service, params.SourceNodeID, task.TypeDeploy, serviceTaskParams{ServiceDir: params.ServiceDir})
-			if err != nil {
-				return err
-			}
-			return executor.waitTask(ctx, deployTask.TaskID, 10*time.Minute)
-		}); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepComposeUp, err)
-		}
+	r := detail.Record
+	p, err := taskParams(r.ParamsJSON)
+	if err != nil || r.Type != task.TypeMigrate || r.Status != task.StatusFailed || p.Migration == nil || !server.sourceSelected(r, p) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "Git must declare the source and exclude the target of this failed migration")
 	}
-
-	if params.StopTarget {
-		if err := executor.runControllerStep(ctx, record, task.StepComposeDown, func() error {
-			stopTask, err := executor.createMigrationChild(ctx, record, service, params.TargetNodeID, task.TypeStop, serviceTaskParams{ServiceDir: params.ServiceDir})
-			if err != nil {
-				return err
-			}
-			return executor.waitTask(ctx, stopTask.TaskID, 10*time.Minute)
-		}); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepComposeDown, err)
-		}
+	if err := server.db.AcknowledgeMigration(ctx, id, actor); err != nil {
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-
-	startedAt := time.Now().UTC()
-	logControllerTaskStepStarted(record, task.StepFinalize)
-	finishedAt := startedAt
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: task.StepFinalize, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
-	}
-	logControllerTaskStepSucceeded(record, task.StepFinalize, startedAt, finishedAt)
-	if err := appendTaskLogRaw(record.LogPath, "migrate rollback task finished successfully\n"); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
-	}
-	if err := executor.db.CompleteTask(ctx, record.TaskID, task.StatusSucceeded, finishedAt, ""); err != nil {
-		return err
-	}
-	record.Status = task.StatusSucceeded
-	record.FinishedAt = &finishedAt
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	dispatchTaskRecordNotification(executor.notifier, notify.EventTaskCompleted, record)
-	logControllerTaskFinished(record, finishedAt)
-	return nil
+	return taskActionResponse(r), nil
 }

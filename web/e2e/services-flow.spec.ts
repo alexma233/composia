@@ -45,7 +45,7 @@ async function runServiceTask(page: Page, action: "deploy" | "stop") {
   const response = await pending;
   expect(response.ok(), await response.text()).toBe(true);
   const { tasks } = await response.json();
-  const path = `/tasks/${tasks[0].taskId}`;
+  const path = `/tasks/${tasks[0].operationId}`;
   await page.locator(`a[href="${path}"]`).first().click();
   await expect(page).toHaveURL(path);
 }
@@ -77,6 +77,7 @@ async function expectSucceededTaskDetails(page: Page, heading: string) {
     page.getByText("Completed", { exact: true }).first(),
   ).toBeVisible({ timeout: 30_000 });
   await expectTaskTerminalReady(page);
+  await expect(page.getByRole("button", { name: "Retry failed targets" })).toHaveCount(0);
 }
 
 async function expectTaskTerminalReady(page: Page) {
@@ -198,26 +199,4 @@ test("service-triggered tasks are visible in the tasks list", async ({
   await expect(
     page.locator(`a[href="${taskPath}"]`).first(),
   ).toHaveAccessibleName(/Deploy \(Up\) for host-service/, { timeout: 30_000 });
-});
-
-test("succeeded service tasks can be rerun from task details", async ({
-  page,
-}) => {
-  test.slow(); // The original deployment and its rerun both execute against Docker.
-  await login(page, "/services/host-service");
-
-  await runServiceTask(page, "deploy");
-  await expectSucceededTaskDetails(page, "Deploy (Up)");
-
-  const originalUrl = page.url();
-
-  const pending = page.waitForResponse("**/RunTaskAgain");
-  await page.getByRole("button", { name: "Run Again" }).click();
-  const response = await pending;
-  expect(response.ok(), await response.text()).toBe(true);
-  const { taskId } = await response.json();
-
-  expect(new URL(originalUrl).pathname).not.toBe(`/tasks/${taskId}`);
-  await expect(page).toHaveURL(`/tasks/${taskId}`);
-  await expectSucceededTaskDetails(page, "Deploy (Up)");
 });

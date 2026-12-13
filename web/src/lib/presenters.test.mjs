@@ -8,6 +8,7 @@ import {
   formatDockerTimestamp,
   formatDuration,
   repoSyncStatusLabel,
+  serviceVersionLabel,
   taskStatusLabel,
   taskStepNameLabel,
   taskTypeLabel,
@@ -27,6 +28,14 @@ Deno.test("formats elapsed time with locale-aware units", () => {
 Deno.test("formats docker timestamps as localized relative time", () => {
   const twoMinutesAgo = new Date(Date.now() - 120_000).toISOString();
   assertEquals(formatDockerTimestamp(twoMinutesAgo, "en-US"), "2 minutes ago");
+});
+
+Deno.test("serviceVersionLabel displays controller version states, never raw values", () => {
+  assertEquals(serviceVersionLabel("up_to_date", enUS), "Up to date");
+  assertEquals(serviceVersionLabel("pending_deploy", enUS), "Pending deploy");
+  assertEquals(serviceVersionLabel("not_deployed", enUS), "Not deployed");
+  assertEquals(serviceVersionLabel("unknown", enUS), "Unknown");
+  assertEquals(serviceVersionLabel("other", de), de.common.unknown);
 });
 
 Deno.test("formats task enums through i18n labels", () => {

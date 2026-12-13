@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
@@ -18,18 +19,35 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 	if !store.IsValidConsistencyStatus(files.GetStatus()) || !store.IsValidConsistencyStatus(compose.GetStatus()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "files and compose require valid consistency statuses")
 	}
-	serviceName := ""
+	serviceName, revision := "", ""
 	if req.GetServiceDir() != "" {
 		bundles := &bundleServer{db: server.db, cfg: server.cfg}
 		record, params, err := bundles.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
 		if err != nil {
 			return nil, err
 		}
-		dir, err := authorizedBundleServiceDir(server.cfg, record, params, req.GetServiceDir())
+		dir, err := authorizedBundleServiceDir(record, params, req.GetServiceDir())
 		if err != nil {
 			return nil, err
 		}
-		service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, dir, configuredNodeIDs(server.cfg))
+		revision = record.RepoRevision
+		if dir != params.ServiceDir && params.RusticRevision != "" {
+			revision = params.RusticRevision
+			if params.Restore != nil {
+				// Verification can outlive an identical redeploy of the Rustic provider.
+				provider, err := server.db.AppliedRusticInstance(ctx, nodeID)
+				if err != nil {
+					return nil, rpcError(connect.CodeFailedPrecondition, err)
+				}
+				if provider.AppliedFingerprint != params.RusticFingerprint || provider.AppliedServiceDir != dir {
+					return nil, rpcError(connect.CodeFailedPrecondition, store.ErrAppliedVersionChanged)
+				}
+				revision = provider.AppliedRevision
+			}
+		} else if plan := params.Restore; plan != nil && (plan.Action == backup.ActionApply || plan.Action == backup.ActionMigration) && plan.Progress.Phase == "" && plan.PreviousRevision != "" {
+			revision = plan.PreviousRevision
+		}
+		service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, revision, dir)
 		if err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
@@ -39,7 +57,7 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 		}
 		serviceName = service.Name
 	}
-	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetTaskId(), req.GetExecutionId(), nodeID, serviceName,
+	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetTaskId(), req.GetExecutionId(), nodeID, serviceName, revision,
 		store.ServiceConsistencyOutcome{Status: files.GetStatus(), Reasons: files.GetReasons()},
 		store.ServiceConsistencyOutcome{Status: compose.GetStatus(), Reasons: compose.GetReasons()})
 	if err != nil {

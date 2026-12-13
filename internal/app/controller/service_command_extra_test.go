@@ -98,7 +98,7 @@ func TestRunServiceUpdateValidatesRepoWriteBeforeBackup(t *testing.T) {
 				t.Fatal(err)
 			}
 			server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: t.TempDir()}, availableNodeIDs: nodes}
-			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}}, false, nil, test.baseRevision, test.commitMessage, task.SourceWeb, "", "")
+			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}}, false, nil, test.baseRevision, test.commitMessage, test.baseRevision, task.SourceWeb, "", "")
 			if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), test.missingField) {
 				t.Fatalf("expected missing %s error before backup, got %v", test.missingField, err)
 			}

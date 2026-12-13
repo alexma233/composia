@@ -5,6 +5,8 @@ import type {
   GlobalCapabilities,
   NodeActionCapabilities,
   ServiceActionCapabilities,
+  TaskDecision,
+  TaskDetail,
 } from "$lib/api/controller";
 
 export function capabilityReasonMessage(
@@ -110,7 +112,7 @@ const API_ERROR_CODE_MAP: Record<string, string> = {
 
 export function serviceActionCapability(
   actions: ServiceActionCapabilities | null | undefined,
-  action: keyof ServiceActionCapabilities,
+  action: Exclude<keyof ServiceActionCapabilities, "migrateConfigOnly">,
 ): Capability {
   return actions?.[action] ?? { enabled: false, reasonCode: "" };
 }
@@ -134,4 +136,24 @@ export function backupActionCapability(
   action: keyof BackupActionCapabilities,
 ): Capability {
   return actions?.[action] ?? { enabled: false, reasonCode: "" };
+}
+
+export type TaskRecovery = TaskDecision | "resume_source";
+
+export function taskRecoveryActions(task: TaskDetail): TaskRecovery[] {
+  if (task.type === "migrate" && task.status === "failed") {
+    const actions: TaskRecovery[] = [];
+    if (task.migration?.resumeSource.enabled) actions.push("resume_source");
+    if (task.migration?.acknowledgeMigration.enabled) actions.push("acknowledge_migration_reconciled");
+    return actions;
+  }
+  if (task.type !== "restore" || task.status !== "awaiting_confirmation" || !task.restore) return [];
+  const { action, phase } = task.restore;
+  if (!["apply", "confirm", "rollback"].includes(action)) return [];
+  if (phase === "switched") return ["rollback", "approve"];
+  if (["cutover", "rolling_back", "recovered"].includes(phase)) return ["rollback"];
+  // Once cleanup begins only the original decision can be retried.
+  if (phase === "cleaning" && action === "confirm") return ["approve"];
+  if (phase === "cleaning" && action === "rollback") return ["rollback"];
+  return [];
 }

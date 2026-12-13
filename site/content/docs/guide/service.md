@@ -50,6 +50,24 @@ Use the actual Docker volume name (`my-app-uploads`) in backup and migration rul
 
 `compose_files` entries must be relative paths, must stay inside the service directory, and must not be duplicated. All file references in `composia-meta.yaml` use repository filenames. An encrypted reference therefore includes `.enc`; Composia removes that suffix after decryption when the agent accesses the runtime file. References inside Compose files, Caddyfiles, scripts, and other native formats use the runtime filename without `.enc`.
 
+## Desired and Applied configuration
+
+`composia instance list my-app` shows configuration separately from runtime status. Use `composia instance get my-app main` for fingerprints, Applied revision, and action eligibility. **Desired** is the saved, rendered service manifest. **Applied** is the last trusted installation on that node, not a guess from running containers, repository HEAD, or a task's overall status. The fingerprint includes managed paths, content hashes and file modes, including rendered secrets. An unrelated commit does not require another deployment.
+
+| State | Meaning |
+|-------|---------|
+| `not_deployed` | New instance, no application recorded. |
+| `unknown` | No reliable comparison, for example after an upgrade, uncertain installation, or failed rendering. Inspect before deploying. |
+| `up_to_date` | The service directories and fingerprints match. This does not guarantee live health or rule out local drift. |
+| `pending_deploy` | The saved files or service directory changed. Deploy to apply the change; an edit alone does not change the running instance. |
+
+`applied_revision` identifies the pinned Git version, which can differ from HEAD even when up to date. The agent's confirmed application counts even if a subsequent controller DNS or Tunnel step fails. Inspect the recorded steps and errors; do not assume the previous version is installed after a failed operation.
+
+- Manual and scheduled **Backup** and **Image Check** use each instance's Applied definitions, even while changes are pending. Backup independently verifies the Applied Rustic provider. Neither action installs a bundle. Unknown or never-deployed installations without trusted Applied must be deployed first.
+- **Restart** verifies Applied and uses it without installing pending changes. **Stop** remains available where the project can be safely identified. A stopped project can still have a trusted configuration.
+- **Update** requires all targeted instances up to date; automatic application skips an ineligible service. A [migration](/docs/guide/migrate/) requires an up-to-date source.
+- [Restore](/docs/guide/backups/#restore) can explicitly apply backup configuration. It does not edit Git. Caddy sync verifies managed files before changing generated configuration. Rustic maintenance uses local Rustic files without installing newer configuration.
+
 ## Infrastructure services
 
 ### `infra.caddy`
@@ -184,8 +202,8 @@ update:
 
 Image checks are read-only: they never download or install a service bundle, pull images, or recreate containers. Before discovering updates, the agent:
 
-1. Fetches a task-authorized manifest of all controller-managed persistent service files, including decrypted runtime files, and verifies their contents locally using SHA-256. Bundle permission limits and the executable bit are checked; a restrictive extraction umask is allowed. Missing or modified files require deployment before checking again. Unmanaged generated files and runtime data are not hashed, but an unmanaged `.env` is rejected because it changes Compose interpolation.
-2. Compares `docker compose config --hash` with each applicable container's `com.docker.compose.config-hash`. A deployment outside Composia is accepted when the project, service, and configuration match; no successful Composia task record is required. Existing replicas must match the expected configuration hash; a stopped matching container is configuration-consistent. Inactive profile services without containers are skipped.
+1. Fetches a task-authorized manifest of all controller-managed persistent service files, including decrypted runtime files, and verifies their contents locally using SHA-256. Bundle permission limits and the executable bit are checked; a restrictive extraction umask is allowed. Missing or modified files require deployment before checking again. Unmanaged generated files and runtime data are not hashed. An unmanaged `.env` is rejected because it changes Compose interpolation. When `compose_files` is omitted, unmanaged default Compose files and overrides are also rejected.
+2. Compares `docker compose config --hash` with each applicable container's `com.docker.compose.config-hash`. Matching containers alone cannot establish a trusted Applied configuration. Existing replicas must match the expected configuration hash; a stopped matching container is configuration-consistent. Inactive profile services without containers are skipped.
 3. Inspects each running container's immutable image ID, rather than the image currently cached under its tag. Missing or ambiguous repository digests and inconsistent replicas fail the check instead of guessing an update baseline.
 
 Configuration differences fail only the check task; they do not overwrite the service's runtime status or its update timestamp. A newer controller revision is allowed if the service's rendered files are unchanged. Checks observe a point in time, not a continuous guarantee against external changes.
@@ -213,19 +231,6 @@ The most recent snapshot includes its server-recorded check time, target reposit
 Deploy, Update, and Stop report their applicable steps in one task. Update includes any required pre-update backup; Stop includes ingress cleanup. The task succeeds only after all applicable steps succeed. A failed publication step does not undo container changes that already succeeded. Services that declare `infra.config` have no Compose step in these tasks.
 
 An Update that requires a backup is returned before the backup finishes. Any image revision committed afterward is recorded in the task details and logs. If the controller restarts during preparation, the Update fails instead of applying changes without a confirmed backup.
-
-### Local configuration for non-deployment tasks
-
-Only Deploy and Update install service bundles. All other tasks leave the installed service directory in place:
-
-- **Backup and Restore** require all controller-managed persistent files in both the business service and its Rustic provider to match the task revision. They use those local directories and fetch task-specific runtime parameters through an authenticated RPC, keeping those parameters in memory rather than writing `.composia-backup.json` or `.composia-restore.json`. Restore still writes the explicitly selected restore data targets.
-- **Caddy sync** verifies all managed files for every selected service before changing generated Caddy files. A failed preflight leaves the previous generated configuration intact, including during a full rebuild. Keep the generated directory outside service directories.
-- **Stop and Restart** use the installed local configuration without requiring it to match the controller. Restart retains its existing Compose down/up lifecycle; it does not install newer repository configuration.
-- **Rustic init, forget, and prune** use the installed local Rustic configuration without installing or updating it.
-
-Missing or divergent files cause Backup, Restore, and Caddy sync to fail before their data or generated-file operations; they do not repair or replace files implicitly. Containers need not exist for these file-only checks, so backup after Compose down remains supported. A restore target must have matching service and Rustic configuration provisioned beforehand, even when it has never run containers. This also applies to migration targets: migration no longer bootstraps missing configuration through its Restore step. Review the difference and explicitly prepare the configuration before retrying; do not deploy an empty application over data that still needs recovery.
-
-Controller and agents must be upgraded together. Older agents cannot use bundle installation for non-deployment tasks against the new controller.
 
 ### `update`
 
@@ -372,5 +377,5 @@ migrate:
 
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
-| `name` | `string` | Yes | Must reference a `data_protect.data[].name` with both backup and restore actions. |
+| `name` | `string` | Yes | Enabled items require matching file backup and restore includes on ordinary local named volumes. See [Migrate](/docs/guide/migrate/). |
 | `enabled` | `bool` | No | Enable or disable migration for this item. |

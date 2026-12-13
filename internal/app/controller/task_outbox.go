@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -49,41 +50,33 @@ func (server *agentReportServer) processTaskOutboxEvent(ctx context.Context, eve
 	case store.ServicePublicationEvent:
 		return server.executor.publishService(ctx, detail)
 	case "task_completed":
+		var followupErr, notifyErr error
 		if !event.FollowupsCompleted {
-			if err := server.queuePostTaskFollowups(ctx, detail.Record); err != nil {
-				return err
-			}
-			if err := server.db.CompleteTaskOutboxFollowups(ctx, event.EventID, time.Now().UTC()); err != nil {
-				return err
+			followupErr = server.queuePostTaskFollowups(ctx, detail.Record)
+			if followupErr == nil {
+				followupErr = server.db.CompleteTaskOutboxFollowups(ctx, event.EventID, time.Now().UTC())
 			}
 		}
 		if detail.Record.ParentTaskID == "" && !event.NotificationDispatched {
-			if eventType, ok := taskEventTypeForStatus(detail.Record.Status); ok {
-				if err := sendTaskRecordNotification(ctx, server.notifier, eventType, detail.Record); err != nil {
-					return err
-				}
+			outcome, err := server.outcomeNotification(ctx, detail.Record)
+			if err != nil {
+				return errors.Join(followupErr, err)
 			}
-			if err := server.db.CompleteTaskOutboxNotification(ctx, event.EventID, time.Now().UTC()); err != nil {
-				return err
-			}
+			notifyErr = server.deliverOutboxNotification(ctx, event.EventID, outcome)
 		}
+		return errors.Join(followupErr, notifyErr)
 	case "image_update_applied":
 		updateRecord, imageNames, err := server.persistedImageUpdateApplied(ctx, detail.Record)
 		if err != nil {
 			return err
 		}
-		if !event.NotificationDispatched {
-			if err := sendImageUpdateAppliedNotification(ctx, server.notifier, detail.Record, updateRecord, imageNames); err != nil {
-				return err
-			}
-			if err := server.db.CompleteTaskOutboxNotification(ctx, event.EventID, time.Now().UTC()); err != nil {
-				return err
-			}
+		if event.NotificationDispatched {
+			return nil
 		}
+		return server.deliverOutboxNotification(ctx, event.EventID, imageUpdateAppliedNotificationEvent(detail.Record, updateRecord, imageNames))
 	default:
 		return fmt.Errorf("unsupported task outbox event type %q", event.EventType)
 	}
-	return nil
 }
 
 func sleepContext(ctx context.Context, duration time.Duration) bool {
@@ -95,4 +88,14 @@ func sleepContext(ctx context.Context, duration time.Duration) bool {
 	case <-timer.C:
 		return true
 	}
+}
+
+func (server *agentReportServer) deliverOutboxNotification(ctx context.Context, id string, notification appnotify.Event) error {
+	err := server.notifier.SendWithDelivery(ctx, notification, func(channel string, send func() error) error {
+		return server.db.DeliverTaskNotification(ctx, id, channel, send)
+	})
+	if err != nil {
+		return err
+	}
+	return server.db.CompleteTaskOutboxNotification(ctx, id, time.Now().UTC())
 }

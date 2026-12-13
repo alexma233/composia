@@ -145,6 +145,10 @@ func taskDecisionFromText(value string) controllerv1.TaskConfirmationDecision {
 	switch strings.TrimSpace(strings.ToLower(value)) {
 	case "approve":
 		return controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE
+	case "rollback":
+		return controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK
+	case "acknowledge-migration-reconciled":
+		return controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED
 	case "reject":
 		return controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_REJECT
 	default:

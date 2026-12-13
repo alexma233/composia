@@ -120,7 +120,7 @@ message HeartbeatResponse {
 message PullNextTaskRequest {
   // node_id is the stable node identifier.
   string node_id = 1;
-  // execution_protocol must be 1; legacy agents are not allowed to execute leased tasks.
+  // execution_protocol must be 4; legacy agents cannot claim new tasks.
   uint32 execution_protocol = 2;
 }
 
@@ -318,6 +318,31 @@ message ReportTaskStepStateRequest {
   // finished_at is set when the step reaches a terminal state.
   google.protobuf.Timestamp finished_at = 5;
   string execution_id = 6;
+  // before_install requires durable invalidation before replacing managed files.
+  bool before_install = 7;
+  // Acknowledge a full checkpoint before making a live change.
+  RestoreProgress restore_progress = 8;
+  MigrationEvidence migration_evidence = 9;
+  // Agent-inspected Compose project before starting or restarting a Docker container.
+  optional string docker_project = 10;
+}
+
+message MigrationEvidence {
+  bool was_running = 1;
+  string repository_id = 2;
+  map<string, uint64> volume_bytes = 3;
+  string digest = 4;
+}
+
+message RestoreProgress {
+  uint32 sequence = 1;
+  string phase = 2;
+  bool was_running = 3;
+  // Keys are exact restore includes, not resolved host paths.
+  map<string, string> targets = 4;
+  // Only verified, protected temporary snapshots, keyed by existing volume include.
+  map<string, string> rollback_refs = 5;
+  repeated string existing_volumes = 6;
 }
 
 // ReportTaskStepStateResponse acknowledges a task step state update.
@@ -516,6 +541,8 @@ message GetServiceBundleRequest {
   // service_dir overrides the task service directory for multi-service bundle consumers.
   string service_dir = 2;
   string execution_id = 3;
+  // Select the target's pre-restore configuration instead of the task configuration.
+  bool restore_previous = 4;
 }
 
 // GetServiceBundleResponse carries one binary chunk from a task bundle stream.
@@ -536,6 +563,8 @@ message GetServiceManifestRequest {
   string execution_id = 2;
   // service_dir selects a related service authorized by the task; empty selects its primary service.
   string service_dir = 3;
+  // Select the target's pre-restore configuration instead of the task configuration.
+  bool restore_previous = 4;
 }
 
 // ServiceManifestFile describes one controller-managed runtime file.

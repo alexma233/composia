@@ -15,7 +15,6 @@ import (
 	"github.com/libdns/libdns"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
@@ -102,7 +101,6 @@ func (executor *controllerTaskExecutor) executeCloudflareTunnelSyncTask(ctx cont
 	record.Status = task.StatusSucceeded
 	record.FinishedAt = &finishedAt
 	notifyTaskResult(executor.taskResults, record.TaskID)
-	dispatchTaskRecordNotification(executor.notifier, corenotify.EventTaskCompleted, record)
 	logControllerTaskFinished(record, finishedAt)
 	return nil
 }
@@ -115,9 +113,12 @@ func (executor *controllerTaskExecutor) syncTaskCloudflareTunnels(ctx context.Co
 	if err != nil {
 		return err
 	}
-	var topology map[string][]string
+	topology, err := executor.db.MigratingTunnelTargets(ctx)
+	if err != nil {
+		return err
+	}
 	if len(targetNodes) > 0 {
-		topology = map[string][]string{record.ServiceName: targetNodes}
+		topology[record.ServiceName] = targetNodes
 	}
 	return syncCloudflareTunnels(ctx, executor.cfg, executor.availableNodeIDs, client, dnsClient, executor.db, record.RepoRevision, excludedServiceDir, record.LogPath, topology)
 }
@@ -155,7 +156,7 @@ func syncCloudflareTunnels(ctx context.Context, cfg *config.ControllerConfig, av
 			excluded = &service
 			continue
 		}
-		if !routable {
+		if !routable && len(topology[service.Service.Name]) == 0 {
 			if err := appendTaskLogRaw(logPath, fmt.Sprintf("skipping Cloudflare Tunnel service=%s because it has no running instances\n", service.Service.Name)); err != nil {
 				return err
 			}

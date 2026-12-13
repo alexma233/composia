@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
@@ -111,10 +112,12 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "edge", HeartbeatAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
+	fp := seedAppliedService(t, db, repoDir, "alpha")
+	seedAppliedService(t, db, repoDir, "backup")
 	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
-	if err := db.UpsertBackupRecord(ctx, store.BackupDetail{BackupID: "backup-1", TaskID: "task-backup", ServiceName: "alpha", DataName: "config", Status: string(task.StatusSucceeded), StartedAt: "2026-04-04T14:00:00Z", FinishedAt: "2026-04-04T14:01:00Z", ArtifactRef: "snapshot-1"}); err != nil {
+	if err := db.UpsertBackupRecord(ctx, store.BackupDetail{BackupID: "backup-1", TaskID: "task-backup", SourceRevision: currentRevision(t, repoDir), SourceFingerprint: fp, SourceDir: "alpha", ServiceName: "alpha", DataName: "config", Status: string(task.StatusSucceeded), StartedAt: "2026-04-04T14:00:00Z", FinishedAt: "2026-04-04T14:01:00Z", ArtifactRef: "snapshot-1"}); err != nil {
 		t.Fatalf("insert backup record: %v", err)
 	}
 
@@ -155,7 +158,7 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 		t.Fatalf("expected restore task source web, got %q", detail.Record.Source)
 	}
 	params := mustTaskParams(t, detail.Record.ParamsJSON)
-	if params.ServiceDir != "alpha" {
+	if params.ServiceDir != "alpha" || params.Restore == nil || params.Restore.Mode != "backup_config" || params.Restore.PreviousRevision != "" || params.Fingerprint != fp {
 		t.Fatalf("unexpected restore service_dir: %+v", params)
 	}
 	if len(params.RestoreItems) != 1 {
@@ -169,5 +172,45 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	}
 	if detail.Record.NodeID != "edge" {
 		t.Fatalf("unexpected restore node_id: %q", detail.Record.NodeID)
+	}
+	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
+	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	now := time.Now()
+	restore := acceptMigrationChild(t, ctx, db, "edge")
+	for i, phase := range []string{backup.PhaseStaging, backup.PhaseCutover, backup.PhaseSwitched} {
+		progress := backup.RestoreProgress{Sequence: uint32(i + 1), Phase: phase, Targets: map[string]string{"./config": []string{"pending", "staged", "switched"}[i]}}
+		if err := db.RecordRestoreProgress(ctx, restore.TaskID, restore.ExecutionID, "edge", progress); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.CompleteTaskExecution(ctx, restore.TaskID, restore.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	instances := &serviceInstanceServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	target, err := instances.GetServiceInstance(ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: "alpha", NodeId: "edge"})
+	if err != nil || !target.Instance.Actions.Restart.Enabled || !target.Instance.Actions.Backup.Enabled || target.Instance.Actions.Update.Enabled || target.Instance.Actions.Migrate.Enabled {
+		t.Fatalf("verification capabilities: %v %v", target, err)
+	}
+	all, err := commands.planServiceTasks(ctx, "alpha", nil, task.TypeRestart, nil, serviceTaskCreateOptions{})
+	if err != nil || len(all) != 1 || all[0].NodeID != "main" {
+		t.Fatalf("implicit recovery scope: %v %v", all, err)
+	}
+	for _, kind := range []task.Type{task.TypeRestart, task.TypeBackup, task.TypeStop, task.TypeDeploy} {
+		r, err := commands.createServiceTaskWithOptions(ctx, "alpha", []string{"edge"}, kind, nil, serviceTaskCreateOptions{})
+		if kind == task.TypeDeploy {
+			if err == nil {
+				t.Fatal("undeclared deploy allowed")
+			}
+			continue
+		}
+		if err != nil || r.NodeID != "edge" || r.RepoRevision != restore.RepoRevision {
+			t.Fatalf("explicit %s: %+v %v", kind, r, err)
+		}
+		if err := db.CompleteTask(ctx, r.TaskID, task.StatusSucceeded, now, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

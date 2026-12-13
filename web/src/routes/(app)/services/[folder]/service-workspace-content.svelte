@@ -98,6 +98,7 @@
     repoSyncStatusLabel,
     runtimeStatusLabel,
     runtimeStatusTone,
+    serviceVersionLabel,
     taskTypeLabel,
   } from "$lib/presenters";
   import type {
@@ -159,6 +160,7 @@
   let syncError = $state("");
   let lastSuccessfulPullAt = $state("");
   let tasks = $state<TaskSummary[]>([]);
+  let actionable = $state<TaskSummary[]>([]);
   let backups = $state<BackupSummary[]>([]);
   let actionBusy = $state("");
   let saving = $state(false);
@@ -168,8 +170,10 @@
   let lastImageRepoWrite = $state<RepoWriteResult | null>(null);
   let workspaceRefreshFailed = $state(false);
   let workspaceRefreshRequest = 0;
-  let summaryRequest = 0;
+  let requestSequence = 0;
   let appliedSummaryRequest = 0;
+  let appliedInstancesRequest = 0;
+  const containerRequests = new Map<string, number>();
   let summaryUnavailable = $state(false);
   let panelsUnavailable = $state<Partial<Record<keyof ServiceWorkspaceSummaryData, boolean>>>({});
   let initialFileErrorPath = $state("");
@@ -195,6 +199,7 @@
   let applyAllDetectedImages = $state(false);
   let setImageInput = $state("");
   let workspace = $state<ServiceWorkspaceSummaryData["workspace"] | null>(null);
+  let canUpdate = $derived(Boolean(workspace?.isDeclared && workspace.actions.update.enabled));
   let canCheckImages = $derived(Boolean(workspace?.actions.imageCheck.enabled));
   let hasDetectedUpdates = $derived(canCheckImages && imageUpdateChecks.some(hasDetectedUpdate));
   let allDetected = $derived(applyAllDetectedImages && hasDetectedUpdates);
@@ -239,7 +244,7 @@
   $effect(() => {
     const snapshot = data;
     untrack(() => {
-      appliedSummaryRequest = ++summaryRequest;
+      appliedSummaryRequest = ++requestSequence;
       summaryUnavailable = !snapshot.summary;
       if (snapshot.summary) applyServiceSummaryState(snapshot.summary, !saving && !workspaceRefreshFailed);
       if (!initialized && snapshot.repoHead) applyRepoHead(snapshot.repoHead);
@@ -430,7 +435,9 @@
     return $messages.services.files.encryptedUnavailableMissingSecrets;
   }
 
-  let migrateSourceNodes = $derived(workspace?.nodes ?? []);
+  let migrateSourceNodes = $derived((workspace?.nodes ?? []).filter((nodeId) =>
+    nodeContainers.some((instance) => instance.nodeId === nodeId && instance.actions.migrate.enabled),
+  ));
   let hasMultipleInstanceNodes = $derived(nodeContainers.length > 1);
   let selectedInstanceEntry = $derived(
     nodeContainers.find(
@@ -443,10 +450,6 @@
       : nodeContainers.filter(
           (instance) => instance.nodeId === selectedInstanceNode,
         ),
-  );
-  let pendingDeployInstance = $derived(
-    visibleNodeContainers.find((instance) => instance.pendingDeployRevision !== "") ??
-      null,
   );
   let serviceOptions = $derived(
     (data.services ?? []).map((service) => ({
@@ -466,21 +469,28 @@
 
   function applyServiceSummaryState(payload: ServiceWorkspaceSummaryData, applyTree: boolean) {
     workspace = payload.workspace;
-    tasks = payload.tasks ?? tasks;
+    actionable = payload.actionable ?? [];
+    tasks = payload.tasks ?? tasks.filter((task) => !actionable.some((entry) => entry.taskId === task.taskId));
     backups = payload.backups ?? backups;
     imageUpdateChecks = payload.imageUpdateChecks ?? imageUpdateChecks;
     panelsUnavailable = {
-      tasks: payload.tasks === undefined,
+      tasks: payload.tasks === undefined || payload.actionable === undefined,
       backups: payload.backups === undefined,
-      instances: payload.instances === undefined,
       imageUpdateChecks: payload.imageUpdateChecks === undefined,
       fileTree: applyTree ? payload.fileTree === undefined : panelsUnavailable.fileTree,
     };
     if (applyTree && payload.fileTree) fileTree = payload.fileTree;
-    if (!workspace.nodes.includes(migrateSourceNode)) {
-      migrateSourceNode = workspace.nodes[0] ?? "";
+    applyInstances(payload.instances, appliedSummaryRequest);
+    if (!migrateSourceNodes.includes(migrateSourceNode)) {
+      migrateSourceNode = migrateSourceNodes[0] ?? "";
     }
-    if (payload.instances) {
+  }
+
+  function applyInstances(instances: ServiceInstanceDetail[] | undefined, request: number) {
+    if (request < appliedInstancesRequest) return;
+    panelsUnavailable.instances = instances === undefined;
+    if (instances) {
+      appliedInstancesRequest = request;
       const existingByNode = new Map(
         nodeContainers.map((instance) => [instance.nodeId, instance] as const),
       );
@@ -490,23 +500,25 @@
       > = {};
       const nextLoadError: Record<string, string> = {};
 
-      nodeContainers = payload.instances.map((instance) => {
+      nodeContainers = instances.map((instance) => {
         const existing = existingByNode.get(instance.nodeId);
-        instance = {
-          ...instance,
-          consistency: latestServiceConsistency(
-            existing?.consistency,
-            instance.consistency,
-          ),
-        };
+        if (existing && (containerRequests.get(instance.nodeId) ?? 0) > request &&
+            instanceLoadState[instance.nodeId] === "loaded") {
+          nextLoadState[instance.nodeId] = "loaded";
+          return existing;
+        }
         const hasFreshContainers = instance.containers.length > 0;
         const changed =
           existing &&
-          (existing.runtimeStatus !== instance.runtimeStatus ||
+          (existing.serviceName !== instance.serviceName ||
+            existing.version.appliedRevision !== instance.version.appliedRevision ||
+            existing.version.appliedFingerprint !== instance.version.appliedFingerprint ||
+            existing.runtimeStatus !== instance.runtimeStatus ||
             existing.updatedAt !== instance.updatedAt ||
             existing.isDeclared !== instance.isDeclared);
 
         if (!existing || changed || hasFreshContainers) {
+          containerRequests.delete(instance.nodeId);
           nextLoadState[instance.nodeId] = hasFreshContainers
             ? "loaded"
             : "idle";
@@ -523,6 +535,7 @@
         return {
           ...instance,
           containers: existing.containers,
+          consistency: latestServiceConsistency(existing.consistency, instance.consistency),
         };
       });
 
@@ -549,6 +562,8 @@
       return;
     }
 
+    const request = ++requestSequence;
+    containerRequests.set(nodeId, request);
     instanceLoadState = { ...instanceLoadState, [nodeId]: "loading" };
     instanceLoadError = { ...instanceLoadError, [nodeId]: "" };
 
@@ -558,7 +573,7 @@
         instance?: ServiceInstanceDetail;
         error?: string;
       };
-      if (!active) return;
+      if (!active || containerRequests.get(nodeId) !== request) return;
       if (!response.ok || !payload.instance) {
         setInstanceError(nodeId, actionErrorMessage(payload, $messages, $messages.services.instances.loadFailed));
         return;
@@ -567,18 +582,17 @@
       nodeContainers = nodeContainers.map((instance) =>
         instance.nodeId === nodeId
           ? {
-              ...payload.instance!,
-              consistency: latestServiceConsistency(
-                instance.consistency,
-                payload.instance!.consistency,
-              ),
+              ...(request > appliedInstancesRequest ? payload.instance! : instance),
+              containers: payload.instance!.containers,
             }
           : instance,
       );
       instanceLoadState = { ...instanceLoadState, [nodeId]: "loaded" };
       instanceLoadError = { ...instanceLoadError, [nodeId]: "" };
     } catch {
-      if (active) setInstanceError(nodeId, $messages.services.instances.loadFailed);
+      if (active && containerRequests.get(nodeId) === request) {
+        setInstanceError(nodeId, $messages.services.instances.loadFailed);
+      }
     }
   }
 
@@ -997,9 +1011,11 @@
   }
 
   async function readWorkspaceFiles() {
+    const instanceRequest = ++requestSequence;
     const response = await getWorkspaceFiles(folder);
     if (!response.ok) throw new Error();
-    return await response.json() as ServiceWorkspaceFilesData;
+    const snapshot = await response.json() as ServiceWorkspaceFilesData;
+    return { ...snapshot, instanceRequest };
   }
 
   async function refreshWorkspaceFiles() {
@@ -1008,6 +1024,7 @@
       const snapshot = await readWorkspaceFiles();
       if (!active || request !== workspaceRefreshRequest) return;
       workspace = snapshot.workspace;
+      applyInstances(snapshot.instances, snapshot.instanceRequest);
       fileTree = snapshot.fileTree;
       panelsUnavailable.fileTree = false;
       workspaceRefreshFailed = false;
@@ -1076,6 +1093,7 @@
     });
     ++workspaceRefreshRequest;
     workspace = snapshot.workspace;
+    applyInstances(snapshot.instances, snapshot.instanceRequest);
     fileTree = snapshot.fileTree;
     panelsUnavailable.fileTree = false;
     applyRepoHead(latestHead);
@@ -1119,7 +1137,7 @@
   }
 
   async function refreshServiceSummary() {
-    const request = ++summaryRequest;
+    const request = ++requestSequence;
     const treeRequest = workspaceRefreshRequest;
     try {
       const response = await getWorkspace(folder);
@@ -1140,32 +1158,34 @@
     }
   }
 
-  function startActionRefresh(taskId: string) {
-    startActionRefreshForTasks([taskId]);
-  }
-
-  function startActionRefreshForTasks(taskIds: string[]) {
+  function trackOperation(action: string, entry: TaskActionResult, totalCount = 1, nodeId = "") {
+    const taskId = entry.operationId || entry.taskId;
+    const operation: TaskSummary = {
+      taskId,
+      type: action,
+      status: entry.status,
+      serviceName: workspace?.serviceName ?? "",
+      nodeId,
+      createdAt: new Date().toISOString(),
+      totalCount,
+      succeededCount: 0,
+      failedCount: 0,
+      round: 1,
+      retry: { enabled: false, reasonCode: "" },
+    };
+    appliedSummaryRequest = ++requestSequence;
+    actionable = [operation, ...actionable.filter((task) => task.taskId !== taskId)];
+    toast.success($messages.services.actionQueued
+      .replace("{action}", taskTypeLabel(action, $messages))
+      .replace("{taskId}", taskId));
     stopActionRefresh();
-
-    const pendingTaskIds = taskIds.filter((taskId) => taskId);
-    if (pendingTaskIds.length === 0) {
-      return;
-    }
-
     stopActionRefreshHandle = startPolling(
       async () => {
         const payload = await refreshServiceSummary();
         if (!active) return false;
-        for (const taskId of pendingTaskIds) {
-          const task = (payload.tasks ?? []).find(
-            (entry) => entry.taskId === taskId,
-          );
-          if (!task || !isTerminalTaskStatus(task.status)) {
-            return true;
-          }
-        }
-
-        return false;
+        if (!payload.actionable) return true;
+        return payload.actionable.some((task) => task.taskId === taskId &&
+          (task.status === "running" || task.status === "pending"));
       },
       {
         intervalMs: 2500,
@@ -1202,7 +1222,7 @@
       },
       {
         intervalMs: () =>
-          hasActiveOperations(tasks.map((task) => task.status)) ? 5000 : 30000,
+          hasActiveOperations([...actionable, ...tasks].map((task) => task.status)) ? 5000 : 30000,
       },
     );
 
@@ -1212,12 +1232,6 @@
       stopActionRefresh();
     };
   });
-
-  function isTerminalTaskStatus(status: string) {
-    return (
-      status === "succeeded" || status === "failed" || status === "cancelled"
-    );
-  }
 
   async function triggerAction(
     action:
@@ -1318,31 +1332,7 @@
         );
       }
 
-      const createdTasks: TaskSummary[] = (payload.tasks ?? []).map(
-        (entry) => ({
-          taskId: entry.taskId,
-          type: action,
-          status: entry.status,
-          serviceName: workspace?.serviceName ?? "",
-          nodeId: "",
-          createdAt: new Date().toISOString(),
-        }),
-      );
-      tasks = [...createdTasks, ...tasks].slice(0, 12);
-      if (createdTasks.length === 1) {
-        toast.success(
-          $messages.services.actionQueued
-            .replace("{action}", actionLabel)
-            .replace("{taskId}", createdTasks[0].taskId),
-        );
-      } else {
-        toast.success(
-          $messages.services.actionQueuedMany
-            .replace("{action}", actionLabel)
-            .replace("{count}", String(createdTasks.length)),
-        );
-      }
-      startActionRefreshForTasks(createdTasks.map((entry) => entry.taskId));
+      trackOperation(action, payload.tasks[0], payload.tasks.length);
       if (payload.repoWrite?.commitId) {
         lastImageRepoWrite = payload.repoWrite;
         reconcileCommittedFiles = true;
@@ -1397,7 +1387,7 @@
     if (
       !workspace?.isDeclared ||
       !workspace?.serviceName ||
-      !migrateSourceNode ||
+      !migrateSourceNodes.includes(migrateSourceNode) ||
       !migrateTargetNode.trim()
     ) {
       errorMessage = $messages.services.actions.selectSourceAndTarget;
@@ -1429,19 +1419,7 @@
           ),
         );
       }
-      const newTask: TaskSummary = {
-        taskId: payload.taskId,
-        type: "migrate",
-        status: payload.status,
-        serviceName: workspace.serviceName,
-        nodeId: migrateSourceNode,
-        createdAt: new Date().toISOString(),
-      };
-      tasks = [newTask, ...tasks].slice(0, 12);
-      toast.success(
-        $messages.services.migrateQueued.replace("{taskId}", payload.taskId),
-      );
-      startActionRefresh(payload.taskId);
+      trackOperation("migrate", payload, 1, migrateSourceNode);
     } catch (actionError) {
       if (!active) return;
       errorMessage =
@@ -1758,27 +1736,13 @@
               </Select>
             {/if}
           </div>
-          {#if pendingDeployInstance}
-            <div
-              class="mt-2 rounded-md border border-warning-foreground/30 bg-warning px-3 py-2"
-            >
-              <p class="text-sm font-medium text-warning-foreground">
-                {$messages.services.instances.pendingDeploy}
-              </p>
-              <p class="text-xs text-muted-foreground mt-0.5">
-                {$messages.services.instances.pendingDeployCommit.replace(
-                  "{revision}",
-                  pendingDeployInstance.pendingDeployRevision.slice(0, 8),
-                )}
-              </p>
-            </div>
-          {/if}
         </CardHeader>
         <CardContent class="space-y-4">
           {#if panelsUnavailable.instances}
             {@render panelUnavailable()}
           {/if}
-          {#each visibleNodeContainers as instance, index}
+          {#each visibleNodeContainers as instance (instance.nodeId)}
+            {@const version = instance.version}
             <section class="space-y-3">
               {#if hasMultipleInstanceNodes && selectedInstanceNode === "__all__"}
                 <div class="relative flex items-center justify-center">
@@ -1793,15 +1757,30 @@
                         $messages,
                       )}</Badge
                     >
-                    {#if instance.pendingDeployRevision}
-                      <Badge variant="warning"
-                        >{$messages.services.instances.pendingDeploy}</Badge
-                      >
-                    {/if}
                   </div>
                   <div class="h-px flex-1 bg-border/70"></div>
                 </div>
               {/if}
+
+              <Collapsible>
+                <CollapsibleTrigger class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
+                  <Badge variant={version.status === "up_to_date" ? "success" : "warning"}>
+                    {serviceVersionLabel(version.status, $messages)}
+                  </Badge>
+                  {$messages.services.instances.appliedRevision}: {version.appliedRevision.slice(0, 12) || $messages.common.na}
+                  <ChevronDown class="size-3" />
+                </CollapsibleTrigger>
+                <CollapsibleContent class="space-y-1 break-all pt-2 text-xs text-muted-foreground">
+                  <p>{$messages.services.instances.appliedRevision}: {version.appliedRevision || $messages.common.na}</p>
+                  <p>{$messages.services.instances.desiredFingerprint}: {version.desiredFingerprint || $messages.common.na}</p>
+                  <p>{$messages.services.instances.appliedFingerprint}: {version.appliedFingerprint || $messages.common.na}</p>
+                  <p>{$messages.services.instances.availableActions}: {([
+                    "restart", "backup", "imageCheck", "update", "restore", "migrate",
+                    "dnsUpdate", "caddySync", "cloudflareTunnelSync",
+                  ] as const).filter((key) => instance.actions[key].enabled)
+                    .map((key) => $messages.tasks.types[key]).join(" · ") || $messages.common.na}</p>
+                </CollapsibleContent>
+              </Collapsible>
 
               <div
                 class="space-y-2 rounded-md border border-border/60 px-3 py-2 text-sm"
@@ -2409,7 +2388,7 @@
                   variant="outline"
                   class="rounded-r-none border-r-0 flex-1 shrink min-w-0 justify-center"
                   onclick={() => triggerAction("update", updateRecreateMode)}
-                  disabled={!!actionBusy || !workspace?.isDeclared || (updateNeedsRevision && !canWriteWorkspace)}
+                  disabled={!!actionBusy || !canUpdate || (updateNeedsRevision && !canWriteWorkspace)}
                 >
                   <Upload class="mr-2 size-4 shrink-0" /><span class="truncate"
                     >{$messages.services.operations.update}</span
@@ -2422,7 +2401,7 @@
                       "rounded-l-none border-l-0 gap-1 px-3 shrink-0",
                     )}
                     aria-label={`${updateOptionsLabel} — ${$messages.services.operations.update}`}
-                    disabled={!!actionBusy || !workspace?.isDeclared}
+                    disabled={!!actionBusy || !canUpdate}
                   >
                     <span class="max-w-40 truncate text-xs"
                       >{updateOptionsLabel}</span
@@ -2455,7 +2434,7 @@
                         {$messages.services.operations.backupBeforeUpdate
                           .default}
                       </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="force_on">
+                      <DropdownMenuRadioItem value="force_on" disabled={!backupCapability.enabled}>
                         {$messages.services.operations.backupBeforeUpdate
                           .forceOn}
                       </DropdownMenuRadioItem>
@@ -2467,6 +2446,9 @@
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              {#if workspace?.isDeclared && !canUpdate}
+                <p class="text-xs text-muted-foreground">{$messages.services.instances.updateRequirement}</p>
+              {/if}
               {#if canCheckImages}
                 <div
                   class="rounded-lg border border-border/60 bg-muted/20 p-3 space-y-3"
@@ -2495,7 +2477,7 @@
                       {$messages.services.imageUpdates.noChecks}
                     </div>
                   {:else if imageUpdateChecks.length}
-                    {#if hasDetectedUpdates}
+                    {#if canUpdate && hasDetectedUpdates}
                       <label class="flex items-center gap-2 text-xs cursor-pointer">
                         <input
                           type="checkbox"
@@ -2509,7 +2491,7 @@
                       {#each imageUpdateChecks as check (check.imageName)}
                         {@const detected = hasDetectedUpdate(check)}
                         <div class="flex items-center gap-2 text-xs text-muted-foreground py-0.5">
-                          {#if detected && check.policyType !== "digest" && !applyAllDetectedImages}
+                          {#if canUpdate && detected && check.policyType !== "digest" && !applyAllDetectedImages}
                             <input
                               type="checkbox"
                               bind:checked={imageUpdateSelections[check.imageName]}
@@ -2534,34 +2516,36 @@
                       {/each}
                     </div>
                   {/if}
-                  <Collapsible>
-                    <CollapsibleTrigger class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-                      {$messages.services.operations.setImageTag}
-                      {#if setImageInput.trim()}<span class="truncate">{setImageInput}</span>{/if}
-                      <ChevronDown class="size-3" />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent class="pt-2">
-                      <div class="grid gap-1.5">
-                        <Input
-                          type="text"
-                          bind:value={setImageInput}
-                          oninput={() => (showInvalidImageTag = false)}
-                          aria-invalid={showInvalidImageTag}
-                          aria-describedby={showInvalidImageTag ? "manual-image-tag-error" : undefined}
-                          aria-label={$messages.services.imageUpdates
-                            .imageTagPlaceholder}
-                          placeholder={$messages.services.imageUpdates
-                            .imageTagPlaceholder}
-                          class="h-8 bg-background text-xs"
-                        />
-                        {#if showInvalidImageTag}
-                          <p id="manual-image-tag-error" class="text-xs text-destructive" role="alert">
-                            {$messages.services.imageUpdates.invalidImageTag}
-                          </p>
-                        {/if}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
+                  {#if canUpdate}
+                    <Collapsible>
+                      <CollapsibleTrigger class="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                        {$messages.services.operations.setImageTag}
+                        {#if setImageInput.trim()}<span class="truncate">{setImageInput}</span>{/if}
+                        <ChevronDown class="size-3" />
+                      </CollapsibleTrigger>
+                      <CollapsibleContent class="pt-2">
+                        <div class="grid gap-1.5">
+                          <Input
+                            type="text"
+                            bind:value={setImageInput}
+                            oninput={() => (showInvalidImageTag = false)}
+                            aria-invalid={showInvalidImageTag}
+                            aria-describedby={showInvalidImageTag ? "manual-image-tag-error" : undefined}
+                            aria-label={$messages.services.imageUpdates
+                              .imageTagPlaceholder}
+                            placeholder={$messages.services.imageUpdates
+                              .imageTagPlaceholder}
+                            class="h-8 bg-background text-xs"
+                          />
+                          {#if showInvalidImageTag}
+                            <p id="manual-image-tag-error" class="text-xs text-destructive" role="alert">
+                              {$messages.services.imageUpdates.invalidImageTag}
+                            </p>
+                          {/if}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  {/if}
                 </div>
               {/if}
               {#if workspace?.actions.restart.enabled}
@@ -2669,6 +2653,9 @@
                     <div class="text-sm font-medium">
                       {$messages.services.operations.migrate.title}
                     </div>
+                    {#if workspace?.actions.migrateConfigOnly}
+                      <p class="text-sm text-muted-foreground">{$messages.services.operations.migrate.configOnly}</p>
+                    {/if}
                     <Select type="single" bind:value={migrateSourceNode as any}>
                       <SelectTrigger
                         aria-label={$messages.services.operations.migrate
@@ -2702,7 +2689,7 @@
                       onclick={triggerMigrate}
                       disabled={!!actionBusy ||
                         !workspace?.isDeclared ||
-                        !migrateSourceNode ||
+                        !migrateSourceNodes.includes(migrateSourceNode) ||
                         !migrateTargetNode.trim() ||
                         !migrateCapability.enabled}
                     >
@@ -2744,6 +2731,19 @@
             {/if}
           </CardContent>
         </Card>
+
+        {#if actionable.length}
+          <Card>
+            <CardHeader>
+              <CardTitle class="section-title" level="2">{$messages.tasks.actionable}</CardTitle>
+            </CardHeader>
+            <CardContent class="space-y-3">
+              {#each actionable as task (task.taskId)}
+                <TaskCard {task} showService={false} showNode />
+              {/each}
+            </CardContent>
+          </Card>
+        {/if}
 
         <Card>
           <CardHeader class="section-header">

@@ -23,8 +23,10 @@ type serviceTestClient struct {
 	controllerv1connect.RepoQueryServiceClient
 	controllerv1connect.RepoCommandServiceClient
 	controllerv1connect.ServiceCommandServiceClient
+	controllerv1connect.ServiceInstanceServiceClient
 	controllerv1connect.TaskServiceClient
 	created *controllerv1.CreateRepoServiceFolderRequest
+	action  *controllerv1.RunServiceActionRequest
 }
 
 func (c *serviceTestClient) GetRepoHead(context.Context, *controllerv1.GetRepoHeadRequest) (*controllerv1.GetRepoHeadResponse, error) {
@@ -36,7 +38,8 @@ func (c *serviceTestClient) CreateRepoServiceFolder(_ context.Context, req *cont
 	return &controllerv1.RepoWriteResult{CommitId: "new"}, nil
 }
 
-func (c *serviceTestClient) RunServiceAction(context.Context, *controllerv1.RunServiceActionRequest) (*controllerv1.RunServiceActionResponse, error) {
+func (c *serviceTestClient) RunServiceAction(_ context.Context, req *controllerv1.RunServiceActionRequest) (*controllerv1.RunServiceActionResponse, error) {
+	c.action = req
 	return &controllerv1.RunServiceActionResponse{Tasks: []*controllerv1.TaskActionResponse{{TaskId: "a"}, {TaskId: "b"}}}, nil
 }
 
@@ -45,6 +48,36 @@ func (c *serviceTestClient) GetTask(_ context.Context, req *controllerv1.GetTask
 		return &controllerv1.GetTaskResponse{NodeId: "main", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}, nil
 	}
 	return &controllerv1.GetTaskResponse{NodeId: "edge", Status: controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED}, nil
+}
+
+func (c *serviceTestClient) GetServiceInstance(context.Context, *controllerv1.GetServiceInstanceRequest) (*controllerv1.GetServiceInstanceResponse, error) {
+	return &controllerv1.GetServiceInstanceResponse{Instance: &controllerv1.ServiceInstanceDetail{Actions: &controllerv1.ServiceActionCapabilities{
+		Migrate: &controllerv1.Capability{Enabled: true}, MigrateConfigOnly: true,
+	}}}, nil
+}
+
+func (c *serviceTestClient) MigrateService(context.Context, *controllerv1.MigrateServiceRequest) (*controllerv1.TaskActionResponse, error) {
+	return &controllerv1.TaskActionResponse{TaskId: "attempt", OperationId: "migration"}, nil
+}
+
+func TestServiceMigrateConfigOnly(t *testing.T) {
+	client := &serviceTestClient{}
+	var out, warning bytes.Buffer
+	a := app{ctx: t.Context(), out: &out, errOut: &warning, client: &controllerClient{instances: client, serviceCommands: client}}
+	if err := a.runService([]string{"demo", "migrate", "--source", "main", "--target", "edge"}); err != nil || !strings.Contains(warning.String(), "Configuration-only") || !strings.Contains(out.String(), "migration") {
+		t.Fatalf("migration: %v, %s, %s", err, out.String(), warning.String())
+	}
+}
+
+func TestServiceExplicitRecoveryTarget(t *testing.T) {
+	client := &serviceTestClient{}
+	var out bytes.Buffer
+	a := app{ctx: t.Context(), out: &out, client: &controllerClient{serviceCommands: client}}
+	for _, action := range []string{"down", "restart", "backup"} {
+		if err := a.runService([]string{"demo", action, "--node", "edge", "--detach"}); err != nil || len(client.action.GetNodeIds()) != 1 || client.action.NodeIds[0] != "edge" {
+			t.Fatalf("%s: %v %v", action, client.action, err)
+		}
+	}
 }
 
 func TestServiceCreateAndMultiNodeUp(t *testing.T) {
@@ -448,6 +481,11 @@ func TestNewCLICommandHelpDoesNotRequireControllerConfig(t *testing.T) {
 		{[]string{"help", "repo", "mkdir"}, "composia repo mkdir <path> [flags]"},
 		{[]string{"help", "repo", "mv"}, "composia repo mv <source> <destination> [flags]"},
 		{[]string{"help", "repo", "rm"}, "composia repo rm <path> [flags]"},
+		{[]string{"help", "task", "list"}, "--actionable"},
+		{[]string{"help", "task", "rollback"}, "--yes"},
+		{[]string{"help", "task", "resume-source"}, "--wait"},
+		{[]string{"help", "task", "acknowledge-migration-reconciled"}, "--yes"},
+		{[]string{"help", "backup", "restore"}, "--additional-backup"},
 		{[]string{"help", "node", "sync-caddy-files"}, "composia node sync-caddy-files <node> [flags]"},
 	} {
 		var out bytes.Buffer

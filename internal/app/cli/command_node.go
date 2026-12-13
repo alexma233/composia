@@ -111,17 +111,7 @@ func (application *app) runNodeTasks(args []string) error {
 	if err != nil {
 		return err
 	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := make([][]string, 0, len(response.GetTasks()))
-	for _, task := range response.GetTasks() {
-		rows = append(rows, []string{task.GetTaskId(), taskTypeText(task.GetType()), taskStatusText(task.GetStatus()), task.GetServiceName(), task.GetNodeId(), formatProtoTimestamp(task.GetCreatedAt())})
-	}
-	if err := application.writeTable([]string{"TASK", "TYPE", "STATUS", "SERVICE", "NODE", "CREATED"}, rows); err != nil {
-		return err
-	}
-	return application.writeCount("total_count", response.GetTotalCount())
+	return application.printTaskList(response)
 }
 
 func (application *app) runNodeReloadCaddy(args []string) error {

@@ -121,13 +121,13 @@ backup:
 | `enabled` | `bool` | No | Enable or disable this backup. |
 | `schedule` | `string` | No | Cron expression. `"none"` disables scheduling while keeping the entry. |
 
-When `schedule` is set, the controller schedules recurring `backup` tasks. The controller's `backup.default_schedule` is used as a fallback if a service entry does not specify its own schedule.
+Schedules follow each instance’s Applied definitions, not pending Git changes. When `schedule` is set, the controller schedules recurring `backup` tasks. The controller's `backup.default_schedule` is used as a fallback if a service entry does not specify its own schedule.
 
 If an instance is busy, the controller retains the latest due backup for each item across restarts. It retries when the instance is available, even outside the scheduled minute. A deferred cold backup can therefore stop the service later than scheduled. Disabling a schedule drops its outstanding request.
 
 ## How backup runs
 
-A backup task executes these steps on the agent:
+The business service and Rustic provider each need a trusted Applied configuration. They can be pinned to different commits. A pending deployment does not prevent backup. The agent executes these steps:
 
 1. **Render**: fetch task-authenticated runtime parameters into memory and verify every controller-managed persistent file in both the local service and Rustic directories. Missing or divergent configuration fails the task before backup; no bundle is installed and no runtime parameter file is written.
 2. **Backup**: for each data item in the runtime config:
@@ -140,27 +140,48 @@ Backup artifacts are identified by Rustic snapshot IDs. Tags include `composia-s
 
 ## Restore
 
-Trigger a restore through the web UI from the backups page or via CLI:
+### Choose the target and data
 
 ```bash
-composia backup restore --wait --follow --timeout 30m main <backup-id>
+composia backup list --service my-app
+composia backup get "$backup_id"
+composia backup restore --mode data_only --additional-backup "$other_id" --follow main "$backup_id"
 ```
 
-The first argument is the target node. Use `--wait --follow` to block until the restore finishes and stream task logs.
+`backup get` shows the originating execution, source node, Applied revision and fingerprint, and eligible targets with their modes. Use a node with a verified Applied Rustic provider and access to the snapshots. Old backups without verifiable provenance, unavailable pinned configuration, or an existing target with unknown or drifted files cannot be restored this way. Target eligibility is rechecked at execution. Restore does not change service placement in Git.
 
-Select an online node managed by the Rustic service. The application does not have to be declared on that node. Composia creates an undeclared instance record if needed; restoring does not move the service.
+In the Web backup details, choose a target and restore mode to see compatible additional file items. `GetBackup` reports the verified `source_strategy` and each eligible target’s `additional_items` with their supported modes. Additional items start unchecked. PostgreSQL imports are single-item only.
 
-The restore process:
+Select distinct successful **file** items from the same backup execution, not merely the same operation. Repeat `--additional-backup` or pass comma-separated IDs. Includes must match the selected restore definitions and not overlap. These snapshots are not a transactional consistency group.
 
-1. **Render**: fetch task-authenticated runtime parameters into memory and verify the local service and Rustic files against the task revision. Configuration must be provisioned beforehand; restore does not install bundles or create `.composia-restore.json`.
-2. **Restore**: for each item:
-   - `files.copy` / `files.copy_after_stop`: clean the restore targets (must exist), create an empty staging directory under `data-protect`, bind-mount each target path or Docker volume into the staging tree, then run `docker compose run -v ... rustic restore <snapshot_id> <staging_dir>`. Restored data is written directly to the target locations — no post-restore copy step.
-   - `files.copy_after_stop`: additionally stops the compose project before restore and restarts it after.
-   - `database.pgimport`: run `docker compose run rustic restore <snapshot_id>` into a staging directory, then run `docker compose exec <service> psql` with the restored SQL dump.
+- `data_only` keeps the target's Applied configuration. Use compatible definitions and data formats.
+- `backup_config` applies the backup's configuration and selected data, not today's Git configuration. New targets use this mode and do not require a previously deployed application. A different Desired configuration can leave the instance pending deploy.
 
-Restore targets for `files.*` service paths must already exist on the agent (the target file or directory is used to determine the bind-mount semantics). Docker volume targets are cleared before restore.
+If file backup and target fingerprints differ, explicitly choose an offered mode. **Unselected data is not restored and may be incompatible with the backup configuration.** The CLI asks before overwriting data. Use `--yes` only after checking the target, modes, and backup IDs. It does not approve validation.
 
-These preflight checks require matching files, not existing or running containers. A new target node can restore with matching configuration and prepared data targets, without starting the application first. Before the first stop or cleanup, the agent checks all target paths, probes volume mounts and database connections, and checks that Rustic can list each snapshot. Mounting can create a missing named volume. These checks do not verify all snapshot contents. Once cleanup begins, recovery is not atomic: a failure can still leave data partially restored.
+### File restore and validation
+
+Plan for downtime, even with `files.copy`. Before stopping the project, the agent checks the configuration, Compose mappings, selected snapshots and target paths, exclusive access and staging capacity. Preflight may create missing volumes. Use ordinary local named Docker volumes without driver options; network, bind-backed and plugin volumes are not supported. Volume operations use `alpine:3.20`. Do not let other processes write to these targets. Service-relative paths cannot overlap managed configuration and are **not** durable across Deploy or Update.
+
+The agent stages and verifies data before switching, protects the previous contents of existing volumes with temporary `--delete-never` Rustic snapshots, and switches entries inside the same mount. Local journals and controller checkpoints track each target. This is not an atomic switch across all files or volumes. A previously running project is brought back up; a new or stopped project is not automatically started. Recovery before startup is limited to verifiable states. Once startup has been attempted, writes may exist even on failure. There is **no automatic rollback** in that case. Preserve staging files and protected snapshots; check the task phase, errors, logs, and actual runtime before acting.
+
+```bash
+composia task get "$task_id"
+composia task logs "$task_id"
+```
+
+`--wait` and `--follow` stop with a nonzero exit at `awaiting_confirmation`. This requires operator action, not a new restore. The log stream alone may stay open. There is no validation timeout. You can inspect, stop, read logs and edit Git. Restart and Backup require a fully switched restore and trusted Applied configuration. For a new node, use the task page or specify `--node` explicitly, for example `composia service my-app restart --node edge-1`. Default actions still target only declared nodes. Deploy, Update, another Restore and migration are blocked for the affected instance until resolution.
+
+After verifying the application and data, **choose one**:
+
+- `composia task approve --wait "$task_id"` accepts the switched state and cleans up the temporary rollback point. Do not approve an unverified startup.
+- `composia task rollback --wait "$task_id"` restores the previous state. **Writes made since restore will be lost.** Save anything you need first. `task reject` is not a restore rollback.
+
+Both decisions require confirmation (`--yes` in noninteractive use). If cleanup fails, inspect the checkpoint and retry the same decision. Do not remove rollback snapshots manually.
+
+### PostgreSQL import
+
+`database.pgdumpall` and `database.pgimport` are a standalone, single-item `pg_dumpall` / `psql` workflow against a running database. Import uses `data_only`, not a configuration switch. Manage roles, destination readiness, compatibility, backups and recovery yourself. There is no managed cluster failover, atomic import, staged file rollback or validation gate. Do not combine a database import with file restore or migration.
 
 ## Rustic maintenance
 

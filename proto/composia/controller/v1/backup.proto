@@ -35,6 +35,8 @@ message BackupSummary {
   // finished_at is empty until the backup reaches a terminal state.
   string finished_at = 7;
   string node_id = 8;
+  string source_revision = 9;
+  string source_fingerprint = 10;
 }
 
 // ListBackupsRequest filters backup records by included and excluded values.
@@ -92,6 +94,29 @@ message GetBackupResponse {
   // actions describes whether backup-scoped actions may currently run.
   BackupActionCapabilities actions = 10;
   string node_id = 11;
+  string source_revision = 12;
+  string source_fingerprint = 13;
+  repeated RestoreTarget restore_targets = 14;
+  // Backup strategy from the verified source revision, if available.
+  string source_strategy = 15;
+}
+
+// Only eligible nodes are returned. An empty applied revision means a new target.
+message RestoreTarget {
+  string node_id = 1;
+  string applied_revision = 2;
+  string applied_fingerprint = 3;
+  bool mode_required = 4;
+  repeated string modes = 5;
+  // Same-task file items compatible with this target and the primary item.
+  repeated RestoreItemChoice additional_items = 6;
+}
+
+message RestoreItemChoice {
+  string backup_id = 1;
+  string data_name = 2;
+  // Eligible restore modes. The controller rechecks the entire selection on submission.
+  repeated string modes = 3;
 }
 
 // BackupActionCapabilities describes whether backup-scoped actions may run.
@@ -104,4 +129,8 @@ message RestoreBackupRequest {
   string backup_id = 1;
   // node_id identifies the destination node for the restore task.
   string node_id = 2;
+  // backup_config or data_only. Switching configuration can conflict with unselected data.
+  string mode = 3;
+  // Additional file items from the same backup task, not a consistency group.
+  repeated string additional_backup_ids = 4;
 }

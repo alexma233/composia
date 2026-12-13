@@ -160,3 +160,50 @@ func TestListBackupsForTask(t *testing.T) {
 		t.Fatalf("unexpected backups: %+v", backups)
 	}
 }
+
+func TestBackupProvenanceUpgrade(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
+		t.Fatal(err)
+	}
+	for id, params := range map[string]string{"legacy": `{"service_dir":"app"}`, "pinned": `{"applied_revision":"rev","applied_fingerprint":"fp","service_dir":"app","fingerprint":"fp"}`} {
+		if _, err := db.CreateTask(ctx, task.Record{TaskID: id, Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "app", NodeID: "main", RepoRevision: "rev", ParamsJSON: `{}`}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.UpdateTaskParamsJSON(ctx, id, params); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: id, TaskID: id, ServiceName: "app", DataName: "data", Status: "succeeded", ArtifactRef: "source"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.sql.ExecContext(ctx, `ALTER TABLE backups DROP COLUMN source_revision; ALTER TABLE backups DROP COLUMN source_fingerprint; ALTER TABLE backups DROP COLUMN source_dir; PRAGMA user_version=17`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, id := range []string{"legacy", "pinned"} {
+		b, err := db.GetBackup(ctx, id)
+		if err != nil || b.ArtifactRef != "source" {
+			t.Fatalf("lost %s: %v", id, err)
+		}
+		if id == "pinned" && (b.SourceRevision != "rev" || b.SourceFingerprint != "fp" || b.SourceDir != "app") {
+			t.Fatal("lost reliable pin")
+		}
+		if id == "legacy" && (b.SourceRevision != "" || b.SourceFingerprint != "") {
+			t.Fatal("inferred an unverified version")
+		}
+	}
+}

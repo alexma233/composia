@@ -10,7 +10,6 @@
     capabilityReasonMessage,
   } from "$lib/capabilities";
   import type { PageData } from "./$types";
-  import type { NodeSummary } from "$lib/api/controller";
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
@@ -35,7 +34,6 @@
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogOverlay,
     DialogTitle,
   } from "$lib/components/ui/dialog";
   import { Label } from "$lib/components/ui/label";
@@ -47,6 +45,7 @@
   } from "$lib/components/ui/select";
   import {
     formatTimestamp,
+    restoreModeLabel,
     taskStatusLabel,
     taskStatusTone,
   } from "$lib/presenters";
@@ -56,65 +55,41 @@
 
   let { data }: Props = $props();
 
-  let targetNodeId = $state("");
   let restoring = $state(false);
   let restoreDialogOpen = $state(false);
-  let eligibleRestoreNodes = $derived(
-    (data.nodes ?? []).filter((node: NodeSummary) => node.enabled && node.isOnline && node.actions.rusticMaintenance.enabled),
-  );
-  let defaultRestoreNodeId = $derived(
-    eligibleRestoreNodes.find((node) => node.nodeId === data.backup?.nodeId)
-      ?.nodeId ?? "",
-  );
-  let restoreWarning = $derived(
-    $messages.backups.restoreWarning.replace("{nodeId}", targetNodeId || "-"),
-  );
-  let restoreCapability = $derived(
-    backupActionCapability(data.backup?.actions, "restore"),
-  );
-  let restoreReason = $derived(
-    data.nodes === null
-      ? $messages.backups.restoreNodesUnavailable
-      : restoreCapability.enabled
-      ? ""
-      : capabilityReasonMessage(restoreCapability.reasonCode, $messages),
-  );
+  let targets = $derived(data.backup?.restoreTargets ?? []);
+  let targetNodeId = $derived(targets.find((node) => node.nodeId === data.backup?.nodeId)?.nodeId ?? "");
+  let target = $derived(targets.find((node) => node.nodeId === targetNodeId));
+  let mode = $derived(target?.modeRequired ? "" : target?.modes[0] ?? "");
+  let isImport = $derived(data.backup?.sourceStrategy === "database.pgdumpall");
+  let choices = $derived(isImport ? [] : target?.additionalItems.filter((item) => item.modes.includes(mode)) ?? []);
+  let selectedIds = $state<string[]>([]);
+  let selected = $derived(choices.filter((item) => selectedIds.includes(item.backupId)));
+  let restoreCapability = $derived(backupActionCapability(data.backup?.actions, "restore"));
+  let restoreReason = $derived(!restoreCapability.enabled
+    ? capabilityReasonMessage(restoreCapability.reasonCode, $messages)
+    : !targets.length ? $messages.backups.restoreNodesUnavailable : "");
+  let canRestore = $derived(!restoring && restoreCapability.enabled && target?.modes.includes(mode)
+    && data.backup?.status === "succeeded" && !!data.backup.artifactRef);
 
   $effect(() => {
-    if (
-      !targetNodeId ||
-      !eligibleRestoreNodes.some((node) => node.nodeId === targetNodeId)
-    ) {
-      targetNodeId = defaultRestoreNodeId;
+    if (data.backup) {
+      selectedIds = [];
+      restoreDialogOpen = false;
     }
   });
 
-  function openRestoreDialog() {
-    if (
-      !data.backup?.backupId ||
-      !targetNodeId ||
-      restoring ||
-      !restoreCapability.enabled
-    ) {
-      return;
-    }
-    restoreDialogOpen = true;
-  }
-
   async function startRestore() {
-    if (
-      !data.backup?.backupId ||
-      !targetNodeId ||
-      restoring ||
-      !restoreCapability.enabled
-    ) {
-      return;
-    }
+    if (!data.backup?.backupId || !target || !canRestore) return;
 
     restoring = true;
 
     try {
-      const response = await queueRestore(data.backup.backupId, { nodeId: targetNodeId });
+      const response = await queueRestore(data.backup.backupId, {
+        nodeId: targetNodeId,
+        mode,
+        additionalBackupIds: selected.map((item) => item.backupId),
+      }, target.appliedFingerprint);
       const payload = (await response.json()) as {
         taskId?: string;
         error?: string;
@@ -146,6 +121,18 @@
     }
   }
 </script>
+
+{#snippet risks()}
+  <div class="space-y-1 text-sm text-destructive">
+    {#if isImport}
+      <p>{$messages.backups.importWarning}</p>
+    {:else}
+      <p>{$messages.backups.restoreWarning}</p>
+      {#if mode === "backup_config" || target?.modeRequired}<p>{$messages.backups.unselectedWarning}</p>{/if}
+      {#if selected.length}<p>{$messages.backups.batchWarning}</p>{/if}
+    {/if}
+  </div>
+{/snippet}
 
 <svelte:head>
   <title>{$messages.backups.detailsTitle} - {$messages.app.name}</title>
@@ -211,7 +198,10 @@
           </div>
         </div>
 
-        <div class="inset-card">
+        <div class="inset-card space-y-1 break-all text-sm">
+          <div class="metric-label">{$messages.backups.sourceNode}: {data.backup.nodeId || $messages.common.na}</div>
+          <p>{$messages.backups.sourceRevision}: {data.backup.sourceRevision || $messages.common.unknown}</p>
+          <p>{$messages.backups.sourceFingerprint}: {data.backup.sourceFingerprint || $messages.common.unknown}</p>
           <div class="metric-label">{$messages.backups.artifactRef}</div>
           <div class="mt-2 break-all text-sm text-foreground">
             {data.backup.artifactRef || $messages.backups.noArtifact}
@@ -244,52 +234,80 @@
             <DisabledReasonButton
               reason={restoreReason}
               type="button"
-              onclick={openRestoreDialog}
-              disabled={restoring ||
-                !targetNodeId ||
-                data.backup.status !== "succeeded" ||
-                !data.backup.artifactRef ||
-                !restoreCapability.enabled}
+              onclick={() => (restoreDialogOpen = true)}
+              disabled={!canRestore}
             >
-              {restoring
-                ? $messages.backups.restoring
-                : $messages.backups.restore}
+              {restoring ? $messages.backups.restoring : $messages.backups.restore}
             </DisabledReasonButton>
           </div>
 
-          <div class="space-y-2">
-            <div class="text-sm text-muted-foreground">
-              {$messages.backups.sourceNode}: {data.backup.nodeId ||
-                $messages.common.na}
-            </div>
-            <Label for="restore-target-node"
-              >{$messages.backups.selectTargetNode}</Label
-            >
-            {#if data.nodes === null}
-              <p role="status" class="text-sm text-muted-foreground">{$messages.backups.restoreNodesUnavailable}</p>
+          <div class="space-y-2 text-sm">
+            <Label for="restore-target-node">{$messages.backups.selectTargetNode}</Label>
+            {#if restoreReason}
+              <p role="status" class="text-muted-foreground">{restoreReason}</p>
             {/if}
-            <Select type="single" bind:value={targetNodeId as any} disabled={data.nodes === null}>
+            <Select type="single" bind:value={targetNodeId} disabled={!targets.length || restoring}
+              onValueChange={() => (selectedIds = [])}>
               <SelectTrigger id="restore-target-node" class="w-full">
                 {targetNodeId || $messages.backups.selectTargetNode}
               </SelectTrigger>
               <SelectContent>
-                {#each eligibleRestoreNodes as node}
-                  <SelectItem value={node.nodeId} label={node.displayName}>
-                    {node.displayName} ({node.nodeId})
-                  </SelectItem>
+                {#each targets as node}
+                  <SelectItem value={node.nodeId}>{node.nodeId}</SelectItem>
                 {/each}
               </SelectContent>
             </Select>
+            {#if target}
+              {#if target.appliedRevision}
+                <p class="break-all">{$messages.services.instances.appliedRevision}: {target.appliedRevision}</p>
+                <p class="break-all">{$messages.services.instances.appliedFingerprint}: {target.appliedFingerprint || $messages.common.unknown}</p>
+              {:else}
+                <p>{$messages.backups.newTarget}</p>
+              {/if}
+              {#if target.modeRequired}
+                <p class="text-destructive">{$messages.backups.mismatch} {mode ? "" : $messages.backups.unselectedWarning}</p>
+              {/if}
+              {#if target.modeRequired || target.modes.length > 1}
+                <Label for="restore-mode">{$messages.backups.chooseMode}</Label>
+                <Select type="single" bind:value={mode} disabled={restoring} onValueChange={() => (selectedIds = [])}>
+                  <SelectTrigger id="restore-mode" class="w-full">{restoreModeLabel(mode, $messages)}</SelectTrigger>
+                  <SelectContent>
+                    {#each target.modes as option}
+                      <SelectItem value={option}>{restoreModeLabel(option, $messages)}</SelectItem>
+                    {/each}
+                  </SelectContent>
+                </Select>
+              {:else if mode}
+                <p>{restoreModeLabel(mode, $messages)}</p>
+              {/if}
+              {#if choices.length}
+                <Label for="restore-items">{$messages.backups.additionalItems}</Label>
+                <Select type="multiple" bind:value={selectedIds} disabled={restoring}>
+                  <SelectTrigger id="restore-items" class="w-full">
+                    {selected.map((item) => item.dataName).join(", ") || $messages.backups.additionalItems}
+                  </SelectTrigger>
+                  <SelectContent>
+                    {#each choices as item}
+                      <SelectItem value={item.backupId} label={item.dataName}>{item.dataName}</SelectItem>
+                    {/each}
+                  </SelectContent>
+                </Select>
+              {/if}
+              {#if mode}
+                {@render risks()}
+              {/if}
+            {/if}
           </div>
         </div>
 
         <Dialog bind:open={restoreDialogOpen}>
-          <DialogOverlay />
-          <DialogContent class="max-w-md">
+          <DialogContent class="max-h-[85vh] max-w-md overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{$messages.backups.restoreConfirmTitle}</DialogTitle>
-              <DialogDescription>{restoreWarning}</DialogDescription>
+              <DialogDescription>{data.backup.serviceName} → {targetNodeId} · {restoreModeLabel(mode, $messages)}</DialogDescription>
             </DialogHeader>
+            <p class="break-all text-sm">{$messages.backups.dataName}: {[data.backup.dataName, ...selected.map((item) => item.dataName)].join(", ")}</p>
+            {@render risks()}
             <DialogFooter>
               <Button
                 type="button"
@@ -302,7 +320,7 @@
                 type="button"
                 variant="destructive"
                 onclick={startRestore}
-                disabled={restoring || !targetNodeId}
+                disabled={!canRestore}
               >
                 {restoring
                   ? $messages.backups.restoring

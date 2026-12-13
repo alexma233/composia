@@ -28,9 +28,10 @@ type composeConfigService struct {
 }
 
 type composeConfigVolume struct {
-	Type   string `json:"type"`
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 type serviceDirBindMount struct {

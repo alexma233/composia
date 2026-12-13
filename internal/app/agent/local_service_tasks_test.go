@@ -38,13 +38,17 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 		{task.TypeRestore, true, executeRestoreTask},
 		{task.TypeCaddySync, true, executeCaddySyncTask},
 		{task.TypeStop, false, executeStopTask},
-		{task.TypeRestart, false, executeRestartTask},
+		{task.TypeRestart, true, executeRestartTask},
 		{task.TypeRusticInit, false, executeRusticInitTask},
 		{task.TypeRusticForget, false, executeRusticForgetTask},
 		{task.TypeRusticPrune, false, executeRusticPruneTask},
 	} {
-		for _, scenario := range []string{"match", "drift", "missing", "related-drift"} {
-			if scenario == "related-drift" && !operation.checkFiles {
+		scenarios := []string{"match", "drift", "missing", "related-drift"}
+		if operation.kind == task.TypeRestart {
+			scenarios = append(scenarios, "compose.override.yaml", "compose.yml")
+		}
+		for _, scenario := range scenarios {
+			if scenario == "related-drift" && (!operation.checkFiles || operation.kind == task.TypeRestart) {
 				continue
 			}
 			t.Run(string(operation.kind)+"/"+scenario, func(t *testing.T) {
@@ -57,6 +61,14 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					"demo/Caddyfile":             "demo.local { respond ok }\n",
 					"demo/.composia-backup.json": `{"rustic":{"service_dir":"backup","service_name":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"data","strategy":"files.copy","include":["demo-data"],"artifact_ref":"snapshot"}]}`,
 				})
+				if operation.kind == task.TypeRestore {
+					primary = buildBundleArchive(t, map[string]string{
+						"demo/composia-meta.yaml":     "name: demo\nnodes: [main]\n",
+						"demo/settings.conf":          "managed config\n",
+						"demo/.composia-restore.json": `{"plan":{"mode":"data_only","action":"apply","source_node_id":"main","previous_revision":"deadbeef","includes":["./config"]},"rustic":{"service_dir":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"fa123456"}]}`,
+					})
+					writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "demo", "config", "old.txt"), "old")
+				}
 				related := buildBundleArchive(t, map[string]string{
 					"backup/composia-meta.yaml":  "name: backup\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\n",
 					"backup/docker-compose.yaml": "services: {}\n",
@@ -71,6 +83,9 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				}
 				if scenario == "drift" {
 					writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "demo/settings.conf"), "local edit\n")
+				}
+				if strings.HasPrefix(scenario, "compose.") {
+					writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "demo", scenario), "services: {}\n")
 				}
 				if scenario == "related-drift" {
 					writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "backup/docker-compose.yaml"), "local edit\n")
@@ -102,6 +117,10 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 				reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 				pulled := &agentv1.AgentTask{TaskId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", ServiceDir: "demo", RepoRevision: "deadbeef", NodeId: "main", DataNames: []string{"data"}}
+				if operation.kind == task.TypeRestore {
+					logFile = installRestoreDocker(t)
+					pulled.ParamsJson = `{"rustic_revision":"deadbeef"}`
+				}
 				if operation.kind == task.TypeCaddySync {
 					pulled.ParamsJson = `{"service_dirs":["demo","backup"],"full_rebuild":true}`
 				}
@@ -153,7 +172,7 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					if last.GetFiles().GetStatus() != want || last.GetCompose().GetStatus() != "unknown" {
 						t.Fatalf("unexpected file-only result: %v", last)
 					}
-					if reports.runtimeStatus != "" {
+					if reports.runtimeStatus != "" && operation.kind != task.TypeRestart {
 						t.Fatal("file-only task changed runtime status")
 					}
 				}

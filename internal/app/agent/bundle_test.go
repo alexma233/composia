@@ -50,7 +50,7 @@ func TestDownloadServiceBundleExtractsIntoRepoDir(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "")
+	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "", func() error { return nil })
 	if err != nil {
 		t.Fatalf("download service bundle: %v", err)
 	}
@@ -96,7 +96,13 @@ func TestDownloadServiceBundleReplacesExistingDirectoryAtomically(t *testing.T) 
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err != nil {
+	if _, err := downloadServiceBundle(t.Context(), client, cfg, "task-1", "", func() error { return errors.New("fence rejected") }); err == nil {
+		t.Fatal("installed without a durable fence")
+	}
+	if old := readAgentTestFile(t, filepath.Join(cfg.RepoDir, "demo", "composia-meta.yaml")); old != "name: old\n" {
+		t.Fatal("changed files before authorization")
+	}
+	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "", func() error { return nil }); err != nil {
 		t.Fatalf("download service bundle: %v", err)
 	}
 	content, err := os.ReadFile(filepath.Join(cfg.RepoDir, "demo", "composia-meta.yaml"))
@@ -137,7 +143,7 @@ func TestDownloadServiceBundlePreservesExistingDirectoryOnInvalidArchive(t *test
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err == nil {
+	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "", func() error { return nil }); err == nil {
 		t.Fatalf("expected invalid bundle download to fail")
 	}
 	content, err := os.ReadFile(filepath.Join(cfg.RepoDir, "demo", "composia-meta.yaml"))
@@ -175,7 +181,7 @@ func TestDownloadServiceBundleIgnoresPAXHeaders(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "")
+	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "", func() error { return nil })
 	if err != nil {
 		t.Fatalf("download service bundle with PAX header: %v", err)
 	}
@@ -233,7 +239,7 @@ func TestDownloadServiceBundleSendsServiceDirOverride(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "bravo")
+	result, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "bravo", func() error { return nil })
 	if err != nil {
 		t.Fatalf("download overridden service bundle: %v", err)
 	}
@@ -268,7 +274,7 @@ func TestDownloadServiceBundleRejectsEscapingRelativeRoot(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", ""); err == nil || !strings.Contains(err.Error(), "escapes repo root") {
+	if _, err := downloadServiceBundle(context.Background(), client, cfg, "task-1", "", func() error { return nil }); err == nil || !strings.Contains(err.Error(), "escapes repo root") {
 		t.Fatalf("expected escaping relative_root error, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(rootDir, "outside")); !os.IsNotExist(err) {

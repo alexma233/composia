@@ -12,6 +12,12 @@ Composia has three runtime binaries and images:
 | `composia-agent` | Runs on each Docker node and executes Docker Compose operations. |
 | `composia` | CLI for terminals, scripts, and automation. |
 
+## Upgrading existing installations
+
+Finish outstanding operations first. Back up the controller database and Git history. Before redeploying, move persistent data out of service directories: Deploy and Update replace those directories **in full**, including untracked files. A backup that lacks recorded configuration provenance cannot be used for managed restore.
+
+Upgrade the controller, every agent and the CLI together. Only agents using execution protocol **4** can claim work from this controller. An older installation with no trusted application record is **Unknown**, even if containers are running. Inspect each instance, review the saved configuration in Git and deliberately Deploy to establish Applied, including for the Rustic service. Do not expect schedules or Restart to reconstruct it. See [Service configuration](/docs/guide/service/#desired-and-applied-configuration).
+
 ## Choose a method
 
 | Method | Best for |

@@ -8,6 +8,8 @@ import (
 	"connectrpc.com/connect/v2"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -25,8 +27,8 @@ func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.Pu
 	if req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
-	if req.GetExecutionProtocol() != 1 {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "agent must support task execution protocol 1")
+	if req.GetExecutionProtocol() != task.ExecutionProtocol {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "upgrade the agent to support task execution protocol 4")
 	}
 	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || authenticatedNodeID != req.GetNodeId() {
@@ -44,6 +46,18 @@ func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.Pu
 			params, err := taskParams(record.ParamsJSON)
 			if err != nil {
 				return nil, rpcError(connect.CodeInternal, err)
+			}
+			if err := validateServiceTaskVersion(ctx, server.db, record, params); err != nil {
+				var failErr error
+				if plan := params.Restore; record.Type == task.TypeRestore && plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
+					failErr = server.db.TransitionTaskStatus(ctx, record.TaskID, task.StatusRunning, task.StatusAwaitingConfirmation, err.Error())
+				} else {
+					failErr = server.db.CompleteTask(ctx, record.TaskID, task.StatusFailed, now, err.Error())
+				}
+				if failErr != nil {
+					return nil, rpcError(connect.CodeInternal, failErr)
+				}
+				continue
 			}
 			logControllerAssignedTask(record)
 			response := &agentv1.PullNextTaskResponse{

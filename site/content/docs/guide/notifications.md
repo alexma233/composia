@@ -49,9 +49,9 @@ The following notification event types are available:
 | `task_failed` | Any task ends with status `failed`. |
 | `task_cancelled` | A task is cancelled before completion. |
 | `task_completed` | A task finishes successfully. |
-| `task_awaiting_confirmation` | A migration task reaches the confirmation step. |
+| `task_awaiting_confirmation` | Legacy subscription name. Migration no longer pauses for approval. Check actionable tasks for restores awaiting validation. |
 | `backup_completed` | A backup task or scheduled backup finishes successfully. |
-| `backup_failed` | A backup task or step fails. |
+| `backup_failed` | A standalone or scheduled backup operation fails. |
 | `image_update_available` | An image check discovers a new version. |
 | `image_update_applied` | An image update is applied. |
 | `node_offline` | A node stops sending heartbeats. |
@@ -59,6 +59,10 @@ The following notification event types are available:
 | `alertmanager_alert` | An Alertmanager alert is received when the controller is configured as an Alertmanager webhook receiver. |
 
 Each channel can filter which event types it should handle using the `on` list. An empty `on` list delivers all event types.
+
+An operation emits **one aggregate result per round**, not one per node, attempt, child step, or data item. A partial failure routes as `task_failed`. A retry has its own result under the same operation ID and counts the latest attempt for each node, including successes carried forward.
+
+For standalone backups, including scheduled backups, a channel matching `task_completed` or `task_failed` gets the task result. Otherwise a matching `backup_completed` or `backup_failed` subscription gets that result instead. Subscribing to both does not duplicate it on the same channel. Internal backups during Update or migration do not emit a separate backup result. `image_update_available` and `image_update_applied` are separate image events, not duplicates of operation results.
 
 ## Task source filters
 

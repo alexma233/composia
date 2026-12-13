@@ -36,7 +36,18 @@ func (db *DB) PendingSchedules(ctx context.Context, items []ScheduledItem, now t
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM scheduled_items WHERE (service_name, node_id, type, name) NOT IN (
+	// Older controllers used a single empty node ID for all targets, including acknowledgements.
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO scheduled_items
+		SELECT s.service_name, value->>'node', s.type, s.name, s.due_at, s.pending_since
+		FROM scheduled_items s JOIN json_each(?) ON s.service_name=value->>'service'
+		AND s.name=value->>'name' AND s.type=value->>'type'
+		WHERE s.type='image_check' AND s.node_id=''`, string(config)); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM scheduled_items WHERE NOT EXISTS (
+        SELECT 1 FROM tasks WHERE tasks.service_name=scheduled_items.service_name
+        AND type IN ('deploy','update') AND status IN ('pending','running')
+    ) AND (service_name, node_id, type, name) NOT IN (
 		SELECT value->>'service', value->>'node', value->>'type', value->>'name' FROM json_each(?) WHERE type = 'object'
 	)`, string(config)); err != nil {
 		return nil, err
@@ -55,8 +66,8 @@ func (db *DB) PendingSchedules(ctx context.Context, items []ScheduledItem, now t
 	rows, err := tx.QueryContext(ctx, `SELECT service_name, node_id, type, json_group_array(name ORDER BY name)
 		FROM scheduled_items s WHERE pending_since IS NOT NULL AND NOT EXISTS (
 			SELECT 1 FROM tasks t WHERE t.service_name = s.service_name
-			AND (s.node_id = '' OR t.node_id IS NULL OR t.node_id = s.node_id)
-			AND t.status IN ('pending','running','awaiting_confirmation')
+			AND (s.type = 'image_check' OR t.node_id IS NULL OR t.node_id = s.node_id)
+			AND t.status IN ('pending','running','awaiting_confirmation') AND NOT (t.type='restore' AND t.status='awaiting_confirmation')
 		) GROUP BY service_name, node_id, type ORDER BY MIN(pending_since), type, service_name, node_id`)
 	if err != nil {
 		return nil, err

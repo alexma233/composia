@@ -143,7 +143,7 @@ func TestServiceQueryServiceListServiceWorkspaces(t *testing.T) {
 	if alpha.GetFolder() != "alpha" || !alpha.GetHasMeta() || !alpha.GetIsDeclared() || alpha.GetServiceName() != "alpha" {
 		t.Fatalf("unexpected alpha workspace: %+v", alpha)
 	}
-	if !alpha.GetActions().GetRestart().GetEnabled() || alpha.GetActions().GetImageCheck().GetEnabled() {
+	if alpha.GetActions().GetRestart().GetEnabled() || alpha.GetActions().GetImageCheck().GetEnabled() {
 		t.Fatalf("unexpected workspace capabilities: %v", alpha.GetActions())
 	}
 	draft := response.GetWorkspaces()[1]
@@ -418,6 +418,7 @@ func TestServiceCommandServiceImageCheckCreatesPendingTask(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "demo")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now().UTC()}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -922,6 +923,7 @@ func TestServiceCommandServiceStopAndRestartCreatePendingTasks(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "demo")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 11, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -995,6 +997,7 @@ func TestServiceCommandServiceRejectsConfigInfraRestart(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "host-service")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 11, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -1053,6 +1056,7 @@ func TestServiceCommandServiceUpdateCreatesPendingTask(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "demo")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -1119,6 +1123,7 @@ func TestServiceCommandServiceUpdateWithImageSelectionsReturnsRepoWriteResult(t 
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedRevision(t, db, &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg}, "demo", mustCurrentRevision(t, repoDir))
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -1319,6 +1324,8 @@ func TestServiceCommandServiceBackupCreatesPendingTaskWithDefaultDataNames(t *te
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "rustic")
+	seedAppliedService(t, db, repoDir, "alpha")
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("record heartbeat: %v", err)
 	}
@@ -1380,6 +1387,10 @@ func TestServiceCommandServiceBackupRejectsNodeWithoutRusticInfra(t *testing.T) 
 		}
 	}
 
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main", "edge"}}); err != nil {
+		t.Fatal(err)
+	}
+	seedAppliedService(t, db, repoDir, "alpha")
 	server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}}
 	_, err := server.createServiceTasksWithOptions(ctx, "alpha", []string{"edge"}, task.TypeBackup, []string{"config"}, serviceTaskCreateOptions{Source: task.SourceCLI})
 	if err == nil {
@@ -1396,7 +1407,8 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 	rootDir := t.TempDir()
 	repoDir := filepath.Join(rootDir, "repo")
 	createGitRepoWithContent(t, repoDir, map[string]string{
-		"alpha/composia-meta.yaml": "name: alpha\nnodes:\n  - main\ndata_protect:\n  data:\n    - name: config\n      backup:\n        strategy: files.copy\n        include:\n          - ./config\n      restore:\n        strategy: files.copy\n        include:\n          - ./config\nbackup:\n  data:\n    - name: config\nmigrate:\n  data:\n    - name: config\n",
+		"rustic/composia-meta.yaml": "name: rustic\nnodes: [main, edge]\ninfra:\n  rustic:\n    compose_service: rustic\n",
+		"alpha/composia-meta.yaml":  "name: alpha\nnodes:\n  - main\ndata_protect:\n  data:\n    - name: config\n      backup:\n        strategy: files.copy\n        include:\n          - app_data\n      restore:\n        strategy: files.copy\n        include:\n          - app_data\nbackup:\n  data:\n    - name: config\nmigrate:\n  data:\n    - name: config\n",
 	})
 	logDir := filepath.Join(rootDir, "logs")
 	stateDir := filepath.Join(rootDir, "state")
@@ -1414,12 +1426,14 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 	defer func() { _ = db.Close() }()
 
 	ctx := context.Background()
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}}); err != nil {
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}, "rustic": {"main", "edge"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
 	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
+	seedAppliedService(t, db, repoDir, "rustic")
+	seedAppliedService(t, db, repoDir, "alpha")
 	for _, nodeID := range []string{"main", "edge"} {
 		if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: nodeID, HeartbeatAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
 			t.Fatalf("record heartbeat for %s: %v", nodeID, err)
@@ -1615,7 +1629,7 @@ func TestRunServiceUpdateRejectsAllDetectedForTargetSubset(t *testing.T) {
 	t.Parallel()
 	server := &serviceCommandServer{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, nil, true, nil, "", "", task.SourceCLI, "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, nil, true, nil, "", "", "", task.SourceCLI, "", "")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected all-detected subset rejection, got %v", err)
 	}
@@ -1625,7 +1639,7 @@ func TestRunServiceUpdateRejectsDetectedSelectionForTargetSubset(t *testing.T) {
 	t.Parallel()
 	server := &serviceCommandServer{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false, nil, "", "", task.SourceCLI, "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false, nil, "", "", "", task.SourceCLI, "", "")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected detected subset rejection, got %v", err)
 	}

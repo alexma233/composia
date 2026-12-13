@@ -24,7 +24,6 @@ import (
 	tencentcloudlibdns "github.com/libdns/tencentcloud"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
@@ -217,7 +216,6 @@ func (executor *controllerTaskExecutor) executeDNSUpdateTask(ctx context.Context
 	record.Status = task.StatusSucceeded
 	record.FinishedAt = &finishedAt
 	notifyTaskResult(executor.taskResults, record.TaskID)
-	dispatchTaskRecordNotification(executor.notifier, corenotify.EventTaskCompleted, record)
 	logControllerTaskFinished(record, finishedAt)
 	return nil
 }
@@ -234,7 +232,6 @@ func (executor *controllerTaskExecutor) failControllerTask(ctx context.Context, 
 	record.FinishedAt = &finishedAt
 	record.ErrorSummary = taskErr.Error()
 	notifyTaskResult(executor.taskResults, record.TaskID)
-	dispatchTaskRecordNotification(executor.notifier, corenotify.EventTaskFailed, record)
 	logControllerTaskFailed(record, finishedAt, taskErr)
 	return taskErr
 }

@@ -85,11 +85,14 @@ func buildBackupRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeID
 	if params.ServiceDir == "" {
 		return "", errors.New("backup runtime payload requires service_dir")
 	}
-	service, err := repo.FindServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir, configuredNodeIDs(cfg))
+	service, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir)
 	if err != nil {
 		return "", err
 	}
-	rusticService, err := repo.FindRusticInfraServiceAtRevision(cfg.RepoDir, revision, configuredNodeIDs(cfg))
+	rusticService, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, params.RusticRevision, params.RusticDir)
+	if err == nil && (rusticService.Meta.Infra == nil || rusticService.Meta.Infra.Rustic == nil) {
+		return "", errors.New("not a rustic infra service")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -123,7 +126,7 @@ func buildBackupRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeID
 		if provider != backupProviderRustic {
 			return "", fmt.Errorf("backup provider %q is not implemented", provider)
 		}
-		items = append(items, backupcfg.RuntimeItem{Name: data.Name, Strategy: data.Backup.Strategy, Service: data.Backup.Service, User: data.Backup.User, Include: append([]string(nil), data.Backup.Include...), Provider: provider, Tags: []string{"composia-service:" + serviceName, "composia-data:" + data.Name}})
+		items = append(items, backupcfg.RuntimeItem{RestartBlocked: params.RestartBlocked, Name: data.Name, Strategy: data.Backup.Strategy, Service: data.Backup.Service, User: data.Backup.User, Include: append([]string(nil), data.Backup.Include...), Provider: provider, Tags: []string{"composia-service:" + serviceName, "composia-data:" + data.Name}})
 	}
 	payload, err := json.Marshal(backupcfg.RuntimeConfig{Rustic: &backupcfg.RusticConfig{ServiceName: rusticService.Name, ServiceDir: rusticServiceDir, ComposeService: rusticService.Meta.RusticComposeService(), Profile: rusticService.Meta.RusticProfile(), DataProtectDir: rusticService.Meta.RusticDataProtectDir(), NodeID: nodeID}, Items: items})
 	if err != nil {
@@ -136,11 +139,11 @@ func buildRestoreRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeI
 	if params.ServiceDir == "" {
 		return "", errors.New("restore runtime payload requires service_dir")
 	}
-	service, err := repo.FindServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir, configuredNodeIDs(cfg))
+	service, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir)
 	if err != nil {
 		return "", err
 	}
-	rusticService, err := repo.FindRusticInfraServiceAtRevision(cfg.RepoDir, revision, configuredNodeIDs(cfg))
+	rusticService, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, params.RusticRevision, params.RusticDir)
 	if err != nil {
 		return "", err
 	}
@@ -174,7 +177,10 @@ func buildRestoreRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeI
 			ArtifactRef: artifactRef,
 		})
 	}
-	payload, err := json.Marshal(backupcfg.RestoreConfig{Rustic: &backupcfg.RusticConfig{ServiceName: rusticService.Name, ServiceDir: rusticServiceDir, ComposeService: rusticService.Meta.RusticComposeService(), Profile: rusticService.Meta.RusticProfile(), DataProtectDir: rusticService.Meta.RusticDataProtectDir(), NodeID: nodeID}, Items: items})
+	if len(items) == 0 || len(items) != len(params.RestoreItems) {
+		return "", errors.New("restore requires a compatible definition for every selected item")
+	}
+	payload, err := json.Marshal(backupcfg.RestoreConfig{Plan: params.Restore, Rustic: &backupcfg.RusticConfig{ServiceName: rusticService.Name, ServiceDir: rusticServiceDir, ComposeService: rusticService.Meta.RusticComposeService(), Profile: rusticService.Meta.RusticProfile(), DataProtectDir: rusticService.Meta.RusticDataProtectDir(), NodeID: nodeID}, Items: items})
 	if err != nil {
 		return "", fmt.Errorf("marshal restore runtime config for %s at %s: %w", serviceName, revision, err)
 	}

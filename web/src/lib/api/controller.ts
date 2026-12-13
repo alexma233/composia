@@ -2,8 +2,8 @@ import {
   serviceConsistency,
   type ServiceConsistency,
   type ServiceConsistencyResponse,
-} from "$lib/service-consistency";
-import { ControllerRpcError, controllerRpcCall } from "$lib/api/controller-rpc";
+} from "../service-consistency.ts";
+import { ControllerRpcError, controllerRpcCall } from "./controller-rpc.ts";
 
 export { ControllerRpcError };
 
@@ -37,11 +37,13 @@ export type SystemCapabilities = {
 };
 
 export type ServiceActionCapabilities = {
+  update: Capability;
   restart: Capability;
   imageCheck: Capability;
   backup: Capability;
   restore: Capability;
   migrate: Capability;
+  migrateConfigOnly: boolean;
   dnsUpdate: Capability;
   caddySync: Capability;
   cloudflareTunnelSync: Capability;
@@ -130,7 +132,13 @@ export type ServiceInstanceSummary = {
   runtimeStatus: string;
   updatedAt: string;
   isDeclared: boolean;
-  pendingDeployRevision: string;
+  version: {
+    status: string;
+    desiredFingerprint: string;
+    appliedFingerprint: string;
+    appliedRevision: string;
+  };
+  actions: ServiceActionCapabilities;
   consistency: ServiceConsistency;
 };
 
@@ -159,6 +167,11 @@ export type NodeSummary = {
 };
 
 export type TaskSummary = {
+  totalCount: number;
+  succeededCount: number;
+  failedCount: number;
+  round: number;
+  retry: Capability;
   taskId: string;
   type: string;
   status: string;
@@ -168,6 +181,7 @@ export type TaskSummary = {
 };
 
 export type TaskStepSummary = {
+  taskId: string;
   stepName: string;
   status: string;
   startedAt: string;
@@ -175,14 +189,33 @@ export type TaskStepSummary = {
   steps: TaskStepSummary[];
 };
 
-export type TaskDetail = {
-  taskId: string;
-  type: string;
+export type TaskDetail = TaskSummary & {
+  restore?: {
+    mode: string;
+    action: string;
+    phase: string;
+    targets: Record<string, string>;
+    backupIds: string[];
+    sourceRevision: string;
+    previousRevision: string;
+  };
+  migration?: {
+    sourceNodeId: string;
+    targetNodeId: string;
+    sourceRuntime: string;
+    targetRuntime: string;
+    sourceGuarded: boolean;
+    targetMayHaveWrites: boolean;
+    configOnly: boolean;
+    reconciledBy: string;
+    resumeSource: Capability;
+    acknowledgeMigration: Capability;
+  };
+  operationId: string;
+  originalRevision: string;
+  attempts: TaskDetail[];
+  nodes: { nodeId: string; attempts: TaskDetail[] }[];
   source: string;
-  serviceName: string;
-  nodeId: string;
-  status: string;
-  createdAt: string;
   startedAt: string;
   finishedAt: string;
   repoRevision: string;
@@ -218,6 +251,7 @@ export type ServiceDetail = {
 };
 
 export type TaskActionResult = {
+  operationId: string;
   taskId: string;
   status: string;
   repoRevision: string;
@@ -294,8 +328,26 @@ export type BackupSummary = {
   finishedAt: string;
 };
 
-export type BackupDetail = BackupSummary & {
+export type RestoreSelection = {
   nodeId: string;
+  mode: string;
+  additionalBackupIds: string[];
+};
+
+type RestoreTarget = {
+  nodeId: string;
+  appliedRevision: string;
+  appliedFingerprint: string;
+  modeRequired: boolean;
+  modes: string[];
+  additionalItems: { backupId: string; dataName: string; modes: string[] }[];
+};
+
+export type BackupDetail = BackupSummary & {
+  sourceRevision: string;
+  sourceFingerprint: string;
+  sourceStrategy: string;
+  restoreTargets: RestoreTarget[];
   artifactRef: string;
   errorSummary: string;
   actions: BackupActionCapabilities;
@@ -402,24 +454,22 @@ function encodeTaskType(value: string): string {
   return `TASK_TYPE_${value.trim().toUpperCase()}`;
 }
 
-function encodeTaskDecision(value: "approve" | "reject"): string {
-  return value === "approve"
-    ? "TASK_CONFIRMATION_DECISION_APPROVE"
-    : "TASK_CONFIRMATION_DECISION_REJECT";
-}
+export type TaskDecision = "approve" | "rollback" | "acknowledge_migration_reconciled";
 
 type ServiceActionsResponse = Partial<Record<
-  keyof ServiceActionCapabilities | "image_check" | "dns_update" | "caddy_sync" | "cloudflare_tunnel_sync",
+  Exclude<keyof ServiceActionCapabilities, "migrateConfigOnly"> | "image_check" | "dns_update" | "caddy_sync" | "cloudflare_tunnel_sync",
   CapabilityInput
->>;
+>> & { migrateConfigOnly?: boolean; migrate_config_only?: boolean };
 
 function parseServiceActionCapabilities(actions?: ServiceActionsResponse): ServiceActionCapabilities {
   return {
+    update: parseCapability(actions?.update),
     restart: parseCapability(actions?.restart),
     imageCheck: parseCapability(actions?.imageCheck ?? actions?.image_check),
     backup: parseCapability(actions?.backup),
     restore: parseCapability(actions?.restore),
     migrate: parseCapability(actions?.migrate),
+    migrateConfigOnly: actions?.migrateConfigOnly ?? actions?.migrate_config_only ?? false,
     dnsUpdate: parseCapability(actions?.dnsUpdate ?? actions?.dns_update),
     caddySync: parseCapability(actions?.caddySync ?? actions?.caddy_sync),
     cloudflareTunnelSync: parseCapability(
@@ -818,6 +868,7 @@ export async function loadNodes(): Promise<NodeSummary[]> {
 }
 
 export type TaskFilter = {
+  actionableOnly?: boolean;
   serviceName?: string[];
   nodeId?: string[];
   status?: string[];
@@ -839,28 +890,55 @@ export type BackupFilter = {
   excludeNodeId?: string[];
 };
 
+type TaskSummaryResponse = {
+  taskId?: string;
+  task_id?: string;
+  type?: unknown;
+  status?: unknown;
+  serviceName?: string;
+  service_name?: string;
+  nodeId?: string;
+  node_id?: string;
+  createdAt?: string;
+  created_at?: string;
+  totalCount?: number;
+  total_count?: number;
+  succeededCount?: number;
+  succeeded_count?: number;
+  failedCount?: number;
+  failed_count?: number;
+  round?: number;
+  retry?: CapabilityInput;
+};
+
+function normalizeTaskSummary(task: TaskSummaryResponse): TaskSummary {
+  return {
+    taskId: task.taskId ?? task.task_id ?? "",
+    type: normalizeTaskType(task.type),
+    status: normalizeTaskStatus(task.status),
+    serviceName: task.serviceName ?? task.service_name ?? "",
+    nodeId: task.nodeId ?? task.node_id ?? "",
+    createdAt: task.createdAt ?? task.created_at ?? "",
+    totalCount: task.totalCount ?? task.total_count ?? 1,
+    succeededCount: task.succeededCount ?? task.succeeded_count ?? 0,
+    failedCount: task.failedCount ?? task.failed_count ?? 0,
+    round: task.round ?? 1,
+    retry: parseCapability(task.retry),
+  };
+}
+
 export async function loadTasks(
   page = 1,
   pageSize = 50,
   filter?: TaskFilter,
 ): Promise<PaginatedResult<TaskSummary>> {
   const response = await rpcCall<{
-    tasks?: Array<{
-      taskId?: string;
-      task_id?: string;
-      type?: unknown;
-      status?: unknown;
-      serviceName?: string;
-      service_name?: string;
-      nodeId?: string;
-      node_id?: string;
-      createdAt?: string;
-      created_at?: string;
-    }>;
+    tasks?: TaskSummaryResponse[];
     totalCount?: number;
   }>(controllerProcedure("/composia.controller.v1.TaskService/ListTasks"), {
     page,
     pageSize,
+    actionableOnly: filter?.actionableOnly,
     status: (filter?.status ?? []).map(encodeTaskStatus),
     service_name: filter?.serviceName ?? [],
     node_id: filter?.nodeId ?? [],
@@ -871,15 +949,22 @@ export async function loadTasks(
     exclude_type: (filter?.excludeType ?? []).map(encodeTaskType),
   });
   return {
-    items: (response.tasks ?? []).map((task) => ({
-      taskId: task.taskId ?? task.task_id ?? "",
-      type: normalizeTaskType(task.type),
-      status: normalizeTaskStatus(task.status),
-      serviceName: task.serviceName ?? task.service_name ?? "",
-      nodeId: task.nodeId ?? task.node_id ?? "",
-      createdAt: task.createdAt ?? task.created_at ?? "",
-    })),
+    items: (response.tasks ?? []).map(normalizeTaskSummary),
     totalCount: response.totalCount ?? 0,
+  };
+}
+
+export async function loadTaskLists(page: number, filter: TaskFilter) {
+  // The controller returns all actionable operations regardless of history pagination.
+  const [history, actionable] = await Promise.all([
+    loadTasks(page, 20, filter).catch(() => null),
+    loadTasks(1, 0, { ...filter, actionableOnly: true }).catch(() => null),
+  ]);
+  const pinned = new Set(actionable?.items.map((task) => task.taskId));
+  return {
+    actionable: actionable?.items,
+    tasks: history?.items.filter((task) => !pinned.has(task.taskId)),
+    totalCount: history?.totalCount,
   };
 }
 
@@ -914,12 +999,34 @@ export async function loadBackups(
   };
 }
 
+type RestoreTargetResponse = Partial<Omit<RestoreTarget, "additionalItems">> & {
+  node_id?: string;
+  applied_revision?: string;
+  applied_fingerprint?: string;
+  mode_required?: boolean;
+  additionalItems?: RestoreItemResponse[];
+  additional_items?: RestoreItemResponse[];
+};
+
+type RestoreItemResponse = Partial<RestoreTarget["additionalItems"][number]> & {
+  backup_id?: string;
+  data_name?: string;
+};
+
 export async function loadBackupDetail(
   backupId: string,
 ): Promise<BackupDetail> {
   const response = await rpcCall<{
     backupId?: string;
     backup_id?: string;
+    sourceRevision?: string;
+    source_revision?: string;
+    sourceFingerprint?: string;
+    source_fingerprint?: string;
+    sourceStrategy?: string;
+    source_strategy?: string;
+    restoreTargets?: RestoreTargetResponse[];
+    restore_targets?: RestoreTargetResponse[];
     taskId?: string;
     task_id?: string;
     serviceName?: string;
@@ -959,22 +1066,34 @@ export async function loadBackupDetail(
     finishedAt: response.finishedAt ?? response.finished_at ?? "",
     artifactRef: response.artifactRef ?? response.artifact_ref ?? "",
     errorSummary: response.errorSummary ?? response.error_summary ?? "",
+    sourceRevision: response.sourceRevision ?? response.source_revision ?? "",
+    sourceFingerprint: response.sourceFingerprint ?? response.source_fingerprint ?? "",
+    sourceStrategy: response.sourceStrategy ?? response.source_strategy ?? "",
+    restoreTargets: (response.restoreTargets ?? response.restore_targets ?? []).map((target) => ({
+      nodeId: target.nodeId ?? target.node_id ?? "",
+      appliedRevision: target.appliedRevision ?? target.applied_revision ?? "",
+      appliedFingerprint: target.appliedFingerprint ?? target.applied_fingerprint ?? "",
+      modeRequired: target.modeRequired ?? target.mode_required ?? false,
+      modes: (target.modes ?? []).filter((mode) => mode === "backup_config" || mode === "data_only"),
+      additionalItems: (target.additionalItems ?? target.additional_items ?? []).map((item) => ({
+        backupId: item.backupId ?? item.backup_id ?? "",
+        dataName: item.dataName ?? item.data_name ?? "",
+        modes: item.modes ?? [],
+      })),
+    })),
     actions: parseBackupActionCapabilities(response.actions),
   };
 }
 
 export async function restoreBackup(
   backupId: string,
-  nodeId: string,
+  selection: RestoreSelection,
 ): Promise<TaskActionResult> {
   return callTaskAction(
     controllerProcedure(
       "/composia.controller.v1.BackupCommandService/RestoreBackup",
     ),
-    {
-      backupId,
-      nodeId,
-    },
+    { backupId, ...selection },
   );
 }
 
@@ -1102,89 +1221,41 @@ export async function syncRepo(): Promise<RepoSyncResult> {
   );
 }
 
-export async function loadServiceInstances(
-  serviceName: string,
-): Promise<ServiceInstanceDetail[]> {
-  const response = await rpcCall<{
-    instances?: Array<{
-      serviceName?: string;
-      service_name?: string;
-      nodeId?: string;
-      node_id?: string;
-      runtimeStatus?: string;
-      runtime_status?: string;
-      updatedAt?: string;
-      updated_at?: string;
-      isDeclared?: boolean;
-      is_declared?: boolean;
-      consistency?: ServiceConsistencyResponse;
-      pendingDeployRevision?: string;
-      pending_deploy_revision?: string;
-    }>;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceInstanceService/ListServiceInstances",
-    ),
-    { serviceName },
-  );
-  return (response.instances ?? []).map((instance) => ({
-    serviceName: instance.serviceName ?? instance.service_name ?? serviceName,
-    nodeId: instance.nodeId ?? instance.node_id ?? "",
-    runtimeStatus:
-      instance.runtimeStatus ?? instance.runtime_status ?? "unknown",
-    updatedAt: instance.updatedAt ?? instance.updated_at ?? "",
-    isDeclared: instance.isDeclared ?? instance.is_declared ?? false,
-    pendingDeployRevision:
-      instance.pendingDeployRevision ?? instance.pending_deploy_revision ?? "",
-    consistency: serviceConsistency(instance.consistency),
-    containers: [],
-  }));
-}
+type InstanceResponse = {
+  serviceName?: string;
+  service_name?: string;
+  nodeId?: string;
+  node_id?: string;
+  runtimeStatus?: string;
+  runtime_status?: string;
+  updatedAt?: string;
+  updated_at?: string;
+  isDeclared?: boolean;
+  is_declared?: boolean;
+  consistency?: ServiceConsistencyResponse;
+  version?: Partial<ServiceInstanceSummary["version"]> & {
+    desired_fingerprint?: string;
+    applied_fingerprint?: string;
+    applied_revision?: string;
+  };
+  actions?: ServiceActionsResponse;
+  containers?: Array<{
+    containerId?: string;
+    container_id?: string;
+    name?: string;
+    image?: string;
+    state?: string;
+    status?: string;
+    created?: string;
+    composeProject?: string;
+    compose_project?: string;
+    composeService?: string;
+    compose_service?: string;
+  }>;
+};
 
-export async function loadServiceInstance(
-  serviceName: string,
-  nodeId: string,
-  includeContainers = false,
-): Promise<ServiceInstanceDetail | null> {
-  const response = await rpcCall<{
-    instance?: {
-      serviceName?: string;
-      service_name?: string;
-      nodeId?: string;
-      node_id?: string;
-      runtimeStatus?: string;
-      runtime_status?: string;
-      updatedAt?: string;
-      updated_at?: string;
-      isDeclared?: boolean;
-      is_declared?: boolean;
-      consistency?: ServiceConsistencyResponse;
-      pendingDeployRevision?: string;
-      pending_deploy_revision?: string;
-      containers?: Array<{
-        containerId?: string;
-        container_id?: string;
-        name?: string;
-        image?: string;
-        state?: string;
-        status?: string;
-        created?: string;
-        composeProject?: string;
-        compose_project?: string;
-        composeService?: string;
-        compose_service?: string;
-      }>;
-    };
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceInstanceService/GetServiceInstance",
-    ),
-    { serviceName, nodeId, includeContainers },
-  );
-  const instance = response.instance;
-  if (!instance) {
-    return null;
-  }
+function normalizeInstance(instance: InstanceResponse, serviceName: string, nodeId = ""): ServiceInstanceDetail {
+  const version = instance.version;
   return {
     serviceName: instance.serviceName ?? instance.service_name ?? serviceName,
     nodeId: instance.nodeId ?? instance.node_id ?? nodeId,
@@ -1192,8 +1263,13 @@ export async function loadServiceInstance(
       instance.runtimeStatus ?? instance.runtime_status ?? "unknown",
     updatedAt: instance.updatedAt ?? instance.updated_at ?? "",
     isDeclared: instance.isDeclared ?? instance.is_declared ?? false,
-    pendingDeployRevision:
-      instance.pendingDeployRevision ?? instance.pending_deploy_revision ?? "",
+    version: {
+      status: version?.status ?? "unknown",
+      desiredFingerprint: version?.desiredFingerprint ?? version?.desired_fingerprint ?? "",
+      appliedFingerprint: version?.appliedFingerprint ?? version?.applied_fingerprint ?? "",
+      appliedRevision: version?.appliedRevision ?? version?.applied_revision ?? "",
+    },
+    actions: parseServiceActionCapabilities(instance.actions),
     consistency: serviceConsistency(instance.consistency),
     containers: (instance.containers ?? []).map((container) => ({
       containerId: container.containerId ?? container.container_id ?? "",
@@ -1208,6 +1284,32 @@ export async function loadServiceInstance(
         container.composeService ?? container.compose_service ?? "",
     })),
   };
+}
+
+export async function loadServiceInstances(
+  serviceName: string,
+): Promise<ServiceInstanceDetail[]> {
+  const response = await rpcCall<{ instances?: InstanceResponse[] }>(
+    controllerProcedure(
+      "/composia.controller.v1.ServiceInstanceService/ListServiceInstances",
+    ),
+    { serviceName },
+  );
+  return (response.instances ?? []).map((instance) => normalizeInstance(instance, serviceName));
+}
+
+export async function loadServiceInstance(
+  serviceName: string,
+  nodeId: string,
+  includeContainers = false,
+): Promise<ServiceInstanceDetail | null> {
+  const response = await rpcCall<{ instance?: InstanceResponse }>(
+    controllerProcedure(
+      "/composia.controller.v1.ServiceInstanceService/GetServiceInstance",
+    ),
+    { serviceName, nodeId, includeContainers },
+  );
+  return response.instance ? normalizeInstance(response.instance, serviceName, nodeId) : null;
 }
 
 export async function runServiceAction(
@@ -1954,6 +2056,8 @@ export async function removeNodeImage(
 }
 
 type TaskStepResponse = {
+  taskId?: string;
+  task_id?: string;
   stepName?: unknown;
   step_name?: unknown;
   status?: unknown;
@@ -1966,6 +2070,7 @@ type TaskStepResponse = {
 
 function normalizeTaskStep(step: TaskStepResponse): TaskStepSummary {
   return {
+    taskId: step.taskId ?? step.task_id ?? "",
     stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
     status: normalizeTaskStatus(step.status),
     startedAt: step.startedAt ?? step.started_at ?? "",
@@ -1974,45 +2079,81 @@ function normalizeTaskStep(step: TaskStepResponse): TaskStepSummary {
   };
 }
 
-export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
-  const response = await rpcCall<{
-    taskId?: string;
-    task_id?: string;
-    type?: unknown;
-    source?: unknown;
-    serviceName?: string;
-    service_name?: string;
-    nodeId?: string;
-    node_id?: string;
-    status?: unknown;
-    createdAt?: string;
-    created_at?: string;
-    startedAt?: string;
-    started_at?: string;
-    finishedAt?: string;
-    finished_at?: string;
-    repoRevision?: string;
-    repo_revision?: string;
-    errorSummary?: string;
-    error_summary?: string;
-    triggeredBy?: string;
-    triggered_by?: string;
-    resultRevision?: string;
-    result_revision?: string;
-    attemptOfTaskId?: string;
-    attempt_of_task_id?: string;
-    steps?: TaskStepResponse[];
-  }>(controllerProcedure("/composia.controller.v1.TaskService/GetTask"), {
-    taskId,
-  });
+type TaskDetailResponse = TaskSummaryResponse & {
+  restore?: Partial<TaskDetail["restore"]> & {
+    backup_ids?: string[];
+    source_revision?: string;
+    previous_revision?: string;
+  };
+  migration?: Partial<TaskDetail["migration"]> & {
+    source_node_id?: string;
+    target_node_id?: string;
+    source_runtime?: string;
+    target_runtime?: string;
+    config_only?: boolean;
+    source_guarded?: boolean;
+    target_may_have_writes?: boolean;
+    resume_source?: CapabilityInput;
+    acknowledge_migration?: CapabilityInput;
+    reconciled_by?: string;
+  };
+  operationId?: string;
+  operation_id?: string;
+  source?: unknown;
+  originalRevision?: string;
+  original_revision?: string;
+  attempts?: TaskDetailResponse[];
+  nodes?: { nodeId?: string; node_id?: string; attempts?: TaskDetailResponse[] }[];
+  startedAt?: string;
+  started_at?: string;
+  finishedAt?: string;
+  finished_at?: string;
+  repoRevision?: string;
+  repo_revision?: string;
+  errorSummary?: string;
+  error_summary?: string;
+  triggeredBy?: string;
+  triggered_by?: string;
+  resultRevision?: string;
+  result_revision?: string;
+  attemptOfTaskId?: string;
+  attempt_of_task_id?: string;
+  steps?: TaskStepResponse[];
+};
+
+function normalizeTaskDetail(response: TaskDetailResponse): TaskDetail {
+  const { restore, migration } = response;
   return {
-    taskId: response.taskId ?? response.task_id ?? taskId,
-    type: normalizeTaskType(response.type),
+    ...normalizeTaskSummary(response),
+    restore: restore && {
+      mode: restore.mode ?? "",
+      action: restore.action ?? "",
+      phase: restore.phase ?? "",
+      targets: restore.targets ?? {},
+      backupIds: restore.backupIds ?? restore.backup_ids ?? [],
+      sourceRevision: restore.sourceRevision ?? restore.source_revision ?? "",
+      previousRevision: restore.previousRevision ?? restore.previous_revision ?? "",
+    },
+    migration: migration && {
+      sourceNodeId: migration.sourceNodeId ?? migration.source_node_id ?? "",
+      targetNodeId: migration.targetNodeId ?? migration.target_node_id ?? "",
+      sourceRuntime: migration.sourceRuntime ?? migration.source_runtime ?? "",
+      targetRuntime: migration.targetRuntime ?? migration.target_runtime ?? "",
+      sourceGuarded: migration.sourceGuarded ?? migration.source_guarded ?? false,
+      configOnly: migration.configOnly ?? migration.config_only ?? false,
+      targetMayHaveWrites: migration.targetMayHaveWrites ?? migration.target_may_have_writes ?? false,
+      reconciledBy: migration.reconciledBy ?? migration.reconciled_by ?? "",
+      resumeSource: parseCapability(migration.resumeSource ?? migration.resume_source),
+      acknowledgeMigration: parseCapability(migration.acknowledgeMigration ?? migration.acknowledge_migration),
+    },
+    operationId: response.operationId ?? response.operation_id ?? "",
+    originalRevision: response.originalRevision ?? response.original_revision ?? "",
     source: normalizeTaskSource(response.source),
-    serviceName: response.serviceName ?? response.service_name ?? "",
-    nodeId: response.nodeId ?? response.node_id ?? "",
-    status: normalizeTaskStatus(response.status),
-    createdAt: response.createdAt ?? response.created_at ?? "",
+    attempts: (response.attempts ?? []).map(normalizeTaskDetail),
+    nodes: (response.nodes ?? []).map((node) => ({
+      nodeId: node.nodeId ?? node.node_id ?? "",
+      attempts: (node.attempts ?? []).map(normalizeTaskDetail),
+    })),
     startedAt: response.startedAt ?? response.started_at ?? "",
     finishedAt: response.finishedAt ?? response.finished_at ?? "",
     repoRevision: response.repoRevision ?? response.repo_revision ?? "",
@@ -2023,6 +2164,14 @@ export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
       response.attemptOfTaskId ?? response.attempt_of_task_id ?? "",
     steps: (response.steps ?? []).map(normalizeTaskStep),
   };
+}
+
+export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
+  const response = await rpcCall<TaskDetailResponse>(
+    controllerProcedure("/composia.controller.v1.TaskService/GetTask"),
+    { taskId },
+  );
+  return normalizeTaskDetail({ ...response, taskId: response.taskId ?? response.task_id ?? taskId });
 }
 
 export async function runTaskAgain(taskId: string): Promise<TaskActionResult> {
@@ -2036,7 +2185,7 @@ export async function runTaskAgain(taskId: string): Promise<TaskActionResult> {
 
 export async function resolveTaskConfirmation(
   taskId: string,
-  decision: "approve" | "reject",
+  decision: TaskDecision,
   comment = "",
 ): Promise<TaskActionResult> {
   return callTaskAction(
@@ -2045,35 +2194,36 @@ export async function resolveTaskConfirmation(
     ),
     {
       taskId,
-      decision: encodeTaskDecision(decision),
+      decision: `TASK_CONFIRMATION_DECISION_${decision.toUpperCase()}`,
       comment,
     },
   );
 }
 
-export type MigrationRollbackOptions = {
-  rollbackDns?: boolean;
-  deploySource?: boolean;
-  stopTarget?: boolean;
-  cleanupTarget?: boolean;
+export async function resumeMigrationSource(taskId: string): Promise<TaskActionResult> {
+  return callTaskAction(
+    controllerProcedure("/composia.controller.v1.TaskService/CreateMigrationRollback"),
+    { taskId, deploySource: true },
+  );
+}
+
+type TaskActionResponse = {
+  taskId?: string;
+  task_id?: string;
+  operationId?: string;
+  operation_id?: string;
+  status?: string;
+  repoRevision?: string;
+  repo_revision?: string;
 };
 
-export async function createMigrationRollback(
-  taskId: string,
-  options: MigrationRollbackOptions,
-): Promise<TaskActionResult> {
-  return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.TaskService/CreateMigrationRollback",
-    ),
-    {
-      taskId,
-      rollbackDns: options.rollbackDns ?? false,
-      deploySource: options.deploySource ?? false,
-      stopTarget: options.stopTarget ?? false,
-      cleanupTarget: options.cleanupTarget ?? false,
-    },
-  );
+function normalizeTaskAction(response: TaskActionResponse): TaskActionResult {
+  return {
+    taskId: response.taskId ?? response.task_id ?? "",
+    operationId: response.operationId ?? response.operation_id ?? "",
+    status: normalizeTaskStatus(response.status),
+    repoRevision: response.repoRevision ?? response.repo_revision ?? "",
+  };
 }
 
 async function callServiceAction(
@@ -2081,13 +2231,7 @@ async function callServiceAction(
   body: RpcRequest,
 ): Promise<ServiceActionResult> {
   const response = await rpcCall<{
-    tasks?: Array<{
-      taskId?: string;
-      task_id?: string;
-      status?: string;
-      repoRevision?: string;
-      repo_revision?: string;
-    }>;
+    tasks?: TaskActionResponse[];
     repoWrite?: {
       commitId?: string;
       commit_id?: string;
@@ -2112,11 +2256,7 @@ async function callServiceAction(
 
   const repoWrite = response.repoWrite ?? response.repo_write;
   return {
-    tasks: (response.tasks ?? []).map((task) => ({
-      taskId: task.taskId ?? task.task_id ?? "",
-      status: normalizeTaskStatus(task.status),
-      repoRevision: task.repoRevision ?? task.repo_revision ?? "",
-    })),
+    tasks: (response.tasks ?? []).map(normalizeTaskAction),
     repoWrite: repoWrite
       ? {
           commitId: repoWrite.commitId ?? repoWrite.commit_id ?? "",
@@ -2135,19 +2275,7 @@ async function callTaskAction(
   procedure: string,
   body: RpcRequest,
 ): Promise<TaskActionResult> {
-  const response = await rpcCall<{
-    taskId?: string;
-    task_id?: string;
-    status?: string;
-    repoRevision?: string;
-    repo_revision?: string;
-  }>(procedure, body);
-
-  return {
-    taskId: response.taskId ?? response.task_id ?? "",
-    status: normalizeTaskStatus(response.status),
-    repoRevision: response.repoRevision ?? response.repo_revision ?? "",
-  };
+  return normalizeTaskAction(await rpcCall<TaskActionResponse>(procedure, body));
 }
 
 function toServiceActionEnum(action: ServiceAction): number {

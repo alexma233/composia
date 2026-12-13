@@ -80,6 +80,9 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	if _, _, err := db.SweepExpiredTaskExecutions(runtimeCtx, time.Now().UTC()); err != nil {
 		return err
 	}
+	if err := db.FailInterruptedMigrations(runtimeCtx, time.Now().UTC()); err != nil {
+		return err
+	}
 	if err := db.FailInterruptedUpdatePreparations(runtimeCtx, time.Now().UTC()); err != nil {
 		return err
 	}
@@ -103,11 +106,7 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	if err != nil {
 		return err
 	}
-	declaredServices := make(map[string][]string, len(services))
-	for _, service := range services {
-		declaredServices[service.Name] = append([]string(nil), service.TargetNodes...)
-	}
-	if err := db.SyncDeclaredServices(runtimeCtx, declaredServices); err != nil {
+	if err := syncDeclaredServices(runtimeCtx, db, services); err != nil {
 		return err
 	}
 	startBackground(func() {
@@ -144,7 +143,7 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	})
 	registerAgentHandlers(mux, reportServer, agentInterceptor)
 	accessMux := http.NewServeMux()
-	registerAccessHandlers(accessMux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, taskResults, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision, notifier, startUpdatePreparation)
+	registerAccessHandlers(accessMux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, taskResults, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision, startUpdatePreparation)
 	mux.Handle(rpcutil.ControllerAPIBasePath+"/", webSessions.authenticateRPC(accessMux))
 	mux.HandleFunc(webSessionPath, webSessions.serveHTTP)
 	registerMetricsHandler(mux, db, accessTokens, controllerStartedAt)
@@ -313,7 +312,7 @@ func handleAutoDeploy(ctx context.Context, cfg *config.ControllerConfig, db *sto
 	log.Printf("auto-deploy: detected %d affected services: %s", len(affectedNames), strings.Join(affectedNames, ", "))
 
 	for _, serviceName := range affectedNames {
-		service, err := repo.FindService(cfg.RepoDir, availableNodeIDs, serviceName)
+		service, err := savedService(cfg, availableNodeIDs, serviceName, newRevision)
 		if err != nil {
 			log.Printf("auto-deploy: lookup service %q failed: %v", serviceName, err)
 			continue
@@ -321,10 +320,25 @@ func handleAutoDeploy(ctx context.Context, cfg *config.ControllerConfig, db *sto
 		isInfra := service.Meta.IsInfra()
 		shouldAutoDeploy := shouldAutoDeployService(cfg, service, isInfra)
 
-		if err := db.SetServicePendingDeploy(ctx, serviceName, service.TargetNodes, newRevision); err != nil {
-			log.Printf("auto-deploy: set pending deploy for %q failed: %v", serviceName, err)
-		}
 		if shouldAutoDeploy {
+			dir := mustRelativeServiceDir(cfg.RepoDir, service.Directory)
+			desired, err := serviceFingerprint(ctx, cfg, newRevision, dir)
+			if err != nil {
+				log.Printf("auto-deploy: render %q: %v", serviceName, err)
+				continue
+			}
+			if previous, err := serviceFingerprint(ctx, cfg, oldRevision, dir); err == nil && previous == desired {
+				continue
+			}
+			var targets []string
+			for _, node := range service.TargetNodes {
+				if _, err := requireCurrentVersion(ctx, db, serviceName, node, desiredVersion{dir, desired}); err != nil {
+					targets = append(targets, node)
+				}
+			}
+			if len(targets) == 0 {
+				continue
+			}
 			log.Printf("auto-deploy: triggering deploy for %q", serviceName)
 			server := &serviceCommandServer{
 				db:               db,
@@ -332,7 +346,7 @@ func handleAutoDeploy(ctx context.Context, cfg *config.ControllerConfig, db *sto
 				availableNodeIDs: availableNodeIDs,
 				taskQueue:        taskQueue,
 			}
-			if _, err := server.createServiceTaskWithOptions(ctx, serviceName, service.TargetNodes, task.TypeDeploy, nil, serviceTaskCreateOptions{Source: task.SourceAutoDeploy}); err != nil {
+			if _, err := server.createServiceTaskWithOptions(ctx, serviceName, targets, task.TypeDeploy, nil, serviceTaskCreateOptions{Source: task.SourceAutoDeploy, BaseRevision: newRevision}); err != nil {
 				log.Printf("auto-deploy: create deploy task for %q failed: %v", serviceName, err)
 			}
 		}
@@ -405,6 +419,10 @@ func refreshDeclaredServices(ctx context.Context, db *store.DB, cfg *config.Cont
 	if err != nil {
 		return err
 	}
+	return syncDeclaredServices(ctx, db, services)
+}
+
+func syncDeclaredServices(ctx context.Context, db *store.DB, services []repo.Service) error {
 	declaredServices := make(map[string][]string, len(services))
 	for _, service := range services {
 		declaredServices[service.Name] = append([]string(nil), service.TargetNodes...)

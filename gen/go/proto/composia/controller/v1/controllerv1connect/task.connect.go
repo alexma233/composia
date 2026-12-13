@@ -103,13 +103,13 @@ type TaskServiceClient interface {
 	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
 	// TailTaskLogs streams incremental log content for one task.
 	TailTaskLogs(context.Context, *v1.TailTaskLogsRequest) (TaskServiceTailTaskLogsClientStream, error)
-	// RunTaskAgain starts a new task based on an existing task.
+	// RunTaskAgain retries the failed targets of an operation.
 	RunTaskAgain(context.Context, *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error)
 	// FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
 	FailLostTaskExecution(context.Context, *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error)
 	// ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
 	ResolveTaskConfirmation(context.Context, *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error)
-	// CreateMigrationRollback starts a rollback task from a failed or rejected migration.
+	// CreateMigrationRollback explicitly requests a safe source resume after migration failure.
 	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error)
 }
 
@@ -147,13 +147,13 @@ type TaskServiceHandler interface {
 	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
 	// TailTaskLogs streams incremental log content for one task.
 	TailTaskLogs(context.Context, *v1.TailTaskLogsRequest, TaskServiceTailTaskLogsServerStream) error
-	// RunTaskAgain starts a new task based on an existing task.
+	// RunTaskAgain retries the failed targets of an operation.
 	RunTaskAgain(context.Context, *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error)
 	// FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
 	FailLostTaskExecution(context.Context, *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error)
 	// ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
 	ResolveTaskConfirmation(context.Context, *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error)
-	// CreateMigrationRollback starts a rollback task from a failed or rejected migration.
+	// CreateMigrationRollback explicitly requests a safe source resume after migration failure.
 	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error)
 }
 

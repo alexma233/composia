@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -25,8 +26,8 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	ctx := t.Context()
 	repoDir := filepath.Join(t.TempDir(), "repo")
 	createGitRepoWithContent(t, repoDir, map[string]string{
-		"demo/composia-meta.yaml":    "name: demo\nnodes: [main]\ndata_protect:\n  data:\n    - name: data\n      backup:\n        strategy: files.copy\n        include: [./data]\n      restore:\n        strategy: files.copy\n        include: [./data]\n",
-		"backup/composia-meta.yaml":  "name: backup\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\n",
+		"demo/composia-meta.yaml":    "name: demo\nnodes: [main, edge]\ndata_protect:\n  data:\n    - name: data\n      backup:\n        strategy: files.copy\n        include: [./data]\n      restore:\n        strategy: files.copy\n        include: [./data]\n",
+		"backup/composia-meta.yaml":  "name: backup\nnodes: [main, edge]\ninfra:\n  rustic:\n    compose_service: rustic\n",
 		"foreign/composia-meta.yaml": "name: foreign\nnodes: [main]\n",
 	})
 	revision := currentRevision(t, repoDir)
@@ -39,12 +40,32 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"demo": {"main"}, "backup": {"main"}, "foreign": {"main"}}); err != nil {
 		t.Fatal(err)
 	}
-	params, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", DataNames: []string{"data"}, RestoreItems: []restoreTaskItem{{DataName: "data", ArtifactRef: "snapshot"}}})
+	fp := seedAppliedService(t, db, repoDir, "demo")
+	if err := os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("updated"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repoDir, "add", ".")
+	runGit(t, repoDir, "commit", "-m", "update rustic independently")
+	rusticRevision := currentRevision(t, repoDir)
+	rusticFP := seedAppliedService(t, db, repoDir, "backup")
+	params, err := json.Marshal(serviceTaskParams{AppliedRevision: revision, AppliedFingerprint: fp, Fingerprint: fp, ServiceDir: "demo", DataNames: []string{"data"}, RestoreItems: []restoreTaskItem{{DataName: "data", ArtifactRef: "snapshot"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync, task.TypeStop, task.TypeRestart, task.TypeRusticInit, task.TypeRusticForget, task.TypeRusticPrune, task.TypeImageCheck, task.TypeDeploy, task.TypeUpdate} {
 		name, parameters := "demo", string(params)
+		if kind == task.TypeBackup || kind == task.TypeRestore {
+			pinned := mustTaskParams(t, parameters)
+			if kind == task.TypeRestore {
+				pinned.Restore = &backupcfg.RestorePlan{Mode: backupcfg.ModeDataOnly, Action: backupcfg.ActionApply, PreviousRevision: revision, PreviousFingerprint: fp}
+			}
+			pinned.RusticRevision, pinned.RusticFingerprint, pinned.RusticDir = rusticRevision, rusticFP, "backup"
+			encoded, err := json.Marshal(pinned)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parameters = string(encoded)
+		}
 		if kind == task.TypeCaddySync {
 			name, parameters = "", `{"service_dirs":["demo","backup"],"full_rebuild":true}`
 		}
@@ -152,8 +173,11 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, dir := range []string{"demo", "backup", "foreign", "../escape"} {
-			_, manifestErr := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir})
+			manifest, manifestErr := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir})
 			_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
+			if (kind == task.TypeBackup || kind == task.TypeRestore) && dir == "backup" && manifest.GetRepoRevision() != rusticRevision {
+				t.Fatal("related manifest used the primary revision")
+			}
 			if dir == "demo" || dir == "backup" {
 				if manifestErr != nil || reportErr != nil {
 					t.Fatalf("authorized related service rejected: %v %v", manifestErr, reportErr)
@@ -165,6 +189,9 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		after, err := db.GetServiceInstanceSnapshot(ctx, "backup", "main")
 		if err != nil {
 			t.Fatal(err)
+		}
+		if kind == task.TypeBackup && (after.Consistency == nil || after.Consistency.RepoRevision != rusticRevision) {
+			t.Fatal("lost related Applied provenance")
 		}
 		if after.Consistency == nil || after.Consistency.TaskID != string(kind) || after.RuntimeStatus != before.RuntimeStatus || after.UpdatedAt != before.UpdatedAt {
 			t.Fatalf("related snapshot changed runtime or lost provenance: %+v", after)

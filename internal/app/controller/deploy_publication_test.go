@@ -45,6 +45,7 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: now}); err != nil {
 		t.Fatal(err)
 	}
+	seedAppliedService(t, db, cfg.RepoDir, "demo")
 	nodes := configuredNodeIDs(cfg)
 	deploy, err := createServiceTaskWithOptions(ctx, db, cfg, nodes, "demo", nil, kind, nil, serviceTaskCreateOptions{})
 	if err != nil {
@@ -60,6 +61,11 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 	}
 	if err := db.AcknowledgeTaskExecution(ctx, deploy.TaskID, offer.ExecutionID, now, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
+	}
+	if kind != task.TypeStop {
+		if err := db.BeginServiceInstall(ctx, offer.TaskID, offer.ExecutionID, "main"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.CompleteServiceExecution(ctx, deploy.TaskID, offer.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
@@ -81,6 +87,10 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 	}
 	if len(detail.Steps) != 1 || detail.Steps[0].StepName != task.StepCloudflareTunnelSync || detail.Steps[0].Status != task.StatusFailed {
 		t.Fatalf("expected only the failed tunnel step, got %+v", detail.Steps)
+	}
+	instance, err := db.GetServiceInstanceSnapshot(ctx, "demo", "main")
+	if err != nil || instance.AppliedRevision != deploy.RepoRevision || instance.AppliedFingerprint == "" {
+		t.Fatal("publication failure lost trusted application")
 	}
 	snapshot, err := db.GetServiceSnapshot(ctx, "demo")
 	runtimeStatus := store.ServiceRuntimeRunning

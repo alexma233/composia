@@ -15,7 +15,7 @@ import (
 
 const DatabaseFileName = "composia.db"
 
-const sqliteSchemaVersion = 15
+const sqliteSchemaVersion = 19
 
 const sqliteForeignKeysOn = `PRAGMA foreign_keys = ON;`
 
@@ -104,6 +104,7 @@ type ServiceImageUpdateCheck struct {
 }
 
 type ImageCheckBatchResult struct {
+	Superseded        bool
 	Complete          bool
 	Failed            bool
 	CoordinatorTaskID string
@@ -140,6 +141,10 @@ type ServiceInstanceSnapshot struct {
 	UpdatedAt             string
 	LastTaskID            string
 	PendingDeployRevision string
+	AppliedRevision       string
+	AppliedFingerprint    string
+	AppliedServiceDir     string
+	ApplicationUnknown    bool
 	Consistency           *ServiceConsistencyCheck
 }
 
@@ -460,7 +465,7 @@ func (db *DB) GetServiceSnapshot(ctx context.Context, serviceName string) (Servi
 
 func (db *DB) ListServiceInstances(ctx context.Context, serviceName string) ([]ServiceInstanceSnapshot, error) {
 	rows, err := db.sql.QueryContext(ctx, `
-		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json
+		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
 		FROM service_instances
 		WHERE service_name = ?
 		ORDER BY node_id ASC
@@ -474,7 +479,7 @@ func (db *DB) ListServiceInstances(ctx context.Context, serviceName string) ([]S
 	for rows.Next() {
 		var snapshot ServiceInstanceSnapshot
 		var consistencyJSON sql.NullString
-		if err := rows.Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON); err != nil {
+		if err := rows.Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown); err != nil {
 			return nil, fmt.Errorf("scan service instance for %q: %w", serviceName, err)
 		}
 		if err := decodeServiceConsistency(consistencyJSON, &snapshot); err != nil {
@@ -492,10 +497,10 @@ func (db *DB) GetServiceInstanceSnapshot(ctx context.Context, serviceName, nodeI
 	var snapshot ServiceInstanceSnapshot
 	var consistencyJSON sql.NullString
 	err := db.sql.QueryRowContext(ctx, `
-		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json
+		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
 		FROM service_instances
 		WHERE service_name = ? AND node_id = ?
-	`, serviceName, nodeID).Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON)
+	`, serviceName, nodeID).Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ServiceInstanceSnapshot{}, ErrServiceNotFound
@@ -756,28 +761,33 @@ func (db *DB) ImageCheckBatch(ctx context.Context, serviceName, batchID string, 
 		return ImageCheckBatchResult{}, nil
 	}
 	rows, err := db.sql.QueryContext(ctx, `
-		SELECT task_id, node_id, status, COALESCE(repo_revision, ''), created_at, finished_at
-		FROM tasks
+		SELECT task_id, node_id, status, COALESCE(repo_revision, ''), COALESCE(params_json->>'fingerprint',''), created_at, finished_at,
+			EXISTS (SELECT 1 FROM tasks n WHERE n.service_name=t.service_name AND n.node_id=t.node_id
+				AND n.type='image_check' AND n.rowid>t.rowid)
+		FROM tasks t
 		WHERE service_name = ? AND type = 'image_check'
 			AND json_extract(params_json, '$.image_check_batch_id') = ?
-		ORDER BY node_id, created_at DESC, task_id DESC
+		ORDER BY node_id, operation_round DESC, created_at DESC, rowid DESC
 	`, serviceName, batchID)
 	if err != nil {
 		return ImageCheckBatchResult{}, fmt.Errorf("query image check batch: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	type batchTask struct {
+		superseded   bool
 		taskID       string
 		status       string
 		repoRevision string
+		fingerprint  string
 		createdAt    time.Time
 		finishedAt   time.Time
 	}
 	tasks := make(map[string]batchTask, len(nodeIDs))
 	for rows.Next() {
-		var taskID, nodeID, status, repoRevision, createdAt string
+		var taskID, nodeID, status, repoRevision, fingerprint, createdAt string
 		var finishedAt sql.NullString
-		if err := rows.Scan(&taskID, &nodeID, &status, &repoRevision, &createdAt, &finishedAt); err != nil {
+		var superseded bool
+		if err := rows.Scan(&taskID, &nodeID, &status, &repoRevision, &fingerprint, &createdAt, &finishedAt, &superseded); err != nil {
 			return ImageCheckBatchResult{}, fmt.Errorf("scan image check batch: %w", err)
 		}
 		created, err := time.Parse(time.RFC3339, createdAt)
@@ -792,7 +802,7 @@ func (db *DB) ImageCheckBatch(ctx context.Context, serviceName, batchID string, 
 			}
 		}
 		if _, exists := tasks[nodeID]; !exists {
-			tasks[nodeID] = batchTask{taskID: taskID, status: status, repoRevision: repoRevision, createdAt: created, finishedAt: finished}
+			tasks[nodeID] = batchTask{superseded: superseded, taskID: taskID, status: status, repoRevision: repoRevision, fingerprint: fingerprint, createdAt: created, finishedAt: finished}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -804,6 +814,7 @@ func (db *DB) ImageCheckBatch(ctx context.Context, serviceName, batchID string, 
 		if !ok {
 			return result, nil
 		}
+		result.Superseded = result.Superseded || entry.superseded
 		if entry.status != "succeeded" {
 			if entry.status == "failed" || entry.status == "cancelled" {
 				result.Failed = true
@@ -815,7 +826,7 @@ func (db *DB) ImageCheckBatch(ctx context.Context, serviceName, batchID string, 
 		}
 		if result.RepoRevision == "" {
 			result.RepoRevision = entry.repoRevision
-		} else if result.RepoRevision != entry.repoRevision {
+		} else if entry.fingerprint != tasks[nodeIDs[0]].fingerprint || (entry.fingerprint == "" && result.RepoRevision != entry.repoRevision) {
 			result.Failed = true
 			return result, nil
 		}
@@ -908,19 +919,13 @@ func (db *DB) DeleteOtherServiceImageUpdateChecks(ctx context.Context, serviceNa
 	if serviceName == "" || nodeID == "" {
 		return errors.New("service name and node id are required")
 	}
-	query := `DELETE FROM service_image_update_checks WHERE service_name = ? AND node_id != ?`
+	// Other nodes can coordinate checks for a different applied version.
+	query := "DELETE FROM service_image_update_checks WHERE service_name = ? AND node_id = ?"
 	args := []any{serviceName, nodeID}
 	if len(imageNames) > 0 {
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(imageNames)), ",")
-		var statement strings.Builder
-		statement.WriteString(query)
-		statement.WriteString(` OR (service_name = ? AND node_id = ? AND image_name NOT IN (`)
-		statement.WriteString(placeholders)
-		statement.WriteString(`))`)
-		query = statement.String()
-		args = append(args, serviceName, nodeID)
-		for _, imageName := range imageNames {
-			args = append(args, imageName)
+		query += " AND image_name NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(imageNames)), ",") + ")"
+		for _, name := range imageNames {
+			args = append(args, name)
 		}
 	}
 	if _, err := db.sql.ExecContext(ctx, query, args...); err != nil {
@@ -1526,6 +1531,62 @@ func (db *DB) migrate(ctx context.Context) error {
 				AND t.created_at >= strftime('%Y-%m-%dT%H:%M:00Z', 'now', '-1 minute')
 			GROUP BY 1, 2, 3, 4;`,
 		},
+	}, {
+		version: 16,
+		statements: []string{
+			`ALTER TABLE service_instances ADD COLUMN applied_revision TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE service_instances ADD COLUMN applied_fingerprint TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE service_instances ADD COLUMN applied_service_dir TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE service_instances ADD COLUMN application_unknown INTEGER NOT NULL DEFAULT 0;`,
+			`ALTER TABLE service_instances ADD COLUMN mutation_execution_id TEXT;`,
+			`ALTER TABLE service_instances ADD COLUMN applied_rustic INTEGER NOT NULL DEFAULT 0;`,
+			`UPDATE service_instances SET application_unknown = 1;`,
+		},
+	}, {
+		version: 17,
+		statements: []string{
+			`ALTER TABLE tasks ADD COLUMN operation_id TEXT;`,
+			`ALTER TABLE tasks ADD COLUMN original_revision TEXT;`,
+			`ALTER TABLE tasks ADD COLUMN operation_round INTEGER NOT NULL DEFAULT 1;`,
+			`UPDATE tasks SET operation_id = lower(hex(randomblob(16))) WHERE parent_task_id IS NULL AND operation_id IS NULL
+			 AND service_name IS NOT NULL AND node_id IS NOT NULL AND type IN ('deploy','update','stop','restart','backup','image_check');`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_task_attempt ON tasks(operation_id, node_id, operation_round);`,
+			`ALTER TABLE task_outbox ADD COLUMN outcome_key TEXT;`,
+			`UPDATE task_outbox SET outcome_key=task_id||':1' WHERE event_type='task_completed' AND processed_at IS NULL
+			AND task_id IN (SELECT task_id FROM tasks WHERE parent_task_id IS NULL);`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_task_outcome ON task_outbox(outcome_key);`,
+			`CREATE TABLE IF NOT EXISTS task_notification_deliveries (
+				event_id TEXT NOT NULL REFERENCES task_outbox(event_id), channel TEXT NOT NULL,
+				PRIMARY KEY(event_id, channel));`,
+		},
+	}, {
+		version: 18,
+		statements: []string{
+			`ALTER TABLE backups ADD COLUMN source_revision TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE backups ADD COLUMN source_fingerprint TEXT NOT NULL DEFAULT '';`,
+			`ALTER TABLE backups ADD COLUMN source_dir TEXT NOT NULL DEFAULT '';`,
+			// Older tasks without a trusted Applied pin cannot prove which files were backed up.
+			`UPDATE backups AS b SET source_revision=t.repo_revision, source_fingerprint=t.params_json->>'fingerprint', source_dir=t.params_json->>'service_dir'
+			 FROM tasks AS t WHERE b.task_id=t.task_id AND b.node_id=t.node_id AND b.service_name=t.service_name AND t.type='backup'
+			 AND json_valid(t.params_json) AND t.repo_revision!='' AND t.repo_revision=t.params_json->>'applied_revision'
+			 AND t.params_json->>'fingerprint'!='' AND t.params_json->>'fingerprint'=t.params_json->>'applied_fingerprint'
+			 AND t.params_json->>'service_dir'!='' AND b.source_revision='';`,
+			`DROP INDEX IF EXISTS idx_tasks_active_service_instance;`,
+			`CREATE UNIQUE INDEX idx_tasks_active_service_instance ON tasks(service_name, node_id) WHERE service_name IS NOT NULL AND node_id IS NOT NULL AND type IN ('deploy', 'update', 'stop', 'restart', 'backup', 'restore', 'dns_update', 'caddy_sync', 'caddy_reload', 'image_check') AND status IN ('pending', 'running', 'awaiting_confirmation') AND (parent_task_id IS NULL OR type != 'backup') AND NOT (type='restore' AND status='awaiting_confirmation');`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_restore_owner ON tasks(service_name,node_id)
+             WHERE type IN ('restore','deploy','update') AND status IN ('pending','running','awaiting_confirmation');`,
+		},
+	}, {
+		version: 19,
+		statements: []string{
+			`DROP INDEX IF EXISTS idx_tasks_child_type;`,
+			`CREATE UNIQUE INDEX idx_tasks_child_type ON tasks(parent_task_id, type, CASE WHEN type IN ('migrate','caddy_sync') THEN node_id ELSE '' END) WHERE parent_task_id IS NOT NULL;`,
+			`CREATE TABLE IF NOT EXISTS migration_guards (
+                service_name TEXT PRIMARY KEY, operation_id TEXT NOT NULL UNIQUE, source_node TEXT NOT NULL,
+                target_node TEXT NOT NULL, project TEXT NOT NULL, service_dir TEXT NOT NULL
+            );`,
+			`CREATE UNIQUE INDEX IF NOT EXISTS idx_migration_attempt ON tasks(operation_id,operation_round) WHERE type='migrate' AND parent_task_id IS NULL;`,
+		},
 	}}
 
 	tx, err := db.sql.BeginTx(ctx, nil)
@@ -1620,7 +1681,7 @@ func sqliteUserVersion(ctx context.Context, tx *sql.Tx) (int, error) {
 
 func applySQLiteMigrationStatement(ctx context.Context, tx *sql.Tx, statement string) error {
 	if _, err := tx.ExecContext(ctx, statement); err != nil {
-		if (statement == `ALTER TABLE backups ADD COLUMN node_id TEXT;` || strings.HasPrefix(statement, `ALTER TABLE service_instances ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE tasks ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE task_outbox ADD COLUMN `)) && isDuplicateColumnError(err) {
+		if (strings.HasPrefix(statement, `ALTER TABLE backups ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE service_instances ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE tasks ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE task_outbox ADD COLUMN `)) && isDuplicateColumnError(err) {
 			return nil
 		}
 		return fmt.Errorf("apply sqlite schema statement: %w", err)

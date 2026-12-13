@@ -172,3 +172,17 @@ func readGzipTarFiles(t *testing.T, data []byte) map[string]string {
 	}
 	return files
 }
+
+func TestServiceFingerprint(t *testing.T) {
+	a := ServiceManifestFile{Path: "README.md", SHA256: "a", Mode: 0o644}
+	b := ServiceManifestFile{Path: ".env", SHA256: "b", Mode: 0o600}
+	fingerprint := ServiceFingerprint([]ServiceManifestFile{a, b})
+	if fingerprint != ServiceFingerprint([]ServiceManifestFile{b, a}) {
+		t.Fatal("order changed fingerprint")
+	}
+	for _, change := range []ServiceManifestFile{{"file", a.SHA256, a.Mode}, {a.Path, "other", a.Mode}, {a.Path, a.SHA256, 0o755}} {
+		if fingerprint == ServiceFingerprint([]ServiceManifestFile{change, b}) {
+			t.Fatal("manifest change was ignored")
+		}
+	}
+}

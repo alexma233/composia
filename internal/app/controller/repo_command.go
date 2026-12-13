@@ -400,15 +400,7 @@ func (server *repoCommandServer) refreshDeclaredServices(ctx context.Context) er
 	if server.db == nil {
 		return nil
 	}
-	services, err := repo.DiscoverServices(server.cfg.RepoDir, server.availableNodeIDs)
-	if err != nil {
-		return rpcError(connect.CodeInternal, err)
-	}
-	declaredServices := make(map[string][]string, len(services))
-	for _, service := range services {
-		declaredServices[service.Name] = append([]string(nil), service.TargetNodes...)
-	}
-	if err := server.db.SyncDeclaredServices(ctx, declaredServices); err != nil {
+	if err := refreshDeclaredServices(ctx, server.db, server.cfg, server.availableNodeIDs); err != nil {
 		return rpcError(connect.CodeInternal, err)
 	}
 	return nil

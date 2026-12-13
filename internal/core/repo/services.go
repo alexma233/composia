@@ -471,8 +471,12 @@ func loadServiceMeta(path string) (ServiceMeta, error) {
 		return ServiceMeta{}, fmt.Errorf("read service meta %q: %w", path, err)
 	}
 
+	return decodeServiceMeta(path, string(content))
+}
+
+func decodeServiceMeta(path, content string) (ServiceMeta, error) {
 	var meta ServiceMeta
-	decoder := yaml.NewDecoder(strings.NewReader(string(content)))
+	decoder := yaml.NewDecoder(strings.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&meta); err != nil {
 		return ServiceMeta{}, fmt.Errorf("decode service meta %q: %w", path, err)
@@ -489,7 +493,15 @@ func LoadServiceFromMetaPath(path string, availableNodeIDs map[string]struct{}) 
 }
 
 func RewriteServiceTargetNodes(path string, nodeIDs []string, availableNodeIDs map[string]struct{}) (string, error) {
-	meta, err := loadServiceMeta(path)
+	rawContent, err := os.ReadFile(path) //nolint:gosec
+	if err != nil {
+		return "", fmt.Errorf("read service meta %q: %w", path, err)
+	}
+	return RewriteServiceTargetNodesContent(path, string(rawContent), nodeIDs, availableNodeIDs)
+}
+
+func RewriteServiceTargetNodesContent(path, rawContent string, nodeIDs []string, availableNodeIDs map[string]struct{}) (string, error) {
+	meta, err := decodeServiceMeta(path, rawContent)
 	if err != nil {
 		return "", err
 	}
@@ -498,12 +510,8 @@ func RewriteServiceTargetNodes(path string, nodeIDs []string, availableNodeIDs m
 	if err := validateServiceMeta(path, &meta, availableNodeIDs); err != nil {
 		return "", err
 	}
-	rawContent, err := os.ReadFile(path) //nolint:gosec
-	if err != nil {
-		return "", fmt.Errorf("read service meta %q: %w", path, err)
-	}
 	var document yaml.Node
-	decoder := yaml.NewDecoder(strings.NewReader(string(rawContent)))
+	decoder := yaml.NewDecoder(strings.NewReader(rawContent))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&document); err != nil {
 		return "", fmt.Errorf("decode service meta %q: %w", path, err)

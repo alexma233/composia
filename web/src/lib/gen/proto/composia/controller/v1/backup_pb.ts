@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file proto/composia/controller/v1/backup.proto.
  */
 export const file_proto_composia_controller_v1_backup: GenFile = /*@__PURE__*/
-  fileDesc("Cilwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL2JhY2t1cC5wcm90bxIWY29tcG9zaWEuY29udHJvbGxlci52MSKmAQoNQmFja3VwU3VtbWFyeRIRCgliYWNrdXBfaWQYASABKAkSDwoHdGFza19pZBgCIAEoCRIUCgxzZXJ2aWNlX25hbWUYAyABKAkSEQoJZGF0YV9uYW1lGAQgASgJEg4KBnN0YXR1cxgFIAEoCRISCgpzdGFydGVkX2F0GAYgASgJEhMKC2ZpbmlzaGVkX2F0GAcgASgJEg8KB25vZGVfaWQYCCABKAki6QEKEkxpc3RCYWNrdXBzUmVxdWVzdBIUCgxzZXJ2aWNlX25hbWUYASADKAkSDgoGc3RhdHVzGAIgAygJEhEKCWRhdGFfbmFtZRgDIAMoCRIRCglwYWdlX3NpemUYBCABKA0SDAoEcGFnZRgFIAEoDRIPCgdub2RlX2lkGAYgAygJEhwKFGV4Y2x1ZGVfc2VydmljZV9uYW1lGAcgAygJEhYKDmV4Y2x1ZGVfc3RhdHVzGAggAygJEhkKEWV4Y2x1ZGVfZGF0YV9uYW1lGAkgAygJEhcKD2V4Y2x1ZGVfbm9kZV9pZBgKIAMoCSJiChNMaXN0QmFja3Vwc1Jlc3BvbnNlEjYKB2JhY2t1cHMYASADKAsyJS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkJhY2t1cFN1bW1hcnkSEwoLdG90YWxfY291bnQYAiABKA0iJQoQR2V0QmFja3VwUmVxdWVzdBIRCgliYWNrdXBfaWQYASABKAkimgIKEUdldEJhY2t1cFJlc3BvbnNlEhEKCWJhY2t1cF9pZBgBIAEoCRIPCgd0YXNrX2lkGAIgASgJEhQKDHNlcnZpY2VfbmFtZRgDIAEoCRIRCglkYXRhX25hbWUYBCABKAkSDgoGc3RhdHVzGAUgASgJEhIKCnN0YXJ0ZWRfYXQYBiABKAkSEwoLZmluaXNoZWRfYXQYByABKAkSFAoMYXJ0aWZhY3RfcmVmGAggASgJEhUKDWVycm9yX3N1bW1hcnkYCSABKAkSQQoHYWN0aW9ucxgKIAEoCzIwLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQmFja3VwQWN0aW9uQ2FwYWJpbGl0aWVzEg8KB25vZGVfaWQYCyABKAkiTwoYQmFja3VwQWN0aW9uQ2FwYWJpbGl0aWVzEjMKB3Jlc3RvcmUYASABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkiOgoUUmVzdG9yZUJhY2t1cFJlcXVlc3QSEQoJYmFja3VwX2lkGAEgASgJEg8KB25vZGVfaWQYAiABKAky3gEKEkJhY2t1cFF1ZXJ5U2VydmljZRJmCgtMaXN0QmFja3VwcxIqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdEJhY2t1cHNSZXF1ZXN0GisuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0QmFja3Vwc1Jlc3BvbnNlEmAKCUdldEJhY2t1cBIoLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0QmFja3VwUmVxdWVzdBopLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0QmFja3VwUmVzcG9uc2UygQEKFEJhY2t1cENvbW1hbmRTZXJ2aWNlEmkKDVJlc3RvcmVCYWNrdXASLC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlc3RvcmVCYWNrdXBSZXF1ZXN0GiouY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrQWN0aW9uUmVzcG9uc2VCWFpWZm9yZ2Vqby5hbGV4bWEudG9wL2FsZXhtYTIzMy9jb21wb3NpYS9nZW4vZ28vcHJvdG8vY29tcG9zaWEvY29udHJvbGxlci92MTtjb250cm9sbGVydjFiBnByb3RvMw", [file_proto_composia_controller_v1_task, file_proto_composia_controller_v1_system]);
+  fileDesc("Cilwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL2JhY2t1cC5wcm90bxIWY29tcG9zaWEuY29udHJvbGxlci52MSLbAQoNQmFja3VwU3VtbWFyeRIRCgliYWNrdXBfaWQYASABKAkSDwoHdGFza19pZBgCIAEoCRIUCgxzZXJ2aWNlX25hbWUYAyABKAkSEQoJZGF0YV9uYW1lGAQgASgJEg4KBnN0YXR1cxgFIAEoCRISCgpzdGFydGVkX2F0GAYgASgJEhMKC2ZpbmlzaGVkX2F0GAcgASgJEg8KB25vZGVfaWQYCCABKAkSFwoPc291cmNlX3JldmlzaW9uGAkgASgJEhoKEnNvdXJjZV9maW5nZXJwcmludBgKIAEoCSLpAQoSTGlzdEJhY2t1cHNSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAMoCRIOCgZzdGF0dXMYAiADKAkSEQoJZGF0YV9uYW1lGAMgAygJEhEKCXBhZ2Vfc2l6ZRgEIAEoDRIMCgRwYWdlGAUgASgNEg8KB25vZGVfaWQYBiADKAkSHAoUZXhjbHVkZV9zZXJ2aWNlX25hbWUYByADKAkSFgoOZXhjbHVkZV9zdGF0dXMYCCADKAkSGQoRZXhjbHVkZV9kYXRhX25hbWUYCSADKAkSFwoPZXhjbHVkZV9ub2RlX2lkGAogAygJImIKE0xpc3RCYWNrdXBzUmVzcG9uc2USNgoHYmFja3VwcxgBIAMoCzIlLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQmFja3VwU3VtbWFyeRITCgt0b3RhbF9jb3VudBgCIAEoDSIlChBHZXRCYWNrdXBSZXF1ZXN0EhEKCWJhY2t1cF9pZBgBIAEoCSKoAwoRR2V0QmFja3VwUmVzcG9uc2USEQoJYmFja3VwX2lkGAEgASgJEg8KB3Rhc2tfaWQYAiABKAkSFAoMc2VydmljZV9uYW1lGAMgASgJEhEKCWRhdGFfbmFtZRgEIAEoCRIOCgZzdGF0dXMYBSABKAkSEgoKc3RhcnRlZF9hdBgGIAEoCRITCgtmaW5pc2hlZF9hdBgHIAEoCRIUCgxhcnRpZmFjdF9yZWYYCCABKAkSFQoNZXJyb3Jfc3VtbWFyeRgJIAEoCRJBCgdhY3Rpb25zGAogASgLMjAuY29tcG9zaWEuY29udHJvbGxlci52MS5CYWNrdXBBY3Rpb25DYXBhYmlsaXRpZXMSDwoHbm9kZV9pZBgLIAEoCRIXCg9zb3VyY2VfcmV2aXNpb24YDCABKAkSGgoSc291cmNlX2ZpbmdlcnByaW50GA0gASgJEj4KD3Jlc3RvcmVfdGFyZ2V0cxgOIAMoCzIlLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVzdG9yZVRhcmdldBIXCg9zb3VyY2Vfc3RyYXRlZ3kYDyABKAkiwgEKDVJlc3RvcmVUYXJnZXQSDwoHbm9kZV9pZBgBIAEoCRIYChBhcHBsaWVkX3JldmlzaW9uGAIgASgJEhsKE2FwcGxpZWRfZmluZ2VycHJpbnQYAyABKAkSFQoNbW9kZV9yZXF1aXJlZBgEIAEoCBINCgVtb2RlcxgFIAMoCRJDChBhZGRpdGlvbmFsX2l0ZW1zGAYgAygLMikuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXN0b3JlSXRlbUNob2ljZSJIChFSZXN0b3JlSXRlbUNob2ljZRIRCgliYWNrdXBfaWQYASABKAkSEQoJZGF0YV9uYW1lGAIgASgJEg0KBW1vZGVzGAMgAygJIk8KGEJhY2t1cEFjdGlvbkNhcGFiaWxpdGllcxIzCgdyZXN0b3JlGAEgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5ImcKFFJlc3RvcmVCYWNrdXBSZXF1ZXN0EhEKCWJhY2t1cF9pZBgBIAEoCRIPCgdub2RlX2lkGAIgASgJEgwKBG1vZGUYAyABKAkSHQoVYWRkaXRpb25hbF9iYWNrdXBfaWRzGAQgAygJMt4BChJCYWNrdXBRdWVyeVNlcnZpY2USZgoLTGlzdEJhY2t1cHMSKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RCYWNrdXBzUmVxdWVzdBorLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdEJhY2t1cHNSZXNwb25zZRJgCglHZXRCYWNrdXASKC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldEJhY2t1cFJlcXVlc3QaKS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldEJhY2t1cFJlc3BvbnNlMoEBChRCYWNrdXBDb21tYW5kU2VydmljZRJpCg1SZXN0b3JlQmFja3VwEiwuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXN0b3JlQmFja3VwUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM", [file_proto_composia_controller_v1_task, file_proto_composia_controller_v1_system]);
 
 /**
  * BackupSummary describes one backup record in list results.
@@ -69,6 +69,16 @@ export type BackupSummary = Message<"composia.controller.v1.BackupSummary"> & {
    * @generated from field: string node_id = 8;
    */
   nodeId: string;
+
+  /**
+   * @generated from field: string source_revision = 9;
+   */
+  sourceRevision: string;
+
+  /**
+   * @generated from field: string source_fingerprint = 10;
+   */
+  sourceFingerprint: string;
 };
 
 /**
@@ -279,6 +289,28 @@ export type GetBackupResponse = Message<"composia.controller.v1.GetBackupRespons
    * @generated from field: string node_id = 11;
    */
   nodeId: string;
+
+  /**
+   * @generated from field: string source_revision = 12;
+   */
+  sourceRevision: string;
+
+  /**
+   * @generated from field: string source_fingerprint = 13;
+   */
+  sourceFingerprint: string;
+
+  /**
+   * @generated from field: repeated composia.controller.v1.RestoreTarget restore_targets = 14;
+   */
+  restoreTargets: RestoreTarget[];
+
+  /**
+   * Backup strategy from the verified source revision, if available.
+   *
+   * @generated from field: string source_strategy = 15;
+   */
+  sourceStrategy: string;
 };
 
 /**
@@ -287,6 +319,81 @@ export type GetBackupResponse = Message<"composia.controller.v1.GetBackupRespons
  */
 export const GetBackupResponseSchema: GenMessage<GetBackupResponse> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_backup, 4);
+
+/**
+ * Only eligible nodes are returned. An empty applied revision means a new target.
+ *
+ * @generated from message composia.controller.v1.RestoreTarget
+ */
+export type RestoreTarget = Message<"composia.controller.v1.RestoreTarget"> & {
+  /**
+   * @generated from field: string node_id = 1;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: string applied_revision = 2;
+   */
+  appliedRevision: string;
+
+  /**
+   * @generated from field: string applied_fingerprint = 3;
+   */
+  appliedFingerprint: string;
+
+  /**
+   * @generated from field: bool mode_required = 4;
+   */
+  modeRequired: boolean;
+
+  /**
+   * @generated from field: repeated string modes = 5;
+   */
+  modes: string[];
+
+  /**
+   * Same-task file items compatible with this target and the primary item.
+   *
+   * @generated from field: repeated composia.controller.v1.RestoreItemChoice additional_items = 6;
+   */
+  additionalItems: RestoreItemChoice[];
+};
+
+/**
+ * Describes the message composia.controller.v1.RestoreTarget.
+ * Use `create(RestoreTargetSchema)` to create a new message.
+ */
+export const RestoreTargetSchema: GenMessage<RestoreTarget> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_backup, 5);
+
+/**
+ * @generated from message composia.controller.v1.RestoreItemChoice
+ */
+export type RestoreItemChoice = Message<"composia.controller.v1.RestoreItemChoice"> & {
+  /**
+   * @generated from field: string backup_id = 1;
+   */
+  backupId: string;
+
+  /**
+   * @generated from field: string data_name = 2;
+   */
+  dataName: string;
+
+  /**
+   * Eligible restore modes. The controller rechecks the entire selection on submission.
+   *
+   * @generated from field: repeated string modes = 3;
+   */
+  modes: string[];
+};
+
+/**
+ * Describes the message composia.controller.v1.RestoreItemChoice.
+ * Use `create(RestoreItemChoiceSchema)` to create a new message.
+ */
+export const RestoreItemChoiceSchema: GenMessage<RestoreItemChoice> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_backup, 6);
 
 /**
  * BackupActionCapabilities describes whether backup-scoped actions may run.
@@ -305,7 +412,7 @@ export type BackupActionCapabilities = Message<"composia.controller.v1.BackupAct
  * Use `create(BackupActionCapabilitiesSchema)` to create a new message.
  */
 export const BackupActionCapabilitiesSchema: GenMessage<BackupActionCapabilities> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_backup, 5);
+  messageDesc(file_proto_composia_controller_v1_backup, 7);
 
 /**
  * RestoreBackupRequest identifies the backup record and target node for one restore task.
@@ -324,6 +431,20 @@ export type RestoreBackupRequest = Message<"composia.controller.v1.RestoreBackup
    * @generated from field: string node_id = 2;
    */
   nodeId: string;
+
+  /**
+   * backup_config or data_only. Switching configuration can conflict with unselected data.
+   *
+   * @generated from field: string mode = 3;
+   */
+  mode: string;
+
+  /**
+   * Additional file items from the same backup task, not a consistency group.
+   *
+   * @generated from field: repeated string additional_backup_ids = 4;
+   */
+  additionalBackupIds: string[];
 };
 
 /**
@@ -331,7 +452,7 @@ export type RestoreBackupRequest = Message<"composia.controller.v1.RestoreBackup
  * Use `create(RestoreBackupRequestSchema)` to create a new message.
  */
 export const RestoreBackupRequestSchema: GenMessage<RestoreBackupRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_backup, 6);
+  messageDesc(file_proto_composia_controller_v1_backup, 8);
 
 /**
  * BackupQueryService exposes backup record queries.

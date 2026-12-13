@@ -2,6 +2,8 @@ package task
 
 import "time"
 
+const ExecutionProtocol = 4
+
 type Type string
 
 const (
@@ -65,6 +67,8 @@ const (
 
 type Record struct {
 	TaskID               string
+	OperationID          string
+	Round                uint32
 	Type                 Type
 	Source               Source
 	TriggeredBy          string
@@ -73,6 +77,7 @@ type Record struct {
 	Status               Status
 	ParamsJSON           string
 	LogPath              string
+	OriginalRevision     string
 	RepoRevision         string
 	ResultRevision       string
 	AttemptOfTaskID      string

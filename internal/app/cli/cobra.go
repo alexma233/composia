@@ -102,14 +102,22 @@ func cobraCommandSpecs(runtime *cobraRuntime) []cobraCommandSpec {
 	return []cobraCommandSpec{
 		serviceCommandSpec(runtime),
 		groupSpec("task", "Inspect task status, logs, confirmations, and reruns", true, []cobraCommandSpec{
-			leafSpec("list", "List tasks", true, (*app).runTaskList, taskListFlags, nil),
+			leafSpec("list", "List operations and standalone tasks", true, (*app).runTaskList, taskListFlags, nil),
 			leafSpec("get <task>", "Show one task", true, (*app).runTaskGet, nil, completeTaskIDs(runtime)),
 			leafSpec("logs <task>", "Stream task logs", true, (*app).runTaskLogs, nil, completeTaskIDs(runtime)),
 			leafSpec("wait <task>", "Wait for a task", true, (*app).runTaskWait, waitFlags, completeTaskIDs(runtime)),
-			leafSpec("run-again <task>", "Run a task again", true, (*app).runTaskAgain, waitFlags, completeTaskIDs(runtime)),
+			leafSpec("run-again <task>", "Retry only eligible failed targets of an operation", true, (*app).runTaskAgain, waitFlags, completeTaskIDs(runtime)),
 			leafSpec("fail-lost <task>", "Fail a lease-lost task after reconciliation", true, (*app).runTaskFailLost, errorSummaryFlag, completeTaskIDs(runtime)),
-			leafSpec("approve <task>", "Approve a task confirmation", true, func(a *app, args []string) error { return a.runTaskResolve("approve", args) }, commentFlag, completeTaskIDs(runtime)),
-			leafSpec("reject <task>", "Reject a task confirmation", true, func(a *app, args []string) error { return a.runTaskResolve("reject", args) }, commentFlag, completeTaskIDs(runtime)),
+			leafSpec("approve <task>", "Confirm validation and discard the temporary restore point", true, func(a *app, args []string) error { return a.runTaskResolve("approve", args) }, func(cmd *cobra.Command, runtime *cobraRuntime) {
+				waitFlags(cmd, runtime)
+				commentFlag(cmd, runtime)
+			}, completeTaskIDs(runtime)),
+			leafSpec("rollback <task>", "Roll back a restore, losing subsequent writes", true, func(a *app, args []string) error { return a.runTaskResolve("rollback", args) }, waitFlags, completeTaskIDs(runtime)),
+			leafSpec("resume-source <operation>", "Resume a verified source after an early migration failure", true, func(a *app, args []string) error { return a.runTaskResolve("resume-source", args) }, waitFlags, completeTaskIDs(runtime)),
+			leafSpec("acknowledge-migration-reconciled <operation>", "Release the source guard after manual reconciliation without starting anything", true, func(a *app, args []string) error { return a.runTaskResolve("acknowledge-migration-reconciled", args) }, func(cmd *cobra.Command, _ *cobraRuntime) {
+				cmd.Flags().BoolP("yes", "y", false, "skip confirmation prompt")
+			}, completeTaskIDs(runtime)),
+			leafSpec("reject <task>", "Reject a legacy confirmation (not a restore)", true, func(a *app, args []string) error { return a.runTaskResolve("reject", args) }, commentFlag, completeTaskIDs(runtime)),
 		}),
 		groupSpec("node", "Inspect nodes and run node maintenance", true, []cobraCommandSpec{
 			leafSpec("list", "List nodes", true, (*app).runNodeList, nil, nil),
@@ -124,7 +132,11 @@ func cobraCommandSpecs(runtime *cobraRuntime) []cobraCommandSpec {
 		groupSpec("backup", "List and restore backups", true, []cobraCommandSpec{
 			leafSpec("list", "List backups", true, (*app).runBackupList, backupListFlags, nil),
 			leafSpec("get <backup>", "Show one backup", true, (*app).runBackupGet, nil, nil),
-			leafSpec("restore <node> <backup>", "Restore a backup", true, (*app).runBackupRestore, waitFlags, completeNodeIDsArg(runtime)),
+			leafSpec("restore <node> <backup>", "Restore a backup", true, (*app).runBackupRestore, func(cmd *cobra.Command, runtime *cobraRuntime) {
+				waitFlags(cmd, runtime)
+				cmd.Flags().String("mode", "", "backup_config or data_only")
+				cmd.Flags().StringArray("additional-backup", nil, "additional file backup ID from the same task; repeat or comma-separate")
+			}, completeNodeIDsArg(runtime)),
 		}),
 		groupSpec("repo", "Low-level repository file operations", true, []cobraCommandSpec{
 			leafSpec("head", "Show repository HEAD", true, (*app).runRepoHead, nil, nil),
@@ -443,6 +455,7 @@ func configTokenFlags(cmd *cobra.Command, runtime *cobraRuntime) {
 }
 
 func taskListFlags(cmd *cobra.Command, runtime *cobraRuntime) {
+	cmd.Flags().Bool("actionable", false, "include only active operations and actionable failures, ignoring pagination")
 	for _, name := range []string{"status", "service", "node", "type", "exclude-status", "exclude-service", "exclude-node", "exclude-type"} {
 		cmd.Flags().StringArray(name, nil, name+" filter; repeat or comma-separate")
 	}

@@ -89,6 +89,8 @@ func (server *serviceQueryServer) GetService(ctx context.Context, req *controlle
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
+	revision, desired := desiredServiceVersion(ctx, server.cfg, service)
+	actions, byNode := serviceVersionActions(ctx, server.db, server.cfg, server.availableNodeIDs, snapshotByNodeID, service, instances, desired)
 	response := &controllerv1.GetServiceResponse{
 		Name:          service.Name,
 		RuntimeStatus: snapshot.RuntimeStatus,
@@ -97,17 +99,17 @@ func (server *serviceQueryServer) GetService(ctx context.Context, req *controlle
 		Enabled:       service.Enabled,
 		Directory:     filepath.ToSlash(mustRelativeServiceDir(server.cfg.RepoDir, service.Directory)),
 		Instances:     make([]*controllerv1.ServiceInstanceDetail, 0, len(instances)),
-		Actions:       buildServiceActionCapabilities(server.cfg, server.availableNodeIDs, snapshotByNodeID, service),
+		Actions:       actions,
 	}
 	for _, instance := range instances {
-		if !req.GetIncludeContainers() {
-			response.Instances = append(response.Instances, serviceInstanceDetailMessage(instance, nil))
-			continue
+		detail := serviceInstanceDetailMessage(instance, nil)
+		if req.GetIncludeContainers() {
+			detail, err = buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
+			if err != nil {
+				return nil, err
+			}
 		}
-		detail, err := buildServiceInstanceDetail(ctx, server.db, server.cfg, server.dockerQueries, service, instance)
-		if err != nil {
-			return nil, err
-		}
+		setInstanceVersion(detail, instance, revision, desired, byNode[instance.NodeID])
 		response.Instances = append(response.Instances, detail)
 	}
 	return response, nil
@@ -155,7 +157,7 @@ func (server *serviceQueryServer) listServiceWorkspaceSummaries(ctx context.Cont
 		if !entry.IsDir {
 			continue
 		}
-		workspace, err := server.buildServiceWorkspaceSummary(entry.Path, entry.Name, declaredByName, snapshotByNodeID)
+		workspace, err := server.buildServiceWorkspaceSummary(ctx, entry.Path, entry.Name, declaredByName, snapshotByNodeID)
 		if err != nil {
 			return nil, err
 		}
@@ -164,7 +166,7 @@ func (server *serviceQueryServer) listServiceWorkspaceSummaries(ctx context.Cont
 	return workspaces, nil
 }
 
-func (server *serviceQueryServer) buildServiceWorkspaceSummary(folder, defaultName string, declaredByName map[string]store.ServiceSummary, snapshotByNodeID map[string]store.NodeSnapshot) (*controllerv1.ServiceWorkspaceSummary, error) {
+func (server *serviceQueryServer) buildServiceWorkspaceSummary(ctx context.Context, folder, defaultName string, declaredByName map[string]store.ServiceSummary, snapshotByNodeID map[string]store.NodeSnapshot) (*controllerv1.ServiceWorkspaceSummary, error) {
 	workspace := &controllerv1.ServiceWorkspaceSummary{
 		Folder:        folder,
 		DisplayName:   defaultName,
@@ -202,13 +204,19 @@ func (server *serviceQueryServer) buildServiceWorkspaceSummary(folder, defaultNa
 		workspace.RuntimeStatus = "needs_validation"
 		return workspace, nil //nolint:nilerr
 	}
-	workspace.Actions = buildServiceActionCapabilities(server.cfg, server.availableNodeIDs, snapshotByNodeID, service)
+
 	declared, ok := declaredByName[workspace.ServiceName]
 	if !ok {
 		workspace.RuntimeStatus = "needs_validation"
 		workspace.Actions = buildDisabledServiceActionCapabilities(reasonServiceNotDeclared)
 		return workspace, nil
 	}
+	instances, err := server.db.ListServiceInstances(ctx, service.Name)
+	if err != nil {
+		return nil, err
+	}
+	_, desired := desiredServiceVersion(ctx, server.cfg, service)
+	workspace.Actions, _ = serviceVersionActions(ctx, server.db, server.cfg, server.availableNodeIDs, snapshotByNodeID, service, instances, desired)
 	workspace.IsDeclared = true
 	workspace.RuntimeStatus = declared.RuntimeStatus
 	workspace.UpdatedAt = declared.UpdatedAt

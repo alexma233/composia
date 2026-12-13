@@ -71,24 +71,33 @@ func (notifier *Notifier) Dispatch(event Event) {
 }
 
 func (notifier *Notifier) Send(ctx context.Context, event Event) error {
+	return notifier.SendWithDelivery(ctx, event, func(_ string, send func() error) error { return send() })
+}
+
+// A failed channel must not cause successful channels to receive a replay.
+func (notifier *Notifier) SendWithDelivery(ctx context.Context, event Event, deliver func(string, func() error) error) error {
 	if notifier == nil || len(notifier.routes) == 0 {
 		return nil
 	}
 	if event.OccurredAt.IsZero() {
 		event.OccurredAt = time.Now().UTC()
 	}
-	subject, body, err := renderEvent(event)
-	if err != nil {
-		return fmt.Errorf("render notification %s: %w", event.Type, err)
-	}
 	ctx, cancel := context.WithTimeout(ctx, dispatchTimeout)
 	defer cancel()
 	var sendErrors []error
 	for _, route := range notifier.routes {
-		if !route.matches(event) {
-			continue
+		selected := event
+		if !route.matches(selected) {
+			selected.Type = event.AlternateType
+			if selected.Type == "" || !route.matches(selected) {
+				continue
+			}
 		}
-		if err := route.sender.Send(ctx, subject, body); err != nil {
+		subject, body, err := renderEvent(selected)
+		if err != nil {
+			return fmt.Errorf("render notification %s: %w", selected.Type, err)
+		}
+		if err := deliver(route.name, func() error { return route.sender.Send(ctx, subject, body) }); err != nil {
 			sendErrors = append(sendErrors, fmt.Errorf("send notification via %s: %w", route.name, err))
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 )
 
@@ -19,6 +20,13 @@ func executePulledTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 		}
 	}()
 
+	params, err := decodeTaskParams(pulledTask.ParamsJson)
+	if err != nil {
+		return failTask(ctx, client, pulledTask.TaskId, err)
+	}
+	if params.Migration != nil && pulledTask.Type != agentv1.AgentTaskType_AGENT_TASK_TYPE_BACKUP && pulledTask.Type != agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTORE {
+		return executeMigrationStep(ctx, bundleClient, client, cfg, pulledTask, params, logUploader)
+	}
 	switch pulledTask.GetType() {
 	case agentv1.AgentTaskType_AGENT_TASK_TYPE_DEPLOY:
 		return executeDeployTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
@@ -109,6 +117,12 @@ func decodeTaskParams(paramsJSON string) (controllerTaskParams, error) {
 }
 
 type controllerTaskParams struct {
+	Migration             *backup.Migration              `json:"migration,omitempty"`
+	SourceNodeID          string                         `json:"source_node_id,omitempty"`
+	TargetNodeID          string                         `json:"target_node_id,omitempty"`
+	StopProject           string                         `json:"stop_project,omitempty"`
+	RusticRevision        string                         `json:"rustic_revision,omitempty"`
+	DiscoveryNodes        []string                       `json:"discovery_nodes,omitempty"`
 	ServiceDirs           []string                       `json:"service_dirs,omitempty"`
 	ImageNames            []string                       `json:"image_names,omitempty"`
 	ImageCheckBatchID     string                         `json:"image_check_batch_id,omitempty"`

@@ -3,6 +3,7 @@ syntax = "proto3";
 package composia.controller.v1;
 
 import "google/protobuf/timestamp.proto";
+import "proto/composia/controller/v1/system.proto";
 
 option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1";
 
@@ -14,13 +15,13 @@ service TaskService {
   rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
   // TailTaskLogs streams incremental log content for one task.
   rpc TailTaskLogs(TailTaskLogsRequest) returns (stream TailTaskLogsResponse);
-  // RunTaskAgain starts a new task based on an existing task.
+  // RunTaskAgain retries the failed targets of an operation.
   rpc RunTaskAgain(RunTaskAgainRequest) returns (TaskActionResponse);
   // FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
   rpc FailLostTaskExecution(FailLostTaskExecutionRequest) returns (TaskActionResponse);
   // ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
   rpc ResolveTaskConfirmation(ResolveTaskConfirmationRequest) returns (TaskActionResponse);
-  // CreateMigrationRollback starts a rollback task from a failed or rejected migration.
+  // CreateMigrationRollback explicitly requests a safe source resume after migration failure.
   rpc CreateMigrationRollback(CreateMigrationRollbackRequest) returns (TaskActionResponse);
 }
 
@@ -31,6 +32,8 @@ message TaskActionResponse {
   TaskStatus status = 2;
   // repo_revision is the repo revision associated with the created task.
   string repo_revision = 3;
+  // Shared by every execution of one service action, including retries.
+  string operation_id = 4;
 }
 
 // TaskType identifies a controller task kind.
@@ -117,6 +120,10 @@ enum TaskConfirmationDecision {
   TASK_CONFIRMATION_DECISION_UNSPECIFIED = 0;
   TASK_CONFIRMATION_DECISION_APPROVE = 1;
   TASK_CONFIRMATION_DECISION_REJECT = 2;
+  // Restore the pre-restore state, discarding subsequent writes.
+  TASK_CONFIRMATION_DECISION_ROLLBACK = 3;
+  // The operator has stopped the target and reconciled the data manually. Release only; never start the source.
+  TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED = 4;
 }
 
 // ListTasksRequest filters task results by included and excluded values.
@@ -141,10 +148,13 @@ message ListTasksRequest {
   repeated string exclude_node_id = 9;
   // exclude_type removes tasks of these types.
   repeated TaskType exclude_type = 10;
+  // Return active operations and eligible failures independently of history pagination.
+  bool actionable_only = 11;
 }
 
-// TaskSummary describes one task in list results.
+// TaskSummary describes one operation, aggregating the latest attempt per node.
 message TaskSummary {
+  // Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain.
   string task_id = 1;
   // type identifies the controller task kind.
   TaskType type = 2;
@@ -154,6 +164,13 @@ message TaskSummary {
   string node_id = 5;
   // created_at is the task creation timestamp.
   google.protobuf.Timestamp created_at = 6;
+  uint32 total_count = 7;
+  uint32 succeeded_count = 8;
+  uint32 failed_count = 9;
+  uint32 round = 10;
+  Capability retry = 11;
+  Capability resume_source = 12;
+  Capability acknowledge_migration = 13;
 }
 
 // ListTasksResponse returns one page of task summaries.
@@ -178,6 +195,8 @@ message TaskStepSummary {
   google.protobuf.Timestamp finished_at = 4;
   // steps contains the operation's own steps when this step delegates to another executor.
   repeated TaskStepSummary steps = 5;
+  // Execution backing a delegated step, also usable with TailTaskLogs.
+  string task_id = 6;
 }
 
 // GetTaskResponse describes one task, including step state and log metadata.
@@ -212,6 +231,50 @@ message GetTaskResponse {
   // execution_state exposes offered, accepted, lease_lost, or completed for agent tasks.
   string execution_state = 17;
   google.protobuf.Timestamp lease_expires_at = 18;
+  string operation_id = 19;
+  uint32 round = 20;
+  uint32 total_count = 21;
+  uint32 succeeded_count = 22;
+  uint32 failed_count = 23;
+  Capability retry = 24;
+  // Only populated for a single-target operation; oldest attempt first.
+  repeated GetTaskResponse attempts = 25;
+  // Only populated for a multi-target operation.
+  repeated TaskNode nodes = 26;
+  // Revision at admission, before an update could commit image changes.
+  string original_revision = 27;
+  RestoreState restore = 28;
+  MigrationState migration = 29;
+}
+
+message MigrationState {
+  string source_node_id = 1;
+  string target_node_id = 2;
+  bool source_was_running = 3;
+  bool target_may_have_writes = 4;
+  Capability resume_source = 5;
+  bool config_only = 6;
+  string source_runtime = 7;
+  string target_runtime = 8;
+  bool source_guarded = 9;
+  Capability acknowledge_migration = 10;
+  string reconciled_by = 11;
+}
+
+message RestoreState {
+  string mode = 1;
+  string action = 2;
+  string phase = 3;
+  map<string, string> targets = 4;
+  repeated string backup_ids = 5;
+  string source_revision = 6;
+  string previous_revision = 7;
+  bool was_running = 8;
+}
+
+message TaskNode {
+  string node_id = 1;
+  repeated GetTaskResponse attempts = 2;
 }
 
 message FailLostTaskExecutionRequest {
@@ -229,7 +292,7 @@ message TailTaskLogsResponse {
   string content = 1;
 }
 
-// RunTaskAgainRequest identifies the task to retry as a new task.
+// RunTaskAgainRequest identifies the operation to retry.
 message RunTaskAgainRequest {
   string task_id = 1;
 }
@@ -246,12 +309,12 @@ message ResolveTaskConfirmationRequest {
 message CreateMigrationRollbackRequest {
   // task_id identifies the original migrate task.
   string task_id = 1;
-  // rollback_dns syncs DNS back to the source node.
+  // Legacy action; must be false.
   bool rollback_dns = 2;
-  // deploy_source starts the service on the source node again.
+  // Explicit confirmation to resume the unchanged source, then restore ingress.
   bool deploy_source = 3;
-  // stop_target stops the service on the migration target node.
+  // Legacy action; must be false.
   bool stop_target = 4;
-  // cleanup_target is reserved for a future destructive cleanup workflow.
+  // Legacy action; must be false.
   bool cleanup_target = 5;
 }

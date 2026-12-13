@@ -15,6 +15,7 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	corenotify "forgejo.alexma.top/alexma233/composia/internal/core/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -145,18 +146,6 @@ func (server *agentReportServer) ReportTaskState(ctx context.Context, req *agent
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if req.GetExecutionId() == "" {
-		detail, err := server.db.GetTask(ctx, req.GetTaskId())
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if err := server.queuePostTaskFollowups(ctx, detail.Record); err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if eventType, ok := taskEventTypeForStatus(detail.Record.Status); ok && detail.Record.ParentTaskID == "" {
-			dispatchTaskRecordNotification(server.notifier, eventType, detail.Record)
-		}
-	}
 	logControllerReceivedTaskState(ctx, server.db, req.GetTaskId(), status, req.GetErrorSummary())
 	server.resetTaskLogAck(req.GetTaskId())
 	server.taskResults.Notify(req.GetTaskId())
@@ -176,7 +165,7 @@ func (server *agentReportServer) ensureCurrentTaskExecution(ctx context.Context,
 }
 
 func (server *agentReportServer) queuePostTaskFollowups(ctx context.Context, record task.Record) error {
-	if record.Status != task.StatusSucceeded {
+	if record.ParentTaskID != "" || record.Status != task.StatusSucceeded {
 		return nil
 	}
 	if publishesService(record.Type) {
@@ -268,7 +257,7 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if server.cfg == nil || params.ServiceDir == "" || record.RepoRevision == "" || record.NodeID == "" {
 		return nil
 	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
+	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return fmt.Errorf("load service for image update auto apply: %w", err)
 	}
@@ -277,6 +266,9 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	}
 	if !service.Enabled || !canCheckServiceImages(service) {
 		return nil
+	}
+	if len(params.DiscoveryNodes) > 0 {
+		service.TargetNodes = params.DiscoveryNodes
 	}
 	batch, err := server.db.ImageCheckBatch(ctx, service.Name, params.ImageCheckBatchID, service.TargetNodes)
 	if err != nil {
@@ -288,7 +280,7 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if !batch.Complete {
 		return errImageCheckBatchIncomplete
 	}
-	if batch.RepoRevision != record.RepoRevision {
+	if batch.RepoRevision != record.RepoRevision && params.Fingerprint == "" {
 		return nil
 	}
 	// Preparing an update can advance HEAD before the outbox retries this check.
@@ -300,12 +292,13 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if len(updates) > 0 {
 		return server.enqueueAppliedUpdate(ctx, batch.CoordinatorTaskID, updates)
 	}
+	// A retry can extend the time window past a different check on a previously successful node.
+	if batch.Superseded {
+		return nil
+	}
 	currentRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
 	if err != nil {
 		return err
-	}
-	if currentRevision != record.RepoRevision {
-		return nil
 	}
 	checksBeforeReconcile, err := server.db.LatestServiceImageUpdateChecks(ctx, service.Name, service.TargetNodes[0])
 	if err != nil {
@@ -354,8 +347,27 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 	if len(selections) == 0 {
 		return nil
 	}
+	current, err := repo.FindServiceAtRevision(server.cfg.RepoDir, currentRevision, params.ServiceDir, server.availableNodeIDs)
+	if err != nil || current.Name != service.Name || !sameNodeSet(current.TargetNodes, service.TargetNodes) {
+		return nil
+	}
+	desired, err := serviceFingerprint(ctx, server.cfg, currentRevision, params.ServiceDir)
+	if err != nil {
+		return err
+	}
+	if desired != params.Fingerprint {
+		return nil
+	}
+	for _, node := range current.TargetNodes {
+		if waiting, err := server.db.WaitingRestore(ctx, current.Name, node); err != nil || waiting {
+			return err
+		}
+		if _, err := requireCurrentVersion(ctx, server.db, current.Name, node, desiredVersion{params.ServiceDir, desired}); err != nil {
+			return nil
+		}
+	}
 	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu, startUpdatePreparation: server.startUpdatePreparation}
-	updates, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, service, nil, selections, false, nil, record.RepoRevision, "update images for "+service.Name, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), dedupeKey)
+	updates, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, current, nil, selections, false, nil, currentRevision, "update images for "+service.Name, currentRevision, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), params.ImageCheckBatchID)
 	if err != nil {
 		return err
 	}
@@ -397,7 +409,14 @@ func imageAutoApplyDedupeKey(record task.Record, params serviceTaskParams) strin
 	if params.ImageCheckBatchID == "" {
 		return "post:" + record.TaskID + ":image-auto-apply"
 	}
-	return "image-check:" + params.ImageCheckBatchID + ":auto-apply"
+	return imageCheckUpdateKey(params.ImageCheckBatchID)
+}
+
+func imageCheckUpdateKey(batchID string) string {
+	if batchID == "" {
+		return ""
+	}
+	return "image-check:" + batchID + ":auto-apply"
 }
 
 func (server *agentReportServer) queueCaddyReloadForTask(ctx context.Context, record task.Record) error {
@@ -439,8 +458,56 @@ func (server *agentReportServer) ReportTaskStepState(ctx context.Context, req *a
 	if err := ensureTaskNodeMatch(ctx, server.db, req.GetTaskId()); err != nil {
 		return nil, err
 	}
-	if err := server.ensureCurrentTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId()); err != nil {
-		return nil, err
+	node, ok := rpcutil.BearerSubject(ctx)
+	if !ok || node == "" {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
+	}
+	record, err := server.db.ValidateTaskExecution(ctx, req.TaskId, req.ExecutionId, node)
+	if err != nil {
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
+	}
+	if status == task.StatusRunning && req.DockerProject != nil {
+		if stepName != task.StepDockerStart && stepName != task.StepDockerRestart {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "expected a Docker startup step")
+		}
+		if err := server.db.AuthorizeContainerStartup(ctx, req.TaskId, req.ExecutionId, node, req.GetDockerProject()); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+		return &agentv1.ReportTaskStepStateResponse{}, nil
+	}
+	mutating := stepName == task.StepComposeUp || stepName == task.StepComposeDown || stepName == task.StepCaddySync || req.BeforeInstall || req.GetRestoreProgress().GetPhase() == backup.PhaseCutover
+	if status == task.StatusRunning && record.ParentTaskID != "" && mutating && req.MigrationEvidence == nil {
+		if err := server.authorizeMigrationStep(ctx, record, stepName); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+	}
+	if e := req.GetMigrationEvidence(); e != nil {
+		if req.GetBeforeInstall() || req.GetRestoreProgress() != nil || status != task.StatusRunning {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "invalid migration checkpoint")
+		}
+		if err := server.db.RecordMigrationEvidence(ctx, req.TaskId, req.ExecutionId, node, backup.MigrationEvidence{WasRunning: e.WasRunning, VolumeBytes: e.VolumeBytes, RepositoryID: e.RepositoryId, Digest: e.Digest}); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+		return &agentv1.ReportTaskStepStateResponse{}, nil
+	}
+	if progress := req.GetRestoreProgress(); progress != nil {
+		if req.GetBeforeInstall() || stepName != task.StepRestore || status != task.StatusRunning {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "restore checkpoints require a running restore step")
+		}
+		checkpoint := backup.RestoreProgress{Sequence: progress.Sequence, Phase: progress.Phase, WasRunning: progress.WasRunning, ExistingVolumes: progress.ExistingVolumes, Targets: progress.Targets, RollbackRefs: progress.RollbackRefs}
+		if err := server.db.RecordRestoreProgress(ctx, req.TaskId, req.ExecutionId, node, checkpoint); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+		return &agentv1.ReportTaskStepStateResponse{}, nil
+	}
+	if req.GetBeforeInstall() {
+		if stepName != task.StepRender || status != task.StatusRunning {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "installation requires a running render step")
+		}
+		if err := server.db.BeginServiceInstall(ctx, req.GetTaskId(), req.GetExecutionId(), node); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+		return &agentv1.ReportTaskStepStateResponse{}, nil
 	}
 
 	step := task.StepRecord{
@@ -500,7 +567,11 @@ func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *ag
 	if err != nil {
 		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
+	if taskDetail.Record.RepoRevision == "" || taskDetail.Record.RepoRevision != params.AppliedRevision || params.Fingerprint == "" || params.Fingerprint != params.AppliedFingerprint || params.ServiceDir == "" {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "backup task has no pinned applied configuration")
+	}
 	backupDetail := store.BackupDetail{
+		SourceRevision: params.AppliedRevision, SourceFingerprint: params.AppliedFingerprint, SourceDir: params.ServiceDir,
 		BackupID:     req.GetTaskId() + ":" + req.GetDataName(),
 		TaskID:       req.GetTaskId(),
 		ServiceName:  taskDetail.Record.ServiceName,
@@ -512,17 +583,12 @@ func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *ag
 		ArtifactRef:  req.GetArtifactRef(),
 		ErrorSummary: req.GetErrorSummary(),
 	}
-	created, err := server.db.InsertBackupResult(ctx, backupDetail)
+	_, err = server.db.InsertBackupResult(ctx, backupDetail)
 	if errors.Is(err, store.ErrBackupResultConflict) {
 		return nil, rpcError(connect.CodeAlreadyExists, err)
 	}
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
-	}
-	if created {
-		if eventType, ok := backupEventTypeForStatus(req.GetStatus()); ok {
-			dispatchBackupNotification(server.notifier, eventType, taskDetail.Record.Source, backupDetail)
-		}
 	}
 	return &agentv1.ReportBackupResultResponse{}, nil
 }
@@ -683,12 +749,15 @@ func (server *agentReportServer) ReportServiceImageUpdateChecks(ctx context.Cont
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, detail.Record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
+	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, detail.Record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	if service.Name != req.GetServiceName() {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name does not match task revision")
+	}
+	if len(params.DiscoveryNodes) > 0 {
+		service.TargetNodes = params.DiscoveryNodes
 	}
 	if len(service.TargetNodes) == 0 || service.TargetNodes[0] != req.GetNodeId() {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "image update discovery must run on the first target node")
@@ -756,6 +825,10 @@ func (server *agentReportServer) ReportServiceImageUpdateChecks(ctx context.Cont
 			return nil, rpcError(connect.CodeNotFound, err)
 		}
 		return nil, rpcError(connect.CodeInternal, err)
+	}
+	// Tag candidates are final at report time; only digest checks change during reconciliation.
+	for _, check := range detectNewImageUpdateChecks(previousChecks, checks) {
+		dispatchImageUpdateAvailableNotification(server.notifier, detail.Record.Source, detail.Record.TaskID, check)
 	}
 	imageNames := make([]string, 0, len(service.Meta.Update.Images))
 	for imageName := range service.Meta.Update.Images {

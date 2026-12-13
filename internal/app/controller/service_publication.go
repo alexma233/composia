@@ -43,7 +43,7 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 	if err != nil {
 		return executor.finishServicePublication(ctx, record, err)
 	}
-	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir, executor.availableNodeIDs)
+	service, err := repo.FindHistoricalServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return executor.finishServicePublication(ctx, record, err)
 	}
@@ -122,5 +122,5 @@ func (executor *controllerTaskExecutor) finishServicePublication(ctx context.Con
 		return err
 	}
 	notifyTaskResult(executor.taskResults, record.TaskID)
-	return executor.db.EnqueueTaskOutboxEvent(ctx, record.TaskID, "task_completed", finishedAt)
+	return nil
 }

@@ -20,15 +20,19 @@ func StreamServiceBundle(ctx context.Context, repoDir, revision, serviceDir stri
 }
 
 func StreamServiceBundleWithExtras(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, writer io.Writer) error {
+	return StreamServiceBundleWithMeta(ctx, repoDir, revision, serviceDir, extras, "", writer)
+}
+
+func StreamServiceBundleWithMeta(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, meta string, writer io.Writer) error {
 	gzipWriter := gzip.NewWriter(writer)
-	if err := streamServiceTarWithExtras(ctx, repoDir, revision, serviceDir, extras, gzipWriter); err != nil {
+	if err := streamServiceTarWithExtras(ctx, repoDir, revision, serviceDir, extras, meta, gzipWriter); err != nil {
 		_ = gzipWriter.Close()
 		return err
 	}
 	return gzipWriter.Close()
 }
 
-func streamServiceTarWithExtras(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, writer io.Writer) error {
+func streamServiceTarWithExtras(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, meta string, writer io.Writer) error {
 	normalizedExtras := make(map[string]string, len(extras))
 	for name, content := range extras {
 		extraPath, err := normalizeBundleExtraPath(name)
@@ -78,18 +82,29 @@ func streamServiceTarWithExtras(ctx context.Context, repoDir, revision, serviceD
 			return fmt.Errorf("bundle file %q conflicts with an injected runtime file", header.Name)
 		}
 		clonedHeader := *header
+		var content io.Reader = tarReader
+		// A migration must render the eventual metadata with Git's original mode before moving HEAD.
+		if meta != "" && header.Name == path.Join(serviceDir, MetaFileName) && header.Typeflag == tar.TypeReg {
+			clonedHeader.Size = int64(len(meta))
+			content = strings.NewReader(meta)
+			meta = ""
+		}
 		if err := tarWriter.WriteHeader(&clonedHeader); err != nil {
 			_ = tarWriter.Close()
 			waitAfterError()
 			return fmt.Errorf("write bundle header %q: %w", header.Name, err)
 		}
 		if header.Typeflag == tar.TypeReg {
-			if _, err := io.Copy(tarWriter, tarReader); err != nil { //nolint:gosec
+			if _, err := io.Copy(tarWriter, content); err != nil { //nolint:gosec
 				_ = tarWriter.Close()
 				waitAfterError()
 				return fmt.Errorf("write bundle file %q: %w", header.Name, err)
 			}
 		}
+	}
+	if meta != "" {
+		waitAfterError()
+		return errors.New("migration metadata missing from service bundle")
 	}
 	extraPaths := make([]string, 0, len(normalizedExtras))
 	for name := range normalizedExtras {
@@ -129,10 +144,14 @@ type ServiceManifestFile struct {
 
 // ServiceManifest uses the deployment renderer so encrypted paths and permissions match installed files.
 func ServiceManifest(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string) ([]ServiceManifestFile, error) {
+	return ServiceManifestWithMeta(ctx, repoDir, revision, serviceDir, extras, "")
+}
+
+func ServiceManifestWithMeta(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, meta string) ([]ServiceManifestFile, error) {
 	reader, writer := io.Pipe()
 	finished := make(chan struct{})
 	go func() {
-		err := streamServiceTarWithExtras(ctx, repoDir, revision, serviceDir, extras, writer)
+		err := streamServiceTarWithExtras(ctx, repoDir, revision, serviceDir, extras, meta, writer)
 		_ = writer.CloseWithError(err)
 		close(finished)
 	}()
@@ -180,4 +199,15 @@ func normalizeBundleExtraPath(name string) (string, error) {
 		return "", fmt.Errorf("bundle extra path %q escapes bundle root", name)
 	}
 	return cleanName, nil
+}
+
+// ServiceFingerprint identifies rendered files, not Git history or encrypted source bytes.
+func ServiceFingerprint(files []ServiceManifestFile) string {
+	ordered := slices.Clone(files)
+	slices.SortFunc(ordered, func(a, b ServiceManifestFile) int { return strings.Compare(a.Path, b.Path) })
+	h := sha256.New()
+	for _, file := range ordered {
+		fmt.Fprintf(h, "%q:%s:%o\n", file.Path, file.SHA256, file.Mode)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

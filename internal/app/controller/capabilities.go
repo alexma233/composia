@@ -59,6 +59,7 @@ func buildGlobalCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[
 
 func buildDisabledServiceActionCapabilities(reason string) *controllerv1.ServiceActionCapabilities {
 	return &controllerv1.ServiceActionCapabilities{
+		Update:               disabledCapability(reason),
 		Restart:              disabledCapability(reason),
 		ImageCheck:           disabledCapability(reason),
 		Backup:               disabledCapability(reason),
@@ -74,9 +75,10 @@ func buildServiceActionCapabilities(cfg *config.ControllerConfig, availableNodeI
 	return &controllerv1.ServiceActionCapabilities{
 		Restart:              &controllerv1.Capability{Enabled: !service.Meta.IsConfigInfra()},
 		ImageCheck:           &controllerv1.Capability{Enabled: canCheckServiceImages(service)},
-		Backup:               serviceBackupCapability(cfg, availableNodeIDs, snapshotByNodeID, service),
+		Backup:               disabledCapability(reasonMissingBackupDefinition),
 		Restore:              serviceRestoreCapability(cfg, availableNodeIDs, service),
-		Migrate:              serviceMigrateCapability(cfg, availableNodeIDs, service),
+		Migrate:              serviceMigrateCapability(service),
+		MigrateConfigOnly:    service.Meta.DataProtect == nil || len(service.Meta.DataProtect.Data) == 0,
 		DnsUpdate:            serviceDNSUpdateCapability(cfg, service),
 		CaddySync:            serviceCaddySyncCapability(cfg, snapshotByNodeID, service),
 		CloudflareTunnelSync: serviceCloudflareTunnelSyncCapability(cfg, service),
@@ -88,12 +90,6 @@ func buildNodeActionCapabilities(cfg *config.ControllerConfig, availableNodeIDs 
 		CaddySync:         nodeCaddySyncCapability(cfg, snapshotByNodeID, nodeID),
 		CaddyReload:       nodeCaddyReloadCapability(cfg, availableNodeIDs, snapshotByNodeID, nodeID),
 		RusticMaintenance: nodeRusticMaintenanceCapability(cfg, availableNodeIDs, snapshotByNodeID, nodeID),
-	}
-}
-
-func buildBackupActionCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, backup store.BackupDetail) *controllerv1.BackupActionCapabilities {
-	return &controllerv1.BackupActionCapabilities{
-		Restore: backupRestoreCapability(cfg, availableNodeIDs, snapshotByNodeID, backup),
 	}
 }
 
@@ -200,25 +196,6 @@ func canCheckServiceImages(service repo.Service) bool {
 	return !service.Meta.IsConfigInfra() && update != nil && (update.Enabled == nil || *update.Enabled) && len(update.Images) > 0
 }
 
-func serviceBackupCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, service repo.Service) *controllerv1.Capability {
-	if cfg == nil {
-		return disabledCapability(reasonMissingBackupIntegration)
-	}
-	rustic, err := repo.FindRusticInfraService(cfg.RepoDir, availableNodeIDs)
-	if err != nil {
-		return disabledCapability(reasonMissingBackupIntegration)
-	}
-	if len(repo.EnabledBackupDataNames(service)) == 0 {
-		return disabledCapability(reasonMissingBackupDefinition)
-	}
-	for _, node := range service.TargetNodes {
-		if validateRusticServiceTargetNode(rustic, node) != nil {
-			return disabledCapability(reasonNodeNotRusticManaged)
-		}
-	}
-	return taskTargetNodesCapability(cfg, snapshotByNodeID, service.TargetNodes, task.TypeBackup)
-}
-
 func serviceRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, service repo.Service) *controllerv1.Capability {
 	if capability := backupIntegrationCapability(cfg, availableNodeIDs); !capability.GetEnabled() {
 		return capability
@@ -229,11 +206,8 @@ func serviceRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map
 	return enabledCapability()
 }
 
-func serviceMigrateCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, service repo.Service) *controllerv1.Capability {
-	if capability := backupIntegrationCapability(cfg, availableNodeIDs); !capability.GetEnabled() {
-		return capability
-	}
-	if len(enabledMigrateDataNames(service)) == 0 {
+func serviceMigrateCapability(service repo.Service) *controllerv1.Capability {
+	if _, err := migrationItems(service); err != nil {
 		return disabledCapability(reasonMissingMigrateDefinition)
 	}
 	return enabledCapability()
@@ -262,35 +236,6 @@ func serviceCloudflareTunnelSyncCapability(cfg *config.ControllerConfig, service
 	}
 	if capability := cloudflareTunnelIntegrationCapability(cfg); !capability.GetEnabled() {
 		return capability
-	}
-	return enabledCapability()
-}
-
-func backupRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, backup store.BackupDetail) *controllerv1.Capability {
-	if backup.Status != string(task.StatusSucceeded) {
-		return disabledCapability(reasonBackupNotSucceeded)
-	}
-	if strings.TrimSpace(backup.ArtifactRef) == "" {
-		return disabledCapability(reasonBackupArtifactMissing)
-	}
-	if cfg == nil {
-		return disabledCapability(reasonMissingBackupIntegration)
-	}
-	rustic, err := repo.FindRusticInfraService(cfg.RepoDir, availableNodeIDs)
-	if err != nil {
-		return disabledCapability(reasonMissingBackupIntegration)
-	}
-	service, err := repo.FindService(cfg.RepoDir, availableNodeIDs, backup.ServiceName)
-	if err != nil {
-		return disabledCapability(reasonServiceNotDeclared)
-	}
-	if !serviceHasRestoreDefinition(service, backup.DataName) {
-		return disabledCapability(reasonMissingRestoreDefinition)
-	}
-	if !slices.ContainsFunc(rustic.TargetNodes, func(nodeID string) bool {
-		return taskTargetNodeCapability(cfg, snapshotByNodeID, nodeID, task.TypeRestore).GetEnabled()
-	}) {
-		return disabledCapability(reasonMissingRestoreTargetNode)
 	}
 	return enabledCapability()
 }

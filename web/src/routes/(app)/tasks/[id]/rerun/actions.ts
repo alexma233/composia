@@ -4,12 +4,7 @@ import { jsonControllerError } from "$lib/api/controller-route";
 
 export async function rerunTask(id: string) {
   try {
-    const result = await runTaskAgain(id);
-    return json({
-      taskId: result.taskId,
-      status: result.status,
-      repoRevision: result.repoRevision,
-    });
+    return json(await runTaskAgain(id));
   } catch (error) {
     return jsonControllerError(error, "Failed to run task again.");
   }

@@ -47,12 +47,13 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
 		t.Fatal(err)
 	}
+	fp := seedAppliedRevision(t, db, &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets}, "demo", revision)
 	for _, record := range []task.Record{
 		{TaskID: "check", Type: task.TypeImageCheck, Status: task.StatusRunning},
 		{TaskID: "finished", Type: task.TypeImageCheck, Status: task.StatusSucceeded},
 	} {
 		record.ServiceName, record.NodeID, record.RepoRevision = "demo", "main", revision
-		record.ParamsJSON = `{"service_dir":"demo"}`
+		record.ParamsJSON = `{"service_dir":"demo","fingerprint":"` + fp + `"}`
 		record.CreatedAt = time.Now().UTC()
 		record.Source = task.SourceCLI
 		if _, err := db.CreateTask(ctx, record); err != nil {
@@ -130,13 +131,17 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	}
 	runGit(t, repoDir, "add", ".")
 	runGit(t, repoDir, "commit", "-m", "service change")
-	if _, err := request("check"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("changed service configuration accepted: %v", err)
+	if pinned, err := request("check"); err != nil || pinned.GetRepoRevision() != revision {
+		t.Fatalf("pending configuration disrupted an applied check: %v", err)
 	}
 	if err := db.CompleteTask(ctx, "check", task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: currentRevision(t, repoDir), ParamsJSON: `{"service_dir":"demo"}`}); err != nil {
+	current, err := serviceFingerprint(ctx, &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets}, currentRevision(t, repoDir), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: currentRevision(t, repoDir), ParamsJSON: `{"service_dir":"demo","fingerprint":"` + current + `"}`}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := request("deploy"); err != nil {

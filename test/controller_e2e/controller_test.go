@@ -544,7 +544,7 @@ func TestControllerE2EFeatureContracts(t *testing.T) {
 	_, err = clients.task.RunTaskAgain(withSource(ctx, "web"), &controllerv1.RunTaskAgainRequest{TaskId: "missing-task"})
 	assertConnectCode(t, err, connect.CodeNotFound)
 
-	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{TaskId: "missing-task"})
+	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{})
 	assertConnectCode(t, err, connect.CodeInvalidArgument)
 
 	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{TaskId: "missing-task", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
@@ -814,8 +814,13 @@ func TestControllerE2ETasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list filtered tasks: %v", err)
 	}
-	if !hasTaskSummary(filtered.GetTasks(), taskID) {
-		t.Fatalf("expected filtered tasks to include %q", taskID)
+	operationID := deploy.GetTasks()[0].GetOperationId()
+	if operationID == "" || operationID == taskID || !hasTaskSummary(filtered.GetTasks(), operationID) {
+		t.Fatalf("expected filtered tasks to include deploy operation %q", operationID)
+	}
+	operation, err := clients.task.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: operationID})
+	if err != nil || len(operation.GetAttempts()) != 1 || operation.GetAttempts()[0].GetTaskId() != taskID || operation.GetSucceededCount() != 1 || operation.GetRetry().GetEnabled() {
+		t.Fatalf("unexpected deploy operation: %v, %v", operation, err)
 	}
 
 	excluded, err := clients.task.ListTasks(ctx, &controllerv1.ListTasksRequest{
@@ -828,25 +833,12 @@ func TestControllerE2ETasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list excluded tasks: %v", err)
 	}
-	if hasTaskSummary(excluded.GetTasks(), taskID) {
-		t.Fatalf("expected exclude_status to remove succeeded task %q", taskID)
+	if hasTaskSummary(excluded.GetTasks(), operationID) {
+		t.Fatalf("expected exclude_status to remove succeeded operation %q", operationID)
 	}
 
-	rerun, err := clients.task.RunTaskAgain(withSource(ctx, "cli"), &controllerv1.RunTaskAgainRequest{TaskId: taskID})
-	if err != nil {
-		t.Fatalf("run task again: %v", err)
-	}
-	if rerun.GetTaskId() == "" || rerun.GetTaskId() == taskID {
-		t.Fatalf("unexpected rerun task id %q", rerun.GetTaskId())
-	}
-
-	rerunDetail := waitForTaskStatus(t, ctx, clients, rerun.GetTaskId(), controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED)
-	if rerunDetail.GetAttemptOfTaskId() != taskID {
-		t.Fatalf("rerun attempt_of_task_id = %q, want %q", rerunDetail.GetAttemptOfTaskId(), taskID)
-	}
-	if rerunDetail.GetSource() != controllerv1.TaskSource_TASK_SOURCE_CLI {
-		t.Fatalf("rerun source = %s, want CLI", rerunDetail.GetSource())
-	}
+	_, err = clients.task.RunTaskAgain(withSource(ctx, "cli"), &controllerv1.RunTaskAgainRequest{TaskId: operationID})
+	assertConnectCode(t, err, connect.CodeFailedPrecondition)
 }
 
 func newControllerClients() controllerClients {

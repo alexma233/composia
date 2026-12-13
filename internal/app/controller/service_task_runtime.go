@@ -14,17 +14,17 @@ func (server *bundleServer) GetServiceTaskRuntime(ctx context.Context, req *agen
 	if err != nil {
 		return nil, err
 	}
-	if record.Type != task.TypeBackup && record.Type != task.TypeRestore {
+	if record.Type != task.TypeBackup && record.Type != task.TypeRestore && !(record.Type == task.TypeMigrate && params.Migration != nil) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "runtime parameters require a backup or restore task")
 	}
 	if record.RepoRevision == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "runtime parameters require a pinned repo revision")
 	}
-	params.ServiceDir, err = authorizedBundleServiceDir(server.cfg, record, params, "")
+	params.ServiceDir, err = authorizedBundleServiceDir(record, params, "")
 	if err != nil {
 		return nil, err
 	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, configuredNodeIDs(server.cfg))
+	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
@@ -35,7 +35,12 @@ func (server *bundleServer) GetServiceTaskRuntime(ctx context.Context, req *agen
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "service does not declare data protection")
 	}
 	var payload string
-	if record.Type == task.TypeBackup {
+	if record.Type == task.TypeBackup || record.Type == task.TypeMigrate {
+		guard, errGuard := server.db.MigrationGuard(ctx, record.ServiceName, record.NodeID)
+		if errGuard != nil {
+			return nil, rpcError(connect.CodeInternal, errGuard)
+		}
+		params.RestartBlocked = guard != ""
 		payload, err = buildBackupRuntimePayload(server.cfg, record.ServiceName, record.NodeID, record.RepoRevision, params)
 	} else {
 		payload, err = buildRestoreRuntimePayload(server.cfg, record.ServiceName, record.NodeID, record.RepoRevision, params)

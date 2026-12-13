@@ -10,6 +10,15 @@ import (
 )
 
 func FindServiceAtRevision(repoDir, revision, serviceDir string, availableNodeIDs map[string]struct{}) (Service, error) {
+	return findServiceAtRevision(repoDir, revision, serviceDir, availableNodeIDs, false)
+}
+
+// Pinned configurations may name retired peers. Admission still validates the execution node.
+func FindHistoricalServiceAtRevision(repoDir, revision, serviceDir string) (Service, error) {
+	return findServiceAtRevision(repoDir, revision, serviceDir, nil, true)
+}
+
+func findServiceAtRevision(repoDir, revision, serviceDir string, availableNodeIDs map[string]struct{}, historical bool) (Service, error) {
 	if strings.TrimSpace(revision) == "" {
 		return Service{}, errors.New("service revision is required")
 	}
@@ -26,6 +35,12 @@ func FindServiceAtRevision(repoDir, revision, serviceDir string, availableNodeID
 		return Service{}, fmt.Errorf("decode service meta %q at revision %q: %w", relativeMetaPath, revision, err)
 	}
 
+	if historical {
+		availableNodeIDs = make(map[string]struct{}, len(meta.Nodes))
+		for _, node := range normalizedTargetNodes(meta) {
+			availableNodeIDs[node] = struct{}{}
+		}
+	}
 	service, err := strictServiceFromMeta(relativeMetaPath, meta, availableNodeIDs)
 	if err != nil {
 		return Service{}, err

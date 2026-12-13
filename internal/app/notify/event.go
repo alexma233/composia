@@ -8,26 +8,31 @@ import (
 )
 
 type Event struct {
-	Type         corenotify.EventType
-	OccurredAt   time.Time
-	Source       task.Source
-	Task         *TaskEvent
-	Backup       *BackupEvent
-	ImageUpdate  *ImageUpdateEvent
-	Node         *NodeEvent
-	Alertmanager *AlertmanagerEvent
+	Type          corenotify.EventType
+	AlternateType corenotify.EventType
+	OccurredAt    time.Time
+	Source        task.Source
+	Task          *TaskEvent
+	Backup        *BackupEvent
+	ImageUpdate   *ImageUpdateEvent
+	Node          *NodeEvent
+	Alertmanager  *AlertmanagerEvent
 }
 
 type TaskEvent struct {
-	TaskID       string
-	TaskType     task.Type
-	Status       task.Status
-	ServiceName  string
-	NodeID       string
-	TriggeredBy  string
-	ErrorSummary string
-	StartedAt    *time.Time
-	FinishedAt   *time.Time
+	Round          uint32
+	TotalCount     int
+	SucceededCount uint32
+	Backups        []BackupEvent
+	TaskID         string
+	TaskType       task.Type
+	Status         task.Status
+	ServiceName    string
+	NodeID         string
+	TriggeredBy    string
+	ErrorSummary   string
+	StartedAt      *time.Time
+	FinishedAt     *time.Time
 }
 
 type BackupEvent struct {

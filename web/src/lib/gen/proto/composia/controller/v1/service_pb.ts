@@ -18,7 +18,43 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file proto/composia/controller/v1/service.proto.
  */
 export const file_proto_composia_controller_v1_service: GenFile = /*@__PURE__*/
-  fileDesc("Cipwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3NlcnZpY2UucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEi4gEKFlNlcnZpY2VJbnN0YW5jZVN1bW1hcnkSFAoMc2VydmljZV9uYW1lGAEgASgJEg8KB25vZGVfaWQYAiABKAkSFgoOcnVudGltZV9zdGF0dXMYAyABKAkSEgoKdXBkYXRlZF9hdBgEIAEoCRITCgtpc19kZWNsYXJlZBgFIAEoCBIfChdwZW5kaW5nX2RlcGxveV9yZXZpc2lvbhgGIAEoCRI/Cgtjb25zaXN0ZW5jeRgHIAEoCzIqLmNvbXBvc2lhLmFnZW50LnYxLlNlcnZpY2VDb25zaXN0ZW5jeUNoZWNrIq4BChdTZXJ2aWNlQ29udGFpbmVyU3VtbWFyeRIUCgxjb250YWluZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVpbWFnZRgDIAEoCRINCgVzdGF0ZRgEIAEoCRIOCgZzdGF0dXMYBSABKAkSDwoHY3JlYXRlZBgGIAEoCRIXCg9jb21wb3NlX3Byb2plY3QYByABKAkSFwoPY29tcG9zZV9zZXJ2aWNlGAggASgJIqYCChVTZXJ2aWNlSW5zdGFuY2VEZXRhaWwSFAoMc2VydmljZV9uYW1lGAEgASgJEg8KB25vZGVfaWQYAiABKAkSFgoOcnVudGltZV9zdGF0dXMYAyABKAkSEgoKdXBkYXRlZF9hdBgEIAEoCRITCgtpc19kZWNsYXJlZBgFIAEoCBJDCgpjb250YWluZXJzGAYgAygLMi8uY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlQ29udGFpbmVyU3VtbWFyeRIfChdwZW5kaW5nX2RlcGxveV9yZXZpc2lvbhgHIAEoCRI/Cgtjb25zaXN0ZW5jeRgIIAEoCzIqLmNvbXBvc2lhLmFnZW50LnYxLlNlcnZpY2VDb25zaXN0ZW5jeUNoZWNrItsDChlTZXJ2aWNlQWN0aW9uQ2FwYWJpbGl0aWVzEjIKBmJhY2t1cBgBIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRIzCgdyZXN0b3JlGAIgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjMKB21pZ3JhdGUYAyABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSNgoKZG5zX3VwZGF0ZRgEIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRI2CgpjYWRkeV9zeW5jGAUgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EkIKFmNsb3VkZmxhcmVfdHVubmVsX3N5bmMYBiABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSMwoHcmVzdGFydBgHIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRI3CgtpbWFnZV9jaGVjaxgIIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eSJFChFHZXRTZXJ2aWNlUmVxdWVzdBIUCgxzZXJ2aWNlX25hbWUYASABKAkSGgoSaW5jbHVkZV9jb250YWluZXJzGAIgASgIIocCChJHZXRTZXJ2aWNlUmVzcG9uc2USDAoEbmFtZRgBIAEoCRIWCg5ydW50aW1lX3N0YXR1cxgCIAEoCRISCgp1cGRhdGVkX2F0GAMgASgJEg0KBW5vZGVzGAQgAygJEg8KB2VuYWJsZWQYBSABKAgSEQoJZGlyZWN0b3J5GAYgASgJEkAKCWluc3RhbmNlcxgHIAMoCzItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUluc3RhbmNlRGV0YWlsEkIKB2FjdGlvbnMYCCABKAsyMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VBY3Rpb25DYXBhYmlsaXRpZXMijAIKF1NlcnZpY2VXb3Jrc3BhY2VTdW1tYXJ5Eg4KBmZvbGRlchgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSFAoMc2VydmljZV9uYW1lGAMgASgJEhAKCGhhc19tZXRhGAQgASgIEhMKC2lzX2RlY2xhcmVkGAUgASgIEhYKDnJ1bnRpbWVfc3RhdHVzGAYgASgJEhIKCnVwZGF0ZWRfYXQYByABKAkSDQoFbm9kZXMYCCADKAkSDwoHZW5hYmxlZBgJIAEoCBJCCgdhY3Rpb25zGAogASgLMjEuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlQWN0aW9uQ2FwYWJpbGl0aWVzIh4KHExpc3RTZXJ2aWNlV29ya3NwYWNlc1JlcXVlc3QiZAodTGlzdFNlcnZpY2VXb3Jrc3BhY2VzUmVzcG9uc2USQwoKd29ya3NwYWNlcxgBIAMoCzIvLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZVdvcmtzcGFjZVN1bW1hcnkiLAoaR2V0U2VydmljZVdvcmtzcGFjZVJlcXVlc3QSDgoGZm9sZGVyGAEgASgJImEKG0dldFNlcnZpY2VXb3Jrc3BhY2VSZXNwb25zZRJCCgl3b3Jrc3BhY2UYASABKAsyLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VXb3Jrc3BhY2VTdW1tYXJ5IjMKG0xpc3RTZXJ2aWNlSW5zdGFuY2VzUmVxdWVzdBIUCgxzZXJ2aWNlX25hbWUYASABKAkiYQocTGlzdFNlcnZpY2VJbnN0YW5jZXNSZXNwb25zZRJBCglpbnN0YW5jZXMYASADKAsyLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VJbnN0YW5jZVN1bW1hcnkiXgoZR2V0U2VydmljZUluc3RhbmNlUmVxdWVzdBIUCgxzZXJ2aWNlX25hbWUYASABKAkSDwoHbm9kZV9pZBgCIAEoCRIaChJpbmNsdWRlX2NvbnRhaW5lcnMYAyABKAgiXQoaR2V0U2VydmljZUluc3RhbmNlUmVzcG9uc2USPwoIaW5zdGFuY2UYASABKAsyLS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VJbnN0YW5jZURldGFpbCJLCiJHZXRTZXJ2aWNlSW1hZ2VVcGRhdGVDaGVja3NSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIPCgdub2RlX2lkGAIgASgJIusCCh5TZXJ2aWNlSW1hZ2VVcGRhdGVDaGVja1N1bW1hcnkSFAoMc2VydmljZV9uYW1lGAEgASgJEg8KB25vZGVfaWQYAiABKAkSEgoKaW1hZ2VfbmFtZRgDIAEoCRIRCglpbWFnZV9yZWYYBCABKAkSEwoLcG9saWN5X3R5cGUYBSABKAkSFQoNY3VycmVudF92YWx1ZRgGIAEoCRITCgtjdXJyZW50X3RhZxgHIAEoCRIWCg5jdXJyZW50X2RpZ2VzdBgIIAEoCRIVCg1jYW5kaWRhdGVfdGFnGAkgASgJEhgKEGNhbmRpZGF0ZV9kaWdlc3QYCiABKAkSFgoOY2FuZGlkYXRlX3RhZ3MYCyADKAkSGAoQdXBkYXRlX2F2YWlsYWJsZRgMIAEoCBIUCgxjaGVja19zdGF0dXMYDSABKAkSFQoNZXJyb3Jfc3VtbWFyeRgOIAEoCRISCgpjaGVja2VkX2F0GA8gASgJIm0KI0dldFNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrc1Jlc3BvbnNlEkYKBmNoZWNrcxgBIAMoCzI2LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUltYWdlVXBkYXRlQ2hlY2tTdW1tYXJ5IpIBChhSdW5TZXJ2aWNlQWN0aW9uUmVzcG9uc2USOQoFdGFza3MYASADKAsyKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRI7CgpyZXBvX3dyaXRlGAIgASgLMicuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXBvV3JpdGVSZXN1bHQiXQoVTWlncmF0ZVNlcnZpY2VSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIWCg5zb3VyY2Vfbm9kZV9pZBgCIAEoCRIWCg50YXJnZXRfbm9kZV9pZBgDIAEoCSKwAwoXUnVuU2VydmljZUFjdGlvblJlcXVlc3QSFAoMc2VydmljZV9uYW1lGAEgASgJEjUKBmFjdGlvbhgCIAEoDjIlLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUFjdGlvbhIQCghub2RlX2lkcxgDIAMoCRISCgpkYXRhX25hbWVzGAQgAygJEkoKFWNvbXBvc2VfcmVjcmVhdGVfbW9kZRgFIAEoDjIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ29tcG9zZVJlY3JlYXRlTW9kZRJDCg1pbWFnZV91cGRhdGVzGAYgAygLMiwuY29tcG9zaWEuY29udHJvbGxlci52MS5JbWFnZVVwZGF0ZVNlbGVjdGlvbhImCh51c2VfYWxsX2RldGVjdGVkX2ltYWdlX3VwZGF0ZXMYByABKAgSIQoUYmFja3VwX2JlZm9yZV91cGRhdGUYCCABKAhIAIgBARIVCg1iYXNlX3JldmlzaW9uGAkgASgJEhYKDmNvbW1pdF9tZXNzYWdlGAogASgJQhcKFV9iYWNrdXBfYmVmb3JlX3VwZGF0ZSJUChRJbWFnZVVwZGF0ZVNlbGVjdGlvbhISCgppbWFnZV9uYW1lGAEgASgJEhIKCnRhcmdldF90YWcYAiABKAkSFAoMdXNlX2RldGVjdGVkGAMgASgIIk4KE0xpc3RTZXJ2aWNlc1JlcXVlc3QSFgoOcnVudGltZV9zdGF0dXMYASABKAkSEQoJcGFnZV9zaXplGAIgASgNEgwKBHBhZ2UYAyABKA0iqQEKDlNlcnZpY2VTdW1tYXJ5EgwKBG5hbWUYASABKAkSEwoLaXNfZGVjbGFyZWQYAiABKAgSFgoOcnVudGltZV9zdGF0dXMYAyABKAkSEgoKdXBkYXRlZF9hdBgEIAEoCRIWCg5pbnN0YW5jZV9jb3VudBgFIAEoDRIVCg1ydW5uaW5nX2NvdW50GAYgASgNEhkKEXRhcmdldF9ub2RlX2NvdW50GAcgASgNImUKFExpc3RTZXJ2aWNlc1Jlc3BvbnNlEjgKCHNlcnZpY2VzGAEgAygLMiYuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlU3VtbWFyeRITCgt0b3RhbF9jb3VudBgCIAEoDSq+AgoNU2VydmljZUFjdGlvbhIeChpTRVJWSUNFX0FDVElPTl9VTlNQRUNJRklFRBAAEhkKFVNFUlZJQ0VfQUNUSU9OX0RFUExPWRABEhkKFVNFUlZJQ0VfQUNUSU9OX1VQREFURRACEhcKE1NFUlZJQ0VfQUNUSU9OX1NUT1AQAxIaChZTRVJWSUNFX0FDVElPTl9SRVNUQVJUEAQSGQoVU0VSVklDRV9BQ1RJT05fQkFDS1VQEAUSHQoZU0VSVklDRV9BQ1RJT05fRE5TX1VQREFURRAGEh0KGVNFUlZJQ0VfQUNUSU9OX0NBRERZX1NZTkMQBxIpCiVTRVJWSUNFX0FDVElPTl9DTE9VREZMQVJFX1RVTk5FTF9TWU5DEAgSHgoaU0VSVklDRV9BQ1RJT05fSU1BR0VfQ0hFQ0sQCSqtAQoTQ29tcG9zZVJlY3JlYXRlTW9kZRIlCiFDT01QT1NFX1JFQ1JFQVRFX01PREVfVU5TUEVDSUZJRUQQABIeChpDT01QT1NFX1JFQ1JFQVRFX01PREVfQVVUTxABEiUKIUNPTVBPU0VfUkVDUkVBVEVfTU9ERV9OT19SRUNSRUFURRACEigKJENPTVBPU0VfUkVDUkVBVEVfTU9ERV9GT1JDRV9SRUNSRUFURRADMoUFChNTZXJ2aWNlUXVlcnlTZXJ2aWNlEmkKDExpc3RTZXJ2aWNlcxIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdFNlcnZpY2VzUmVxdWVzdBosLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdFNlcnZpY2VzUmVzcG9uc2UShAEKFUxpc3RTZXJ2aWNlV29ya3NwYWNlcxI0LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdFNlcnZpY2VXb3Jrc3BhY2VzUmVxdWVzdBo1LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdFNlcnZpY2VXb3Jrc3BhY2VzUmVzcG9uc2USYwoKR2V0U2VydmljZRIpLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0U2VydmljZVJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VSZXNwb25zZRJ+ChNHZXRTZXJ2aWNlV29ya3NwYWNlEjIuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRTZXJ2aWNlV29ya3NwYWNlUmVxdWVzdBozLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0U2VydmljZVdvcmtzcGFjZVJlc3BvbnNlEpYBChtHZXRTZXJ2aWNlSW1hZ2VVcGRhdGVDaGVja3MSOi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrc1JlcXVlc3QaOy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrc1Jlc3BvbnNlMvsBChVTZXJ2aWNlQ29tbWFuZFNlcnZpY2USdQoQUnVuU2VydmljZUFjdGlvbhIvLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUnVuU2VydmljZUFjdGlvblJlcXVlc3QaMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJ1blNlcnZpY2VBY3Rpb25SZXNwb25zZRJrCg5NaWdyYXRlU2VydmljZRItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTWlncmF0ZVNlcnZpY2VSZXF1ZXN0GiouY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrQWN0aW9uUmVzcG9uc2UymQIKFlNlcnZpY2VJbnN0YW5jZVNlcnZpY2USgQEKFExpc3RTZXJ2aWNlSW5zdGFuY2VzEjMuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0U2VydmljZUluc3RhbmNlc1JlcXVlc3QaNC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RTZXJ2aWNlSW5zdGFuY2VzUmVzcG9uc2USewoSR2V0U2VydmljZUluc3RhbmNlEjEuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRTZXJ2aWNlSW5zdGFuY2VSZXF1ZXN0GjIuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRTZXJ2aWNlSW5zdGFuY2VSZXNwb25zZUJYWlZmb3JnZWpvLmFsZXhtYS50b3AvYWxleG1hMjMzL2NvbXBvc2lhL2dlbi9nby9wcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxO2NvbnRyb2xsZXJ2MWIGcHJvdG8z", [file_proto_composia_controller_v1_task, file_proto_composia_agent_v1_agent, file_proto_composia_controller_v1_system, file_proto_composia_controller_v1_repo]);
+  fileDesc("Cipwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3NlcnZpY2UucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEidAoOU2VydmljZVZlcnNpb24SDgoGc3RhdHVzGAEgASgJEhsKE2Rlc2lyZWRfZmluZ2VycHJpbnQYAiABKAkSGwoTYXBwbGllZF9maW5nZXJwcmludBgDIAEoCRIYChBhcHBsaWVkX3JldmlzaW9uGAQgASgJIt8CChZTZXJ2aWNlSW5zdGFuY2VTdW1tYXJ5EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhYKDnJ1bnRpbWVfc3RhdHVzGAMgASgJEhIKCnVwZGF0ZWRfYXQYBCABKAkSEwoLaXNfZGVjbGFyZWQYBSABKAgSHwoXcGVuZGluZ19kZXBsb3lfcmV2aXNpb24YBiABKAkSPwoLY29uc2lzdGVuY3kYByABKAsyKi5jb21wb3NpYS5hZ2VudC52MS5TZXJ2aWNlQ29uc2lzdGVuY3lDaGVjaxI3Cgd2ZXJzaW9uGAggASgLMiYuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlVmVyc2lvbhJCCgdhY3Rpb25zGAkgASgLMjEuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlQWN0aW9uQ2FwYWJpbGl0aWVzIq4BChdTZXJ2aWNlQ29udGFpbmVyU3VtbWFyeRIUCgxjb250YWluZXJfaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVpbWFnZRgDIAEoCRINCgVzdGF0ZRgEIAEoCRIOCgZzdGF0dXMYBSABKAkSDwoHY3JlYXRlZBgGIAEoCRIXCg9jb21wb3NlX3Byb2plY3QYByABKAkSFwoPY29tcG9zZV9zZXJ2aWNlGAggASgJIqMDChVTZXJ2aWNlSW5zdGFuY2VEZXRhaWwSFAoMc2VydmljZV9uYW1lGAEgASgJEg8KB25vZGVfaWQYAiABKAkSFgoOcnVudGltZV9zdGF0dXMYAyABKAkSEgoKdXBkYXRlZF9hdBgEIAEoCRITCgtpc19kZWNsYXJlZBgFIAEoCBJDCgpjb250YWluZXJzGAYgAygLMi8uY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlQ29udGFpbmVyU3VtbWFyeRIfChdwZW5kaW5nX2RlcGxveV9yZXZpc2lvbhgHIAEoCRI/Cgtjb25zaXN0ZW5jeRgIIAEoCzIqLmNvbXBvc2lhLmFnZW50LnYxLlNlcnZpY2VDb25zaXN0ZW5jeUNoZWNrEjcKB3ZlcnNpb24YCSABKAsyJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VWZXJzaW9uEkIKB2FjdGlvbnMYCiABKAsyMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VBY3Rpb25DYXBhYmlsaXRpZXMirAQKGVNlcnZpY2VBY3Rpb25DYXBhYmlsaXRpZXMSMgoGYmFja3VwGAEgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjMKB3Jlc3RvcmUYAiABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSMwoHbWlncmF0ZRgDIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRI2CgpkbnNfdXBkYXRlGAQgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjYKCmNhZGR5X3N5bmMYBSABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSQgoWY2xvdWRmbGFyZV90dW5uZWxfc3luYxgGIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRIzCgdyZXN0YXJ0GAcgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjcKC2ltYWdlX2NoZWNrGAggASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjIKBnVwZGF0ZRgJIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRIbChNtaWdyYXRlX2NvbmZpZ19vbmx5GAogASgIIkUKEUdldFNlcnZpY2VSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIaChJpbmNsdWRlX2NvbnRhaW5lcnMYAiABKAgihwIKEkdldFNlcnZpY2VSZXNwb25zZRIMCgRuYW1lGAEgASgJEhYKDnJ1bnRpbWVfc3RhdHVzGAIgASgJEhIKCnVwZGF0ZWRfYXQYAyABKAkSDQoFbm9kZXMYBCADKAkSDwoHZW5hYmxlZBgFIAEoCBIRCglkaXJlY3RvcnkYBiABKAkSQAoJaW5zdGFuY2VzGAcgAygLMi0uY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlSW5zdGFuY2VEZXRhaWwSQgoHYWN0aW9ucxgIIAEoCzIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUFjdGlvbkNhcGFiaWxpdGllcyKMAgoXU2VydmljZVdvcmtzcGFjZVN1bW1hcnkSDgoGZm9sZGVyGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIUCgxzZXJ2aWNlX25hbWUYAyABKAkSEAoIaGFzX21ldGEYBCABKAgSEwoLaXNfZGVjbGFyZWQYBSABKAgSFgoOcnVudGltZV9zdGF0dXMYBiABKAkSEgoKdXBkYXRlZF9hdBgHIAEoCRINCgVub2RlcxgIIAMoCRIPCgdlbmFibGVkGAkgASgIEkIKB2FjdGlvbnMYCiABKAsyMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VBY3Rpb25DYXBhYmlsaXRpZXMiHgocTGlzdFNlcnZpY2VXb3Jrc3BhY2VzUmVxdWVzdCJkCh1MaXN0U2VydmljZVdvcmtzcGFjZXNSZXNwb25zZRJDCgp3b3Jrc3BhY2VzGAEgAygLMi8uY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlV29ya3NwYWNlU3VtbWFyeSIsChpHZXRTZXJ2aWNlV29ya3NwYWNlUmVxdWVzdBIOCgZmb2xkZXIYASABKAkiYQobR2V0U2VydmljZVdvcmtzcGFjZVJlc3BvbnNlEkIKCXdvcmtzcGFjZRgBIAEoCzIvLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZVdvcmtzcGFjZVN1bW1hcnkiMwobTGlzdFNlcnZpY2VJbnN0YW5jZXNSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCSJhChxMaXN0U2VydmljZUluc3RhbmNlc1Jlc3BvbnNlEkEKCWluc3RhbmNlcxgBIAMoCzIuLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUluc3RhbmNlU3VtbWFyeSJeChlHZXRTZXJ2aWNlSW5zdGFuY2VSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhoKEmluY2x1ZGVfY29udGFpbmVycxgDIAEoCCJdChpHZXRTZXJ2aWNlSW5zdGFuY2VSZXNwb25zZRI/CghpbnN0YW5jZRgBIAEoCzItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuU2VydmljZUluc3RhbmNlRGV0YWlsIksKIkdldFNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrc1JlcXVlc3QSFAoMc2VydmljZV9uYW1lGAEgASgJEg8KB25vZGVfaWQYAiABKAki6wIKHlNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrU3VtbWFyeRIUCgxzZXJ2aWNlX25hbWUYASABKAkSDwoHbm9kZV9pZBgCIAEoCRISCgppbWFnZV9uYW1lGAMgASgJEhEKCWltYWdlX3JlZhgEIAEoCRITCgtwb2xpY3lfdHlwZRgFIAEoCRIVCg1jdXJyZW50X3ZhbHVlGAYgASgJEhMKC2N1cnJlbnRfdGFnGAcgASgJEhYKDmN1cnJlbnRfZGlnZXN0GAggASgJEhUKDWNhbmRpZGF0ZV90YWcYCSABKAkSGAoQY2FuZGlkYXRlX2RpZ2VzdBgKIAEoCRIWCg5jYW5kaWRhdGVfdGFncxgLIAMoCRIYChB1cGRhdGVfYXZhaWxhYmxlGAwgASgIEhQKDGNoZWNrX3N0YXR1cxgNIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GA4gASgJEhIKCmNoZWNrZWRfYXQYDyABKAkibQojR2V0U2VydmljZUltYWdlVXBkYXRlQ2hlY2tzUmVzcG9uc2USRgoGY2hlY2tzGAEgAygLMjYuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlSW1hZ2VVcGRhdGVDaGVja1N1bW1hcnkikgEKGFJ1blNlcnZpY2VBY3Rpb25SZXNwb25zZRI5CgV0YXNrcxgBIAMoCzIqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlEjsKCnJlcG9fd3JpdGUYAiABKAsyJy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlcG9Xcml0ZVJlc3VsdCJdChVNaWdyYXRlU2VydmljZVJlcXVlc3QSFAoMc2VydmljZV9uYW1lGAEgASgJEhYKDnNvdXJjZV9ub2RlX2lkGAIgASgJEhYKDnRhcmdldF9ub2RlX2lkGAMgASgJIrADChdSdW5TZXJ2aWNlQWN0aW9uUmVxdWVzdBIUCgxzZXJ2aWNlX25hbWUYASABKAkSNQoGYWN0aW9uGAIgASgOMiUuY29tcG9zaWEuY29udHJvbGxlci52MS5TZXJ2aWNlQWN0aW9uEhAKCG5vZGVfaWRzGAMgAygJEhIKCmRhdGFfbmFtZXMYBCADKAkSSgoVY29tcG9zZV9yZWNyZWF0ZV9tb2RlGAUgASgOMisuY29tcG9zaWEuY29udHJvbGxlci52MS5Db21wb3NlUmVjcmVhdGVNb2RlEkMKDWltYWdlX3VwZGF0ZXMYBiADKAsyLC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkltYWdlVXBkYXRlU2VsZWN0aW9uEiYKHnVzZV9hbGxfZGV0ZWN0ZWRfaW1hZ2VfdXBkYXRlcxgHIAEoCBIhChRiYWNrdXBfYmVmb3JlX3VwZGF0ZRgIIAEoCEgAiAEBEhUKDWJhc2VfcmV2aXNpb24YCSABKAkSFgoOY29tbWl0X21lc3NhZ2UYCiABKAlCFwoVX2JhY2t1cF9iZWZvcmVfdXBkYXRlIlQKFEltYWdlVXBkYXRlU2VsZWN0aW9uEhIKCmltYWdlX25hbWUYASABKAkSEgoKdGFyZ2V0X3RhZxgCIAEoCRIUCgx1c2VfZGV0ZWN0ZWQYAyABKAgiTgoTTGlzdFNlcnZpY2VzUmVxdWVzdBIWCg5ydW50aW1lX3N0YXR1cxgBIAEoCRIRCglwYWdlX3NpemUYAiABKA0SDAoEcGFnZRgDIAEoDSKpAQoOU2VydmljZVN1bW1hcnkSDAoEbmFtZRgBIAEoCRITCgtpc19kZWNsYXJlZBgCIAEoCBIWCg5ydW50aW1lX3N0YXR1cxgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhYKDmluc3RhbmNlX2NvdW50GAUgASgNEhUKDXJ1bm5pbmdfY291bnQYBiABKA0SGQoRdGFyZ2V0X25vZGVfY291bnQYByABKA0iZQoUTGlzdFNlcnZpY2VzUmVzcG9uc2USOAoIc2VydmljZXMYASADKAsyJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlNlcnZpY2VTdW1tYXJ5EhMKC3RvdGFsX2NvdW50GAIgASgNKr4CCg1TZXJ2aWNlQWN0aW9uEh4KGlNFUlZJQ0VfQUNUSU9OX1VOU1BFQ0lGSUVEEAASGQoVU0VSVklDRV9BQ1RJT05fREVQTE9ZEAESGQoVU0VSVklDRV9BQ1RJT05fVVBEQVRFEAISFwoTU0VSVklDRV9BQ1RJT05fU1RPUBADEhoKFlNFUlZJQ0VfQUNUSU9OX1JFU1RBUlQQBBIZChVTRVJWSUNFX0FDVElPTl9CQUNLVVAQBRIdChlTRVJWSUNFX0FDVElPTl9ETlNfVVBEQVRFEAYSHQoZU0VSVklDRV9BQ1RJT05fQ0FERFlfU1lOQxAHEikKJVNFUlZJQ0VfQUNUSU9OX0NMT1VERkxBUkVfVFVOTkVMX1NZTkMQCBIeChpTRVJWSUNFX0FDVElPTl9JTUFHRV9DSEVDSxAJKq0BChNDb21wb3NlUmVjcmVhdGVNb2RlEiUKIUNPTVBPU0VfUkVDUkVBVEVfTU9ERV9VTlNQRUNJRklFRBAAEh4KGkNPTVBPU0VfUkVDUkVBVEVfTU9ERV9BVVRPEAESJQohQ09NUE9TRV9SRUNSRUFURV9NT0RFX05PX1JFQ1JFQVRFEAISKAokQ09NUE9TRV9SRUNSRUFURV9NT0RFX0ZPUkNFX1JFQ1JFQVRFEAMyhQUKE1NlcnZpY2VRdWVyeVNlcnZpY2USaQoMTGlzdFNlcnZpY2VzEisuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0U2VydmljZXNSZXF1ZXN0GiwuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0U2VydmljZXNSZXNwb25zZRKEAQoVTGlzdFNlcnZpY2VXb3Jrc3BhY2VzEjQuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0U2VydmljZVdvcmtzcGFjZXNSZXF1ZXN0GjUuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0U2VydmljZVdvcmtzcGFjZXNSZXNwb25zZRJjCgpHZXRTZXJ2aWNlEikuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRTZXJ2aWNlUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0U2VydmljZVJlc3BvbnNlEn4KE0dldFNlcnZpY2VXb3Jrc3BhY2USMi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VXb3Jrc3BhY2VSZXF1ZXN0GjMuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRTZXJ2aWNlV29ya3NwYWNlUmVzcG9uc2USlgEKG0dldFNlcnZpY2VJbWFnZVVwZGF0ZUNoZWNrcxI6LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0U2VydmljZUltYWdlVXBkYXRlQ2hlY2tzUmVxdWVzdBo7LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0U2VydmljZUltYWdlVXBkYXRlQ2hlY2tzUmVzcG9uc2Uy+wEKFVNlcnZpY2VDb21tYW5kU2VydmljZRJ1ChBSdW5TZXJ2aWNlQWN0aW9uEi8uY29tcG9zaWEuY29udHJvbGxlci52MS5SdW5TZXJ2aWNlQWN0aW9uUmVxdWVzdBowLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUnVuU2VydmljZUFjdGlvblJlc3BvbnNlEmsKDk1pZ3JhdGVTZXJ2aWNlEi0uY29tcG9zaWEuY29udHJvbGxlci52MS5NaWdyYXRlU2VydmljZVJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZTKZAgoWU2VydmljZUluc3RhbmNlU2VydmljZRKBAQoUTGlzdFNlcnZpY2VJbnN0YW5jZXMSMy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RTZXJ2aWNlSW5zdGFuY2VzUmVxdWVzdBo0LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdFNlcnZpY2VJbnN0YW5jZXNSZXNwb25zZRJ7ChJHZXRTZXJ2aWNlSW5zdGFuY2USMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VJbnN0YW5jZVJlcXVlc3QaMi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldFNlcnZpY2VJbnN0YW5jZVJlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM", [file_proto_composia_controller_v1_task, file_proto_composia_agent_v1_agent, file_proto_composia_controller_v1_system, file_proto_composia_controller_v1_repo]);
+
+/**
+ * ServiceVersion compares the saved rendered configuration to the last trusted application.
+ *
+ * @generated from message composia.controller.v1.ServiceVersion
+ */
+export type ServiceVersion = Message<"composia.controller.v1.ServiceVersion"> & {
+  /**
+   * status is not_deployed, unknown, up_to_date, or pending_deploy.
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string desired_fingerprint = 2;
+   */
+  desiredFingerprint: string;
+
+  /**
+   * @generated from field: string applied_fingerprint = 3;
+   */
+  appliedFingerprint: string;
+
+  /**
+   * @generated from field: string applied_revision = 4;
+   */
+  appliedRevision: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.ServiceVersion.
+ * Use `create(ServiceVersionSchema)` to create a new message.
+ */
+export const ServiceVersionSchema: GenMessage<ServiceVersion> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_service, 0);
 
 /**
  * ServiceInstanceSummary describes one service instance on one node.
@@ -74,6 +110,16 @@ export type ServiceInstanceSummary = Message<"composia.controller.v1.ServiceInst
    * @generated from field: composia.agent.v1.ServiceConsistencyCheck consistency = 7;
    */
   consistency?: ServiceConsistencyCheck | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.ServiceVersion version = 8;
+   */
+  version?: ServiceVersion | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.ServiceActionCapabilities actions = 9;
+   */
+  actions?: ServiceActionCapabilities | undefined;
 };
 
 /**
@@ -81,7 +127,7 @@ export type ServiceInstanceSummary = Message<"composia.controller.v1.ServiceInst
  * Use `create(ServiceInstanceSummarySchema)` to create a new message.
  */
 export const ServiceInstanceSummarySchema: GenMessage<ServiceInstanceSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 0);
+  messageDesc(file_proto_composia_controller_v1_service, 1);
 
 /**
  * ServiceContainerSummary describes one container belonging to a service instance.
@@ -149,7 +195,7 @@ export type ServiceContainerSummary = Message<"composia.controller.v1.ServiceCon
  * Use `create(ServiceContainerSummarySchema)` to create a new message.
  */
 export const ServiceContainerSummarySchema: GenMessage<ServiceContainerSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 1);
+  messageDesc(file_proto_composia_controller_v1_service, 2);
 
 /**
  * ServiceInstanceDetail extends the instance summary with container details.
@@ -212,6 +258,16 @@ export type ServiceInstanceDetail = Message<"composia.controller.v1.ServiceInsta
    * @generated from field: composia.agent.v1.ServiceConsistencyCheck consistency = 8;
    */
   consistency?: ServiceConsistencyCheck | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.ServiceVersion version = 9;
+   */
+  version?: ServiceVersion | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.ServiceActionCapabilities actions = 10;
+   */
+  actions?: ServiceActionCapabilities | undefined;
 };
 
 /**
@@ -219,7 +275,7 @@ export type ServiceInstanceDetail = Message<"composia.controller.v1.ServiceInsta
  * Use `create(ServiceInstanceDetailSchema)` to create a new message.
  */
 export const ServiceInstanceDetailSchema: GenMessage<ServiceInstanceDetail> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 2);
+  messageDesc(file_proto_composia_controller_v1_service, 3);
 
 /**
  * ServiceActionCapabilities describes whether service-scoped actions may run.
@@ -266,6 +322,18 @@ export type ServiceActionCapabilities = Message<"composia.controller.v1.ServiceA
    * @generated from field: composia.controller.v1.Capability image_check = 8;
    */
   imageCheck?: Capability | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability update = 9;
+   */
+  update?: Capability | undefined;
+
+  /**
+   * No protected data is declared. Migration will transfer configuration only.
+   *
+   * @generated from field: bool migrate_config_only = 10;
+   */
+  migrateConfigOnly: boolean;
 };
 
 /**
@@ -273,7 +341,7 @@ export type ServiceActionCapabilities = Message<"composia.controller.v1.ServiceA
  * Use `create(ServiceActionCapabilitiesSchema)` to create a new message.
  */
 export const ServiceActionCapabilitiesSchema: GenMessage<ServiceActionCapabilities> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 3);
+  messageDesc(file_proto_composia_controller_v1_service, 4);
 
 /**
  * GetServiceRequest addresses one service by logical name.
@@ -301,7 +369,7 @@ export type GetServiceRequest = Message<"composia.controller.v1.GetServiceReques
  * Use `create(GetServiceRequestSchema)` to create a new message.
  */
 export const GetServiceRequestSchema: GenMessage<GetServiceRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 4);
+  messageDesc(file_proto_composia_controller_v1_service, 5);
 
 /**
  * GetServiceResponse describes one service and all known instances.
@@ -369,7 +437,7 @@ export type GetServiceResponse = Message<"composia.controller.v1.GetServiceRespo
  * Use `create(GetServiceResponseSchema)` to create a new message.
  */
 export const GetServiceResponseSchema: GenMessage<GetServiceResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 5);
+  messageDesc(file_proto_composia_controller_v1_service, 6);
 
 /**
  * ServiceWorkspaceSummary describes one top-level repo workspace and any merged service state.
@@ -453,7 +521,7 @@ export type ServiceWorkspaceSummary = Message<"composia.controller.v1.ServiceWor
  * Use `create(ServiceWorkspaceSummarySchema)` to create a new message.
  */
 export const ServiceWorkspaceSummarySchema: GenMessage<ServiceWorkspaceSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 6);
+  messageDesc(file_proto_composia_controller_v1_service, 7);
 
 /**
  * ListServiceWorkspacesRequest requests all top-level service workspaces.
@@ -468,7 +536,7 @@ export type ListServiceWorkspacesRequest = Message<"composia.controller.v1.ListS
  * Use `create(ListServiceWorkspacesRequestSchema)` to create a new message.
  */
 export const ListServiceWorkspacesRequestSchema: GenMessage<ListServiceWorkspacesRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 7);
+  messageDesc(file_proto_composia_controller_v1_service, 8);
 
 /**
  * ListServiceWorkspacesResponse returns top-level repo service workspaces.
@@ -487,7 +555,7 @@ export type ListServiceWorkspacesResponse = Message<"composia.controller.v1.List
  * Use `create(ListServiceWorkspacesResponseSchema)` to create a new message.
  */
 export const ListServiceWorkspacesResponseSchema: GenMessage<ListServiceWorkspacesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 8);
+  messageDesc(file_proto_composia_controller_v1_service, 9);
 
 /**
  * GetServiceWorkspaceRequest identifies one top-level service workspace folder.
@@ -506,7 +574,7 @@ export type GetServiceWorkspaceRequest = Message<"composia.controller.v1.GetServ
  * Use `create(GetServiceWorkspaceRequestSchema)` to create a new message.
  */
 export const GetServiceWorkspaceRequestSchema: GenMessage<GetServiceWorkspaceRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 9);
+  messageDesc(file_proto_composia_controller_v1_service, 10);
 
 /**
  * GetServiceWorkspaceResponse returns one top-level repo service workspace.
@@ -525,7 +593,7 @@ export type GetServiceWorkspaceResponse = Message<"composia.controller.v1.GetSer
  * Use `create(GetServiceWorkspaceResponseSchema)` to create a new message.
  */
 export const GetServiceWorkspaceResponseSchema: GenMessage<GetServiceWorkspaceResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 10);
+  messageDesc(file_proto_composia_controller_v1_service, 11);
 
 /**
  * ListServiceInstancesRequest addresses one service by logical name.
@@ -546,7 +614,7 @@ export type ListServiceInstancesRequest = Message<"composia.controller.v1.ListSe
  * Use `create(ListServiceInstancesRequestSchema)` to create a new message.
  */
 export const ListServiceInstancesRequestSchema: GenMessage<ListServiceInstancesRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 11);
+  messageDesc(file_proto_composia_controller_v1_service, 12);
 
 /**
  * ListServiceInstancesResponse returns known instances for one service.
@@ -565,7 +633,7 @@ export type ListServiceInstancesResponse = Message<"composia.controller.v1.ListS
  * Use `create(ListServiceInstancesResponseSchema)` to create a new message.
  */
 export const ListServiceInstancesResponseSchema: GenMessage<ListServiceInstancesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 12);
+  messageDesc(file_proto_composia_controller_v1_service, 13);
 
 /**
  * GetServiceInstanceRequest identifies one service instance by service and node.
@@ -600,7 +668,7 @@ export type GetServiceInstanceRequest = Message<"composia.controller.v1.GetServi
  * Use `create(GetServiceInstanceRequestSchema)` to create a new message.
  */
 export const GetServiceInstanceRequestSchema: GenMessage<GetServiceInstanceRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 13);
+  messageDesc(file_proto_composia_controller_v1_service, 14);
 
 /**
  * GetServiceInstanceResponse returns one service instance detail.
@@ -622,7 +690,7 @@ export type GetServiceInstanceResponse = Message<"composia.controller.v1.GetServ
  * Use `create(GetServiceInstanceResponseSchema)` to create a new message.
  */
 export const GetServiceInstanceResponseSchema: GenMessage<GetServiceInstanceResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 14);
+  messageDesc(file_proto_composia_controller_v1_service, 15);
 
 /**
  * GetServiceImageUpdateChecksRequest identifies one service and optional node.
@@ -646,7 +714,7 @@ export type GetServiceImageUpdateChecksRequest = Message<"composia.controller.v1
  * Use `create(GetServiceImageUpdateChecksRequestSchema)` to create a new message.
  */
 export const GetServiceImageUpdateChecksRequestSchema: GenMessage<GetServiceImageUpdateChecksRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 15);
+  messageDesc(file_proto_composia_controller_v1_service, 16);
 
 /**
  * ServiceImageUpdateCheckSummary describes the latest update check for one configured image.
@@ -735,7 +803,7 @@ export type ServiceImageUpdateCheckSummary = Message<"composia.controller.v1.Ser
  * Use `create(ServiceImageUpdateCheckSummarySchema)` to create a new message.
  */
 export const ServiceImageUpdateCheckSummarySchema: GenMessage<ServiceImageUpdateCheckSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 16);
+  messageDesc(file_proto_composia_controller_v1_service, 17);
 
 /**
  * GetServiceImageUpdateChecksResponse returns latest image update checks.
@@ -754,7 +822,7 @@ export type GetServiceImageUpdateChecksResponse = Message<"composia.controller.v
  * Use `create(GetServiceImageUpdateChecksResponseSchema)` to create a new message.
  */
 export const GetServiceImageUpdateChecksResponseSchema: GenMessage<GetServiceImageUpdateChecksResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 17);
+  messageDesc(file_proto_composia_controller_v1_service, 18);
 
 /**
  * RunServiceActionResponse returns every queued task and any repo write side effect.
@@ -778,7 +846,7 @@ export type RunServiceActionResponse = Message<"composia.controller.v1.RunServic
  * Use `create(RunServiceActionResponseSchema)` to create a new message.
  */
 export const RunServiceActionResponseSchema: GenMessage<RunServiceActionResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 18);
+  messageDesc(file_proto_composia_controller_v1_service, 19);
 
 /**
  * MigrateServiceRequest moves a service from one node to another.
@@ -811,7 +879,7 @@ export type MigrateServiceRequest = Message<"composia.controller.v1.MigrateServi
  * Use `create(MigrateServiceRequestSchema)` to create a new message.
  */
 export const MigrateServiceRequestSchema: GenMessage<MigrateServiceRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 19);
+  messageDesc(file_proto_composia_controller_v1_service, 20);
 
 /**
  * RunServiceActionRequest starts an async action for a service.
@@ -895,7 +963,7 @@ export type RunServiceActionRequest = Message<"composia.controller.v1.RunService
  * Use `create(RunServiceActionRequestSchema)` to create a new message.
  */
 export const RunServiceActionRequestSchema: GenMessage<RunServiceActionRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 20);
+  messageDesc(file_proto_composia_controller_v1_service, 21);
 
 /**
  * ImageUpdateSelection identifies one configured image update to apply.
@@ -924,7 +992,7 @@ export type ImageUpdateSelection = Message<"composia.controller.v1.ImageUpdateSe
  * Use `create(ImageUpdateSelectionSchema)` to create a new message.
  */
 export const ImageUpdateSelectionSchema: GenMessage<ImageUpdateSelection> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 21);
+  messageDesc(file_proto_composia_controller_v1_service, 22);
 
 /**
  * ListServicesRequest filters services by runtime status and page.
@@ -959,7 +1027,7 @@ export type ListServicesRequest = Message<"composia.controller.v1.ListServicesRe
  * Use `create(ListServicesRequestSchema)` to create a new message.
  */
 export const ListServicesRequestSchema: GenMessage<ListServicesRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 22);
+  messageDesc(file_proto_composia_controller_v1_service, 23);
 
 /**
  * ServiceSummary describes one service for list views.
@@ -1022,7 +1090,7 @@ export type ServiceSummary = Message<"composia.controller.v1.ServiceSummary"> & 
  * Use `create(ServiceSummarySchema)` to create a new message.
  */
 export const ServiceSummarySchema: GenMessage<ServiceSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 23);
+  messageDesc(file_proto_composia_controller_v1_service, 24);
 
 /**
  * ListServicesResponse returns one page of service summaries.
@@ -1048,7 +1116,7 @@ export type ListServicesResponse = Message<"composia.controller.v1.ListServicesR
  * Use `create(ListServicesResponseSchema)` to create a new message.
  */
 export const ListServicesResponseSchema: GenMessage<ListServicesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_service, 24);
+  messageDesc(file_proto_composia_controller_v1_service, 25);
 
 /**
  * ServiceAction identifies an async action that targets a service.

@@ -5,37 +5,50 @@ import (
 	"fmt"
 	"time"
 
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type serviceTaskParams struct {
-	ServiceDir            string                         `json:"service_dir"`
-	ServiceDirs           []string                       `json:"service_dirs,omitempty"`
-	ExcludedServiceDir    string                         `json:"excluded_service_dir,omitempty"`
-	DataNames             []string                       `json:"data_names,omitempty"`
-	ImageNames            []string                       `json:"image_names,omitempty"`
-	ImageCheckBatchID     string                         `json:"image_check_batch_id,omitempty"`
-	SemverAllow           []string                       `json:"semver_allow,omitempty"`
-	ForgeCandidates       map[string][]string            `json:"forge_candidates,omitempty"`
-	ForgeCandidateSources map[string]map[string][]string `json:"forge_candidate_sources,omitempty"`
-	FullRebuild           bool                           `json:"full_rebuild,omitempty"`
-	SourceNodeID          string                         `json:"source_node_id,omitempty"`
-	TargetNodeID          string                         `json:"target_node_id,omitempty"`
-	RestoreItems          []restoreTaskItem              `json:"restore_items,omitempty"`
-	ComposeRecreateMode   string                         `json:"compose_recreate_mode,omitempty"`
+	RestartBlocked          bool                           `json:"-"`
+	ReconciledBy            string                         `json:"reconciled_by,omitempty"`
+	Migration               *backup.Migration              `json:"migration,omitempty"`
+	Evidence                *backup.MigrationEvidence      `json:"migration_evidence,omitempty"`
+	TargetRusticRevision    string                         `json:"target_rustic_revision,omitempty"`
+	TargetRusticFingerprint string                         `json:"target_rustic_fingerprint,omitempty"`
+	TargetRusticDir         string                         `json:"target_rustic_dir,omitempty"`
+	StopProject             string                         `json:"stop_project,omitempty"`
+	RusticInfra             bool                           `json:"rustic_infra,omitempty"`
+	RusticRevision          string                         `json:"rustic_revision,omitempty"`
+	RusticFingerprint       string                         `json:"rustic_fingerprint,omitempty"`
+	RusticDir               string                         `json:"rustic_dir,omitempty"`
+	Fingerprint             string                         `json:"fingerprint,omitempty"`
+	AppliedRevision         string                         `json:"applied_revision,omitempty"`
+	AppliedFingerprint      string                         `json:"applied_fingerprint,omitempty"`
+	DiscoveryNodes          []string                       `json:"discovery_nodes,omitempty"`
+	ServiceDir              string                         `json:"service_dir"`
+	ServiceDirs             []string                       `json:"service_dirs,omitempty"`
+	ExcludedServiceDir      string                         `json:"excluded_service_dir,omitempty"`
+	DataNames               []string                       `json:"data_names,omitempty"`
+	ImageNames              []string                       `json:"image_names,omitempty"`
+	ImageCheckBatchID       string                         `json:"image_check_batch_id,omitempty"`
+	SemverAllow             []string                       `json:"semver_allow,omitempty"`
+	ForgeCandidates         map[string][]string            `json:"forge_candidates,omitempty"`
+	ForgeCandidateSources   map[string]map[string][]string `json:"forge_candidate_sources,omitempty"`
+	FullRebuild             bool                           `json:"full_rebuild,omitempty"`
+	SourceNodeID            string                         `json:"source_node_id,omitempty"`
+	TargetNodeID            string                         `json:"target_node_id,omitempty"`
+	Restore                 *backup.RestorePlan            `json:"restore,omitempty"`
+	RestoreItems            []restoreTaskItem              `json:"restore_items,omitempty"`
+	ComposeRecreateMode     string                         `json:"compose_recreate_mode,omitempty"`
 	// Preserve the wire key for deploys already in flight.
-	PublishService        bool     `json:"publish_deploy,omitempty"`
-	CaddyReloadDir        string   `json:"caddy_reload_dir,omitempty"`
-	SkipDNS               bool     `json:"skip_dns,omitempty"`
-	TunnelTargetNodes     []string `json:"tunnel_target_nodes,omitempty"`
-	UpdateBackup          bool     `json:"update_backup,omitempty"`
-	UpdateRepoEdit        bool     `json:"update_repo_edit,omitempty"`
-	OriginalMigrateTaskID string   `json:"original_migrate_task_id,omitempty"`
-	RollbackDNS           bool     `json:"rollback_dns,omitempty"`
-	DeploySource          bool     `json:"deploy_source,omitempty"`
-	StopTarget            bool     `json:"stop_target,omitempty"`
-	CleanupTarget         bool     `json:"cleanup_target,omitempty"`
+	PublishService    bool     `json:"publish_deploy,omitempty"`
+	CaddyReloadDir    string   `json:"caddy_reload_dir,omitempty"`
+	SkipDNS           bool     `json:"skip_dns,omitempty"`
+	TunnelTargetNodes []string `json:"tunnel_target_nodes,omitempty"`
+	UpdateBackup      bool     `json:"update_backup,omitempty"`
+	UpdateRepoEdit    bool     `json:"update_repo_edit,omitempty"`
 }
 
 type restoreTaskItem struct {

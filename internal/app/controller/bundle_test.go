@@ -54,7 +54,11 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo"})
+	fp, err := serviceFingerprint(ctx, &config.ControllerConfig{RepoDir: repoDir, Secrets: nil}, revision, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", Fingerprint: fp})
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
@@ -334,7 +338,11 @@ func TestBundleServiceInjectsDecryptedSecretEnv(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo"})
+	fp, err := serviceFingerprint(ctx, &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg}, revision, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", Fingerprint: fp})
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
@@ -406,7 +414,11 @@ func TestServiceTaskRuntimeForBackup(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo", "backup"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", DataNames: []string{"config"}})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, Secrets: nil}
+	fp := seedAppliedRevision(t, db, cfg, "demo", revision)
+	rusticRevision := mustCurrentRevision(t, repoDir)
+	rusticFP := seedAppliedRevision(t, db, cfg, "backup", rusticRevision)
+	paramsJSON, err := json.Marshal(serviceTaskParams{Fingerprint: fp, RusticDir: "backup", RusticRevision: rusticRevision, RusticFingerprint: rusticFP, ServiceDir: "demo", DataNames: []string{"config"}})
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
@@ -455,7 +467,7 @@ func TestBuildBackupRuntimePayloadRejectsNodeWithoutRusticInfra(t *testing.T) {
 		t.Fatalf("read current revision: %v", err)
 	}
 
-	_, err = buildBackupRuntimePayload(&config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, "demo", "edge", revision, serviceTaskParams{ServiceDir: "demo", DataNames: []string{"config"}})
+	_, err = buildBackupRuntimePayload(&config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, "demo", "edge", revision, serviceTaskParams{RusticRevision: revision, RusticDir: "backup", ServiceDir: "demo", DataNames: []string{"config"}})
 	if err == nil || !strings.Contains(err.Error(), "rustic infra service") {
 		t.Fatalf("expected rustic target validation error, got %v", err)
 	}
@@ -498,7 +510,11 @@ func TestServiceManifestIncludesRelatedRusticSecrets(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo", "backup"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", DataNames: []string{"config"}})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, Secrets: secretsCfg}
+	fp := seedAppliedRevision(t, db, cfg, "demo", revision)
+	rusticRevision := mustCurrentRevision(t, repoDir)
+	rusticFP := seedAppliedRevision(t, db, cfg, "backup", rusticRevision)
+	paramsJSON, err := json.Marshal(serviceTaskParams{Fingerprint: fp, RusticDir: "backup", RusticRevision: rusticRevision, RusticFingerprint: rusticFP, ServiceDir: "demo", DataNames: []string{"config"}})
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
@@ -570,7 +586,11 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "demo", "backup"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "demo", DataNames: []string{"config"}})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, Secrets: nil}
+	fp := seedAppliedRevision(t, db, cfg, "demo", revision)
+	rusticRevision := mustCurrentRevision(t, repoDir)
+	rusticFP := seedAppliedRevision(t, db, cfg, "backup", rusticRevision)
+	paramsJSON, err := json.Marshal(serviceTaskParams{Fingerprint: fp, RusticDir: "backup", RusticRevision: rusticRevision, RusticFingerprint: rusticFP, ServiceDir: "demo", DataNames: []string{"config"}})
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
@@ -600,10 +620,10 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 	if payload == "" {
 		t.Fatalf("expected backup runtime config in bundle")
 	}
-	if !strings.Contains(payload, `"compose_service":"rustic-v1"`) || !strings.Contains(payload, `"profile":"prod-v1"`) || !strings.Contains(payload, `"data_protect_dir":"/data-protect-v1"`) || !strings.Contains(payload, `"include":["./config-v1"]`) {
+	if !strings.Contains(payload, `"compose_service":"rustic-v2"`) || !strings.Contains(payload, `"profile":"prod-v2"`) || !strings.Contains(payload, `"data_protect_dir":"/data-protect-v2"`) || !strings.Contains(payload, `"include":["./config-v1"]`) {
 		t.Fatalf("expected task revision runtime payload, got %q", payload)
 	}
-	if strings.Contains(payload, `rustic-v2`) || strings.Contains(payload, `prod-v2`) || strings.Contains(payload, `config-v2`) {
+	if strings.Contains(payload, `rustic-v1`) || strings.Contains(payload, `prod-v1`) || strings.Contains(payload, `config-v2`) {
 		t.Fatalf("runtime payload leaked live HEAD state: %q", payload)
 	}
 }

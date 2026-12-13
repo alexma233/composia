@@ -45,6 +45,8 @@ weight: 10
     - [ListNetworksResponse](#composia-agent-v1-ListNetworksResponse)
     - [ListVolumesRequest](#composia-agent-v1-ListVolumesRequest)
     - [ListVolumesResponse](#composia-agent-v1-ListVolumesResponse)
+    - [MigrationEvidence](#composia-agent-v1-MigrationEvidence)
+    - [MigrationEvidence.VolumeBytesEntry](#composia-agent-v1-MigrationEvidence-VolumeBytesEntry)
     - [NetworkInfo](#composia-agent-v1-NetworkInfo)
     - [NetworkInfo.LabelsEntry](#composia-agent-v1-NetworkInfo-LabelsEntry)
     - [NodeRuntimeSummary](#composia-agent-v1-NodeRuntimeSummary)
@@ -84,6 +86,9 @@ weight: 10
     - [ReportTaskStateResponse](#composia-agent-v1-ReportTaskStateResponse)
     - [ReportTaskStepStateRequest](#composia-agent-v1-ReportTaskStepStateRequest)
     - [ReportTaskStepStateResponse](#composia-agent-v1-ReportTaskStepStateResponse)
+    - [RestoreProgress](#composia-agent-v1-RestoreProgress)
+    - [RestoreProgress.RollbackRefsEntry](#composia-agent-v1-RestoreProgress-RollbackRefsEntry)
+    - [RestoreProgress.TargetsEntry](#composia-agent-v1-RestoreProgress-TargetsEntry)
     - [RunContainerActionRequest](#composia-agent-v1-RunContainerActionRequest)
     - [RunContainerActionResponse](#composia-agent-v1-RunContainerActionResponse)
     - [ServiceConsistencyCheck](#composia-agent-v1-ServiceConsistencyCheck)
@@ -95,18 +100,18 @@ weight: 10
     - [UploadTaskLogsResponse](#composia-agent-v1-UploadTaskLogsResponse)
     - [VolumeInfo](#composia-agent-v1-VolumeInfo)
     - [VolumeInfo.LabelsEntry](#composia-agent-v1-VolumeInfo-LabelsEntry)
-  
+
     - [AgentTaskStatus](#composia-agent-v1-AgentTaskStatus)
     - [AgentTaskStepName](#composia-agent-v1-AgentTaskStepName)
     - [AgentTaskType](#composia-agent-v1-AgentTaskType)
     - [ContainerAction](#composia-agent-v1-ContainerAction)
     - [DockerQueryErrorCode](#composia-agent-v1-DockerQueryErrorCode)
-  
+
     - [AgentReportService](#composia-agent-v1-AgentReportService)
     - [AgentTaskService](#composia-agent-v1-AgentTaskService)
     - [BundleService](#composia-agent-v1-BundleService)
     - [DockerService](#composia-agent-v1-DockerService)
-  
+
 - [Scalar Value Types](#scalar-value-types)
 
 
@@ -348,6 +353,7 @@ GetServiceBundleRequest identifies the task whose bundle should be streamed.
 | task_id | [string](#string) |  | task_id is the controller task ID whose bundle should be streamed. |
 | service_dir | [string](#string) |  | service_dir overrides the task service directory for multi-service bundle consumers. |
 | execution_id | [string](#string) |  |  |
+| restore_previous | [bool](#bool) |  | Select the target&#39;s pre-restore configuration instead of the task configuration. |
 
 
 
@@ -383,6 +389,7 @@ GetServiceManifestRequest identifies an active service-scoped execution.
 | task_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 | service_dir | [string](#string) |  | service_dir selects a related service authorized by the task; empty selects its primary service. |
+| restore_previous | [bool](#bool) |  | Select the target&#39;s pre-restore configuration instead of the task configuration. |
 
 
 
@@ -758,6 +765,40 @@ ListVolumesResponse returns local volume summaries.
 
 
 
+<a name="composia-agent-v1-MigrationEvidence"></a>
+
+### MigrationEvidence
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| was_running | [bool](#bool) |  |  |
+| repository_id | [string](#string) |  |  |
+| volume_bytes | [MigrationEvidence.VolumeBytesEntry](#composia-agent-v1-MigrationEvidence-VolumeBytesEntry) | repeated |  |
+| digest | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-agent-v1-MigrationEvidence-VolumeBytesEntry"></a>
+
+### MigrationEvidence.VolumeBytesEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [uint64](#uint64) |  |  |
+
+
+
+
+
+
 <a name="composia-agent-v1-NetworkInfo"></a>
 
 ### NetworkInfo
@@ -939,7 +980,7 @@ PullNextTaskRequest identifies the node that is requesting work.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | node_id | [string](#string) |  | node_id is the stable node identifier. |
-| execution_protocol | [uint32](#uint32) |  | execution_protocol must be 1; legacy agents are not allowed to execute leased tasks. |
+| execution_protocol | [uint32](#uint32) |  | execution_protocol must be 4; legacy agents cannot claim new tasks. |
 
 
 
@@ -1356,6 +1397,10 @@ ReportTaskStepStateRequest reports the latest task step state from an agent.
 | started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is set when the step begins. |
 | finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is set when the step reaches a terminal state. |
 | execution_id | [string](#string) |  |  |
+| before_install | [bool](#bool) |  | before_install requires durable invalidation before replacing managed files. |
+| restore_progress | [RestoreProgress](#composia-agent-v1-RestoreProgress) |  | Acknowledge a full checkpoint before making a live change. |
+| migration_evidence | [MigrationEvidence](#composia-agent-v1-MigrationEvidence) |  |  |
+| docker_project | [string](#string) | optional | Agent-inspected Compose project before starting or restarting a Docker container. |
 
 
 
@@ -1366,6 +1411,58 @@ ReportTaskStepStateRequest reports the latest task step state from an agent.
 
 ### ReportTaskStepStateResponse
 ReportTaskStepStateResponse acknowledges a task step state update.
+
+
+
+
+
+
+<a name="composia-agent-v1-RestoreProgress"></a>
+
+### RestoreProgress
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| sequence | [uint32](#uint32) |  |  |
+| phase | [string](#string) |  |  |
+| was_running | [bool](#bool) |  |  |
+| targets | [RestoreProgress.TargetsEntry](#composia-agent-v1-RestoreProgress-TargetsEntry) | repeated | Keys are exact restore includes, not resolved host paths. |
+| rollback_refs | [RestoreProgress.RollbackRefsEntry](#composia-agent-v1-RestoreProgress-RollbackRefsEntry) | repeated | Only verified, protected temporary snapshots, keyed by existing volume include. |
+| existing_volumes | [string](#string) | repeated |  |
+
+
+
+
+
+
+<a name="composia-agent-v1-RestoreProgress-RollbackRefsEntry"></a>
+
+### RestoreProgress.RollbackRefsEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-agent-v1-RestoreProgress-TargetsEntry"></a>
+
+### RestoreProgress.TargetsEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
 
 
 
@@ -1573,7 +1670,7 @@ VolumeInfo describes one Docker volume for list views.
 
 
 
- 
+
 
 
 <a name="composia-agent-v1-AgentTaskStatus"></a>
@@ -1690,9 +1787,9 @@ DockerQueryErrorCode identifies the normalized error code for a Docker query.
 | DOCKER_QUERY_ERROR_CODE_INTERNAL | 7 |  |
 
 
- 
 
- 
+
+
 
 
 <a name="composia-agent-v1-AgentReportService"></a>
@@ -1764,7 +1861,7 @@ DockerService exposes Docker operations that run on the agent node.
 | InspectImage | [InspectImageRequest](#composia-agent-v1-InspectImageRequest) | [InspectImageResponse](#composia-agent-v1-InspectImageResponse) | InspectImage returns raw Docker inspect JSON for one image. |
 | RemoveImage | [RemoveImageRequest](#composia-agent-v1-RemoveImageRequest) | [RemoveImageResponse](#composia-agent-v1-RemoveImageResponse) | RemoveImage deletes one image. |
 
- 
+
 
 
 

@@ -7,7 +7,7 @@ const workspace = {
   serviceName: "demo",
   hasMeta: true,
   isDeclared: true,
-  actions: { restart: { enabled: true }, imageCheck: { enabled: true } },
+  actions: { restart: { enabled: true }, imageCheck: { enabled: true }, update: { enabled: true } },
 };
 const head = (
   headRevision: string,
@@ -502,14 +502,11 @@ test("Task detail clears the previous task and stops polling a missing task", as
           taskId,
           type: "TASK_TYPE_DEPLOY",
           serviceName: "demo",
+          operationId: "missing-task",
           status: "TASK_STATUS_FAILED",
         },
       });
     },
-    RunTaskAgain: (route) =>
-      route.fulfill({
-        json: { taskId: "missing-task", status: "TASK_STATUS_PENDING" },
-      }),
     TailTaskLogs: (route) =>
       route.fulfill({
         contentType: "application/connect+json",
@@ -522,7 +519,7 @@ test("Task detail clears the previous task and stops polling a missing task", as
   await page.goto("/tasks/old-task");
   await expect(page.getByText("Completed", { exact: true })).toBeVisible();
   await expect(page.getByRole("log")).toContainText("old task log");
-  await page.getByRole("button", { name: "Run Again" }).click();
+  await page.getByRole("link", { name: "Operation" }).click();
   await expect(page).toHaveURL("/tasks/missing-task");
   await expect(
     page.getByText("Task not found.", { exact: true }),
@@ -570,17 +567,13 @@ test("Dashboard isolates its panels, and backup detail remains visible without n
   ).toBeDisabled();
 });
 
-test("Restore lists only online Rustic targets, including new instances", async ({ page }) => {
+test("Restore lists only controller-approved targets, including new instances", async ({ page }) => {
   await mockController(page, {
     GetBackup: (route) => route.fulfill({ json: {
       backupId: "snapshot", serviceName: "demo", nodeId: "main", status: "succeeded", artifactRef: "abc123",
       actions: { restore: { enabled: true } },
-    } }),
-    ListNodes: (route) => route.fulfill({ json: {
-      nodes: ["main", "edge", "offline"].map((nodeId) => ({
-        nodeId, enabled: true, isOnline: nodeId !== "offline",
-        actions: { rusticMaintenance: { enabled: nodeId !== "main" } },
-      })),
+      sourceStrategy: "files.copy", sourceRevision: "applied", sourceFingerprint: "source-fingerprint",
+      restoreTargets: [{ nodeId: "edge", modes: ["backup_config"] }],
     } }),
   });
   await page.goto("/backups/snapshot");
@@ -588,7 +581,39 @@ test("Restore lists only online Rustic targets, including new instances", async 
   await page.locator("#restore-target-node").click();
   await expect(page.getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: /edge/ }).click();
+  await expect(page.getByText(/New target · no applied configuration/)).toBeVisible();
+  await expect(page.getByText(/Unselected data is not restored/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeEnabled();
+});
+
+test("Restore requires a mismatch choice and clears items when the mode changes", async ({ page }) => {
+  await mockController(page, {
+    GetBackup: (route) => route.fulfill({ json: {
+      backupId: "batch:app", serviceName: "demo", nodeId: "main", dataName: "app",
+      status: "succeeded", artifactRef: "snapshot", sourceStrategy: "files.copy",
+      sourceRevision: "v1", sourceFingerprint: "old", actions: { restore: { enabled: true } },
+      restoreTargets: [{
+        nodeId: "main", appliedRevision: "v2", appliedFingerprint: "new", modeRequired: true,
+        modes: ["data_only", "backup_config"],
+        additionalItems: [{ backupId: "batch:media", dataName: "media", modes: ["backup_config"] }],
+      }],
+    } }),
+  });
+  await page.goto("/backups/batch:app");
+  const restore = page.getByRole("button", { name: "Restore", exact: true });
+  await expect(restore).toBeDisabled();
+  await page.locator("#restore-mode").click();
+  await page.getByRole("option", { name: /Apply backup/ }).click();
+  await expect(restore).toBeEnabled();
+  await page.locator("#restore-items").click();
+  await page.getByRole("option", { name: "media" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#restore-items")).toHaveText("media");
+  await page.locator("#restore-mode").click();
+  await page.getByRole("option", { name: /Data only/ }).click();
+  await expect(page.locator("#restore-items")).toHaveCount(0);
+  await restore.click();
+  await expect(page.getByRole("dialog")).not.toContainText("media");
 });
 
 test("Dashboard shows omitted system counters as zero after a successful status read", async ({
@@ -698,6 +723,37 @@ test("Config-only workspaces hide unsupported operations and keep the viewer sep
   await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Rename folder" })).toBeVisible();
+});
+
+test("The instance viewer does not change service action scope or update eligibility", async ({ page }) => {
+  const nodes = ["main", "edge"];
+  const instances = nodes.map((nodeId) => ({
+    nodeId, isDeclared: true, actions: workspace.actions,
+    version: { status: nodeId === "main" ? "up_to_date" : "pending_deploy", appliedRevision: "installed" },
+  }));
+  await mockController(page, {
+    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: {
+      ...workspace, nodes, actions: { ...workspace.actions, update: {} },
+    } } }),
+    ListServiceInstances: (route) => route.fulfill({ json: { instances } }),
+    GetServiceInstance: (route) => route.fulfill({ json: {
+      instance: instances.find(({ nodeId }) => nodeId === route.request().postDataJSON().nodeId),
+    } }),
+    RunServiceAction: (route) => {
+      expect(route.request().postDataJSON().nodeIds).toEqual([]);
+      return route.fulfill({ json: { tasks: nodes.map((taskId) => ({
+        operationId: "restart-both", taskId, status: "TASK_STATUS_PENDING",
+      })) } });
+    },
+  });
+  await page.goto("/services/demo");
+  await expect(page.getByText("Pending deploy", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Instances" }).click();
+  await page.getByRole("option", { name: /main/ }).click();
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update (Pull + Up)", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Restart (Down + Up)", exact: true }).click();
+  await expect(page.locator('a[href="/tasks/restart-both"]')).toHaveCount(1);
 });
 
 test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({ page }) => {
@@ -1044,7 +1100,7 @@ test("Session failure keeps the protected URL and retries before mounting conten
     page.getByRole("heading", { name: "Task history", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(url);
-  expect(tasksRequested).toBe(1);
+  expect(tasksRequested).toBe(2);
 });
 
 test("Task and backup results survive failed filter lookups and keep URL filters", async ({
@@ -1064,6 +1120,7 @@ test("Task and backup results survive failed filter lookups and keep URL filters
         node_id: ["main"],
         service_name: ["demo"],
       });
+      if (route.request().postDataJSON().actionableOnly) return route.fulfill({ json: {} });
       return primaryFailed
         ? proxyFailure(route)
         : route.fulfill({
@@ -1132,55 +1189,51 @@ test("Task and backup results survive failed filter lookups and keep URL filters
   }
 });
 
-test("Run Again is limited to terminal service task types and migration keeps Rollback", async ({
-  page,
-}) => {
+test("Only eligible failures retry within the operation and retain per-node attempts", async ({ page }) => {
+  let retried = false;
+  const streams: string[] = [];
+  const first = { taskId: "main-1", status: "TASK_STATUS_SUCCEEDED", round: 1 };
+  const failed = { taskId: "edge-1", status: "TASK_STATUS_FAILED", round: 1 };
+  const retry = { taskId: "edge-2", status: "TASK_STATUS_SUCCEEDED", round: 2 };
   await mockController(page, {
     GetTask: (route) => {
       const { taskId } = route.request().postDataJSON();
-      const [type, status, scope] = taskId.split("-");
-      return route.fulfill({
-        json: {
-          taskId,
-          type: `TASK_TYPE_${type.toUpperCase()}`,
-          status: `TASK_STATUS_${status.toUpperCase()}`,
-          serviceName: scope === "service" ? "demo" : "",
-          nodeId: "main",
-        },
-      });
+      const common = { operationId: "deploy-all", serviceName: "demo", type: "TASK_TYPE_DEPLOY" };
+      if (taskId === failed.taskId) return route.fulfill({ json: { ...common, ...failed, nodeId: "edge" } });
+      return route.fulfill({ json: {
+        ...common, taskId, totalCount: 2, round: retried ? 2 : 1,
+        status: retried ? "TASK_STATUS_SUCCEEDED" : "TASK_STATUS_FAILED",
+        retry: { enabled: !retried }, succeededCount: retried ? 2 : 1, failedCount: retried ? 0 : 1,
+        nodes: [
+          { nodeId: "main", attempts: [first] },
+          { nodeId: "edge", attempts: retried ? [failed, retry] : [failed] },
+        ],
+      } });
     },
-    TailTaskLogs: (route) =>
-      route.fulfill({
-        contentType: "application/connect+json",
-        body: logFrame(2, {}),
-      }),
+    RunTaskAgain: (route) => {
+      expect(route.request().postDataJSON()).toEqual({ taskId: "deploy-all" });
+      retried = true;
+      return route.fulfill({ json: { taskId: "deploy-all", operationId: "deploy-all", status: "TASK_STATUS_RUNNING" } });
+    },
+    TailTaskLogs: (route) => {
+      streams.push(route.request().postDataBuffer()!.toString());
+      return route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) });
+    },
   });
-  for (const taskId of [
-    "deploy-succeeded-service",
-    "update-failed-service",
-    "stop-cancelled-service",
-    "restart-succeeded-service",
-    "backup-failed-service",
-  ]) {
-    await page.goto(`/tasks/${taskId}`);
-    await expect(page.getByRole("button", { name: "Run Again" })).toBeVisible();
-  }
-  for (const taskId of [
-    "deploy-running-service",
-    "deploy-failed-node",
-    "prune-failed-node",
-    "migrate-failed-service",
-  ]) {
-    await page.goto(`/tasks/${taskId}`);
-    await expect(page.getByText(new RegExp(taskId))).toBeVisible();
-    await expect(page.getByRole("button", { name: "Run Again" })).toHaveCount(
-      0,
-    );
-    if (taskId.startsWith("migrate"))
-      await expect(
-        page.getByRole("button", { name: "Rollback" }),
-      ).toBeVisible();
-  }
+  await page.goto("/tasks/deploy-all");
+  await expect(page.getByText("Partial failure")).toBeVisible();
+  await expect(page.getByText("Completed", { exact: true })).toBeVisible();
+  const button = page.getByRole("button", { name: "Retry failed targets" });
+  await button.click();
+  await expect(page).toHaveURL("/tasks/deploy-all");
+  await expect(page.getByRole("link", { name: /edge-2/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /main-1/ })).toHaveCount(1);
+  await expect(button).toHaveCount(0);
+  await expect.poll(() => streams.filter((body) => body.includes("deploy-all")).length).toBe(2);
+  await page.getByRole("link", { name: /edge-1/ }).click();
+  await expect(page).toHaveURL("/tasks/edge-1");
+  await expect(button).toHaveCount(0);
+  await expect.poll(() => streams.at(-1)).toContain("edge-1");
 });
 
 test("Node prune confirms exact commands and announces queue acceptance independently of task refresh", async ({

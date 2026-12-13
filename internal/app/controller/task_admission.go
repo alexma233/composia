@@ -343,6 +343,9 @@ func validateRusticServiceTargetNode(rusticService repo.Service, nodeID string) 
 }
 
 func connectTaskAdmissionError(err error) error {
+	if errors.Is(err, store.ErrMigrationGuarded) || errors.Is(err, store.ErrAppliedVersionChanged) || errors.Is(err, store.ErrRetrySuperseded) {
+		return rpcError(connect.CodeFailedPrecondition, err)
+	}
 	var activeServiceErr store.ActiveServiceTaskError
 	if errors.As(err, &activeServiceErr) {
 		return rpcError(connect.CodeFailedPrecondition, err)

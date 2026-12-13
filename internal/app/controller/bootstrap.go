@@ -13,7 +13,6 @@ import (
 
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
-	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
@@ -185,7 +184,7 @@ func registerAgentHandlers(mux *http.ServeMux, reportServer *agentReportServer, 
 	connecthttp.Mount(prefixedRPCMux{mux, rpcutil.AgentAPIBasePath}, rpcServer, connecthttp.WithReadMaxBytes(0))
 }
 
-func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, configPath string, db *store.DB, interceptor connect.ServerInterceptor, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, taskResults *taskResultNotifier, dockerQueries *dockerQueryBroker, execManager *execTunnelManager, logManager *containerLogTunnelManager, repoCommands *repoCommandServer, reload func(context.Context) error, reloadRevision func(context.Context, string) error, notifier *appnotify.Notifier, startUpdatePreparation func(func(context.Context))) {
+func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, configPath string, db *store.DB, interceptor connect.ServerInterceptor, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, taskResults *taskResultNotifier, dockerQueries *dockerQueryBroker, execManager *execTunnelManager, logManager *containerLogTunnelManager, repoCommands *repoCommandServer, reload func(context.Context) error, reloadRevision func(context.Context, string) error, startUpdatePreparation func(func(context.Context))) {
 	rpcServer := connect.NewServer(interceptor)
 	repoMu := repoCommands.repoLock()
 	controllerv1connect.RegisterSystemServiceHandler(rpcServer, &systemServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, reload: reload})
@@ -203,7 +202,7 @@ func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, co
 	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: cfg, taskQueue: taskQueue, taskResults: taskResults})
 	controllerv1connect.RegisterDockerQueryServiceHandler(rpcServer, &dockerQueryServer{db: db, cfg: cfg, dockerQueries: dockerQueries})
 	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{db: db, cfg: cfg, taskQueue: taskQueue, taskResults: taskResults, dockerQueries: dockerQueries, execManager: execManager, logManager: logManager})
-	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, notifier: notifier, startUpdatePreparation: startUpdatePreparation})
+	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, repoMu: repoMu, startUpdatePreparation: startUpdatePreparation})
 	connecthttp.Mount(prefixedRPCMux{mux, rpcutil.ControllerAPIBasePath}, rpcServer, connecthttp.WithReadMaxBytes(0))
 }
 

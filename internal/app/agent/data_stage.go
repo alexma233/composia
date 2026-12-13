@@ -36,15 +36,6 @@ func dataProtectStageDir(stateDir, prefix string) (string, error) {
 	return stageDir, nil
 }
 
-func clearDockerVolume(ctx context.Context, volumeName string) error {
-	command := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", volumeName+":/target", "alpine:3.20", "sh", "-c", "rm -rf /target/..?* /target/.[!.]* /target/*") //nolint:gosec
-	output, err := command.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("clear docker volume %q: %w: %s", volumeName, err, string(output))
-	}
-	return nil
-}
-
 func rusticDataProtectPath(localPath string, cfg *config.AgentConfig, rustic *backupcfg.RusticConfig) (string, error) {
 	if rustic == nil || strings.TrimSpace(rustic.DataProtectDir) == "" {
 		return localPath, nil

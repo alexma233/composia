@@ -676,6 +676,36 @@ func TestImageCheckBatchUsesLatestTaskPerNode(t *testing.T) {
 	}
 }
 
+func TestImageCheckRetryCannotAutoApplyAnotherBatch(t *testing.T) {
+	t.Parallel()
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	nodes := []string{"main", "edge"}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": nodes}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	const original = `{"image_check_batch_id":"original"}`
+	check := func(node, params string, round uint32, status task.Status) {
+		t.Helper()
+		if _, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: node, Type: task.TypeImageCheck, Source: task.SourceCLI, ParamsJSON: params, Round: round, Status: status, CreatedAt: now, FinishedAt: &now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("main", original, 1, task.StatusSucceeded)
+	check("edge", original, 1, task.StatusFailed)
+	check("main", `{"image_check_batch_id":"newer"}`, 1, task.StatusSucceeded)
+	check("edge", original, 2, task.StatusSucceeded)
+	batch, err := db.ImageCheckBatch(ctx, "app", "original", nodes)
+	if err != nil || !batch.Complete || !batch.Superseded {
+		t.Fatalf("stale completed batch: %+v, %v", batch, err)
+	}
+	if _, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: task.TypeUpdate, Source: task.SourceCLI, ParamsJSON: original, DedupeKey: "auto"}); err != ErrRetrySuperseded {
+		t.Fatalf("admitted stale auto-update: %v", err)
+	}
+}
+
 func TestMigrateSetsSQLiteUserVersion(t *testing.T) {
 	t.Parallel()
 
@@ -732,11 +762,25 @@ func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
+	instance, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
+	if err != nil || !instance.ApplicationUnknown || instance.AppliedRevision != "" {
+		t.Fatal("an upgraded service must remain unknown")
+	}
+	history, count, err := db.ListTasks(ctx, nil, []string{"app"}, nil, nil, nil, nil, nil, nil, 1, 10)
+	if err != nil || count != 2 {
+		t.Fatalf("missing pre-upgrade tasks: %d, %v", count, err)
+	}
+	for _, summary := range history {
+		attempts, err := db.OperationAttempts(ctx, summary.TaskID, 0)
+		if err != nil || len(attempts) != 1 || attempts[0].Round != 1 || attempts[0].Status != task.StatusSucceeded {
+			t.Fatalf("legacy attempt not preserved: %v", err)
+		}
+	}
 	backup := ScheduleTarget{Service: "app", Node: "main", Type: task.TypeBackup}
 	items := []ScheduledItem{
 		{ScheduleTarget: backup, Name: "db", Due: true},
 		{ScheduleTarget: backup, Name: "uploads", Due: true},
-		{ScheduleTarget: ScheduleTarget{Service: "app", Type: task.TypeImageCheck}, Name: "api", Due: true},
+		{ScheduleTarget: ScheduleTarget{Service: "app", Node: "main", Type: task.TypeImageCheck}, Name: "api", Due: true},
 	}
 	for range 2 {
 		if batches, err := db.PendingSchedules(ctx, items, minute); err != nil || len(batches) != 0 {

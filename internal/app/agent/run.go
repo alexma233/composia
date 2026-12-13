@@ -331,7 +331,7 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	callCtx, cancel := context.WithTimeout(pollCtx, pullNextTaskTimeout)
 	defer cancel()
 
-	response, err := taskClient.PullNextTask(callCtx, &agentv1.PullNextTaskRequest{NodeId: cfg.NodeID, ExecutionProtocol: 1})
+	response, err := taskClient.PullNextTask(callCtx, &agentv1.PullNextTaskRequest{NodeId: cfg.NodeID, ExecutionProtocol: task.ExecutionProtocol})
 	if err != nil {
 		return fmt.Errorf("pull next task: %w", err)
 	}

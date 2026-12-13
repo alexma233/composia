@@ -19,6 +19,25 @@ export function repoSyncStatusLabel(status: string | undefined, messages: Dictio
     : messages.common.unknown;
 }
 
+export function restoreModeLabel(mode: string, messages: Dictionary) {
+  if (mode === "backup_config") return messages.backups.backupConfig;
+  if (mode === "data_only") return messages.backups.dataOnly;
+  return messages.backups.chooseMode;
+}
+
+export function serviceVersionLabel(status: string, messages: Dictionary) {
+  switch (status) {
+    case "up_to_date":
+      return messages.services.instances.upToDate;
+    case "pending_deploy":
+      return messages.services.instances.pendingDeploy;
+    case "not_deployed":
+      return messages.services.instances.notDeployed;
+    default:
+      return messages.common.unknown;
+  }
+}
+
 export function taskStatusTone(status: string): BadgeVariant {
   switch (status) {
     case "running":

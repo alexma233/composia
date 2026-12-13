@@ -2,7 +2,7 @@ import {
   loadBackups,
   loadServiceImageUpdateChecks,
   loadServiceInstances,
-  loadTasks,
+  loadTaskLists,
   type BackupSummary,
   type ImageUpdateCheckSummary,
   type ServiceInstanceDetail,
@@ -18,6 +18,7 @@ import type { ServiceFileNode } from "$lib/service-workspace";
 export type ServiceWorkspaceSummaryData = {
   workspace: ServiceWorkspaceSummary;
   tasks?: TaskSummary[];
+  actionable?: TaskSummary[];
   backups?: BackupSummary[];
   instances?: ServiceInstanceDetail[];
   imageUpdateChecks?: ImageUpdateCheckSummary[];
@@ -25,6 +26,7 @@ export type ServiceWorkspaceSummaryData = {
 };
 
 export type ServiceWorkspaceFilesData = {
+  instances?: ServiceInstanceDetail[];
   workspace: ServiceWorkspaceSummary;
   fileTree: ServiceFileNode[];
 };
@@ -55,13 +57,11 @@ export async function loadServiceWorkspaceSummary(
 ): Promise<ServiceWorkspaceSummaryData> {
   const workspace = await requireWorkspace(folder);
   const service = workspace.isDeclared ? workspace.serviceName : "";
-  const [tasks, backups, instances, imageUpdateChecks, fileTree] =
+  const [taskLists, backups, instances, imageUpdateChecks, fileTree] =
     await Promise.all([
       service
-        ? loadTasks(1, 20, { serviceName: [service] })
-            .then((result) => result.items)
-            .catch(() => undefined)
-        : [],
+        ? loadTaskLists(1, { serviceName: [service] })
+        : { tasks: [], actionable: [] },
       service
         ? loadBackups(1, 20, { serviceName: [service] })
             .then((result) => result.items)
@@ -75,7 +75,8 @@ export async function loadServiceWorkspaceSummary(
     ]);
   return {
     workspace,
-    tasks,
+    tasks: taskLists.tasks,
+    actionable: taskLists.actionable,
     backups,
     instances,
     imageUpdateChecks,
@@ -87,6 +88,11 @@ export async function loadServiceWorkspaceFiles(
   folder: string,
 ): Promise<ServiceWorkspaceFilesData> {
   const workspace = await requireWorkspace(folder);
-  const fileTree = await loadServiceFileTree(folder);
-  return { workspace, fileTree };
+  const [fileTree, instances] = await Promise.all([
+    loadServiceFileTree(folder),
+    workspace.isDeclared && workspace.serviceName
+      ? loadServiceInstances(workspace.serviceName).catch(() => undefined)
+      : [],
+  ]);
+  return { workspace, fileTree, instances };
 }

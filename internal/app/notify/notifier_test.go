@@ -145,3 +145,19 @@ func (sender *recordingSender) Send(_ context.Context, subject, body string) err
 	sender.body = body
 	return sender.err
 }
+
+func TestBackupOutcomeUsesOneMatchingSubscriptionPerChannel(t *testing.T) {
+	t.Parallel()
+	both, backup := &recordingSender{}, &recordingSender{}
+	notifier := &Notifier{routes: []route{
+		{name: "both", events: buildEventFilter([]string{"task_failed", "backup_failed"}), sender: both},
+		{name: "backup", events: buildEventFilter([]string{"backup_failed"}), sender: backup},
+	}}
+	event := Event{Type: corenotify.EventTaskFailed, AlternateType: corenotify.EventBackupFailed, Task: &TaskEvent{TaskID: "op", TaskType: task.TypeBackup, Round: 2, TotalCount: 3, SucceededCount: 2, ErrorSummary: "edge: failed", Backups: []BackupEvent{{NodeID: "main", ArtifactRef: "snapshot"}}}}
+	if err := notifier.Send(t.Context(), event); err != nil {
+		t.Fatal(err)
+	}
+	if both.calls != 1 || backup.calls != 1 || !strings.Contains(both.subject, "task_failed") || !strings.Contains(backup.subject, "backup_failed") || !strings.Contains(backup.body, "snapshot") || !strings.Contains(backup.body, "2/3") || !strings.Contains(backup.body, "edge: failed") {
+		t.Fatal("unexpected backup notification routing or payload")
+	}
+}

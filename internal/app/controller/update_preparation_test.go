@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ func TestUpdateAdmissionPrecedesCommit(t *testing.T) {
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
+	seedAppliedService(t, db, cfg.RepoDir, "app")
 	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	base := mustCurrentRevision(t, cfg.RepoDir)
 	request := &controllerv1.RunServiceActionRequest{
@@ -105,10 +107,12 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			cfg.Updates = &config.ControllerUpdatesConfig{AutoApply: boolPtr(true), BackupBeforeUpdate: boolPtr(true)}
 			base := mustCurrentRevision(t, cfg.RepoDir)
 			now := time.Now().UTC().Truncate(time.Second)
+			seedAppliedService(t, db, cfg.RepoDir, "rustic")
+			fingerprint := seedAppliedService(t, db, cfg.RepoDir, "app")
 			check, err := db.CreateTask(ctx, task.Record{
 				Type: task.TypeImageCheck, ServiceName: "app", NodeID: "main", Source: task.SourceSchedule,
 				Status: task.StatusSucceeded, CreatedAt: now, FinishedAt: &now, RepoRevision: base,
-				ParamsJSON: `{"service_dir":"app","image_check_batch_id":"auto","image_names":["api"]}`,
+				ParamsJSON: `{"service_dir":"app","fingerprint":"` + fingerprint + `","image_check_batch_id":"auto","image_names":["api"]}`,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -180,7 +184,7 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			head := mustCurrentRevision(t, cfg.RepoDir)
 			applied := head != base
 			result, err := db.GetTask(ctx, parent.Record.TaskID)
-			if err != nil || result.Record.Status != want || applied != (outcome == task.StatusSucceeded) || (applied && (result.Record.ResultRevision != head || result.Record.RepoRevision != result.Record.ResultRevision)) {
+			if err != nil || result.Record.OriginalRevision != base || result.Record.Status != want || applied != (outcome == task.StatusSucceeded) || (applied && (result.Record.ResultRevision != head || result.Record.RepoRevision != result.Record.ResultRevision)) {
 				t.Fatalf("update=%+v err=%v repo edit=%t", result.Record, err, applied)
 			}
 			api := &taskServer{db: db}
@@ -211,5 +215,79 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 				t.Fatalf("backup showed up as a separate task: %+v, %v", list, err)
 			}
 		})
+	}
+}
+
+func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	db := openControllerTestDB(t)
+	defer func() { _ = db.Close() }()
+	cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
+	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{
+		"app/composia-meta.yaml":    "name: app\nnodes: [main, edge]\ndata_protect:\n  data:\n    - name: db\n      backup: {strategy: files.copy, include: [./db]}\nbackup:\n  data:\n    - name: db\n      schedule: '0 2 * * *'\n",
+		"rustic/composia-meta.yaml": "name: rustic\nnodes: [main, edge]\ninfra:\n  rustic: {compose_service: rustic}\n",
+	})
+	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}, "rustic": {"main", "edge"}}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, node := range cfg.Nodes {
+		if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: node.ID, HeartbeatAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedAppliedService(t, db, cfg.RepoDir, "app")
+	seedAppliedService(t, db, cfg.RepoDir, "rustic")
+	done := make(chan struct{})
+	commands := &serviceCommandServer{cfg: cfg, db: db, availableNodeIDs: configuredNodeIDs(cfg), taskResults: newTaskResultNotifier(), startUpdatePreparation: func(run func(context.Context)) { go func() { defer close(done); run(ctx) }() }}
+	result, err := commands.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE, BackupBeforeUpdate: boolPtr(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cancel(); <-done }()
+	for _, update := range result.Tasks {
+		var child task.Record
+		for {
+			child, err = db.GetTaskChild(ctx, update.TaskId, task.TypeBackup)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, store.ErrTaskNotFound) {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		status, reason := task.StatusSucceeded, ""
+		if child.NodeID == "edge" {
+			status, reason = task.StatusFailed, "backup unavailable"
+		}
+		if err := db.CompleteTask(ctx, child.TaskID, status, now, reason); err != nil {
+			t.Fatal(err)
+		}
+		notifyTaskResult(commands.taskResults, child.TaskID)
+	}
+	<-done
+	attempts, err := db.OperationAttempts(ctx, result.Tasks[0].OperationId, 0)
+	if err != nil || len(attempts) != 2 || attempts[0].Status != task.StatusPending || attempts[1].Status != task.StatusFailed || !strings.Contains(attempts[1].ErrorSummary, "backup unavailable") {
+		t.Fatalf("independent preparation failed: %v", err)
+	}
+	if err := db.CompleteTask(ctx, attempts[0].TaskID, task.StatusSucceeded, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	var outcomes int
+	if err := db.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM task_outbox WHERE outcome_key IS NOT NULL`).Scan(&outcomes); err != nil || outcomes != 1 {
+		t.Fatalf("expected one parent notification, got %d: %v", outcomes, err)
+	}
+	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), nil, time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	scheduled, count, err := db.ListTasks(ctx, nil, nil, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)
+	if err != nil || count != 1 || scheduled[0].TotalCount != 2 {
+		t.Fatalf("scheduled backup split across operations: %+v, %v", scheduled, err)
 	}
 }

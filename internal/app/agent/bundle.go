@@ -24,7 +24,7 @@ type bundleResult struct {
 	RootPath     string
 }
 
-func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServiceClient, cfg *config.AgentConfig, taskID, serviceDir string) (*bundleResult, error) {
+func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServiceClient, cfg *config.AgentConfig, taskID, serviceDir string, beforeInstall func() error) (*bundleResult, error) {
 	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: taskID, ServiceDir: serviceDir, ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("get service bundle: %w", err)
@@ -97,14 +97,14 @@ func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServ
 		}
 		return nil, fmt.Errorf("stat staged bundle root %q: %w", stagedRoot, err)
 	}
-	if err := replaceDirectory(targetRoot, stagedRoot); err != nil {
+	if err := replaceDirectory(targetRoot, stagedRoot, beforeInstall); err != nil {
 		return nil, err
 	}
 	result.RootPath = targetRoot
 	return result, nil
 }
 
-func replaceDirectory(targetRoot, stagedRoot string) error {
+func replaceDirectory(targetRoot, stagedRoot string, beforeInstall func() error) error {
 	parentDir := filepath.Dir(targetRoot)
 	if err := os.MkdirAll(parentDir, 0o750); err != nil {
 		return fmt.Errorf("create bundle parent dir %q: %w", parentDir, err)
@@ -113,14 +113,18 @@ func replaceDirectory(targetRoot, stagedRoot string) error {
 	if err := os.RemoveAll(backupRoot); err != nil {
 		return fmt.Errorf("remove old bundle backup %q: %w", backupRoot, err)
 	}
-	hadExisting := false
-	if _, err := os.Stat(targetRoot); err == nil {
-		hadExisting = true
+	_, err := os.Stat(targetRoot)
+	hadExisting := err == nil
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("stat existing bundle root %q: %w", targetRoot, err)
+	}
+	if err := beforeInstall(); err != nil {
+		return fmt.Errorf("authorize service installation: %w", err)
+	}
+	if hadExisting {
 		if err := os.Rename(targetRoot, backupRoot); err != nil {
 			return fmt.Errorf("move existing bundle %q to backup: %w", targetRoot, err)
 		}
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("stat existing bundle root %q: %w", targetRoot, err)
 	}
 	if err := os.Rename(stagedRoot, targetRoot); err != nil {
 		if hadExisting {
