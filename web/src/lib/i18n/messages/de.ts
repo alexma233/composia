@@ -420,6 +420,7 @@ export const de = {
       title: "Operationen",
       unsavedDeploy: "Die gespeicherte Version wird bereitgestellt. Ungespeicherte Änderungen bleiben erhalten.",
       deployAnyway: "Gespeicherte Version bereitstellen",
+      deployTargetChanged: "Der Dienst oder die Zielknoten haben sich geändert. Bitte vor der Bereitstellung erneut prüfen.",
       saveAllDeploy: "Alles speichern und bereitstellen",
       setImageTag: "Image-Tag festlegen",
       deploy: "Deploy (Up)",

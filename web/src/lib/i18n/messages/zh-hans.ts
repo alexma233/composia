@@ -393,6 +393,7 @@ export const zhHans = {
       title: "操作",
       unsavedDeploy: "直接部署将使用已保存的版本，未保存的修改会保留。",
       deployAnyway: "部署已保存版本",
+      deployTargetChanged: "服务或目标节点已变更，请重新确认后再部署。",
       saveAllDeploy: "全部保存后部署",
       setImageTag: "指定镜像标签",
       deploy: "部署（Up）",

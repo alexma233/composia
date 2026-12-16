@@ -416,6 +416,7 @@ export const ja = {
       title: "操作",
       unsavedDeploy: "保存済みのバージョンをデプロイします。未保存の変更は残ります。",
       deployAnyway: "保存済みをデプロイ",
+      deployTargetChanged: "サービスまたは対象ノードが変更されました。デプロイ前に再確認してください。",
       saveAllDeploy: "すべて保存してデプロイ",
       setImageTag: "イメージタグを指定",
       deploy: "デプロイ（Up）",

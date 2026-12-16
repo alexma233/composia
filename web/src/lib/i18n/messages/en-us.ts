@@ -416,6 +416,7 @@ export const enUS = {
       title: "Operations",
       unsavedDeploy: "Deploying now uses the saved version. Your edits will stay open.",
       deployAnyway: "Deploy saved version",
+      deployTargetChanged: "The service or target nodes changed. Review them before deploying.",
       saveAllDeploy: "Save all and deploy",
       setImageTag: "Set image tag",
       deploy: "Deploy (Up)",

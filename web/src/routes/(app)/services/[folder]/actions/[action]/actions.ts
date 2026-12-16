@@ -24,6 +24,7 @@ export async function queueServiceAction(
     useAllDetectedImageUpdates?: boolean;
     backupBeforeUpdate?: boolean;
     baseRevision?: string;
+    deployTarget?: { serviceName: string; nodes: string[] };
     commitMessage?: string;
   },
 ) {
@@ -32,6 +33,17 @@ export async function queueServiceAction(
 
     if (!isServiceAction(action)) {
       return jsonApiError("UNSUPPORTED_SERVICE_ACTION");
+    }
+
+    if (action === "deploy") {
+      const target = payload.deployTarget;
+      if (!payload.baseRevision || !target) return jsonApiError("EDIT_STALE_REVISION", 412);
+      // Saving metadata can change the service or its targets after confirmation.
+      if (workspace.serviceName !== target.serviceName ||
+          workspace.nodes.length !== target.nodes.length ||
+          workspace.nodes.some((node) => !target.nodes.includes(node))) {
+        return json({ changedDeployTarget: workspace }, { status: 409 });
+      }
     }
 
     if (action === "update" && payload.backupBeforeUpdate && !workspace.actions.backup.enabled) {
@@ -50,6 +62,7 @@ export async function queueServiceAction(
 
     return json(
       await runServiceAction(workspace.serviceName, action, {
+        nodeIds: action === "deploy" ? workspace.nodes : undefined,
         composeRecreateMode: parseComposeRecreateMode(payload.recreateMode),
         imageUpdates: payload.imageUpdates,
         useAllDetectedImageUpdates: payload.useAllDetectedImageUpdates,

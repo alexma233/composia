@@ -247,6 +247,7 @@
   let migrateSourceNode = $state("");
   let migrateTargetNode = $state("");
   let deployRecreateMode = $state<ComposeRecreateMode>("auto");
+  let deployTargetChanged = $state(false);
   let updateRecreateMode = $state<ComposeRecreateMode>("auto");
   let updateBackupMode = $state<"default" | "force_on" | "force_off">(
     "default",
@@ -344,6 +345,7 @@
       workspace && headRevision && !saving && !workspaceRevisionStale && !reconcileCommittedFiles,
     ),
   );
+  let canDeploy = $derived(canWriteWorkspace && workspace?.isDeclared && !actionBusy);
   let dirtyTabs = $derived(openTabs.filter((tab) => tab.dirty));
   let hasDirtyTabs = $derived(dirtyTabs.length > 0);
   let canSaveAll = $derived(
@@ -808,10 +810,15 @@
   }
 
   async function deploy(saveAll: boolean) {
+    if (!canDeploy || !workspace) return;
+    const { serviceName, nodes } = workspace;
     panel = null;
-    const revision = saveAll ? await saveTabs(dirtyTabs) : undefined;
-    if (!active || (saveAll && (!revision || hasDirtyTabs))) return;
-    await triggerAction("deploy", deployRecreateMode, revision);
+    const baseRevision = saveAll ? await saveTabs(dirtyTabs) : headRevision;
+    if (!active || !baseRevision || (saveAll && hasDirtyTabs)) return;
+    await triggerAction("deploy", deployRecreateMode, {
+      baseRevision,
+      deployTarget: { serviceName, nodes },
+    });
   }
 
   function collapseSplit() {
@@ -1214,7 +1221,7 @@
       | "caddy_sync"
       | "cloudflare_tunnel_sync",
     recreateMode: ComposeRecreateMode = "auto",
-    baseRevision?: string,
+    deployment?: { baseRevision: string; deployTarget: { serviceName: string; nodes: string[] } },
   ) {
     if (!workspace?.isDeclared || actionBusy) return;
     if (action === "update" && !canUpdate) return;
@@ -1263,7 +1270,7 @@
     try {
       const body: Record<string, unknown> = {
         recreateMode,
-        baseRevision,
+        ...deployment,
       };
 
       if (action === "update") {
@@ -1285,8 +1292,19 @@
         errorCode?: string;
         error?: string;
         reasonCode?: string;
+        changedDeployTarget?: ServiceWorkspaceSummaryData["workspace"];
       };
       if (!active) return;
+      if (payload.changedDeployTarget) {
+        workspace = payload.changedDeployTarget;
+        if (!panel || panel === "deploy") {
+          openPanel("deploy");
+          deployTargetChanged = true;
+        } else {
+          toast.info(op.deployTargetChanged);
+        }
+        return;
+      }
       if (!response.ok && payload.errorCode === "EDIT_STALE_REVISION") {
         markWorkspaceRevisionStale();
         return;
@@ -1450,6 +1468,7 @@
     errorMessage = "";
     if (next === "create" || next === "mkdir") newPath = "";
     if (next === "renameService") renameServiceFolder = folder;
+    if (next === "deploy") deployTargetChanged = false;
     // Keep focus off the first copy tooltip when replacing an open dialog.
     if (modal) panelHeading?.focus({ preventScroll: true });
     panel = next;
@@ -2003,7 +2022,7 @@
 {/snippet}
 
 {#snippet targets()}
-  {@render pair(services.service, workspace?.displayName || folder)}
+  {@render pair(services.service, workspace?.serviceName || workspace?.displayName || folder)}
   {@render pair(services.targets, workspaceNodesLabel || common.na)}
 {/snippet}
 
@@ -2337,6 +2356,11 @@
       {/if}
     </div>
   {:else if screen === "deploy"}
+    {#if deployTargetChanged}
+      <Alert>
+        <AlertDescription>{op.deployTargetChanged}</AlertDescription>
+      </Alert>
+    {/if}
     {@render targets()}
     <div class="flex min-h-10 items-center justify-between gap-2 [&_button]:size-9">
       <span class="text-muted-foreground">{$messages.tasks.taskDetails.repoRevision}</span>
@@ -2361,14 +2385,14 @@
         variant={hasDirtyTabs ? "outline" : "default"}
         class="max-lg:min-h-11"
         onclick={() => deploy(false)}
-        disabled={!workspace?.isDeclared || saving || !!actionBusy}
+        disabled={!canDeploy}
       >
         {hasDirtyTabs ? op.deployAnyway : op.deploy}
       </Button>
       {#if hasDirtyTabs}
         <Button
           class="max-lg:min-h-11"
-          disabled={!canSaveAll || !workspace?.isDeclared || !!actionBusy}
+          disabled={!canSaveAll || !canDeploy}
           onclick={() => deploy(true)}
         >
           {op.saveAllDeploy}

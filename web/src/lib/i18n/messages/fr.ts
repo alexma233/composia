@@ -418,6 +418,7 @@ export const fr = {
       title: "Opérations",
       unsavedDeploy: "Le déploiement utilise la version enregistrée. Vos modifications restent ouvertes.",
       deployAnyway: "Déployer la version enregistrée",
+      deployTargetChanged: "Le service ou les nœuds cibles ont changé. Vérifiez-les avant de déployer.",
       saveAllDeploy: "Tout enregistrer et déployer",
       setImageTag: "Définir le tag de l’image",
       deploy: "Déployer (Up)",

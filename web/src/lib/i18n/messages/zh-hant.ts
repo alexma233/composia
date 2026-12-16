@@ -393,6 +393,7 @@ export const zhHant = {
       title: "操作",
       unsavedDeploy: "直接部署會使用已儲存的版本，未儲存的修改會保留。",
       deployAnyway: "部署已儲存版本",
+      deployTargetChanged: "服務或目標節點已變更，請重新確認後再部署。",
       saveAllDeploy: "全部儲存後部署",
       setImageTag: "指定映像標籤",
       deploy: "部署（Up）",

@@ -1089,6 +1089,63 @@ test("The version badge ignores historical instances without hiding them", async
   await expect(page.getByRole("dialog").getByRole("button", { name: /old/ })).toContainText("Pending deploy");
 });
 
+test("A stale deploy never falls back to the latest revision", async ({ page }) => {
+  const deployments: string[] = [];
+  await mockController(page, {
+    RunServiceAction: (route) => {
+      deployments.push(route.request().postDataJSON().baseRevision);
+      return fail(route, 412, "failed_precondition", 'base_revision "base-revision" does not match current HEAD "external"');
+    },
+  });
+  await page.goto("/services/demo");
+  await chooseOperation(page, "Deploy (Up)");
+  const deploy = page.getByRole("button", { name: "Deploy (Up)", exact: true });
+  await deploy.click();
+  await expect(page.getByRole("button", { name: "Load latest revision" })).toBeVisible();
+  await chooseOperation(page, "Deploy (Up)");
+  await expect(deploy).toBeDisabled();
+  expect(deployments).toEqual(["base-revision"]);
+});
+
+for (const change of ["nodes", "serviceName"] as const) {
+  test(`Saving meta requires confirmation before deploying changed ${change}`, async ({ page }) => {
+    const target = { ...workspace, nodes: ["main"] };
+    const deployments: unknown[] = [];
+    let writes = 0;
+    await mockController(page, {
+      ListRepoFiles: (route) => route.fulfill({ json: filePaths(["composia-meta.yaml"]) }),
+      GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: target } }),
+      UpdateRepoFile: (route) => {
+        writes++;
+        if (change === "nodes") target.nodes = ["prod"];
+        else target.serviceName = "renamed";
+        return route.fulfill({ json: { commitId: "saved-meta" } });
+      },
+      RunServiceAction: (route) => {
+        deployments.push(route.request().postDataJSON());
+        return route.fulfill({ json: { tasks: [{ taskId: "deploy", status: "TASK_STATUS_PENDING" }] } });
+      },
+    });
+    await page.goto("/services/demo");
+    await edit(page, change === "nodes" ? "name: demo\nnodes: [prod]" : "name: renamed\nnodes: [main]");
+    await chooseOperation(page, "Deploy (Up)");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("main");
+    await dialog.getByRole("button", { name: "Save all and deploy" }).click();
+    await expect(dialog).toContainText("The service or target nodes changed");
+    await expect(dialog).toContainText(change === "nodes" ? "prod" : "renamed");
+    expect(deployments).toEqual([]);
+    await dialog.getByRole("button", { name: "Deploy (Up)" }).click();
+    await expect.poll(() => deployments.length).toBe(1);
+    expect(deployments[0]).toMatchObject({
+      serviceName: target.serviceName,
+      nodeIds: target.nodes,
+      baseRevision: "saved-meta",
+    });
+    expect(writes).toBe(1);
+  });
+}
+
 test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({ page }) => {
   const writes: unknown[] = [];
   const deployments: string[] = [];
@@ -1113,17 +1170,17 @@ test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit"
   expect(deployments).toEqual([]);
   await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Deploy saved version" }).click();
-  await expect.poll(() => deployments).toEqual([""]);
+  await expect.poll(() => deployments).toEqual(["base-revision"]);
   await expect(saveButton(page)).toBeEnabled();
   expect(writes).toHaveLength(0);
   await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Save all and deploy" }).click();
   await expect.poll(() => writes.length).toBe(1);
   await expect(saveButton(page)).toBeEnabled();
-  expect(deployments).toEqual([""]);
+  expect(deployments).toEqual(["base-revision"]);
   await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Save all and deploy" }).click();
-  await expect.poll(() => deployments).toEqual(["", "saved-all"]);
+  await expect.poll(() => deployments).toEqual(["base-revision", "saved-all"]);
   expect(writes[1]).toMatchObject({
     baseRevision: "base-revision",
     files: [
