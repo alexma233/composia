@@ -11,20 +11,45 @@ export function parsePageParam(searchParams: URLSearchParams): number {
   return result.success ? result.output : 1;
 }
 
-export function parseEnumFilterValues<
-  const T extends readonly [string, ...string[]],
->(values: string[], allowedValues: T): T[number][] {
-  const schema = v.picklist(allowedValues);
-  return values.filter(
-    (value): value is T[number] => v.safeParse(schema, value).success,
-  );
-}
+export const historyStatuses = [
+  "pending",
+  "running",
+  "awaiting_confirmation",
+  "succeeded",
+  "failed",
+  "cancelled",
+] as const;
 
-export function parseTextFilterValues(values: string[]): string[] {
+const statusSchema = v.picklist(historyStatuses);
+
+function parseTextFilterValues(values: string[]): string[] {
   return values.flatMap((value) => {
     const result = v.safeParse(textFilterSchema, value);
     return result.success ? [result.output] : [];
   });
+}
+
+export function parseHistoryFilters(
+  params: URLSearchParams,
+  kind: "tasks" | "backups",
+) {
+  const text = (key: string) => parseTextFilterValues(params.getAll(key));
+  const statuses = (key: string) =>
+    params.getAll(key).filter((value) => v.is(statusSchema, value));
+  return {
+    status: statuses("status"),
+    excludeStatus: statuses("excludeStatus"),
+    serviceName: text("serviceName"),
+    excludeServiceName: text("excludeServiceName"),
+    nodeId: text("nodeId"),
+    excludeNodeId: text("excludeNodeId"),
+    ...(kind === "tasks"
+      ? { type: text("type"), excludeType: text("excludeType") }
+      : {
+          dataName: text("dataName"),
+          excludeDataName: text("excludeDataName"),
+        }),
+  };
 }
 
 export function buildFilterPageUrl(

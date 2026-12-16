@@ -44,15 +44,7 @@
     CardHeader,
     CardTitle,
   } from "$lib/components/ui/card";
-  import {
-    Pagination,
-    PaginationContent,
-    PaginationEllipsis,
-    PaginationItem,
-    PaginationLink,
-    PaginationPrevButton,
-    PaginationNextButton,
-  } from "$lib/components/ui/pagination";
+  import ListPagination from "$lib/components/app/list-pagination.svelte";
   import {
     Select,
     SelectContent,
@@ -1139,36 +1131,13 @@
             {/if}
 
             {#if pages.length > 1 || hasMore}
-              <Pagination {count} {perPage} bind:page={currentPage}>
-                {#snippet children({ pages: paginationPages, currentPage })}
-                  <PaginationContent>
-                    <PaginationItem>
-                      <PaginationPrevButton disabled={loadingPage} />
-                    </PaginationItem>
-
-                    {#each paginationPages as page (page.key)}
-                      {#if page.type === "ellipsis"}
-                        <PaginationItem>
-                          <PaginationEllipsis />
-                        </PaginationItem>
-                      {:else}
-                        <PaginationItem>
-                          <PaginationLink
-                            {page}
-                            isActive={currentPage === page.value}
-                          />
-                        </PaginationItem>
-                      {/if}
-                    {/each}
-
-                    <PaginationItem>
-                      <PaginationNextButton
-                        disabled={!hasMore || loadingPage}
-                      />
-                    </PaginationItem>
-                  </PaginationContent>
-                {/snippet}
-              </Pagination>
+              <ListPagination
+                {count}
+                {perPage}
+                bind:page={currentPage}
+                disablePrev={loadingPage}
+                disableNext={!hasMore || loadingPage}
+              />
             {/if}
           </CardContent>
         </Card>
