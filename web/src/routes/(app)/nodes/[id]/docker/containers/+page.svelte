@@ -1,8 +1,7 @@
 <script lang="ts">
   import { submitContainerAction } from "./[cid]/actions/[action]/actions";
   import { removeContainer } from "./[cid]/remove/actions";
-  import { goto, invalidate } from '$app/navigation';
-  import { page } from '$app/state';
+  import { goto } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -17,12 +16,7 @@
     DialogOverlay,
     DialogTitle,
   } from '$lib/components/ui/dialog';
-  import {
-    buildDockerListPageUrl,
-    debouncedDockerListSearchState,
-    dockerSearchDebounceMs,
-    type DockerListSortDirection,
-  } from '$lib/docker-list-query';
+  import type { DockerContainerSummary } from "$lib/api/controller";
   import {
   containerStateTone,
   formatDockerTimestamp,
@@ -42,106 +36,12 @@
 
   let { data }: Props = $props();
 
-  type DockerContainerSummary = {
-    id: string;
-    name: string;
-    image: string;
-    state: string;
-    status: string;
-    created: string;
-    labels: Record<string, string>;
-    ports: string[];
-    networks: string[];
-    imageId: string;
-  };
-
-  type DockerContainerSortField = 'name' | 'state' | 'image' | 'created';
-
-  const defaultSortField: DockerContainerSortField = 'name';
-
-  let searchQuery = $state('');
-  let debouncedSearchQuery = $state('');
-  let searchDebounceTimer = $state<ReturnType<typeof setTimeout> | null>(null);
-  let sortField = $state<DockerContainerSortField>(defaultSortField);
-  let sortDirection = $state<DockerListSortDirection>('asc');
-  let currentPage = $state(1);
-  let refreshing = $state(false);
+  let list: ReturnType<typeof DockerListShell>;
+  const containers = $derived(data.containers);
   let actionBusyId = $state('');
   let removeBusyId = $state('');
   let removeDialogOpen = $state(false);
   let removeTarget = $state<DockerContainerSummary | null>(null);
-
-  let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error);
-  let containers = $derived((data.containers ?? []) as DockerContainerSummary[]);
-  let totalPages = $derived(
-    data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
-  );
-  let currentPath = $derived(page.url.pathname);
-
-  $effect(() => {
-    refreshing = false;
-    currentPage = data.page;
-    searchQuery = data.search;
-    debouncedSearchQuery = data.search;
-    sortField = data.sortBy as DockerContainerSortField;
-    sortDirection = data.sortDirection as DockerListSortDirection;
-  });
-
-  $effect(() => {
-    if (!data.ready) {
-      return;
-    }
-
-    if (
-      currentPage === data.page &&
-      debouncedSearchQuery === data.search &&
-      sortField === data.sortBy &&
-      sortDirection === data.sortDirection
-    ) {
-      return;
-    }
-
-    refreshing = true;
-    void goto(pageUrl(currentPage, debouncedSearchQuery, sortField, sortDirection), {
-      reset: false,
-      replace:
-        debouncedSearchQuery !== data.search ||
-        sortField !== data.sortBy ||
-        sortDirection !== data.sortDirection,
-    });
-  });
-
-  function pageUrl(
-    pageNumber: number,
-    search: string,
-    nextSortField: DockerContainerSortField,
-    nextSortDirection: DockerListSortDirection,
-  ) {
-    return buildDockerListPageUrl(
-      currentPath,
-      {
-        page: pageNumber,
-        search,
-        sortBy: nextSortField,
-        sortDirection: nextSortDirection,
-      },
-      defaultSortField,
-    );
-  }
-
-  async function refreshContainers() {
-    if (!data.ready) {
-      return;
-    }
-
-    refreshing = true;
-    try {
-      await invalidate('app:docker-containers');
-    } finally {
-      refreshing = false;
-    }
-  }
 
   function actionLabel(action: 'start' | 'stop' | 'restart') {
     switch (action) {
@@ -164,7 +64,7 @@
         throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.containers.actionFailed.replace('{action}', label)));
       }
       toast.success($messages.docker.containers.actionQueued.replace('{action}', label).replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
-      await refreshContainers();
+      await list?.refresh();
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.actionFailed.replace('{action}', label));
     } finally {
@@ -200,7 +100,7 @@
       toast.success(
         $messages.docker.containers.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'),
       );
-      await refreshContainers();
+      await list?.refresh();
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.removeFailed);
     } finally {
@@ -233,43 +133,6 @@
       ? $messages.docker.containers.forceRemoveAction
       : $messages.common.delete,
   );
-
-  function flushSearchDebounce() {
-    if (searchDebounceTimer) {
-      clearTimeout(searchDebounceTimer);
-      searchDebounceTimer = null;
-    }
-    debouncedSearchQuery = searchQuery;
-  }
-
-  function handleSort(field: string) {
-    flushSearchDebounce();
-    if (sortField === field) {
-      sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-    } else {
-      sortField = field as DockerContainerSortField;
-      sortDirection = 'asc';
-    }
-    currentPage = 1;
-  }
-
-  function handleSearchInput() {
-    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-      const nextSearch = debouncedDockerListSearchState(searchQuery, debouncedSearchQuery);
-      if (nextSearch) {
-        currentPage = nextSearch.page;
-        debouncedSearchQuery = nextSearch.search;
-      }
-      searchDebounceTimer = null;
-    }, dockerSearchDebounceMs);
-  }
-
-  function clearSearch() {
-    searchQuery = '';
-    currentPage = 1;
-    flushSearchDebounce();
-  }
 </script>
 
 <svelte:head>
@@ -279,43 +142,24 @@
 <div class="page-shell">
   <div class="page-stack">
     <DockerListShell
-      title={$messages.docker.containers.title}
-      subtitle={$messages.docker.containers.titleOnNode.replace('{nodeId}', data.nodeId)}
-      backHref={`/nodes/${data.nodeId}`}
-      backLabel={$messages.common.back}
-      totalCount={data.totalCount}
-      pageSize={data.pageSize}
+      bind:this={list}
+      {data}
+      resource="containers"
       itemCount={containers.length}
-      {totalPages}
-      ready={data.ready}
-      {loading}
-      error={loadError}
       searchId="container-search"
-      searchPlaceholder={$messages.docker.containers.searchPlaceholder}
-      loadingText={`${$messages.common.loading} ${$messages.docker.containers.title}...`}
       emptyText={$messages.docker.containers.noContainers}
-      noResultsText={$messages.common.noData}
-      countSummary={data.totalCount > containers.length
-        ? $messages.docker.containers.countSummary
-            .replace('{shown}', String(containers.length))
-            .replace('{total}', String(data.totalCount))
-        : undefined}
-      bind:searchQuery
-      bind:currentPage
-      onSearchInput={handleSearchInput}
-      onClearSearch={clearSearch}
-      onRefresh={refreshContainers}
     >
+      {#snippet children(sort)}
           <Table>
             <TableCaption class="sr-only">{$messages.docker.containers.tableCaption}</TableCaption>
             <TableHeader>
               <TableRow>
-                <SortableTableHead field="name" label={$messages.common.name} {sortField} {sortDirection} onSort={handleSort} />
-                <SortableTableHead field="state" label={$messages.docker.containers.state} {sortField} {sortDirection} onSort={handleSort} />
-                <SortableTableHead field="image" label={$messages.docker.containers.image} {sortField} {sortDirection} onSort={handleSort} />
+                <SortableTableHead field="name" label={$messages.common.name} {...sort} />
+                <SortableTableHead field="state" label={$messages.docker.containers.state} {...sort} />
+                <SortableTableHead field="image" label={$messages.docker.containers.image} {...sort} />
                 <TableHead>{$messages.docker.containers.ports}</TableHead>
                 <TableHead>{$messages.docker.containers.networks}</TableHead>
-                <SortableTableHead field="created" label={$messages.common.created} {sortField} {sortDirection} onSort={handleSort} />
+                <SortableTableHead field="created" label={$messages.common.created} {...sort} />
                 <TableHead>{$messages.common.actions}</TableHead>
               </TableRow>
             </TableHeader>
@@ -442,6 +286,7 @@
               {/each}
             </TableBody>
           </Table>
+      {/snippet}
     </DockerListShell>
 
     <Dialog bind:open={removeDialogOpen}>

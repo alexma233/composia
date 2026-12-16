@@ -1,6 +1,15 @@
 <script lang="ts">
   import { Search } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
+  import { goto, invalidate } from "$app/navigation";
+  import { page } from "$app/state";
+  import {
+    buildDockerListPageUrl,
+    debouncedDockerListSearchState,
+    dockerSearchDebounceMs,
+    type DockerListSortDirection,
+    type loadDockerList,
+  } from "$lib/docker-list-query";
 
   import { Alert, AlertDescription } from "$lib/components/ui/alert";
   import { Badge } from "$lib/components/ui/badge";
@@ -13,105 +22,167 @@
   } from "$lib/components/ui/card";
   import { Input } from "$lib/components/ui/input";
   import { Skeleton } from "$lib/components/ui/skeleton";
-  import {
-    Pagination,
-    PaginationContent,
-    PaginationEllipsis,
-    PaginationItem,
-    PaginationLink,
-    PaginationNextButton,
-    PaginationPrevButton,
-  } from "$lib/components/ui/pagination";
+  import ListPagination from "$lib/components/app/list-pagination.svelte";
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
 
   interface Props {
-    title: string;
-    subtitle: string;
-    backHref: string;
-    backLabel: string;
-    totalCount: number;
-    pageSize: number;
+    resource: "containers" | "images" | "networks" | "volumes";
+    data: Omit<Awaited<ReturnType<typeof loadDockerList>>, "items"> & {
+      showSizes?: boolean;
+    };
     itemCount: number;
-    totalPages: number;
-    ready: boolean;
-    loading: boolean;
-    error: boolean;
     searchId: string;
-    searchPlaceholder: string;
-    loadingText: string;
     emptyText: string;
-    noResultsText: string;
-    countSummary?: string;
-    searchQuery: string;
-    currentPage: number;
-    onSearchInput: () => void;
-    onClearSearch: () => void;
-    onRefresh: () => void | Promise<void>;
-    toolbarActions?: Snippet;
-    children?: Snippet;
+    children: Snippet<
+      [
+        {
+          sortField: string;
+          sortDirection: DockerListSortDirection;
+          onSort: (field: string) => void;
+        },
+      ]
+    >;
   }
 
-  let {
-    title,
-    subtitle,
-    backHref,
-    backLabel,
-    totalCount,
-    pageSize,
-    itemCount,
-    totalPages,
-    ready,
-    loading,
-    error,
-    searchId,
-    searchPlaceholder,
-    loadingText,
-    emptyText,
-    noResultsText,
-    countSummary,
-    searchQuery = $bindable(),
-    currentPage = $bindable(),
-    onSearchInput,
-    onClearSearch,
-    onRefresh,
-    toolbarActions,
-    children,
-  }: Props = $props();
+  let { resource, data, itemCount, searchId, emptyText, children }: Props =
+    $props();
+  const labels = $derived($messages.docker[resource]);
+  const countSummary = $derived(
+    labels.countSummary
+      .replace("{shown}", String(itemCount))
+      .replace("{total}", String(data.totalCount)),
+  );
+
+  let searchQuery = $state("");
+  let appliedSearch = $state("");
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let sortField = $state("name");
+  let sortDirection = $state<DockerListSortDirection>("asc");
+  let currentPage = $state(1);
+  let showSizes = $state(false);
+  let refreshing = $state(false);
+  const loading = $derived(!data.ready || refreshing);
+  const loadingText = $derived(
+    showSizes
+      ? $messages.docker.volumes.loadingWithUsage
+      : `${$messages.common.loading} ${labels.title}...`,
+  );
+
+  $effect(() => {
+    refreshing = false;
+    currentPage = data.page;
+    searchQuery = appliedSearch = data.search;
+    sortField = data.sortBy;
+    sortDirection = data.sortDirection;
+    showSizes = data.showSizes ?? false;
+  });
+
+  $effect(() => {
+    if (!data.ready) return;
+    const replace =
+      appliedSearch !== data.search ||
+      sortField !== data.sortBy ||
+      sortDirection !== data.sortDirection;
+    if (
+      !replace &&
+      currentPage === data.page &&
+      showSizes === (data.showSizes ?? false)
+    )
+      return;
+
+    let url = buildDockerListPageUrl(
+      page.url.pathname,
+      {
+        page: currentPage,
+        search: appliedSearch,
+        sortBy: sortField,
+        sortDirection,
+      },
+      "name",
+    );
+    if (showSizes)
+      url += url.includes("?") ? "&showSizes=true" : "?showSizes=true";
+    refreshing = true;
+    void goto(url, { reset: false, replace });
+  });
+
+  onDestroy(() => clearTimeout(searchTimer));
+
+  export async function refresh() {
+    if (!data.ready) return;
+    refreshing = true;
+    try {
+      await invalidate(`app:docker-${resource}`);
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  function onSort(field: string) {
+    clearTimeout(searchTimer);
+    appliedSearch = searchQuery;
+    sortDirection =
+      sortField === field && sortDirection === "asc" ? "desc" : "asc";
+    sortField = field;
+    currentPage = 1;
+  }
+
+  function onSearchInput() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const next = debouncedDockerListSearchState(searchQuery, appliedSearch);
+      if (next) {
+        currentPage = next.page;
+        appliedSearch = next.search;
+      }
+    }, dockerSearchDebounceMs);
+  }
+
+  function onClearSearch() {
+    clearTimeout(searchTimer);
+    searchQuery = appliedSearch = "";
+    currentPage = 1;
+  }
+
+  function toggleSizes() {
+    showSizes = !showSizes;
+    currentPage = 1;
+  }
 </script>
 
 <Card>
   <CardHeader>
     <div class="page-header">
       <div class="page-heading">
-        <CardTitle class="page-title" level="1">{title}</CardTitle>
+        <CardTitle class="page-title" level="1">{labels.title}</CardTitle>
         <p class="page-description">
-          {subtitle}
-          {#if !loading && !error}
-            <Badge variant="outline" class="ml-2">{totalCount}</Badge>
+          {labels.titleOnNode.replace("{nodeId}", data.nodeId)}
+          {#if !loading && !data.error}
+            <Badge variant="outline" class="ml-2">{data.totalCount}</Badge>
           {/if}
         </p>
       </div>
       <a
-        href={backHref}
+        href="/nodes/{data.nodeId}"
         class="text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
-        {backLabel}
+        {$messages.common.back}
       </a>
     </div>
 
-    <div class="flex items-center gap-3">
-      <div class="relative max-w-sm flex-1">
-        <label class="sr-only" for={searchId}>{searchPlaceholder}</label>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="relative w-full max-w-sm sm:flex-1">
+        <label class="sr-only" for={searchId}>{labels.searchPlaceholder}</label>
         <Search
           class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           id={searchId}
           type="text"
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
+          placeholder={labels.searchPlaceholder}
+          aria-label={labels.searchPlaceholder}
           class="pl-9"
           bind:value={searchQuery}
           oninput={onSearchInput}
@@ -122,12 +193,22 @@
           {$messages.common.cancel}
         </Button>
       {/if}
-      {@render toolbarActions?.()}
+      {#if resource === "volumes"}
+        <Button
+          variant={showSizes ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={showSizes}
+          onclick={toggleSizes}
+          disabled={loading}
+        >
+          {$messages.docker.volumes.showSizes}
+        </Button>
+      {/if}
       <Button
         variant="outline"
         size="sm"
-        onclick={() => void onRefresh()}
-        disabled={loading || !ready}
+        onclick={() => void refresh()}
+        disabled={loading}
       >
         {#if loading}{$messages.common.loading}...{:else}{$messages.common
             .refresh}{/if}
@@ -135,7 +216,7 @@
     </div>
   </CardHeader>
   <CardContent aria-busy={loading}>
-    {#if error}
+    {#if data.error}
       <Alert variant="destructive">
         <AlertDescription>{$messages.error.loadFailed}</AlertDescription>
       </Alert>
@@ -154,53 +235,26 @@
         {/each}
       </div>
     {:else if itemCount > 0}
-      {@render children?.()}
+      {@render children({ sortField, sortDirection, onSort })}
 
-      {#if countSummary}
+      {#if data.totalCount > itemCount && countSummary}
         <div class="mt-3 text-center text-xs text-muted-foreground">
           {countSummary}
         </div>
       {/if}
 
-      {#if totalPages > 1}
+      {#if data.totalCount > data.pageSize}
         <div class="mt-6">
-          <Pagination
-            count={totalCount}
-            perPage={pageSize}
+          <ListPagination
+            count={data.totalCount}
+            perPage={data.pageSize}
             bind:page={currentPage}
-          >
-            {#snippet children({ pages, currentPage })}
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevButton />
-                </PaginationItem>
-
-                {#each pages as page (page.key)}
-                  {#if page.type === "ellipsis"}
-                    <PaginationItem>
-                      <PaginationEllipsis />
-                    </PaginationItem>
-                  {:else}
-                    <PaginationItem>
-                      <PaginationLink
-                        {page}
-                        isActive={currentPage === page.value}
-                      />
-                    </PaginationItem>
-                  {/if}
-                {/each}
-
-                <PaginationItem>
-                  <PaginationNextButton />
-                </PaginationItem>
-              </PaginationContent>
-            {/snippet}
-          </Pagination>
+          />
         </div>
       {/if}
     {:else if searchQuery}
       <div class="empty-state">
-        {noResultsText}
+        {$messages.common.noData}
       </div>
     {:else}
       <div class="empty-state">{emptyText}</div>

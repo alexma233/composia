@@ -1,3 +1,8 @@
+import type {
+  DockerVolumeListQuery,
+  PaginatedResult,
+} from "./api/controller.ts";
+
 export const dockerListPageSize = 20;
 export const dockerSearchDebounceMs = 300;
 
@@ -47,6 +52,41 @@ export function parseDockerListPageQuery<SortField extends string>(
     sortBy,
     sortDirection,
     sortDesc: sortDirection === "desc",
+  };
+}
+
+export async function loadDockerList<T>(
+  nodeId: string,
+  url: URL,
+  sortFields: readonly string[],
+  list: (
+    nodeId: string,
+    query: DockerVolumeListQuery,
+  ) => Promise<PaginatedResult<T>>,
+  includeSizes?: boolean,
+) {
+  const { page, search, sortBy, sortDirection, sortDesc } =
+    parseDockerListPageQuery(url, sortFields, "name");
+  const pageSize = dockerListPageSize;
+  const result = await list(nodeId, {
+    page,
+    pageSize,
+    search,
+    sortBy,
+    sortDesc,
+    includeSizes,
+  }).catch(() => null);
+  return {
+    nodeId,
+    page,
+    pageSize,
+    search,
+    sortBy,
+    sortDirection,
+    ready: true,
+    error: result === null,
+    items: result?.items ?? [],
+    totalCount: result?.totalCount ?? 0,
   };
 }
 

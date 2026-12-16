@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { DockerVolumeSummary } from "$lib/api/controller";
   import { removeVolume } from "./[vol]/remove/actions";
-  import { goto, invalidate } from '$app/navigation';
-  import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -17,12 +15,6 @@
     DialogOverlay,
     DialogTitle,
   } from '$lib/components/ui/dialog';
-  import {
-    buildDockerListPageUrl,
-    debouncedDockerListSearchState,
-    dockerSearchDebounceMs,
-    type DockerListSortDirection,
-  } from '$lib/docker-list-query';
   import { formatBytes, formatDockerTimestamp } from '$lib/presenters';
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
@@ -38,98 +30,11 @@
 
   let { data }: Props = $props();
 
-  type DockerVolumeSortField = 'name' | 'driver' | 'created';
-
-  const defaultSortField: DockerVolumeSortField = 'name';
-
-  let searchQuery = $state('');
-  let debouncedSearchQuery = $state('');
-  let searchDebounceTimer = $state<ReturnType<typeof setTimeout> | null>(null);
-  let sortField = $state<DockerVolumeSortField>(defaultSortField);
-  let sortDirection = $state<DockerListSortDirection>('asc');
-  let currentPage = $state(1);
-  let showSizes = $state(false);
-  let refreshing = $state(false);
+  let list: ReturnType<typeof DockerListShell>;
+  const volumes = $derived(data.volumes);
   let removeBusyId = $state('');
   let removeDialogOpen = $state(false);
   let removeTarget = $state<DockerVolumeSummary | null>(null);
-
-  let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error);
-  let volumes = $derived((data.volumes ?? []) as DockerVolumeSummary[]);
-  let totalPages = $derived(
-    data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
-  );
-  let currentPath = $derived(page.url.pathname);
-
-  $effect(() => {
-    refreshing = false;
-    currentPage = data.page;
-    searchQuery = data.search;
-    debouncedSearchQuery = data.search;
-    sortField = data.sortBy as DockerVolumeSortField;
-    sortDirection = data.sortDirection as DockerListSortDirection;
-    showSizes = data.showSizes;
-  });
-
-  $effect(() => {
-    if (!data.ready) {
-      return;
-    }
-
-    if (
-      currentPage === data.page &&
-      debouncedSearchQuery === data.search &&
-      sortField === data.sortBy &&
-      sortDirection === data.sortDirection &&
-      showSizes === data.showSizes
-    ) {
-      return;
-    }
-
-    refreshing = true;
-    void goto(pageUrl(currentPage, debouncedSearchQuery, sortField, sortDirection, showSizes), {
-      reset: false,
-      replace:
-        debouncedSearchQuery !== data.search ||
-        sortField !== data.sortBy ||
-        sortDirection !== data.sortDirection,
-    });
-  });
-
-  function pageUrl(
-    pageNumber: number,
-    search: string,
-    nextSortField: DockerVolumeSortField,
-    nextSortDirection: DockerListSortDirection,
-    nextShowSizes = showSizes,
-  ) {
-    const url = buildDockerListPageUrl(
-      currentPath,
-      {
-        page: pageNumber,
-        search,
-        sortBy: nextSortField,
-        sortDirection: nextSortDirection,
-      },
-      defaultSortField,
-    );
-    if (!nextShowSizes) return url;
-    return `${url}${url.includes('?') ? '&' : '?'}showSizes=true`;
-  }
-
-  async function refreshVolumes() {
-    if (!data.ready) {
-      return;
-    }
-
-    refreshing = true;
-    try {
-      await invalidate('app:docker-volumes');
-    } finally {
-      refreshing = false;
-    }
-  }
 
   function openRemoveDialog(volume: DockerVolumeSummary) {
     removeTarget = volume;
@@ -151,7 +56,7 @@
         throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.volumes.removeFailed));
       }
       toast.success($messages.docker.volumes.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
-      await refreshVolumes();
+      await list?.refresh();
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.volumes.removeFailed);
     } finally {
@@ -165,61 +70,7 @@
   );
 
   let removeActionLabel = $derived($messages.common.delete);
-
-  function flushSearchDebounce() {
-    if (searchDebounceTimer) {
-      clearTimeout(searchDebounceTimer);
-      searchDebounceTimer = null;
-    }
-    debouncedSearchQuery = searchQuery;
-  }
-
-  function handleSort(field: string) {
-    flushSearchDebounce();
-    if (sortField === field) {
-      sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-    } else {
-      sortField = field as DockerVolumeSortField;
-      sortDirection = 'asc';
-    }
-    currentPage = 1;
-  }
-
-  function handleSearchInput() {
-    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-      const nextSearch = debouncedDockerListSearchState(searchQuery, debouncedSearchQuery);
-      if (nextSearch) {
-        currentPage = nextSearch.page;
-        debouncedSearchQuery = nextSearch.search;
-      }
-      searchDebounceTimer = null;
-    }, dockerSearchDebounceMs);
-  }
-
-  function clearSearch() {
-    searchQuery = '';
-    currentPage = 1;
-    flushSearchDebounce();
-  }
-
-  function toggleSizes() {
-    showSizes = !showSizes;
-    currentPage = 1;
-  }
 </script>
-
-{#snippet toolbarActions()}
-  <Button
-    variant={showSizes ? 'secondary' : 'outline'}
-    size="sm"
-    aria-pressed={showSizes}
-    onclick={toggleSizes}
-    disabled={loading || !data.ready}
-  >
-    {$messages.docker.volumes.showSizes}
-  </Button>
-{/snippet}
 
 <svelte:head>
   <title>{$messages.docker.volumes.title} - {$messages.app.name}</title>
@@ -228,47 +79,25 @@
 <div class="page-shell">
   <div class="page-stack">
     <DockerListShell
-      title={$messages.docker.volumes.title}
-      subtitle={$messages.docker.volumes.titleOnNode.replace('{nodeId}', data.nodeId)}
-      backHref={`/nodes/${data.nodeId}`}
-      backLabel={$messages.common.back}
-      totalCount={data.totalCount}
-      pageSize={data.pageSize}
+      bind:this={list}
+      {data}
+      resource="volumes"
       itemCount={volumes.length}
-      {totalPages}
-      ready={data.ready}
-      {loading}
-      error={loadError}
       searchId="volume-search"
-      searchPlaceholder={$messages.docker.volumes.searchPlaceholder}
-      loadingText={showSizes
-        ? $messages.docker.volumes.loadingWithUsage
-        : `${$messages.common.loading} ${$messages.docker.volumes.title}...`}
       emptyText={$messages.docker.volumes.noVolumes}
-      noResultsText={$messages.common.noData}
-      countSummary={data.totalCount > volumes.length
-        ? $messages.docker.volumes.countSummary
-            .replace('{shown}', String(volumes.length))
-            .replace('{total}', String(data.totalCount))
-        : undefined}
-      bind:searchQuery
-      bind:currentPage
-      onSearchInput={handleSearchInput}
-      onClearSearch={clearSearch}
-      onRefresh={refreshVolumes}
-      {toolbarActions}
     >
+      {#snippet children(sort)}
           <Table>
             <TableCaption class="sr-only">{$messages.docker.volumes.tableCaption}</TableCaption>
             <TableHeader>
               <TableRow>
-                <SortableTableHead field="name" label={$messages.common.name} {sortField} {sortDirection} onSort={handleSort} />
-                <SortableTableHead field="driver" label={$messages.docker.volumes.driver} {sortField} {sortDirection} onSort={handleSort} />
-                {#if showSizes}<TableHead>{$messages.docker.volumes.size}</TableHead>{/if}
+                <SortableTableHead field="name" label={$messages.common.name} {...sort} />
+                <SortableTableHead field="driver" label={$messages.docker.volumes.driver} {...sort} />
+                {#if data.showSizes}<TableHead>{$messages.docker.volumes.size}</TableHead>{/if}
                 <TableHead>{$messages.docker.volumes.usage}</TableHead>
                 <TableHead>{$messages.docker.volumes.mountpoint}</TableHead>
                 <TableHead>{$messages.docker.volumes.scope}</TableHead>
-                <SortableTableHead field="created" label={$messages.common.created} {sortField} {sortDirection} onSort={handleSort} />
+                <SortableTableHead field="created" label={$messages.common.created} {...sort} />
                 <TableHead>{$messages.common.actions}</TableHead>
               </TableRow>
             </TableHeader>
@@ -301,7 +130,7 @@
                   <TableCell>
                     <Badge variant="outline">{volume.driver}</Badge>
                   </TableCell>
-                  {#if showSizes}
+                  {#if data.showSizes}
                     <TableCell>
                       <span class="text-sm">{volume.sizeBytes === null ? $messages.common.unavailable : formatBytes(volume.sizeBytes)}</span>
                     </TableCell>
@@ -345,6 +174,7 @@
               {/each}
             </TableBody>
           </Table>
+      {/snippet}
     </DockerListShell>
 
     <Dialog bind:open={removeDialogOpen}>

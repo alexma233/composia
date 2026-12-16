@@ -1,7 +1,5 @@
 <script lang="ts">
   import { removeNetwork } from "./[nid]/remove/actions";
-  import { goto, invalidate } from '$app/navigation';
-  import { page } from '$app/state';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -16,12 +14,7 @@
     DialogOverlay,
     DialogTitle,
   } from '$lib/components/ui/dialog';
-  import {
-    buildDockerListPageUrl,
-    debouncedDockerListSearchState,
-    dockerSearchDebounceMs,
-    type DockerListSortDirection,
-  } from '$lib/docker-list-query';
+  import type { DockerNetworkSummary } from "$lib/api/controller";
   import { formatDockerTimestamp, formatShortId } from '$lib/presenters';
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
@@ -37,107 +30,11 @@
 
   let { data }: Props = $props();
 
-  type DockerNetworkSummary = {
-    id: string;
-    name: string;
-    driver: string;
-    scope: string;
-    internal: boolean;
-    attachable: boolean;
-    created: string;
-    labels: Record<string, string>;
-    subnet: string;
-    gateway: string;
-    containersCount: number;
-    ipv6Enabled: boolean;
-  };
-
-  type DockerNetworkSortField = 'name' | 'driver' | 'created';
-
-  const defaultSortField: DockerNetworkSortField = 'name';
-
-  let searchQuery = $state('');
-  let debouncedSearchQuery = $state('');
-  let searchDebounceTimer = $state<ReturnType<typeof setTimeout> | null>(null);
-  let sortField = $state<DockerNetworkSortField>(defaultSortField);
-  let sortDirection = $state<DockerListSortDirection>('asc');
-  let currentPage = $state(1);
-  let refreshing = $state(false);
+  let list: ReturnType<typeof DockerListShell>;
+  const networks = $derived(data.networks);
   let removeBusyId = $state('');
   let removeDialogOpen = $state(false);
   let removeTarget = $state<DockerNetworkSummary | null>(null);
-
-  let loading = $derived(!data.ready || refreshing);
-  let loadError = $derived(data.error);
-  let networks = $derived((data.networks ?? []) as DockerNetworkSummary[]);
-  let totalPages = $derived(
-    data.totalCount > 0 ? Math.ceil(data.totalCount / data.pageSize) : 0,
-  );
-  let currentPath = $derived(page.url.pathname);
-
-  $effect(() => {
-    refreshing = false;
-    currentPage = data.page;
-    searchQuery = data.search;
-    debouncedSearchQuery = data.search;
-    sortField = data.sortBy as DockerNetworkSortField;
-    sortDirection = data.sortDirection as DockerListSortDirection;
-  });
-
-  $effect(() => {
-    if (!data.ready) {
-      return;
-    }
-
-    if (
-      currentPage === data.page &&
-      debouncedSearchQuery === data.search &&
-      sortField === data.sortBy &&
-      sortDirection === data.sortDirection
-    ) {
-      return;
-    }
-
-    refreshing = true;
-    void goto(pageUrl(currentPage, debouncedSearchQuery, sortField, sortDirection), {
-      reset: false,
-      replace:
-        debouncedSearchQuery !== data.search ||
-        sortField !== data.sortBy ||
-        sortDirection !== data.sortDirection,
-    });
-  });
-
-  function pageUrl(
-    pageNumber: number,
-    search: string,
-    nextSortField: DockerNetworkSortField,
-    nextSortDirection: DockerListSortDirection,
-  ) {
-    return buildDockerListPageUrl(
-      currentPath,
-      {
-        page: pageNumber,
-        search,
-        sortBy: nextSortField,
-        sortDirection: nextSortDirection,
-      },
-      defaultSortField,
-    );
-  }
-
-  async function refreshNetworks() {
-    if (!data.ready) {
-      return;
-    }
-
-    refreshing = true;
-    try {
-      await invalidate('app:docker-networks');
-    } finally {
-      refreshing = false;
-    }
-  }
 
   function openRemoveDialog(network: DockerNetworkSummary) {
     removeTarget = network;
@@ -159,7 +56,7 @@
         throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.networks.removeFailed));
       }
       toast.success($messages.docker.networks.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
-      await refreshNetworks();
+      await list?.refresh();
     } catch (error) {
       toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.networks.removeFailed);
     } finally {
@@ -183,43 +80,6 @@
     if (d === 'macvlan') return 'secondary';
     return 'outline';
   }
-
-  function flushSearchDebounce() {
-    if (searchDebounceTimer) {
-      clearTimeout(searchDebounceTimer);
-      searchDebounceTimer = null;
-    }
-    debouncedSearchQuery = searchQuery;
-  }
-
-  function handleSort(field: string) {
-    flushSearchDebounce();
-    if (sortField === field) {
-      sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-    } else {
-      sortField = field as DockerNetworkSortField;
-      sortDirection = 'asc';
-    }
-    currentPage = 1;
-  }
-
-  function handleSearchInput() {
-    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-      const nextSearch = debouncedDockerListSearchState(searchQuery, debouncedSearchQuery);
-      if (nextSearch) {
-        currentPage = nextSearch.page;
-        debouncedSearchQuery = nextSearch.search;
-      }
-      searchDebounceTimer = null;
-    }, dockerSearchDebounceMs);
-  }
-
-  function clearSearch() {
-    searchQuery = '';
-    currentPage = 1;
-    flushSearchDebounce();
-  }
 </script>
 
 <svelte:head>
@@ -229,43 +89,24 @@
 <div class="page-shell">
   <div class="page-stack">
     <DockerListShell
-      title={$messages.docker.networks.title}
-      subtitle={$messages.docker.networks.titleOnNode.replace('{nodeId}', data.nodeId)}
-      backHref={`/nodes/${data.nodeId}`}
-      backLabel={$messages.common.back}
-      totalCount={data.totalCount}
-      pageSize={data.pageSize}
+      bind:this={list}
+      {data}
+      resource="networks"
       itemCount={networks.length}
-      {totalPages}
-      ready={data.ready}
-      {loading}
-      error={loadError}
       searchId="network-search"
-      searchPlaceholder={$messages.docker.networks.searchPlaceholder}
-      loadingText={`${$messages.common.loading} ${$messages.docker.networks.title}...`}
       emptyText={$messages.docker.networks.noNetworks}
-      noResultsText={$messages.common.noData}
-      countSummary={data.totalCount > networks.length
-        ? $messages.docker.networks.countSummary
-            .replace('{shown}', String(networks.length))
-            .replace('{total}', String(data.totalCount))
-        : undefined}
-      bind:searchQuery
-      bind:currentPage
-      onSearchInput={handleSearchInput}
-      onClearSearch={clearSearch}
-      onRefresh={refreshNetworks}
     >
+      {#snippet children(sort)}
           <Table>
             <TableCaption class="sr-only">{$messages.docker.networks.tableCaption}</TableCaption>
             <TableHeader>
               <TableRow>
-                <SortableTableHead field="name" label={$messages.common.name} {sortField} {sortDirection} onSort={handleSort} />
-                <SortableTableHead field="driver" label={$messages.docker.networks.driver} {sortField} {sortDirection} onSort={handleSort} />
+                <SortableTableHead field="name" label={$messages.common.name} {...sort} />
+                <SortableTableHead field="driver" label={$messages.docker.networks.driver} {...sort} />
                 <TableHead>{$messages.docker.networks.scope}</TableHead>
                 <TableHead>{$messages.docker.networks.subnet}</TableHead>
                 <TableHead>{$messages.docker.networks.containers}</TableHead>
-                <SortableTableHead field="created" label={$messages.common.created} {sortField} {sortDirection} onSort={handleSort} />
+                <SortableTableHead field="created" label={$messages.common.created} {...sort} />
                 <TableHead>{$messages.common.actions}</TableHead>
               </TableRow>
             </TableHeader>
@@ -332,6 +173,7 @@
               {/each}
             </TableBody>
           </Table>
+      {/snippet}
     </DockerListShell>
 
     <Dialog bind:open={removeDialogOpen}>
