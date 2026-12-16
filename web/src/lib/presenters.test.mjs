@@ -1,6 +1,7 @@
 import { assert } from "jsr:@std/assert@1.0.19/assert";
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
 
+import { capabilityReasonMessage } from "./capabilities.ts";
 import { de } from "./i18n/messages/de.ts";
 import { enUS } from "./i18n/messages/en-us.ts";
 import {
@@ -47,6 +48,17 @@ Deno.test("formats task enums through i18n labels", () => {
   assertEquals(taskTypeLabel("rustic_init", enUS), "Rustic init");
   assertEquals(taskStepNameLabel("compose_down", enUS), "Compose down");
   assertEquals(taskStatusLabel("TASK_STATUS_FAILED", enUS), "Unknown");
+});
+
+Deno.test("localized code lookups only accept known wire values", () => {
+  const reasons = de.capabilities.reasons;
+  assertEquals(capabilityReasonMessage("missing_dns_integration", de), reasons.missingDnsIntegration);
+  for (const code of [undefined, "__proto__", "constructor", "to_string", "not_known"]) {
+    assertEquals(capabilityReasonMessage(code, de), reasons.unavailable);
+    assertEquals(taskStepNameLabel(code, de), de.tasks.steps.unspecified);
+    assertEquals(taskTypeLabel(code, de), de.status.unknown);
+  }
+  assertEquals(taskTypeLabel("imageCheck", de), de.status.unknown);
 });
 
 Deno.test("maps concrete backend task types", () => {

@@ -74,112 +74,23 @@ export function taskStatusLabel(status: string, messages: Dictionary) {
   }
 }
 
+export function enumLabel(
+  code: string | null | undefined,
+  labels: Record<string, string>,
+  fallback: string,
+) {
+  if (typeof code !== "string" || !/^[a-z]+(_[a-z]+)*$/.test(code)) return fallback;
+  const key = code.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return Object.hasOwn(labels, key) ? labels[key] : fallback;
+}
+
 export function taskTypeLabel(type: string, messages: Dictionary) {
-  switch (type) {
-    case "deploy":
-      return messages.tasks.types.deploy;
-    case "update":
-      return messages.tasks.types.update;
-    case "restart":
-      return messages.tasks.types.restart;
-    case "stop":
-      return messages.tasks.types.stop;
-    case "backup":
-      return messages.tasks.types.backup;
-    case "restore":
-      return messages.tasks.types.restore;
-    case "migrate":
-      return messages.tasks.types.migrate;
-    case "migrate_rollback":
-      return messages.tasks.types.migrateRollback;
-    case "dns_update":
-      return messages.tasks.types.dnsUpdate;
-    case "caddy_sync":
-      return messages.tasks.types.caddySync;
-    case "cloudflare_tunnel_sync":
-      return messages.tasks.types.cloudflareTunnelSync;
-    case "caddy_reload":
-      return messages.tasks.types.caddyReload;
-    case "image_check":
-      return messages.tasks.types.imageCheck;
-    case "prune":
-      return messages.tasks.types.prune;
-    case "rustic_init":
-      return messages.tasks.types.rusticInit;
-    case "rustic_forget":
-      return messages.tasks.types.rusticForget;
-    case "rustic_prune":
-      return messages.tasks.types.rusticPrune;
-    case "docker_start":
-      return messages.tasks.types.dockerStart;
-    case "docker_stop":
-      return messages.tasks.types.dockerStop;
-    case "docker_restart":
-      return messages.tasks.types.dockerRestart;
-    case "docker_remove_container":
-      return messages.tasks.types.dockerRemoveContainer;
-    case "docker_remove_network":
-      return messages.tasks.types.dockerRemoveNetwork;
-    case "docker_remove_volume":
-      return messages.tasks.types.dockerRemoveVolume;
-    case "docker_remove_image":
-      return messages.tasks.types.dockerRemoveImage;
-    case "unspecified":
-      return messages.status.unknown;
-    default:
-      return messages.status.unknown;
-  }
+  return enumLabel(type, messages.tasks.types, messages.status.unknown);
 }
 
 export function taskStepNameLabel(stepName: string, messages: Dictionary) {
-  switch (stepName) {
-    case "render":
-      return messages.tasks.steps.render;
-    case "pull":
-      return messages.tasks.steps.pull;
-    case "backup":
-      return messages.tasks.steps.backup;
-    case "compose_down":
-      return messages.tasks.steps.composeDown;
-    case "compose_up":
-      return messages.tasks.steps.composeUp;
-    case "transfer":
-      return messages.tasks.steps.transfer;
-    case "restore":
-      return messages.tasks.steps.restore;
-    case "dns_update":
-      return messages.tasks.steps.dnsUpdate;
-    case "caddy_sync":
-      return messages.tasks.steps.caddySync;
-    case "caddy_reload":
-      return messages.tasks.steps.caddyReload;
-    case "image_check":
-      return messages.tasks.steps.imageCheck;
-    case "init":
-      return messages.tasks.steps.init;
-    case "prune":
-      return messages.tasks.steps.prune;
-    case "awaiting_confirmation":
-      return messages.tasks.steps.awaitingConfirmation;
-    case "persist_repo":
-      return messages.tasks.steps.persistRepo;
-    case "finalize":
-      return messages.tasks.steps.finalize;
-    case "docker_start":
-      return messages.tasks.steps.dockerStart;
-    case "docker_stop":
-      return messages.tasks.steps.dockerStop;
-    case "docker_restart":
-      return messages.tasks.steps.dockerRestart;
-    case "docker_remove":
-      return messages.tasks.steps.dockerRemove;
-    case "cloudflare_tunnel_sync":
-      return messages.tasks.steps.cloudflareTunnelSync;
-    case "unspecified":
-      return messages.tasks.steps.unspecified;
-    default:
-      return messages.tasks.steps.unspecified;
-  }
+  const steps = messages.tasks.steps;
+  return enumLabel(stepName, steps, steps.unspecified);
 }
 
 export function runtimeStatusLabel(status: string, messages: Dictionary) {
