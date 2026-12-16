@@ -302,7 +302,7 @@ func TestTaskServiceRunTaskAgainCreatesNewPendingTask(t *testing.T) {
 		t.Fatalf("record heartbeat: %v", err)
 	}
 	fp := seedAppliedService(t, db, repoDir, "alpha")
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-old", OperationID: "op-old", RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","fingerprint":"` + fp + `"}`, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-old", OperationID: "op-old", RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","stop_project":"alpha","fingerprint":"` + fp + `"}`, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create old task: %v", err)
 	}
 

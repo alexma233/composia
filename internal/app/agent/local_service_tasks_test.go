@@ -47,6 +47,9 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 		if operation.kind == task.TypeRestart {
 			scenarios = append(scenarios, "compose.override.yaml", "compose.yml")
 		}
+		if operation.kind == task.TypeRestore {
+			scenarios = append(scenarios, "running")
+		}
 		for _, scenario := range scenarios {
 			if scenario == "related-drift" && (!operation.checkFiles || operation.kind == task.TypeRestart) {
 				continue
@@ -62,8 +65,12 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					"demo/.composia-backup.json": `{"rustic":{"service_dir":"backup","service_name":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"data","strategy":"files.copy","include":["demo-data"],"artifact_ref":"snapshot"}]}`,
 				})
 				if operation.kind == task.TypeRestore {
+					meta := "name: demo\nnodes: [main]\n"
+					if scenario == "match" {
+						meta += "infra:\n  config: {}\n"
+					}
 					primary = buildBundleArchive(t, map[string]string{
-						"demo/composia-meta.yaml":     "name: demo\nnodes: [main]\n",
+						"demo/composia-meta.yaml":     meta,
 						"demo/settings.conf":          "managed config\n",
 						"demo/.composia-restore.json": `{"plan":{"mode":"data_only","action":"apply","source_node_id":"main","previous_revision":"deadbeef","includes":["./config"]},"rustic":{"service_dir":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"fa123456"}]}`,
 					})
@@ -125,7 +132,7 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					pulled.ParamsJson = `{"service_dirs":["demo","backup"],"full_rebuild":true}`
 				}
 				err = operation.execute(t.Context(), bundleClient, reportClient, cfg, pulled, nil)
-				wantFailure := scenario == "missing" || (operation.checkFiles && scenario != "match")
+				wantFailure := scenario == "missing" || (operation.checkFiles && scenario != "match" && scenario != "running")
 				if (err != nil) != wantFailure {
 					t.Fatalf("unexpected task result: %v", err)
 				}
@@ -172,7 +179,11 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 					if last.GetFiles().GetStatus() != want || last.GetCompose().GetStatus() != "unknown" {
 						t.Fatalf("unexpected file-only result: %v", last)
 					}
-					if reports.runtimeStatus != "" && operation.kind != task.TypeRestart {
+					if scenario == "running" {
+						if reports.runtimeStatus != "running" {
+							t.Fatalf("restore did not resume the running project: %q", reports.runtimeStatus)
+						}
+					} else if reports.runtimeStatus != "" && operation.kind != task.TypeRestart {
 						t.Fatal("file-only task changed runtime status")
 					}
 				}
