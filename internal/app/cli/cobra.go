@@ -128,7 +128,7 @@ func cobraCommandSpecs(runtime *cobraRuntime) []cobraCommandSpec {
 			leafSpec("reload-caddy <node>", "Reload node Caddy", true, (*app).runNodeReloadCaddy, waitFlags, completeNodeIDsArg(runtime)),
 			leafSpec("prune <node>", "Prune Docker resources on a node", true, (*app).runNodePrune, nodePruneFlags, completeNodeIDsArg(runtime)),
 		}),
-		leafSpec("container <node> <list|get|logs|start|stop|restart|remove|exec>", "Low-level container operations by node and container ID", true, (*app).runContainer, containerFlags, completeNodeIDsArg(runtime)),
+		leafSpec("container <node> <list|get|logs|start|stop|restart|remove|exec>", "Low-level container operations by node and container ID", true, dockerResourceCommand(dockerContainer), containerFlags, completeNodeIDsArg(runtime)),
 		groupSpec("backup", "List and restore backups", true, []cobraCommandSpec{
 			leafSpec("list", "List backups", true, (*app).runBackupList, backupListFlags, nil),
 			leafSpec("get <backup>", "Show one backup", true, (*app).runBackupGet, nil, nil),
@@ -168,9 +168,9 @@ func cobraCommandSpecs(runtime *cobraRuntime) []cobraCommandSpec {
 			leafSpec("restart <service> <node>", "Restart one service instance", true, func(a *app, args []string) error { return a.runInstanceAction(actionRestart, args) }, waitFlags, completeServiceThenNode(runtime)),
 			leafSpec("backup <service> <node>", "Back up one service instance", true, (*app).runInstanceBackup, instanceBackupFlags, completeServiceThenNode(runtime)),
 		}),
-		leafSpec("network <node> <list|get|remove>", "Low-level Docker network operations by node", true, (*app).runNetwork, dockerResourceFlags, completeNodeIDsArg(runtime)),
-		leafSpec("volume <node> <list|get|remove>", "Low-level Docker volume operations by node", true, (*app).runVolume, dockerResourceFlags, completeNodeIDsArg(runtime)),
-		leafSpec("image <node> <list|get|remove>", "Low-level Docker image operations by node", true, (*app).runImage, imageFlags, completeNodeIDsArg(runtime)),
+		leafSpec("network <node> <list|get|remove>", "Low-level Docker network operations by node", true, dockerResourceCommand(dockerNetwork), dockerResourceFlags, completeNodeIDsArg(runtime)),
+		leafSpec("volume <node> <list|get|remove>", "Low-level Docker volume operations by node", true, dockerResourceCommand(dockerVolume), dockerResourceFlags, completeNodeIDsArg(runtime)),
+		leafSpec("image <node> <list|get|remove>", "Low-level Docker image operations by node", true, dockerResourceCommand(dockerImage), imageFlags, completeNodeIDsArg(runtime)),
 		groupSpec("rustic", "Rustic repository maintenance", true, []cobraCommandSpec{
 			leafSpec("init <node>", "Initialize rustic on a node", true, (*app).runRusticInit, waitFlags, completeNodeIDsArg(runtime)),
 			leafSpec("forget <node>", "Run rustic forget", true, func(a *app, args []string) error { return a.runRusticMaintenance("forget", args) }, rusticMaintenanceFlags, completeNodeIDsArg(runtime)),

@@ -183,6 +183,32 @@ func TestIsControllerCommandExcludesRemovedSecretCommand(t *testing.T) {
 	}
 }
 
+type dockerRemoveClient struct {
+	controllerv1connect.DockerCommandServiceClient
+	request *controllerv1.RemoveContainerRequest
+}
+
+func (c *dockerRemoveClient) RemoveContainer(_ context.Context, req *controllerv1.RemoveContainerRequest) (*controllerv1.TaskActionResponse, error) {
+	c.request = req
+	return &controllerv1.TaskActionResponse{TaskId: "remove"}, nil
+}
+
+func TestDockerResourceCommandsKeepResourceSpecificFlags(t *testing.T) {
+	client := &dockerRemoveClient{}
+	a := &app{ctx: t.Context(), out: new(bytes.Buffer), client: &controllerClient{dockerCommands: client}}
+	for _, resource := range []string{dockerImage, dockerNetwork, dockerVolume} {
+		if err := dockerResourceCommand(resource)(a, []string{"main", "remove", "--yes", "--volumes", "item"}); err == nil {
+			t.Fatalf("%s accepted the container-only --volumes flag", resource)
+		}
+	}
+	if err := dockerResourceCommand(dockerContainer)(a, []string{"main", "remove", "--force", "--volumes", "--yes", "app"}); err != nil {
+		t.Fatal(err)
+	}
+	if req := client.request; req.GetNodeId() != "main" || req.GetContainerId() != "app" || !req.GetForce() || !req.GetRemoveVolumes() {
+		t.Fatalf("unexpected remove request: %v", req)
+	}
+}
+
 func TestChooseEditor(t *testing.T) {
 	t.Setenv("VISUAL", "code --wait")
 	t.Setenv("EDITOR", "vim")

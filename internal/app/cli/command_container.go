@@ -17,100 +17,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func (application *app) runContainer(args []string) error {
-	if len(args) < 2 {
-		return errors.New("usage: composia container <node> <list|get|logs|start|stop|restart|remove|exec>")
-	}
-	nodeID := strings.TrimSpace(args[0])
-	if nodeID == "" {
-		return errors.New("node is required")
-	}
-	switch args[1] {
-	case "list": //nolint:goconst
-		return application.runContainerList(nodeID, args[2:])
-	case "get": //nolint:goconst
-		return application.runContainerGet(nodeID, args[2:])
-	case "logs":
-		return application.runContainerLogs(nodeID, args[2:])
-	case "start", "stop", actionRestart:
-		return application.runContainerAction(nodeID, args[1], args[2:])
-	case "remove":
-		return application.runContainerRemove(nodeID, args[2:])
-	case "exec":
-		return application.runContainerExec(nodeID, args[2:])
-	default:
-		return fmt.Errorf("unknown container command %q", args[1])
-	}
-}
-
-func (application *app) runContainerList(nodeID string, args []string) error {
-	fs := newCommandFlagSet("container list")
-	search := fs.String("search", "", "search text")
-	sortBy := fs.String("sort-by", "", "sort field")
-	sortDesc := fs.Bool("desc", false, "sort descending")
-	pageValues, _ := parsePageFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	usage := "composia container <node> list [--search text] [--sort-by field] [--desc] [--page-size n] [--page n]"
-	if err := requireArgs(fs.Args(), 0, usage); err != nil {
-		return err
-	}
-	pageSize, page, err := pageValues()
-	if err != nil {
-		return err
-	}
-	response, err := application.client.docker.ListNodeContainers(application.ctx, &controllerv1.ListNodeContainersRequest{
-		NodeId:   nodeID,
-		PageSize: pageSize,
-		Page:     page,
-		Search:   *search,
-		SortBy:   *sortBy,
-		SortDesc: *sortDesc,
-	})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := make([][]string, 0, len(response.GetContainers()))
-	for _, container := range response.GetContainers() {
-		rows = append(rows, []string{
-			container.GetId(),
-			container.GetName(),
-			container.GetImage(),
-			container.GetState(),
-			container.GetStatus(),
-			strings.Join(container.GetPorts(), ","),
-			strings.Join(container.GetNetworks(), ","),
-		})
-	}
-	if err := application.writeTable([]string{"CONTAINER", "NAME", "IMAGE", "STATE", "STATUS", "PORTS", "NETWORKS"}, rows); err != nil {
-		return err
-	}
-	return application.writeCount("total_count", response.GetTotalCount())
-}
-
-func (application *app) runContainerGet(nodeID string, args []string) error {
-	fs := newCommandFlagSet("container get")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if err := requireArgs(fs.Args(), 1, "composia container <node> get <container>"); err != nil {
-		return err
-	}
-	response, err := application.client.docker.InspectNodeContainer(application.ctx, &controllerv1.InspectNodeContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0)})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	_, err = fmt.Fprintln(application.out, response.GetRawJson())
-	return err
-}
-
 func (application *app) runContainerLogs(nodeID string, args []string) error {
 	fs := newCommandFlagSet("container logs")
 	tail := fs.String("tail", "100", "number of lines or all")
@@ -161,29 +67,6 @@ func (application *app) runContainerAction(nodeID string, actionName string, arg
 		return err
 	}
 	response, err := application.client.dockerCommands.RunContainerAction(application.ctx, &controllerv1.RunContainerActionRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Action: action})
-	if err != nil {
-		return err
-	}
-	return application.printTaskActionWithWait(response, waitOptions)
-}
-
-func (application *app) runContainerRemove(nodeID string, args []string) error {
-	fs := newCommandFlagSet("container remove")
-	force := fs.Bool("force", false, "force remove")
-	volumes := fs.Bool("volumes", false, "remove anonymous volumes")
-	yes := addYesFlag(fs)
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	usage := "composia container <node> remove [--yes] [--wait] [--follow] [--timeout duration] [--force] [--volumes] <container>"
-	if err := requireArgs(fs.Args(), 1, usage); err != nil {
-		return err
-	}
-	if err := application.confirmDestructive(fmt.Sprintf("This will remove container %q on node %q.", fs.Arg(0), nodeID), yes); err != nil {
-		return err
-	}
-	response, err := application.client.dockerCommands.RemoveContainer(application.ctx, &controllerv1.RemoveContainerRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Force: *force, RemoveVolumes: *volumes})
 	if err != nil {
 		return err
 	}
