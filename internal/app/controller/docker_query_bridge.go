@@ -591,27 +591,6 @@ func marshalDockerQueryPayload(payload dockerListResult) (string, error) {
 	return string(encoded), nil
 }
 
-func dockerQueryErrorCodeText(value agentv1.DockerQueryErrorCode) string {
-	switch value {
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_INVALID_ARGUMENT:
-		return "invalid_argument"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_NOT_FOUND:
-		return "not_found"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_FAILED_PRECONDITION:
-		return "failed_precondition"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_PERMISSION_DENIED:
-		return "permission_denied"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_DEADLINE_EXCEEDED:
-		return "deadline_exceeded"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_UNAVAILABLE:
-		return "unavailable"
-	case agentv1.DockerQueryErrorCode_DOCKER_QUERY_ERROR_CODE_INTERNAL:
-		return "internal"
-	default:
-		return ""
-	}
-}
-
 func protoTimestampString(value *timestamppb.Timestamp) string {
 	if value == nil {
 		return ""
