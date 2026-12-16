@@ -58,7 +58,7 @@ async function declareConfigInfraService(page: Page, folder: string) {
     `name: ${folder}\nnodes:\n  - main\ninfra:\n  config: {}\n`,
   );
 
-  const saveButton = page.getByRole("button", { name: "Save" });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
 
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
@@ -119,7 +119,7 @@ test("service workspace edits persist after reload", async ({ page }) => {
   await openServiceFile(page, "docker-compose.yaml");
   await replaceEditorContent(page, `${composeComment}\n`);
 
-  const saveButton = page.getByRole("button", { name: "Save" });
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
 
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
