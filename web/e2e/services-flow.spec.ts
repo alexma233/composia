@@ -40,6 +40,8 @@ async function expectEditorToContain(page: Page, text: string) {
 
 async function runServiceTask(page: Page, action: "deploy" | "stop") {
   const name = action === "deploy" ? "Deploy (Up)" : "Stop (Down)";
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
   const pending = page.waitForResponse("**/RunServiceAction");
   await page.getByRole("button", { name, exact: true }).click();
   const response = await pending;
@@ -64,8 +66,14 @@ async function declareConfigInfraService(page: Page, folder: string) {
 
   await page.reload();
 
-  await expect(page.getByRole("button", { name: "Deploy (Up)" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Stop (Down)" })).toBeEnabled();
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Deploy (Up)" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("menuitem", { name: "Stop (Down)" }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
 }
 
 async function expectSucceededTaskDetails(page: Page, heading: string) {
@@ -77,7 +85,9 @@ async function expectSucceededTaskDetails(page: Page, heading: string) {
     page.getByText("Completed", { exact: true }).first(),
   ).toBeVisible({ timeout: 30_000 });
   await expectTaskTerminalReady(page);
-  await expect(page.getByRole("button", { name: "Retry failed targets" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Retry failed targets" }),
+  ).toHaveCount(0);
 }
 
 async function expectTaskTerminalReady(page: Page) {
@@ -125,11 +135,12 @@ test("undeclared services cannot run service actions yet", async ({ page }) => {
 
   await createService(page, folder);
 
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Deploy (Up)" }),
+    page.getByRole("menuitem", { name: "Deploy (Up)" }),
   ).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Stop (Down)" }),
+    page.getByRole("menuitem", { name: "Stop (Down)" }),
   ).toBeDisabled();
 });
 
@@ -179,8 +190,14 @@ test("preseeded infra.config service hides unsupported actions", async ({
   await login(page, "/services/host-service");
 
   await expect(page).toHaveURL("/services/host-service");
-  await expect(page.getByRole("button", { name: "Deploy (Up)" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Restart (Down + Up)" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Deploy (Up)" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("menuitem", { name: "Restart (Down + Up)" }),
+  ).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Update (Pull + Up)" }).click();
   await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
 });
 

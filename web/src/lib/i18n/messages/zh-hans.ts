@@ -314,6 +314,16 @@ export const zhHans = {
     noServicesFound: "未找到服务。",
     addMetaToDeclare: "添加 `composia-meta.yaml` 文件来声明此服务。",
     fixMetaUntilAccepted: "修改 `composia-meta.yaml` 直到控制器接受。",
+    activity: "任务与备份",
+    moreActions: "更多操作",
+    searchFiles: "搜索文件或路径",
+    fileActions: "{path} 的操作",
+    targets: "目标节点",
+    stopNote: "将停止所有目标节点上的服务。",
+    restartNote: "重启期间服务会短暂中断。",
+    versionInfo: "版本信息",
+    noMatch: "没有匹配的文件",
+    deleteDraft: "此操作也会丢弃未保存的修改。",
     instances: {
       consistency: {
         title: "最近一次一致性检查",
@@ -348,7 +358,7 @@ export const zhHans = {
       singleView: "单屏",
       openInSplit: "在右侧打开",
       openFileToEdit: "打开文件开始编辑。",
-      openFileToEditSplit: "在右侧打开另一个文件开始分屏编辑。",
+      openFileToEditSplit: "从文件行末的菜单选择「在右侧打开」。",
       encryptedUnavailableTitle: "加密文件暂时不可用",
       encryptedUnavailableMissingSecrets:
         "请先配置 Secrets 支持，再在编辑器中打开加密文件。",
@@ -382,7 +392,7 @@ export const zhHans = {
     operations: {
       title: "操作",
       unsavedDeploy: "直接部署将使用已保存的版本，未保存的修改会保留。",
-      deployAnyway: "仍然部署",
+      deployAnyway: "部署已保存版本",
       saveAllDeploy: "全部保存后部署",
       setImageTag: "指定镜像标签",
       deploy: "部署（Up）",
@@ -398,8 +408,6 @@ export const zhHans = {
         default: "默认（读取配置）",
         forceOn: "强制备份",
         forceOff: "跳过备份",
-        triggerForceOn: "备份",
-        triggerForceOff: "跳过",
       },
       restart: "重启（Down + Up）",
       stop: "停止（Down）",

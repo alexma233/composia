@@ -336,6 +336,16 @@ export const fr = {
     addMetaToDeclare: "Ajoutez `composia-meta.yaml` pour déclarer ce service.",
     fixMetaUntilAccepted:
       "Corrigez `composia-meta.yaml` jusqu'à ce que le contrôleur l'accepte.",
+    activity: "Tâches et sauvegardes",
+    moreActions: "Autres actions",
+    searchFiles: "Rechercher un fichier ou un chemin",
+    fileActions: "Actions pour {path}",
+    targets: "Nœuds cibles",
+    stopNote: "Arrête le service sur tous les nœuds cibles.",
+    restartNote: "Brève interruption lors du redémarrage.",
+    versionInfo: "Informations de version",
+    noMatch: "Aucun fichier correspondant",
+    deleteDraft: "Les modifications non enregistrées seront également perdues.",
     instances: {
       consistency: {
         title: "Dernière vérification de cohérence",
@@ -370,7 +380,7 @@ export const fr = {
       singleView: "Vue unique",
       openInSplit: "Ouvrir dans le volet droit",
       openFileToEdit: "Ouvrez un fichier pour commencer l'édition.",
-      openFileToEditSplit: "Ouvrez un autre fichier dans le volet droit.",
+      openFileToEditSplit: "Utilisez le menu du fichier pour l’ouvrir à droite.",
       openFileFailed: "Échec de l'ouverture du fichier.",
       saveFileFailed: "Échec de l'enregistrement du fichier.",
       createFileFailed: "Échec de la création du fichier.",
@@ -407,7 +417,7 @@ export const fr = {
     operations: {
       title: "Opérations",
       unsavedDeploy: "Le déploiement utilise la version enregistrée. Vos modifications restent ouvertes.",
-      deployAnyway: "Déployer quand même",
+      deployAnyway: "Déployer la version enregistrée",
       saveAllDeploy: "Tout enregistrer et déployer",
       setImageTag: "Définir le tag de l’image",
       deploy: "Déployer (Up)",
@@ -423,8 +433,6 @@ export const fr = {
         default: "Défaut (utiliser la config)",
         forceOn: "Forcer la sauvegarde",
         forceOff: "Ignorer la sauvegarde",
-        triggerForceOn: "Sauvegarder",
-        triggerForceOff: "Ignorer",
       },
       restart: "Redémarrer (Down + Up)",
       stop: "Arrêter (Down)",

@@ -92,6 +92,27 @@ async function edit(page: Page, text: string) {
 const saveButton = (page: Page) =>
   page.getByRole("button", { name: "Save", exact: true });
 
+async function chooseOperation(page: Page, name: string) {
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+async function fileAction(page: Page, path: string, name: string) {
+  await page
+    .getByRole("button", { name: "Actions for " + path, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+async function expectRevision(page: Page, revision: string) {
+  await page.getByTitle("Version information").click();
+  await expect(
+    page.getByRole("dialog").getByText(revision, { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
 async function createPath(
   page: Page,
   kind: "New file" | "New folder",
@@ -211,7 +232,7 @@ test("Workspace saves its submitted snapshot and tree retry does not replay the 
   await expect(
     page.getByText(/Changes were committed, but the file tree/),
   ).toBeVisible();
-  await expect(page.getByText("commit-1", { exact: true })).toBeVisible();
+  await expectRevision(page, "commit-1");
   await expect(editor(page)).toContainText("# newer draft");
   await expect(saveButton(page)).toBeEnabled();
   breakTree = false;
@@ -262,23 +283,285 @@ test("Workspace create, mkdir, move and remove stay committed when tree reads fa
   });
   await page.goto("/services/demo");
   await createPath(page, "New file", "added.txt");
-  await expect(page.getByText("revision-1", { exact: true })).toBeVisible();
+  await expectRevision(page, "revision-1");
   await expect(
     page.getByText(/Changes were committed, but the file tree/),
   ).toBeVisible();
   await createPath(page, "New folder", "snippets");
-  await expect(page.getByText("revision-2", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await expectRevision(page, "revision-2");
+  await fileAction(page, "added.txt", "Rename");
   await page.getByRole("textbox", { name: "Rename" }).fill("moved");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(page.getByText("revision-3", { exact: true })).toBeVisible();
+  await expectRevision(page, "revision-3");
+  await fileAction(page, "docker-compose.yaml", "Delete");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
-  await expect(page.getByText("revision-4", { exact: true })).toBeVisible();
+  await expectRevision(page, "revision-4");
   expect(writes).toEqual(["file", "directory", "move", "remove"]);
+});
+
+test("A pending folder deletion locks only its editors and unlocks them on failure", async ({ page }) => {
+  const pending = gate();
+  await mockController(page, {
+    ListRepoFiles: (route) => route.fulfill({ json: { entries: [
+      ...filePaths(["outside.txt"]).entries,
+      { name: "dir", path: "demo/dir", isDir: true },
+      { name: "file.txt", path: "demo/dir/file.txt" },
+    ] } }),
+    DeleteRepoPath: async (route) => {
+      await pending.wait;
+      return unavailable(route);
+    },
+  });
+  await page.goto("/services/demo?file=dir/file.txt");
+  await fileAction(page, "outside.txt", "Open in right pane");
+  const panes = editor(page);
+  await expect(panes).toHaveCount(2);
+  await fileAction(page, "dir", "Delete");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  try {
+    await expect(panes.first()).toHaveAttribute("contenteditable", "false");
+    await panes.last().click();
+    await page.keyboard.insertText("outside draft");
+    await expect(panes.last()).toContainText("outside draft");
+  } finally {
+    pending.release();
+  }
+  await expect(panes.first()).toHaveAttribute("contenteditable", "true");
+  await expect(panes.first()).toHaveText("# original");
+});
+
+test("Single view keeps the only right-hand file and restores its cursor after a tab switch", async ({ page }) => {
+  await mockController(page, {
+    GetRepoFile: (route) => route.fulfill({ json: { content: "# line\n".repeat(200) + "last" } }),
+  });
+  await page.goto("/services/demo");
+  await page.getByRole("button", { name: "Close docker-compose.yaml" }).click();
+  await fileAction(page, "unopened.txt", "Open in right pane");
+  await editor(page).waitFor();
+  await page.getByRole("button", { name: "Single view" }).click();
+  await expect(editor(page)).toHaveAccessibleName("Code editor: unopened.txt");
+  await editor(page).press("Control+End");
+  await page.keyboard.insertText(" A");
+  await expect(editor(page)).toContainText("last A");
+  const tree = page.locator("aside");
+  await tree.getByRole("button", { name: "docker-compose.yaml", exact: true }).click();
+  await expect(editor(page)).toHaveAccessibleName("Code editor: docker-compose.yaml");
+  await tree.getByRole("button", { name: /^unopened\.txt/ }).click();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.insertText(" B");
+  await expect(editor(page)).toContainText("last A B");
+});
+
+test("Split editors keep distinct files, scroll positions and save targets", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const writes: string[] = [];
+  await mockController(page, {
+    ListRepoFiles: (route) =>
+      route.fulfill({
+        json: filePaths(["docker-compose.yaml", "notes.txt", "third.txt"]),
+      }),
+    GetRepoFile: (route) => {
+      const { path } = route.request().postDataJSON();
+      return route.fulfill({
+        json: { content: ("# " + path + "\n").repeat(180) },
+      });
+    },
+    UpdateRepoFile: (route) => {
+      writes.push(route.request().postDataJSON().path);
+      return route.fulfill({ json: { commitId: "saved-right" } });
+    },
+  });
+  await page.goto("/services/demo");
+  const tree = page.locator("aside");
+  const panes = page.locator(".cm-scroller");
+  const positions = () =>
+    panes.evaluateAll((els) => els.map((el) => el.scrollTop));
+  await fileAction(page, "notes.txt", "Open in right pane");
+  await expect(panes).toHaveCount(2);
+  await expect(editor(page).last()).toHaveAccessibleName("Code editor: notes.txt");
+  await expect(editor(page).first()).toContainText("docker-compose.yaml");
+  await expect(editor(page).last()).toContainText("notes.txt");
+  await editor(page).last().locator(".cm-line").first().click();
+  await page.keyboard.insertText("# draft ");
+  await expect(saveButton(page).first()).toBeDisabled();
+  await expect(saveButton(page).last()).toBeEnabled();
+  await saveButton(page).last().click();
+  await expect.poll(() => writes).toEqual(["demo/notes.txt"]);
+  await panes.last().hover();
+  await page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await positions())[1]).toBeGreaterThan(0);
+  const [, right] = await positions();
+  await panes.first().hover();
+  await page.mouse.wheel(0, 240);
+  await expect.poll(async () => (await positions())[0]).toBeGreaterThan(0);
+  expect((await positions())[1]).toBe(right);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await tree.getByRole("button", { name: "notes.txt", exact: true }).click();
+  await expect(editor(page).last()).toBeFocused();
+  await tree.getByRole("button", { name: "third.txt", exact: true }).click();
+  await expect(editor(page).first()).toContainText("third.txt");
+  await expect(editor(page).last()).toContainText("notes.txt");
+  await page.getByRole("button", { name: "Tasks & backups" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Recent backups" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("heading", { name: "Recent backups" }),
+  ).toHaveCount(0);
+  expect((await positions())[1]).toBe(right);
+});
+
+test("Mobile file actions filter paths without opening the target or losing the current draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reads: string[] = [];
+  const deletes: string[] = [];
+  await mockController(page, {
+    ListRepoFiles: (route) =>
+      route.fulfill({
+        json: {
+          entries: [
+            ...filePaths(["docker-compose.yaml", "other.txt"]).entries,
+            { name: "html", path: "demo/html", isDir: true },
+            { name: "index.html", path: "demo/html/index.html", isDir: false },
+          ],
+        },
+      }),
+    GetRepoFile: (route) => {
+      reads.push(route.request().postDataJSON().path);
+      return route.fulfill({ json: { content: "# original" } });
+    },
+    DeleteRepoPath: (route) => {
+      deletes.push(route.request().postDataJSON().path);
+      return route.fulfill({ json: { commitId: "deleted-index" } });
+    },
+  });
+  await page.goto("/services/demo?file=docker-compose.yaml");
+  await edit(page, "# retained");
+  const dialog = page.getByRole("dialog");
+  const files = page.getByRole("button", { name: /^docker-compose\.yaml/ });
+  await files.click();
+  const search = dialog.getByRole("textbox", { name: "Search files or paths" });
+  await search.fill("HTML/INDEX");
+  await expect(
+    dialog.getByRole("button", { name: "html", exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByText("other.txt")).toHaveCount(0);
+  await fileAction(page, "html/index.html", "Rename");
+  await expect(dialog.getByRole("textbox", { name: "Rename" })).toHaveValue(
+    "html/index.html",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await fileAction(page, "html/index.html", "Delete");
+  await expect(dialog.getByText("Delete html/index.html?")).toBeVisible();
+  expect(deletes).toEqual([]);
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.poll(() => deletes).toEqual(["demo/html/index.html"]);
+  expect(reads).toEqual(["demo/docker-compose.yaml"]);
+  await dialog.getByRole("button", { name: "New file", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "New file" })).toBeVisible();
+  const bounds = (await dialog.boundingBox())!;
+  expect(Math.abs(bounds.y * 2 + bounds.height - 844)).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toHaveText("# retained");
+});
+
+test("Mobile switching restores the file's own scroll position and draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockController(page, {
+    GetRepoFile: (route) =>
+      route.fulfill({ json: { content: "# line\n".repeat(200) } }),
+  });
+  await page.goto("/services/demo");
+  const scroller = page.locator(".cm-scroller");
+  await editor(page).locator(".cm-line").first().click();
+  await page.keyboard.insertText("# mobile draft");
+  await scroller.evaluate((el) => (el.scrollTop = 450));
+  const offset = () => scroller.evaluate((el) => el.scrollTop);
+  await expect.poll(offset).toBeGreaterThan(350);
+  const files = page.getByRole("dialog", { name: "Files" });
+  await page.getByRole("button", { name: /^docker-compose\.yaml/ }).click();
+  await files
+    .getByRole("button", { name: "unopened.txt", exact: true })
+    .click();
+  await expect(files).toHaveCount(0);
+  await expect.poll(offset).toBe(0);
+  await page.getByRole("button", { name: "unopened.txt", exact: true }).click();
+  await files.getByRole("button", { name: /^docker-compose\.yaml/ }).click();
+  await expect(files).toHaveCount(0);
+  await expect.poll(offset).toBeGreaterThan(350);
+  await expect(saveButton(page)).toBeEnabled();
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await expect(editor(page)).toContainText("mobile draft");
+});
+
+test("Mobile can reopen a conflicting draft when its path becomes a directory", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let replaced = false;
+  await mockController(page, {
+    ListRepoFiles: (route) => route.fulfill({ json: { entries: [
+      { path: "demo/notes", name: "notes", isDir: replaced },
+      ...filePaths(["other.txt"]).entries,
+    ] } }),
+    GetRepoHead: (route) => route.fulfill({ json: head(replaced ? "next" : "base") }),
+    UpdateRepoFile: (route) => {
+      replaced = true;
+      return fail(route, 412, "failed_precondition", 'base_revision "base" does not match current HEAD "next"');
+    },
+  });
+  await page.goto("/services/demo?file=notes");
+  await edit(page, "my draft");
+  await saveButton(page).click();
+  await page.getByRole("button", { name: "Load latest revision" }).click();
+  const review = page.getByRole("button", { name: "Use latest as base" });
+  await expect(review).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: /^notes/ }).click();
+  await dialog.getByRole("button", { name: "other.txt", exact: true }).click();
+  await page.getByRole("button", { name: "other.txt", exact: true }).click();
+  const draft = dialog.getByRole("button", { name: "notes *", exact: true });
+  await expect(draft).toBeVisible();
+  expect(await draft.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
+  await draft.click();
+  await expect(editor(page)).toHaveText("my draft");
+  await expect(review).toBeVisible();
+});
+
+test("One activity panel links directly to both task and backup details", async ({
+  page,
+}) => {
+  await mockController(page, {
+    ListTasks: (route) =>
+      route.fulfill({
+        json: {
+          tasks: [
+            {
+              taskId: "live",
+              status: "TASK_STATUS_RUNNING",
+              type: "TASK_TYPE_BACKUP",
+            },
+          ],
+        },
+      }),
+    ListBackups: (route) =>
+      route.fulfill({
+        json: {
+          backups: [
+            { backupId: "one", dataName: "uploads", status: "succeeded" },
+          ],
+        },
+      }),
+  });
+  await page.goto("/services/demo");
+  await page.getByRole("button", { name: "Tasks & backups" }).click();
+  await expect(page.locator('a[href="/tasks/live"]')).toBeVisible();
+  await expect(page.locator('a[href="/backups/one"]')).toBeVisible();
 });
 
 test("Workspace stale revision requires reviewing latest contents without losing the draft", async ({
@@ -717,12 +1000,23 @@ test("Config-only workspaces hide unsupported operations and keep the viewer sep
     } } }),
   });
   await page.goto("/services/demo");
-  await expect(page.getByRole("button", { name: "Deploy (Up)", exact: true })).toBeEnabled();
-  await expect(page.getByText("All nodes (2)", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Restart (Down + Up)" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Operations" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Restart (Down + Up)" }),
+  ).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Deploy (Up)" }).click();
+  await expect(page.getByText("main, edge", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Deploy (Up)", exact: true }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await chooseOperation(page, "Update (Pull + Up)");
   await expect(page.getByRole("button", { name: "Check now" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Rename folder" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await chooseOperation(page, "More actions");
+  await expect(
+    page.getByRole("button", { name: "Rename folder" }),
+  ).toBeVisible();
 });
 
 test("The instance viewer does not change service action scope or update eligibility", async ({ page }) => {
@@ -747,13 +1041,52 @@ test("The instance viewer does not change service action scope or update eligibi
     },
   });
   await page.goto("/services/demo");
-  await expect(page.getByText("Pending deploy", { exact: true })).toBeVisible();
-  await page.getByRole("combobox", { name: "Instances" }).click();
-  await page.getByRole("option", { name: /main/ }).click();
-  await expect(page.getByText("Up to date", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Update (Pull + Up)", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Restart (Down + Up)", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Pending deploy", exact: true })
+    .click();
+  const versions = page.getByRole("dialog", { name: "Version information" });
+  await expect(versions).toContainText("base-revision");
+  await versions.getByRole("button", { name: /edge/ }).click();
+  await expect(page.getByRole("dialog", { name: "edge" })).toContainText(
+    "Applied revision",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Instances", exact: true }).click();
+  await expect(page.getByText("Applied revision", { exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: /main/ }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Up to date", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("installed", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await chooseOperation(page, "Update (Pull + Up)");
+  await expect(
+    page.getByRole("button", { name: "Update (Pull + Up)", exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await chooseOperation(page, "Restart (Down + Up)");
+  await expect(page.getByText("main, edge", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Restart (Down + Up)", exact: true })
+    .click();
   await expect(page.locator('a[href="/tasks/restart-both"]')).toHaveCount(1);
+});
+
+test("The version badge ignores historical instances without hiding them", async ({ page }) => {
+  await mockController(page, {
+    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: { ...workspace, nodes: ["main"] } } }),
+    ListServiceInstances: (route) => route.fulfill({ json: { instances: [
+      { nodeId: "main", isDeclared: true, version: { status: "up_to_date" } },
+      { nodeId: "old", isDeclared: false, version: { status: "pending_deploy" } },
+    ] } }),
+  });
+  await page.goto("/services/demo");
+  const badge = page.getByTitle("Version information");
+  await expect(badge).toHaveText("Up to date");
+  await badge.click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /old/ })).toContainText("Pending deploy");
 });
 
 test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({ page }) => {
@@ -774,27 +1107,29 @@ test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit"
   await page.getByRole("button", { name: "unopened.txt", exact: true }).click();
   await expect(editor(page)).toHaveText("# original");
   await edit(page, "draft");
-  const deploy = page.getByRole("button", { name: "Deploy (Up)", exact: true });
   const dialog = page.getByRole("dialog");
-  await deploy.click();
+  await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(deployments).toEqual([]);
-  await deploy.click();
-  await dialog.getByRole("button", { name: "Deploy anyway" }).click();
+  await chooseOperation(page, "Deploy (Up)");
+  await dialog.getByRole("button", { name: "Deploy saved version" }).click();
   await expect.poll(() => deployments).toEqual([""]);
   await expect(saveButton(page)).toBeEnabled();
   expect(writes).toHaveLength(0);
-  await deploy.click();
+  await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Save all and deploy" }).click();
   await expect.poll(() => writes.length).toBe(1);
   await expect(saveButton(page)).toBeEnabled();
   expect(deployments).toEqual([""]);
-  await deploy.click();
+  await chooseOperation(page, "Deploy (Up)");
   await dialog.getByRole("button", { name: "Save all and deploy" }).click();
   await expect.poll(() => deployments).toEqual(["", "saved-all"]);
   expect(writes[1]).toMatchObject({
     baseRevision: "base-revision",
-    files: [{ path: "demo/docker-compose.yaml", content: "# compose" }, { path: "demo/unopened.txt", content: "draft" }],
+    files: [
+      { path: "demo/docker-compose.yaml", content: "# compose" },
+      { path: "demo/unopened.txt", content: "draft" },
+    ],
   });
   await expect(saveButton(page)).toBeDisabled();
 });
@@ -816,7 +1151,7 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
     },
   });
   await page.goto("/services/demo");
-  await page.getByRole("button", { name: "Set image tag" }).click();
+  await chooseOperation(page, "Update (Pull + Up)");
   const tag = page.getByRole("textbox", { name: "name=tag" });
   const update = page.getByRole("button", {
     name: "Update (Pull + Up)",
@@ -831,6 +1166,7 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
   await tag.fill("api=2.0-rc1");
   await update.click();
   await expect.poll(() => updates.length).toBe(1);
+  await chooseOperation(page, "Update (Pull + Up)");
   await tag.fill(" ");
   await update.click();
   await expect
@@ -960,9 +1296,13 @@ test("Service detail preserves loaded panels and retries a failed initial file",
         : route.fulfill({ json: { content: "restored file" } }),
   });
   await page.goto("/services/demo");
-  const backups = page.locator('[data-slot="card"]').filter({
-    has: page.getByRole("heading", { name: "Recent backups", exact: true }),
-  });
+  await page.getByRole("button", { name: "Tasks & backups" }).click();
+  const backups = page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Recent backups", exact: true }),
+    })
+    .last();
   await expect(backups).toContainText("Load failed");
   await expect(backups).not.toContainText("No backups loaded");
   await expect(page.getByText(/Add.*composia-meta/i)).toHaveCount(0);
@@ -1008,7 +1348,7 @@ test("A clean encrypted tab does not block reconciliation of another file", asyn
   });
   await page.goto("/services/demo");
   await expect(editor(page)).toBeVisible();
-  await page.getByRole("button", { name: /secret\.enc/ }).click();
+  await page.getByRole("button", { name: /^secret\.enc/ }).click();
   await expect(page.getByText("Encrypted file is unavailable")).toBeVisible();
   await page
     .getByRole("group", { name: "Editor", exact: true })
@@ -1588,9 +1928,7 @@ test("Failed editor import is recoverable in both panes", async ({ page }) => {
   await page.goto("/services/demo");
   const failure = page.getByText("The editor could not be loaded.");
   await expect(failure).toHaveCount(1);
-  await page.getByRole("button", { name: "Split view" }).click();
-  await page.getByRole("button", { name: "unopened.txt", exact: true }).click();
-  await page.getByRole("button", { name: "Open in right pane" }).click();
+  await fileAction(page, "unopened.txt", "Open in right pane");
   await expect(failure).toHaveCount(2);
   unavailable = false;
   await page
@@ -1637,7 +1975,7 @@ test.describe("touch and keyboard disabled reasons", () => {
       exact: true,
     });
     await page.goto("/services/demo");
-    await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await chooseOperation(page, "More actions");
     await expect(button).toBeDisabled();
     await button.scrollIntoViewIfNeeded();
     const rect = (await button.boundingBox())!;
@@ -1645,18 +1983,18 @@ test.describe("touch and keyboard disabled reasons", () => {
       rect.x + rect.width / 2,
       rect.y + rect.height / 2,
     );
-    await expect(page.getByRole("dialog")).toContainText(
+    await expect(page.getByRole("dialog").last()).toContainText(
       "Cloudflare Tunnel integration is not configured.",
     );
     await page.keyboard.press("Escape");
     await navigateInApp(page, "/services/other");
-    await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await chooseOperation(page, "More actions");
     await button.focus();
     await expect(button).toHaveAccessibleDescription(
       "This service is not managed by Cloudflare Tunnel.",
     );
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toContainText(
+    await expect(page.getByRole("dialog").last()).toContainText(
       "This service is not managed by Cloudflare Tunnel.",
     );
     expect(queued).toBe(0);
@@ -1664,15 +2002,22 @@ test.describe("touch and keyboard disabled reasons", () => {
 });
 
 for (const selectFolder of [false, true]) {
-  test(`A delayed file read cannot replace the selected ${selectFolder ? "folder" : "tab"} or the confirmed delete target`, async ({ page }) => {
+  test(`A delayed file read cannot replace the selected ${selectFolder ? "folder" : "tab"} or the confirmed delete target`, async ({
+    page,
+  }) => {
     const started = gate();
     const pending = gate();
     const deletes: string[] = [];
     await mockController(page, {
-      ListRepoFiles: (route) => route.fulfill({ json: { entries: [
-        ...filePaths(["docker-compose.yaml", "unopened.txt"]).entries,
-        { path: "demo/snippets", name: "snippets", isDir: true },
-      ] } }),
+      ListRepoFiles: (route) =>
+        route.fulfill({
+          json: {
+            entries: [
+              ...filePaths(["docker-compose.yaml", "unopened.txt"]).entries,
+              { path: "demo/snippets", name: "snippets", isDir: true },
+            ],
+          },
+        }),
       GetRepoFile: async (route) => {
         const { path } = route.request().postDataJSON();
         if (path.endsWith("unopened.txt")) {
@@ -1690,19 +2035,39 @@ for (const selectFolder of [false, true]) {
     try {
       await page.goto("/services/demo");
       await expect(editor(page)).toHaveText("demo/docker-compose.yaml");
-      await page.getByRole("button", { name: "unopened.txt", exact: true }).click();
+      await page
+        .getByRole("button", { name: "unopened.txt", exact: true })
+        .click();
       await started.wait;
-      if (selectFolder) await page.getByRole("button", { name: "snippets", exact: true }).click();
-      else await tabs.getByRole("button", { name: "docker-compose.yaml", exact: true }).click();
-      await page.getByRole("button", { name: "Delete", exact: true }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("heading")).toHaveText(selectFolder ? "Delete folder snippets?" : "Delete docker-compose.yaml?");
+      if (selectFolder)
+        await page
+          .getByRole("button", { name: "snippets", exact: true })
+          .click();
+      else
+        await tabs
+          .getByRole("button", { name: "docker-compose.yaml", exact: true })
+          .click();
+      await fileAction(
+        page,
+        selectFolder ? "snippets" : "docker-compose.yaml",
+        "Delete",
+      );
+      const confirmation = selectFolder
+        ? "Delete folder snippets?"
+        : "Delete docker-compose.yaml?";
+      await expect(
+        page.getByRole("heading", { name: confirmation }),
+      ).toBeVisible();
       expect(deletes).toEqual([]);
       pending.release();
-      await expect(tabs.getByRole("button", { name: "unopened.txt", exact: true })).toHaveAttribute("aria-pressed", "false");
+      await expect(
+        tabs.getByRole("button", { name: "unopened.txt", exact: true }),
+      ).toHaveAttribute("aria-pressed", "false");
       await expect(editor(page)).toHaveText("demo/docker-compose.yaml");
-      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-      await expect.poll(() => deletes).toEqual([selectFolder ? "demo/snippets" : "demo/docker-compose.yaml"]);
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect
+        .poll(() => deletes)
+        .toEqual([selectFolder ? "demo/snippets" : "demo/docker-compose.yaml"]);
     } finally {
       pending.release();
     }
@@ -1786,7 +2151,7 @@ test("Workspace retries a failed summary in place without a session read or repl
   await page.goto("/services/demo");
   await edit(page, "# saved");
   await saveButton(page).click();
-  await expect(page.getByText("one-save", { exact: true })).toBeVisible();
+  await expectRevision(page, "one-save");
   await edit(page, "# still unsaved");
   summaryDown = true;
   await page.clock.fastForward(31_000);
@@ -1907,37 +2272,61 @@ test("Repo-backed image update reports queue and commit separately, retries read
   await edit(page, "# my compose draft");
   await page.getByRole("button", { name: ".env", exact: true }).click();
   await expect(editor(page)).toHaveText("APP_TAG=1");
-  await page.getByRole("button", { name: "Set image tag" }).click();
+  await chooseOperation(page, "Update (Pull + Up)");
   const tag = page.getByRole("textbox", { name: "name=tag" });
-  const update = page.getByRole("button", { name: "Update (Pull + Up)", exact: true });
+  const update = page.getByRole("button", {
+    name: "Update (Pull + Up)",
+    exact: true,
+  });
   await tag.fill("app=2");
   await update.click();
   await expect(page.getByText(/queued as update-queued/)).toBeVisible();
-  await expect(page.getByText("Image update committed at image-commit. · Push failed")).toBeVisible();
-  await expect(page.getByText(/private push error|private proxy body|Failed to run Update/)).toHaveCount(0);
-  await expect(page.getByText("Changes were committed, but the open files could not be refreshed.")).toBeVisible();
+  await expect(
+    page.getByText("Image update committed at image-commit. · Push failed"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /private push error|private proxy body|Failed to run Update/,
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Changes were committed, but the open files could not be refreshed.",
+    ),
+  ).toBeVisible();
+  await chooseOperation(page, "Update (Pull + Up)");
   await expect(update).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(editor(page)).toHaveText("APP_TAG=1");
   failRead = false;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(editor(page)).toHaveText("APP_TAG=2");
-  const composeTab = page.getByRole("group", { name: "Editor" }).getByRole("button", { name: /docker-compose.yaml/ });
+  const composeTab = page
+    .getByRole("group", { name: "Editor" })
+    .getByRole("button", { name: /^docker-compose.yaml/ });
   await composeTab.click();
   await expect(editor(page)).toHaveText("# my compose draft");
-  await expect(page.getByText("# compose from image update", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("# compose from image update", { exact: true }),
+  ).toBeVisible();
   await expect(saveButton(page)).toBeDisabled();
   expect(bases).toEqual(["base-revision"]);
   await page.getByRole("button", { name: "Use latest as base" }).click();
+  await chooseOperation(page, "Update (Pull + Up)");
   await tag.fill("app=3");
   await update.click();
   await expect(page.getByText(/base revision is out of date/)).toBeVisible();
   await expect(update).toBeDisabled();
   await page.getByRole("button", { name: "Load latest revision" }).click();
   await expect(update).toBeEnabled();
+  await page.keyboard.press("Escape");
   await expect(editor(page)).toHaveText("# my compose draft");
+  await chooseOperation(page, "Update (Pull + Up)");
   expect(bases).toEqual(["base-revision", "image-commit"]);
   await update.click();
-  await expect.poll(() => bases).toEqual(["base-revision", "image-commit", "external-commit"]);
+  await expect
+    .poll(() => bases)
+    .toEqual(["base-revision", "image-commit", "external-commit"]);
 });
 
 test("Image checks report failure, unknown and no change without offering stale candidates", async ({ page }) => {
@@ -1958,16 +2347,33 @@ test("Image checks report failure, unknown and no change without offering stale 
     },
   });
   await page.goto("/services/demo");
-  await expect(page.getByText(/broken-image.*Check failed/)).toBeVisible();
-  await expect(page.getByText(/unknown-image.*Unknown/)).toBeVisible();
-  await expect(page.getByText(/current-image.*No detected updates available/)).toBeVisible();
-  await expect(page.getByText(/stale-tag|private registry error/)).toHaveCount(0);
+  await chooseOperation(page, "Update (Pull + Up)");
+  await expect(
+    page.getByText("broken-image semver 1.0 · Check failed"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("unknown-image semver 1.0 · Unknown"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("current-image semver 1.0 · No detected updates available"),
+  ).toBeVisible();
+  await expect(page.getByText(/stale-tag|private registry error/)).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Check now" }).click();
   await expect.poll(() => actions.length).toBe(1);
-  await expect(page.getByRole("checkbox", { name: /^Apply detected:/ })).toHaveCount(1);
-  await page.getByRole("checkbox", { name: "Apply detected: fresh-image" }).check();
-  await page.getByRole("button", { name: "Update (Pull + Up)", exact: true }).click();
-  await expect.poll(() => actions[1]?.imageUpdates).toEqual([{ imageName: "fresh-image", targetTag: "", useDetected: true }]);
+  await expect(
+    page.getByRole("checkbox", { name: /^Apply detected:/ }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("checkbox", { name: "Apply detected: fresh-image" })
+    .check();
+  await page
+    .getByRole("button", { name: "Update (Pull + Up)", exact: true })
+    .click();
+  await expect
+    .poll(() => actions[1]?.imageUpdates)
+    .toEqual([{ imageName: "fresh-image", targetTag: "", useDetected: true }]);
 });
 
 test("Service and node lists distinguish an unavailable read from an empty list", async ({ page }) => {
@@ -2073,15 +2479,28 @@ test("Editor lints .env, Compose and metadata in the active locale", async ({ pa
     GetRepoFile: (route) => route.fulfill({ json: { content: files[route.request().postDataJSON().path] } }),
   });
   await page.goto("/services/demo?file=.env");
-  await page.getByRole("button", { name: /^Révision / }).click();
-  await expect(page.getByText(/Statut de synchronisation: Local uniquement/)).toBeVisible();
+  await page.getByTitle("Informations de version").click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "Statut de synchronisation",
+  );
+  await expect(
+    page.getByText("Local uniquement", { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator(".cm-lint-marker-warning").hover();
-  await expect(page.getByText("Variable d’environnement `OTHER` en double.")).toBeVisible();
-  await page.getByRole("button", { name: "docker-compose.yaml", exact: true }).click();
+  await expect(
+    page.getByText("Variable d’environnement `OTHER` en double."),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "docker-compose.yaml", exact: true })
+    .click();
   await page.locator(".cm-lint-marker-warning").hover();
-  await expect(page.getByText(/La variable Compose `API_TAG` n’est définie/)).toBeVisible();
-  await page.getByRole("button", { name: "composia-meta.yaml", exact: true }).click();
+  await expect(
+    page.getByText(/La variable Compose `API_TAG` n’est définie/),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "composia-meta.yaml", exact: true })
+    .click();
   await page.locator(".cm-lint-marker-error").hover();
   await expect(page.getByText("Syntaxe YAML non valide.")).toBeVisible();
 });

@@ -337,6 +337,16 @@ export const de = {
       "`composia-meta.yaml` hinzufügen, um diesen Dienst zu deklarieren.",
     fixMetaUntilAccepted:
       "`composia-meta.yaml` korrigieren, bis der Controller sie akzeptiert.",
+    activity: "Aufgaben und Backups",
+    moreActions: "Weitere Aktionen",
+    searchFiles: "Datei oder Pfad suchen",
+    fileActions: "Aktionen für {path}",
+    targets: "Zielknoten",
+    stopNote: "Stoppt den Dienst auf allen Zielknoten.",
+    restartNote: "Kurze Unterbrechung während des Neustarts.",
+    versionInfo: "Versionsinformationen",
+    noMatch: "Keine passenden Dateien",
+    deleteDraft: "Ungespeicherte Änderungen werden ebenfalls verworfen.",
     instances: {
       consistency: {
         title: "Letzte Konsistenzprüfung",
@@ -372,7 +382,7 @@ export const de = {
       singleView: "Einzelansicht",
       openInSplit: "Im rechten Bereich öffnen",
       openFileToEdit: "Datei zum Bearbeiten öffnen.",
-      openFileToEditSplit: "Andere Datei im rechten Bereich öffnen.",
+      openFileToEditSplit: "Im Dateimenü eine Datei rechts öffnen.",
       openFileFailed: "Öffnen der Datei fehlgeschlagen.",
       saveFileFailed: "Speichern der Datei fehlgeschlagen.",
       createFileFailed: "Erstellen der Datei fehlgeschlagen.",
@@ -409,7 +419,7 @@ export const de = {
     operations: {
       title: "Operationen",
       unsavedDeploy: "Die gespeicherte Version wird bereitgestellt. Ungespeicherte Änderungen bleiben erhalten.",
-      deployAnyway: "Trotzdem bereitstellen",
+      deployAnyway: "Gespeicherte Version bereitstellen",
       saveAllDeploy: "Alles speichern und bereitstellen",
       setImageTag: "Image-Tag festlegen",
       deploy: "Deploy (Up)",
@@ -425,8 +435,6 @@ export const de = {
         default: "Standard (Konfiguration)",
         forceOn: "Backup erzwingen",
         forceOff: "Backup überspringen",
-        triggerForceOn: "Backup",
-        triggerForceOff: "Überspringen",
       },
       restart: "Restart (Down + Up)",
       stop: "Stop (Down)",

@@ -314,6 +314,16 @@ export const zhHant = {
     noServicesFound: "找不到服務。",
     addMetaToDeclare: "新增 `composia-meta.yaml` 檔案來宣告此服務。",
     fixMetaUntilAccepted: "修改 `composia-meta.yaml` 直到控制器接受。",
+    activity: "工作與備份",
+    moreActions: "更多操作",
+    searchFiles: "搜尋檔案或路徑",
+    fileActions: "{path} 的操作",
+    targets: "目標節點",
+    stopNote: "將停止所有目標節點上的服務。",
+    restartNote: "重新啟動期間服務會短暫中斷。",
+    versionInfo: "版本資訊",
+    noMatch: "沒有相符的檔案",
+    deleteDraft: "此操作也會捨棄未儲存的變更。",
     instances: {
       consistency: {
         title: "最近一次一致性檢查",
@@ -348,7 +358,7 @@ export const zhHant = {
       singleView: "單一檢視",
       openInSplit: "在右側開啟",
       openFileToEdit: "開啟檔案開始編輯。",
-      openFileToEditSplit: "在右側開啟另一個檔案開始分割編輯。",
+      openFileToEditSplit: "從檔案選單選擇「在右側開啟」。",
       encryptedUnavailableTitle: "加密檔案暫時無法使用",
       encryptedUnavailableMissingSecrets:
         "請先設定 Secrets 支援，再在編輯器中開啟加密檔案。",
@@ -382,7 +392,7 @@ export const zhHant = {
     operations: {
       title: "操作",
       unsavedDeploy: "直接部署會使用已儲存的版本，未儲存的修改會保留。",
-      deployAnyway: "仍然部署",
+      deployAnyway: "部署已儲存版本",
       saveAllDeploy: "全部儲存後部署",
       setImageTag: "指定映像標籤",
       deploy: "部署（Up）",
@@ -398,8 +408,6 @@ export const zhHant = {
         default: "預設（讀取設定）",
         forceOn: "強制备份",
         forceOff: "跳過備份",
-        triggerForceOn: "備份",
-        triggerForceOff: "跳過",
       },
       restart: "重新啟動（Down + Up）",
       stop: "停止（Down）",

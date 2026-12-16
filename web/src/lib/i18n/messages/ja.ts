@@ -335,6 +335,16 @@ export const ja = {
       "このサービスを宣言するには `composia-meta.yaml` を追加してください。",
     fixMetaUntilAccepted:
       "コントローラーが受け入れるまで `composia-meta.yaml` を修正してください。",
+    activity: "タスクとバックアップ",
+    moreActions: "その他の操作",
+    searchFiles: "ファイルやパスを検索",
+    fileActions: "{path} の操作",
+    targets: "対象ノード",
+    stopNote: "対象の全ノードでサービスを停止します。",
+    restartNote: "再起動中はサービスが一時停止します。",
+    versionInfo: "バージョン情報",
+    noMatch: "一致するファイルはありません",
+    deleteDraft: "未保存の変更も破棄されます。",
     instances: {
       consistency: {
         title: "直近の整合性チェック",
@@ -369,7 +379,7 @@ export const ja = {
       singleView: "単一表示",
       openInSplit: "右ペインで開く",
       openFileToEdit: "ファイルを開いて編集を開始してください。",
-      openFileToEditSplit: "右ペインで別のファイルを開いてください。",
+      openFileToEditSplit: "ファイルのメニューから右側で開いてください。",
       openFileFailed: "ファイルを開くのに失敗しました。",
       saveFileFailed: "ファイルの保存に失敗しました。",
       createFileFailed: "ファイルの作成に失敗しました。",
@@ -405,7 +415,7 @@ export const ja = {
     operations: {
       title: "操作",
       unsavedDeploy: "保存済みのバージョンをデプロイします。未保存の変更は残ります。",
-      deployAnyway: "そのままデプロイ",
+      deployAnyway: "保存済みをデプロイ",
       saveAllDeploy: "すべて保存してデプロイ",
       setImageTag: "イメージタグを指定",
       deploy: "デプロイ（Up）",
@@ -421,8 +431,6 @@ export const ja = {
         default: "デフォルト（設定を使用）",
         forceOn: "バックアップを強制",
         forceOff: "バックアップをスキップ",
-        triggerForceOn: "バックアップ",
-        triggerForceOff: "スキップ",
       },
       restart: "再起動（Down + Up）",
       stop: "停止（Down）",

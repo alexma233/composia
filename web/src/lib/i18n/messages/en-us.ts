@@ -335,6 +335,16 @@ export const enUS = {
     addMetaToDeclare: "Add `composia-meta.yaml` to declare this service.",
     fixMetaUntilAccepted:
       "Fix `composia-meta.yaml` until the controller accepts it.",
+    activity: "Tasks & backups",
+    moreActions: "More actions",
+    searchFiles: "Search files or paths",
+    fileActions: "Actions for {path}",
+    targets: "Target nodes",
+    stopNote: "Stops the service on all target nodes.",
+    restartNote: "The service will be briefly unavailable during restart.",
+    versionInfo: "Version information",
+    noMatch: "No matching files",
+    deleteDraft: "This will also discard unsaved changes.",
     instances: {
       consistency: {
         title: "Most recent consistency check",
@@ -369,7 +379,7 @@ export const enUS = {
       singleView: "Single view",
       openInSplit: "Open in right pane",
       openFileToEdit: "Open a file to start editing.",
-      openFileToEditSplit: "Open another file in the right pane.",
+      openFileToEditSplit: "Use the file menu to open a file on the right.",
       openFileFailed: "Failed to open file.",
       saveFileFailed: "Failed to save file.",
       createFileFailed: "Failed to create file.",
@@ -405,7 +415,7 @@ export const enUS = {
     operations: {
       title: "Operations",
       unsavedDeploy: "Deploying now uses the saved version. Your edits will stay open.",
-      deployAnyway: "Deploy anyway",
+      deployAnyway: "Deploy saved version",
       saveAllDeploy: "Save all and deploy",
       setImageTag: "Set image tag",
       deploy: "Deploy (Up)",
@@ -421,8 +431,6 @@ export const enUS = {
         default: "Default (use config)",
         forceOn: "Force backup",
         forceOff: "Skip backup",
-        triggerForceOn: "Backup",
-        triggerForceOff: "Skip",
       },
       restart: "Restart (Down + Up)",
       stop: "Stop (Down)",
