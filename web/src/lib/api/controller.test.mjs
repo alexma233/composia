@@ -1,6 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
 import {
+  listNodeVolumes,
   loadBackupDetail,
+  loadNodes,
+  loadNodeDetail,
   loadServiceWorkspace,
   loadServiceInstance,
   loadServiceInstances,
@@ -13,6 +16,36 @@ import {
   runTaskAgain,
 } from "./controller.ts";
 import { taskRecoveryActions } from "../capabilities.ts";
+
+Deno.test("node RPCs keep both field spellings, detail fallback and slow volume sizes", async () => {
+  const original = globalThis.fetch;
+  const node = {
+    is_online: true,
+    actions: { caddy_sync: { enabled: true }, rusticMaintenance: { reason_code: "CAPABILITY_REASON_CODE_NODE_DISABLED" } },
+  };
+  globalThis.fetch = async (path, init) => {
+    if (path.endsWith("ListNodes")) return Response.json({ nodes: [{ node_id: "main", ...node }] });
+    if (path.endsWith("GetNode")) return Response.json({ node });
+    assertEquals(path, "/api/controller/composia.controller.v1.DockerQueryService/ListNodeVolumes");
+    assertEquals(init.headers["Connect-Timeout-Ms"], "310000");
+    assertEquals(JSON.parse(init.body), {
+      nodeId: "main", page: 2, pageSize: 0, search: "", sortBy: "", sortDesc: false, includeSizes: true,
+    });
+    return Response.json({ volumes: [{ size_known: true }, {}], total_count: 2 });
+  };
+  try {
+    const [summary] = await loadNodes();
+    assertEquals(await loadNodeDetail("main"), summary);
+    assertEquals(summary.displayName, "main");
+    assertEquals(summary.actions.caddySync.enabled, true);
+    assertEquals(summary.actions.rusticMaintenance.reasonCode, "node_disabled");
+    const volumes = await listNodeVolumes("main", { page: 2, includeSizes: true });
+    assertEquals(volumes.totalCount, 2);
+    assertEquals(volumes.items.map((v) => v.sizeBytes), [0, null]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 
 Deno.test("loadTaskLists pins actionable operations independently of filtered history", async () => {
   const original = globalThis.fetch;

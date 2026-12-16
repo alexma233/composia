@@ -239,17 +239,6 @@ export type NodeDockerStats = {
   dockerServerVersion: string;
 };
 
-export type ServiceDetail = {
-  name: string;
-  runtimeStatus: string;
-  updatedAt: string;
-  nodes: string[];
-  enabled: boolean;
-  directory: string;
-  instances: ServiceInstanceDetail[];
-  actions: ServiceActionCapabilities;
-};
-
 export type TaskActionResult = {
   operationId: string;
   taskId: string;
@@ -310,9 +299,7 @@ export async function migrateService(
   targetNodeId: string,
 ): Promise<TaskActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceCommandService/MigrateService",
-    ),
+    "ServiceCommandService/MigrateService",
     { serviceName, sourceNodeId, targetNodeId },
   );
 }
@@ -397,13 +384,20 @@ export type RepoCommitSummary = {
   committedAt: string;
 };
 
-type CapabilityInput = {
-  enabled?: unknown;
-  reasonCode?: unknown;
-  reason_code?: unknown;
-};
+// Protobuf JSON can omit defaults and use either JSON or proto field names.
+type SnakeCase<S extends string> = S extends `${infer First}${infer Rest}`
+  ? `${First extends Lowercase<First> ? First : `_${Lowercase<First>}`}${SnakeCase<Rest>}`
+  : S;
 
-function parseCapability(capability?: CapabilityInput | null): Capability {
+type Wire<T> = T extends (infer Item)[]
+  ? Wire<Item>[]
+  : T extends object
+    ? string extends keyof T
+      ? T
+      : { [K in keyof T as K | SnakeCase<K & string>]?: Wire<T[K]> }
+    : T;
+
+function parseCapability(capability?: Wire<Capability> | null): Capability {
   return {
     enabled: capability?.enabled === true,
     reasonCode: normalizeCapabilityReasonCode(
@@ -413,17 +407,8 @@ function parseCapability(capability?: CapabilityInput | null): Capability {
 }
 
 function normalizeEnumSuffix(prefix: string, value: unknown): string {
-  if (typeof value !== "string") {
-    return "";
-  }
-  const normalized = value.trim();
-  if (!normalized) {
-    return "";
-  }
-  if (normalized.startsWith(prefix)) {
-    return normalized.slice(prefix.length).toLowerCase();
-  }
-  return normalized.toLowerCase();
+  const text = typeof value === "string" ? value.trim() : "";
+  return (text.startsWith(prefix) ? text.slice(prefix.length) : text).toLowerCase();
 }
 
 function normalizeTaskStatus(value: unknown): string {
@@ -456,12 +441,7 @@ function encodeTaskType(value: string): string {
 
 export type TaskDecision = "approve" | "rollback" | "acknowledge_migration_reconciled";
 
-type ServiceActionsResponse = Partial<Record<
-  Exclude<keyof ServiceActionCapabilities, "migrateConfigOnly"> | "image_check" | "dns_update" | "caddy_sync" | "cloudflare_tunnel_sync",
-  CapabilityInput
->> & { migrateConfigOnly?: boolean; migrate_config_only?: boolean };
-
-function parseServiceActionCapabilities(actions?: ServiceActionsResponse): ServiceActionCapabilities {
+function parseServiceActionCapabilities(actions?: Wire<ServiceActionCapabilities>): ServiceActionCapabilities {
   return {
     update: parseCapability(actions?.update),
     restart: parseCapability(actions?.restart),
@@ -478,40 +458,7 @@ function parseServiceActionCapabilities(actions?: ServiceActionsResponse): Servi
   };
 }
 
-function parseNodeActionCapabilities(
-  actions?: {
-    caddySync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    caddy_sync?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    caddyReload?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    caddy_reload?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    rusticMaintenance?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    rustic_maintenance?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-  } | null,
-): NodeActionCapabilities {
+function parseNodeActionCapabilities(actions?: Wire<NodeActionCapabilities>): NodeActionCapabilities {
   return {
     caddySync: parseCapability(actions?.caddySync ?? actions?.caddy_sync),
     caddyReload: parseCapability(actions?.caddyReload ?? actions?.caddy_reload),
@@ -521,103 +468,12 @@ function parseNodeActionCapabilities(
   };
 }
 
-function parseBackupActionCapabilities(
-  actions?: {
-    restore?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-  } | null,
-): BackupActionCapabilities {
-  return {
-    restore: parseCapability(actions?.restore),
-  };
-}
-
-function parseGlobalCapabilities(
-  global?: {
-    backup?: { enabled?: unknown; reasonCode?: unknown; reason_code?: unknown };
-    dns?: { enabled?: unknown; reasonCode?: unknown; reason_code?: unknown };
-    secrets?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    rusticMaintenance?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-    rustic_maintenance?: {
-      enabled?: unknown;
-      reasonCode?: unknown;
-      reason_code?: unknown;
-    };
-  } | null,
-): GlobalCapabilities {
-  return {
-    backup: parseCapability(global?.backup),
-    dns: parseCapability(global?.dns),
-    secrets: parseCapability(global?.secrets),
-    rusticMaintenance: parseCapability(
-      global?.rusticMaintenance ?? global?.rustic_maintenance,
-    ),
-  };
-}
-
 export async function loadSystemStatus(): Promise<SystemStatus> {
-  return rpcCall<SystemStatus>(
-    controllerProcedure(
-      "/composia.controller.v1.SystemService/GetSystemStatus",
-    ),
-    {},
-  );
+  return rpcCall<SystemStatus>("SystemService/GetSystemStatus");
 }
 
 export async function loadCurrentConfig(): Promise<CurrentConfig> {
-  const response = await rpcCall<{
-    listenAddr?: string;
-    listen_addr?: string;
-    git?: {
-      remoteUrl?: string;
-      remote_url?: string;
-      branch?: string;
-      pullInterval?: string;
-      pull_interval?: string;
-      hasAuth?: boolean;
-      has_auth?: boolean;
-      authorName?: string;
-      author_name?: string;
-      authorEmail?: string;
-      author_email?: string;
-    };
-    nodes?: Array<{
-      id?: string;
-      displayName?: string;
-      display_name?: string;
-      enabled?: boolean;
-      publicIpv4?: string;
-      public_ipv4?: string;
-      publicIpv6?: string;
-      public_ipv6?: string;
-    }>;
-    accessTokens?: Array<{
-      name?: string;
-      enabled?: boolean;
-      comment?: string;
-    }>;
-    access_tokens?: Array<{
-      name?: string;
-      enabled?: boolean;
-      comment?: string;
-    }>;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.SystemService/GetCurrentConfig",
-    ),
-    {},
-  );
+  const response = await rpcCall<Wire<CurrentConfig>>("SystemService/GetCurrentConfig");
 
   const rawGit = response.git;
   const rawTokens = response.accessTokens ?? response.access_tokens;
@@ -650,24 +506,14 @@ export async function loadCurrentConfig(): Promise<CurrentConfig> {
 }
 
 export async function reloadControllerConfig(): Promise<{ accepted: boolean }> {
-  return rpcCall<{ accepted: boolean }>(
-    controllerProcedure(
-      "/composia.controller.v1.SystemService/ReloadControllerConfig",
-    ),
-    {},
-  );
+  return rpcCall<{ accepted: boolean }>("SystemService/ReloadControllerConfig");
 }
 
 export async function loadEditableControllerConfig(): Promise<EditableControllerConfig> {
   const response = await rpcCall<{
     yaml?: string;
     revision?: string;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ControllerConfigService/GetEditableConfig",
-    ),
-    {},
-  );
+  }>("ControllerConfigService/GetEditableConfig");
   return { yaml: response.yaml ?? "", revision: response.revision ?? "" };
 }
 
@@ -676,47 +522,23 @@ export async function updateEditableControllerConfig(
   baseRevision: string,
 ): Promise<{ revision: string }> {
   const response = await rpcCall<{ revision?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.ControllerConfigService/UpdateEditableConfig",
-    ),
+    "ControllerConfigService/UpdateEditableConfig",
     { yaml, baseRevision },
   );
   return { revision: response.revision ?? "" };
 }
 
 export async function loadSystemCapabilities(): Promise<SystemCapabilities> {
-  const response = await rpcCall<{
-    global?: {
-      backup?: {
-        enabled?: unknown;
-        reasonCode?: unknown;
-        reason_code?: unknown;
-      };
-      dns?: { enabled?: unknown; reasonCode?: unknown; reason_code?: unknown };
-      secrets?: {
-        enabled?: unknown;
-        reasonCode?: unknown;
-        reason_code?: unknown;
-      };
-      rusticMaintenance?: {
-        enabled?: unknown;
-        reasonCode?: unknown;
-        reason_code?: unknown;
-      };
-      rustic_maintenance?: {
-        enabled?: unknown;
-        reasonCode?: unknown;
-        reason_code?: unknown;
-      };
-    };
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.SystemService/GetCapabilities",
-    ),
-    {},
-  );
+  const { global } = await rpcCall<Wire<SystemCapabilities>>("SystemService/GetCapabilities");
   return {
-    global: parseGlobalCapabilities(response.global),
+    global: {
+      backup: parseCapability(global?.backup),
+      dns: parseCapability(global?.dns),
+      secrets: parseCapability(global?.secrets),
+      rusticMaintenance: parseCapability(
+        global?.rusticMaintenance ?? global?.rustic_maintenance,
+      ),
+    },
   };
 }
 
@@ -733,12 +555,7 @@ export async function loadServices(
       }
     >;
     totalCount?: number;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceQueryService/ListServices",
-    ),
-    { page, pageSize },
-  );
+  }>("ServiceQueryService/ListServices", { page, pageSize });
   return {
     items: (response.services ?? []).map((service) => ({
       ...service,
@@ -751,24 +568,7 @@ export async function loadServices(
   };
 }
 
-type WorkspaceResponse = {
-  folder: string;
-  displayName?: string;
-  display_name?: string;
-  serviceName?: string;
-  service_name?: string;
-  hasMeta?: boolean;
-  has_meta?: boolean;
-  isDeclared?: boolean;
-  is_declared?: boolean;
-  runtimeStatus?: string;
-  runtime_status?: string;
-  updatedAt?: string;
-  updated_at?: string;
-  nodes?: string[];
-  enabled?: boolean;
-  actions?: ServiceActionsResponse;
-};
+type WorkspaceResponse = Wire<ServiceWorkspaceSummary> & { folder: string };
 
 function parseWorkspace(workspace: WorkspaceResponse): ServiceWorkspaceSummary {
   return {
@@ -786,132 +586,55 @@ function parseWorkspace(workspace: WorkspaceResponse): ServiceWorkspaceSummary {
 }
 
 export async function loadServiceWorkspaces(): Promise<ServiceWorkspaceSummary[]> {
-  const response = await rpcCall<{ workspaces?: WorkspaceResponse[] }>(
-    controllerProcedure("/composia.controller.v1.ServiceQueryService/ListServiceWorkspaces"),
-    {},
-  );
+  const response = await rpcCall<{ workspaces?: WorkspaceResponse[] }>("ServiceQueryService/ListServiceWorkspaces");
   return (response.workspaces ?? []).map(parseWorkspace);
 }
 
 export async function loadServiceWorkspace(
   folder: string,
 ): Promise<ServiceWorkspaceSummary | null> {
-  const response = await rpcCall<{ workspace?: WorkspaceResponse }>(
-    controllerProcedure("/composia.controller.v1.ServiceQueryService/GetServiceWorkspace"),
-    { folder },
-  );
+  const response = await rpcCall<{ workspace?: WorkspaceResponse }>("ServiceQueryService/GetServiceWorkspace", { folder });
   return response.workspace ? parseWorkspace(response.workspace) : null;
 }
 
-export async function loadNodes(): Promise<NodeSummary[]> {
-  const response = await rpcCall<{
-    nodes?: Array<{
-      nodeId?: string;
-      node_id?: string;
-      displayName?: string;
-      display_name?: string;
-      enabled?: boolean;
-      isOnline?: boolean;
-      is_online?: boolean;
-      lastHeartbeat?: string;
-      last_heartbeat?: string;
-      actions?: {
-        caddySync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_sync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddyReload?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_reload?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        rusticMaintenance?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        rustic_maintenance?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-      };
-    }>;
-  }>(
-    controllerProcedure("/composia.controller.v1.NodeQueryService/ListNodes"),
-    {},
-  );
-  return (response.nodes ?? []).map((node) => ({
-    nodeId: node.nodeId ?? node.node_id ?? "",
-    displayName:
-      node.displayName ??
-      node.display_name ??
-      node.nodeId ??
-      node.node_id ??
-      "",
+function normalizeNode(node: Wire<NodeSummary>, fallback = ""): NodeSummary {
+  const nodeId = node.nodeId ?? node.node_id ?? fallback;
+  return {
+    nodeId,
+    displayName: node.displayName ?? node.display_name ?? nodeId,
     enabled: node.enabled ?? false,
     isOnline: node.isOnline ?? node.is_online ?? false,
     lastHeartbeat: node.lastHeartbeat ?? node.last_heartbeat ?? "",
     actions: parseNodeActionCapabilities(node.actions),
-  }));
+  };
 }
 
-export type TaskFilter = {
-  actionableOnly?: boolean;
+export async function loadNodes(): Promise<NodeSummary[]> {
+  const response = await rpcCall<{ nodes?: Wire<NodeSummary>[] }>("NodeQueryService/ListNodes");
+  return (response.nodes ?? []).map((node) => normalizeNode(node));
+}
+
+type HistoryFilter = {
   serviceName?: string[];
   nodeId?: string[];
   status?: string[];
-  type?: string[];
   excludeServiceName?: string[];
   excludeNodeId?: string[];
   excludeStatus?: string[];
+};
+
+export type TaskFilter = HistoryFilter & {
+  actionableOnly?: boolean;
+  type?: string[];
   excludeType?: string[];
 };
 
-export type BackupFilter = {
-  serviceName?: string[];
-  status?: string[];
+export type BackupFilter = HistoryFilter & {
   dataName?: string[];
-  nodeId?: string[];
-  excludeServiceName?: string[];
-  excludeStatus?: string[];
   excludeDataName?: string[];
-  excludeNodeId?: string[];
 };
 
-type TaskSummaryResponse = {
-  taskId?: string;
-  task_id?: string;
-  type?: unknown;
-  status?: unknown;
-  serviceName?: string;
-  service_name?: string;
-  nodeId?: string;
-  node_id?: string;
-  createdAt?: string;
-  created_at?: string;
-  totalCount?: number;
-  total_count?: number;
-  succeededCount?: number;
-  succeeded_count?: number;
-  failedCount?: number;
-  failed_count?: number;
-  round?: number;
-  retry?: CapabilityInput;
-};
-
-function normalizeTaskSummary(task: TaskSummaryResponse): TaskSummary {
+function normalizeTaskSummary(task: Wire<TaskSummary>): TaskSummary {
   return {
     taskId: task.taskId ?? task.task_id ?? "",
     type: normalizeTaskType(task.type),
@@ -933,9 +656,9 @@ export async function loadTasks(
   filter?: TaskFilter,
 ): Promise<PaginatedResult<TaskSummary>> {
   const response = await rpcCall<{
-    tasks?: TaskSummaryResponse[];
+    tasks?: Wire<TaskSummary>[];
     totalCount?: number;
-  }>(controllerProcedure("/composia.controller.v1.TaskService/ListTasks"), {
+  }>("TaskService/ListTasks", {
     page,
     pageSize,
     actionableOnly: filter?.actionableOnly,
@@ -977,9 +700,7 @@ export async function loadBackups(
     backups?: BackupSummary[];
     totalCount?: number;
   }>(
-    controllerProcedure(
-      "/composia.controller.v1.BackupQueryService/ListBackups",
-    ),
+    "BackupQueryService/ListBackups",
     {
       page,
       pageSize,
@@ -999,62 +720,10 @@ export async function loadBackups(
   };
 }
 
-type RestoreTargetResponse = Partial<Omit<RestoreTarget, "additionalItems">> & {
-  node_id?: string;
-  applied_revision?: string;
-  applied_fingerprint?: string;
-  mode_required?: boolean;
-  additionalItems?: RestoreItemResponse[];
-  additional_items?: RestoreItemResponse[];
-};
-
-type RestoreItemResponse = Partial<RestoreTarget["additionalItems"][number]> & {
-  backup_id?: string;
-  data_name?: string;
-};
-
 export async function loadBackupDetail(
   backupId: string,
 ): Promise<BackupDetail> {
-  const response = await rpcCall<{
-    backupId?: string;
-    backup_id?: string;
-    sourceRevision?: string;
-    source_revision?: string;
-    sourceFingerprint?: string;
-    source_fingerprint?: string;
-    sourceStrategy?: string;
-    source_strategy?: string;
-    restoreTargets?: RestoreTargetResponse[];
-    restore_targets?: RestoreTargetResponse[];
-    taskId?: string;
-    task_id?: string;
-    serviceName?: string;
-    service_name?: string;
-    dataName?: string;
-    data_name?: string;
-    nodeId?: string;
-    node_id?: string;
-    status?: string;
-    startedAt?: string;
-    started_at?: string;
-    finishedAt?: string;
-    finished_at?: string;
-    artifactRef?: string;
-    artifact_ref?: string;
-    errorSummary?: string;
-    error_summary?: string;
-    actions?: {
-      restore?: {
-        enabled?: unknown;
-        reasonCode?: unknown;
-        reason_code?: unknown;
-      };
-    };
-  }>(
-    controllerProcedure("/composia.controller.v1.BackupQueryService/GetBackup"),
-    { backupId },
-  );
+  const response = await rpcCall<Wire<BackupDetail>>("BackupQueryService/GetBackup", { backupId });
   return {
     backupId: response.backupId ?? response.backup_id ?? backupId,
     taskId: response.taskId ?? response.task_id ?? "",
@@ -1081,7 +750,7 @@ export async function loadBackupDetail(
         modes: item.modes ?? [],
       })),
     })),
-    actions: parseBackupActionCapabilities(response.actions),
+    actions: { restore: parseCapability(response.actions?.restore) },
   };
 }
 
@@ -1090,18 +759,13 @@ export async function restoreBackup(
   selection: RestoreSelection,
 ): Promise<TaskActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.BackupCommandService/RestoreBackup",
-    ),
+    "BackupCommandService/RestoreBackup",
     { backupId, ...selection },
   );
 }
 
 export async function loadRepoHead(): Promise<RepoHead> {
-  return rpcCall<RepoHead>(
-    controllerProcedure("/composia.controller.v1.RepoQueryService/GetRepoHead"),
-    {},
-  );
+  return rpcCall<RepoHead>("RepoQueryService/GetRepoHead");
 }
 
 export async function listRepoCommits(
@@ -1112,12 +776,7 @@ export async function listRepoCommits(
     commits?: RepoCommitSummary[];
     nextCursor?: string;
     next_cursor?: string;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoQueryService/ListRepoCommits",
-    ),
-    { pageSize, cursor },
-  );
+  }>("RepoQueryService/ListRepoCommits", { pageSize, cursor });
   return {
     commits: response.commits ?? [],
     nextCursor: response.nextCursor ?? response.next_cursor ?? "",
@@ -1129,19 +788,14 @@ export async function loadRepoEntries(
   options: { recursive?: boolean } = {},
 ): Promise<RepoFileEntry[]> {
   const response = await rpcCall<{ entries?: RepoFileEntry[] }>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoQueryService/ListRepoFiles",
-    ),
+    "RepoQueryService/ListRepoFiles",
     { path, recursive: options.recursive ?? false },
   );
   return response.entries ?? [];
 }
 
 export async function loadRepoFile(path: string): Promise<RepoFileContent> {
-  return rpcCall<RepoFileContent>(
-    controllerProcedure("/composia.controller.v1.RepoQueryService/GetRepoFile"),
-    { path },
-  );
+  return rpcCall<RepoFileContent>("RepoQueryService/GetRepoFile", { path });
 }
 
 export async function updateRepoFiles(
@@ -1149,7 +803,7 @@ export async function updateRepoFiles(
   baseRevision: string,
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure("/composia.controller.v1.RepoCommandService/UpdateRepoFile"),
+    "RepoCommandService/UpdateRepoFile",
     files.length === 1
       ? { ...files[0], baseRevision, commitMessage: "" }
       : { files, baseRevision, commitMessage: "" },
@@ -1162,14 +816,14 @@ export async function createRepoFile(
   baseRevision: string,
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure("/composia.controller.v1.RepoCommandService/CreateRepoFile"),
+    "RepoCommandService/CreateRepoFile",
     { path, content, baseRevision },
   );
 }
 
 export async function createRepoServiceFolder(path: string, baseRevision: string) {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure("/composia.controller.v1.RepoCommandService/CreateRepoServiceFolder"),
+    "RepoCommandService/CreateRepoServiceFolder",
     { path, baseRevision },
   );
 }
@@ -1180,9 +834,7 @@ export async function createRepoDirectory(
   commitMessage = "",
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoCommandService/CreateRepoDirectory",
-    ),
+    "RepoCommandService/CreateRepoDirectory",
     { path, baseRevision, commitMessage },
   );
 }
@@ -1194,9 +846,7 @@ export async function moveRepoPath(
   commitMessage = "",
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoCommandService/MoveRepoPath",
-    ),
+    "RepoCommandService/MoveRepoPath",
     { sourcePath, destinationPath, baseRevision, commitMessage },
   );
 }
@@ -1207,51 +857,17 @@ export async function deleteRepoPath(
   commitMessage = "",
 ): Promise<RepoWriteResult> {
   return rpcCall<RepoWriteResult>(
-    controllerProcedure(
-      "/composia.controller.v1.RepoCommandService/DeleteRepoPath",
-    ),
+    "RepoCommandService/DeleteRepoPath",
     { path, baseRevision, commitMessage },
   );
 }
 
 export async function syncRepo(): Promise<RepoSyncResult> {
-  return rpcCall<RepoSyncResult>(
-    controllerProcedure("/composia.controller.v1.RepoCommandService/SyncRepo"),
-    {},
-  );
+  return rpcCall<RepoSyncResult>("RepoCommandService/SyncRepo");
 }
 
-type InstanceResponse = {
-  serviceName?: string;
-  service_name?: string;
-  nodeId?: string;
-  node_id?: string;
-  runtimeStatus?: string;
-  runtime_status?: string;
-  updatedAt?: string;
-  updated_at?: string;
-  isDeclared?: boolean;
-  is_declared?: boolean;
+type InstanceResponse = Wire<Omit<ServiceInstanceDetail, "consistency">> & {
   consistency?: ServiceConsistencyResponse;
-  version?: Partial<ServiceInstanceSummary["version"]> & {
-    desired_fingerprint?: string;
-    applied_fingerprint?: string;
-    applied_revision?: string;
-  };
-  actions?: ServiceActionsResponse;
-  containers?: Array<{
-    containerId?: string;
-    container_id?: string;
-    name?: string;
-    image?: string;
-    state?: string;
-    status?: string;
-    created?: string;
-    composeProject?: string;
-    compose_project?: string;
-    composeService?: string;
-    compose_service?: string;
-  }>;
 };
 
 function normalizeInstance(instance: InstanceResponse, serviceName: string, nodeId = ""): ServiceInstanceDetail {
@@ -1290,9 +906,7 @@ export async function loadServiceInstances(
   serviceName: string,
 ): Promise<ServiceInstanceDetail[]> {
   const response = await rpcCall<{ instances?: InstanceResponse[] }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceInstanceService/ListServiceInstances",
-    ),
+    "ServiceInstanceService/ListServiceInstances",
     { serviceName },
   );
   return (response.instances ?? []).map((instance) => normalizeInstance(instance, serviceName));
@@ -1304,9 +918,7 @@ export async function loadServiceInstance(
   includeContainers = false,
 ): Promise<ServiceInstanceDetail | null> {
   const response = await rpcCall<{ instance?: InstanceResponse }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceInstanceService/GetServiceInstance",
-    ),
+    "ServiceInstanceService/GetServiceInstance",
     { serviceName, nodeId, includeContainers },
   );
   return response.instance ? normalizeInstance(response.instance, serviceName, nodeId) : null;
@@ -1327,9 +939,7 @@ export async function runServiceAction(
   } = {},
 ): Promise<ServiceActionResult> {
   return callServiceAction(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceCommandService/RunServiceAction",
-    ),
+    "ServiceCommandService/RunServiceAction",
     {
       serviceName,
       action: toServiceActionEnum(action),
@@ -1355,43 +965,8 @@ export async function loadServiceImageUpdateChecks(
   serviceName: string,
   nodeId?: string,
 ): Promise<ImageUpdateCheckSummary[]> {
-  const response = await rpcCall<{
-    checks?: Array<{
-      serviceName?: string;
-      service_name?: string;
-      nodeId?: string;
-      node_id?: string;
-      imageName?: string;
-      image_name?: string;
-      imageRef?: string;
-      image_ref?: string;
-      policyType?: string;
-      policy_type?: string;
-      currentValue?: string;
-      current_value?: string;
-      currentTag?: string;
-      current_tag?: string;
-      currentDigest?: string;
-      current_digest?: string;
-      candidateTag?: string;
-      candidate_tag?: string;
-      candidateDigest?: string;
-      candidate_digest?: string;
-      candidateTags?: string[];
-      candidate_tags?: string[];
-      updateAvailable?: boolean;
-      update_available?: boolean;
-      checkStatus?: string;
-      check_status?: string;
-      errorSummary?: string;
-      error_summary?: string;
-      checkedAt?: string;
-      checked_at?: string;
-    }>;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.ServiceQueryService/GetServiceImageUpdateChecks",
-    ),
+  const response = await rpcCall<{ checks?: Wire<ImageUpdateCheckSummary>[] }>(
+    "ServiceQueryService/GetServiceImageUpdateChecks",
     { serviceName, nodeId: nodeId ?? "" },
   );
   return (response.checks ?? []).map((check) => ({
@@ -1416,180 +991,61 @@ export async function loadServiceImageUpdateChecks(
 export async function loadNodeDetail(
   nodeId: string,
 ): Promise<NodeSummary | null> {
-  const response = await rpcCall<{
-    node?: {
-      nodeId?: string;
-      node_id?: string;
-      displayName?: string;
-      display_name?: string;
-      enabled?: boolean;
-      isOnline?: boolean;
-      is_online?: boolean;
-      lastHeartbeat?: string;
-      last_heartbeat?: string;
-      actions?: {
-        caddySync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_sync?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddyReload?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        caddy_reload?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        rusticMaintenance?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-        rustic_maintenance?: {
-          enabled?: unknown;
-          reasonCode?: unknown;
-          reason_code?: unknown;
-        };
-      };
-    };
-  }>(controllerProcedure("/composia.controller.v1.NodeQueryService/GetNode"), {
-    nodeId,
-  });
-  if (!response.node) {
-    return null;
-  }
-  return {
-    nodeId: response.node.nodeId ?? response.node.node_id ?? nodeId,
-    displayName:
-      response.node.displayName ??
-      response.node.display_name ??
-      response.node.nodeId ??
-      response.node.node_id ??
-      nodeId,
-    enabled: response.node.enabled ?? false,
-    isOnline: response.node.isOnline ?? response.node.is_online ?? false,
-    lastHeartbeat:
-      response.node.lastHeartbeat ?? response.node.last_heartbeat ?? "",
-    actions: parseNodeActionCapabilities(response.node.actions),
-  };
+  const { node } = await rpcCall<{ node?: Wire<NodeSummary> }>("NodeQueryService/GetNode", { nodeId });
+  return node ? normalizeNode(node, nodeId) : null;
 }
 
 export async function loadNodeDockerStats(
   nodeId: string,
 ): Promise<NodeDockerStats | null> {
-  const response = await rpcCall<{ stats?: NodeDockerStats }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeQueryService/GetNodeDockerStats",
-    ),
-    { nodeId },
-  );
+  const response = await rpcCall<{ stats?: NodeDockerStats }>("NodeQueryService/GetNodeDockerStats", { nodeId });
   return response.stats ?? null;
 }
 
-export async function pruneNodeDocker(
-  nodeId: string,
-  target = "all",
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/PruneNodeDocker",
-    ),
-    { nodeId, target },
-  );
+async function nodeMaintenance(action: string, body: RpcRequest) {
+  const response = await rpcCall<Wire<TaskActionResult>>(`NodeMaintenanceService/${action}`, body);
   return { taskId: response.taskId ?? response.task_id ?? "" };
 }
 
-export async function forgetNodeRustic(
-  options: {
-    nodeId?: string;
-    serviceName?: string;
-    dataName?: string;
-  } = {},
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/ForgetNodeRustic",
-    ),
-    {
-      nodeId: options.nodeId ?? "",
-      serviceName: options.serviceName ?? "",
-      dataName: options.dataName ?? "",
-    },
-  );
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+export async function pruneNodeDocker(nodeId: string, target = "all") {
+  return nodeMaintenance("PruneNodeDocker", { nodeId, target });
 }
 
-export async function initNodeRustic(
-  options: {
-    nodeId?: string;
-  } = {},
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/InitNodeRustic",
-    ),
-    {
-      nodeId: options.nodeId ?? "",
-    },
-  );
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+type RusticOptions = { nodeId?: string; serviceName?: string; dataName?: string };
+
+function rusticMaintenance(action: "ForgetNodeRustic" | "PruneNodeRustic", options: RusticOptions) {
+  return nodeMaintenance(action, {
+    nodeId: options.nodeId ?? "",
+    serviceName: options.serviceName ?? "",
+    dataName: options.dataName ?? "",
+  });
 }
 
-export async function pruneNodeRustic(
-  options: {
-    nodeId?: string;
-    serviceName?: string;
-    dataName?: string;
-  } = {},
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/PruneNodeRustic",
-    ),
-    {
-      nodeId: options.nodeId ?? "",
-      serviceName: options.serviceName ?? "",
-      dataName: options.dataName ?? "",
-    },
-  );
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+export async function forgetNodeRustic(options: RusticOptions = {}) {
+  return rusticMaintenance("ForgetNodeRustic", options);
 }
 
-export async function reloadNodeCaddy(
-  nodeId: string,
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/ReloadNodeCaddy",
-    ),
-    { nodeId },
-  );
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+export async function initNodeRustic(options: { nodeId?: string } = {}) {
+  return nodeMaintenance("InitNodeRustic", { nodeId: options.nodeId ?? "" });
+}
+
+export async function pruneNodeRustic(options: RusticOptions = {}) {
+  return rusticMaintenance("PruneNodeRustic", options);
+}
+
+export async function reloadNodeCaddy(nodeId: string) {
+  return nodeMaintenance("ReloadNodeCaddy", { nodeId });
 }
 
 export async function syncNodeCaddyFiles(
   nodeId: string,
   options: { serviceName?: string; fullRebuild?: boolean } = {},
-): Promise<{ taskId: string }> {
-  const response = await rpcCall<{ taskId?: string; task_id?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.NodeMaintenanceService/SyncNodeCaddyFiles",
-    ),
-    {
-      nodeId,
-      serviceName: options.serviceName ?? "",
-      fullRebuild: options.fullRebuild ?? false,
-    },
-  );
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+) {
+  return nodeMaintenance("SyncNodeCaddyFiles", {
+    nodeId,
+    serviceName: options.serviceName ?? "",
+    fullRebuild: options.fullRebuild ?? false,
+  });
 }
 
 export type DockerContainerSummary = {
@@ -1694,38 +1150,32 @@ function toNumber(value: unknown): number {
   return 0;
 }
 
+type DockerListResponse<K extends string, T> = Partial<Record<K, T[]>> & Wire<{ totalCount: number }>;
+
+function dockerListRequest(nodeId: string, query: DockerListQuery) {
+  return {
+    nodeId,
+    page: query.page ?? 0,
+    pageSize: query.pageSize ?? 0,
+    search: query.search ?? "",
+    sortBy: query.sortBy ?? "",
+    sortDesc: query.sortDesc ?? false,
+  };
+}
+
+async function inspectDockerResource(procedure: string, body: RpcRequest) {
+  const response = await rpcCall<Wire<{ rawJson: string }>>(procedure, body);
+  return response.rawJson ?? response.raw_json ?? "{}";
+}
+
 export async function listNodeContainers(
   nodeId: string,
   query: DockerListQuery = {},
 ): Promise<PaginatedResult<DockerContainerSummary>> {
-  const response = await rpcCall<{
-    containers?: Array<{
-      id: string;
-      name: string;
-      image: string;
-      state: string;
-      status: string;
-      created: string;
-      labels: Record<string, string>;
-      ports: string[];
-      networks: string[];
-      imageId?: string;
-      image_id?: string;
-    }>;
-    totalCount?: number;
-    total_count?: number;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/ListNodeContainers",
-    ),
-    {
-      nodeId,
-      page: query.page ?? 0,
-      pageSize: query.pageSize ?? 0,
-      search: query.search ?? "",
-      sortBy: query.sortBy ?? "",
-      sortDesc: query.sortDesc ?? false,
-    },
+  type Container = Omit<DockerContainerSummary, "imageId"> & Wire<{ imageId: string }>;
+  const response = await rpcCall<DockerListResponse<"containers", Container>>(
+    "DockerQueryService/ListNodeContainers",
+    dockerListRequest(nodeId, query),
   );
   return {
     items: (response.containers ?? []).map((c) => ({
@@ -1748,13 +1198,7 @@ export async function inspectNodeContainer(
   nodeId: string,
   containerId: string,
 ): Promise<string> {
-  const response = await rpcCall<{ rawJson?: string; raw_json?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/InspectNodeContainer",
-    ),
-    { nodeId, containerId },
-  );
-  return response.rawJson ?? response.raw_json ?? "{}";
+  return inspectDockerResource("DockerQueryService/InspectNodeContainer", { nodeId, containerId });
 }
 
 export async function runContainerAction(
@@ -1763,9 +1207,7 @@ export async function runContainerAction(
   action: ContainerAction,
 ): Promise<ContainerActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/RunContainerAction",
-    ),
+    "DockerCommandService/RunContainerAction",
     { nodeId, containerId, action: toContainerActionEnum(action) },
   );
 }
@@ -1776,9 +1218,7 @@ export async function removeNodeContainer(
   options: ContainerRemoveOptions = {},
 ): Promise<ContainerActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/RemoveContainer",
-    ),
+    "DockerCommandService/RemoveContainer",
     {
       nodeId,
       containerId,
@@ -1796,9 +1236,7 @@ export async function openContainerExec(
   cols = 80,
 ): Promise<ContainerExecSession> {
   return rpcCall<ContainerExecSession>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/OpenContainerExec",
-    ),
+    "DockerCommandService/OpenContainerExec",
     { nodeId, containerId, command, rows, cols },
   );
 }
@@ -1807,37 +1245,11 @@ export async function listNodeNetworks(
   nodeId: string,
   query: DockerListQuery = {},
 ): Promise<PaginatedResult<DockerNetworkSummary>> {
-  const response = await rpcCall<{
-    networks?: Array<{
-      id: string;
-      name: string;
-      driver: string;
-      scope: string;
-      internal: boolean;
-      attachable: boolean;
-      created: string;
-      labels: Record<string, string>;
-      subnet: string;
-      gateway: string;
-      containersCount?: number;
-      containers_count?: number;
-      ipv6Enabled?: boolean;
-      ipv6_enabled?: boolean;
-    }>;
-    totalCount?: number;
-    total_count?: number;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/ListNodeNetworks",
-    ),
-    {
-      nodeId,
-      page: query.page ?? 0,
-      pageSize: query.pageSize ?? 0,
-      search: query.search ?? "",
-      sortBy: query.sortBy ?? "",
-      sortDesc: query.sortDesc ?? false,
-    },
+  type Network = Omit<DockerNetworkSummary, "containersCount" | "ipv6Enabled"> &
+    Wire<{ containersCount: number; ipv6Enabled: boolean }>;
+  const response = await rpcCall<DockerListResponse<"networks", Network>>(
+    "DockerQueryService/ListNodeNetworks",
+    dockerListRequest(nodeId, query),
   );
   return {
     items: (response.networks ?? []).map((n) => ({
@@ -1862,66 +1274,25 @@ export async function inspectNodeNetwork(
   nodeId: string,
   networkId: string,
 ): Promise<string> {
-  const response = await rpcCall<{ rawJson?: string; raw_json?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/InspectNodeNetwork",
-    ),
-    { nodeId, networkId },
-  );
-  return response.rawJson ?? response.raw_json ?? "{}";
+  return inspectDockerResource("DockerQueryService/InspectNodeNetwork", { nodeId, networkId });
 }
 
 export async function removeNodeNetwork(
   nodeId: string,
   networkId: string,
 ): Promise<ContainerActionResult> {
-  return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/RemoveNetwork",
-    ),
-    { nodeId, networkId },
-  );
+  return callTaskAction("DockerCommandService/RemoveNetwork", { nodeId, networkId });
 }
 
 export async function listNodeVolumes(
   nodeId: string,
   query: DockerVolumeListQuery = {},
 ): Promise<PaginatedResult<DockerVolumeSummary>> {
-  const response = await rpcCall<{
-    volumes?: Array<{
-      name: string;
-      driver: string;
-      mountpoint: string;
-      scope: string;
-      created: string;
-      labels: Record<string, string>;
-      sizeBytes?: number | string;
-      size_bytes?: number | string;
-      containersCount?: number;
-      containers_count?: number;
-      inUse?: boolean;
-      in_use?: boolean;
-      sizeKnown?: boolean;
-      size_known?: boolean;
-      usageKnown?: boolean;
-      usage_known?: boolean;
-    }>;
-    totalCount?: number;
-    total_count?: number;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/ListNodeVolumes",
-    ),
-    {
-      nodeId,
-      page: query.page ?? 0,
-      pageSize: query.pageSize ?? 0,
-      search: query.search ?? "",
-      sortBy: query.sortBy ?? "",
-      sortDesc: query.sortDesc ?? false,
-      includeSizes: query.includeSizes ?? false,
-    },
-    {},
+  type Volume = Omit<DockerVolumeSummary, "sizeBytes" | "containersCount" | "inUse"> &
+    Wire<{ sizeBytes: number | string; containersCount: number; inUse: boolean; sizeKnown: boolean; usageKnown: boolean }>;
+  const response = await rpcCall<DockerListResponse<"volumes", Volume>>(
+    "DockerQueryService/ListNodeVolumes",
+    { ...dockerListRequest(nodeId, query), includeSizes: query.includeSizes ?? false },
     query.includeSizes ? dockerVolumeSizeRpcTimeoutMs : undefined,
   );
   return {
@@ -1952,64 +1323,32 @@ export async function inspectNodeVolume(
   nodeId: string,
   volumeName: string,
 ): Promise<string> {
-  const response = await rpcCall<{ rawJson?: string; raw_json?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/InspectNodeVolume",
-    ),
-    { nodeId, volumeName },
-  );
-  return response.rawJson ?? response.raw_json ?? "{}";
+  return inspectDockerResource("DockerQueryService/InspectNodeVolume", { nodeId, volumeName });
 }
 
 export async function removeNodeVolume(
   nodeId: string,
   volumeName: string,
 ): Promise<ContainerActionResult> {
-  return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/RemoveVolume",
-    ),
-    { nodeId, volumeName },
-  );
+  return callTaskAction("DockerCommandService/RemoveVolume", { nodeId, volumeName });
 }
 
 export async function listNodeImages(
   nodeId: string,
   query: DockerListQuery = {},
 ): Promise<PaginatedResult<DockerImageSummary>> {
-  const response = await rpcCall<{
-    images?: Array<{
-      id: string;
-      repoTags?: string[];
-      repo_tags?: string[];
+  type Image = Pick<DockerImageSummary, "id" | "created" | "architecture" | "os" | "author"> &
+    Wire<{
+      repoTags: string[];
+      repoDigests: string[];
       size: number | string;
-      created: string;
-      repoDigests?: string[];
-      repo_digests?: string[];
-      virtualSize?: number | string;
-      virtual_size?: number | string;
-      architecture: string;
-      os: string;
-      author: string;
-      containersCount?: number;
-      containers_count?: number;
-      isDangling?: boolean;
-      is_dangling?: boolean;
+      virtualSize: number | string;
+      containersCount: number;
+      isDangling: boolean;
     }>;
-    totalCount?: number;
-    total_count?: number;
-  }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/ListNodeImages",
-    ),
-    {
-      nodeId,
-      page: query.page ?? 0,
-      pageSize: query.pageSize ?? 0,
-      search: query.search ?? "",
-      sortBy: query.sortBy ?? "",
-      sortDesc: query.sortDesc ?? false,
-    },
+  const response = await rpcCall<DockerListResponse<"images", Image>>(
+    "DockerQueryService/ListNodeImages",
+    dockerListRequest(nodeId, query),
   );
   return {
     items: (response.images ?? []).map((i) => ({
@@ -2033,13 +1372,7 @@ export async function inspectNodeImage(
   nodeId: string,
   imageId: string,
 ): Promise<string> {
-  const response = await rpcCall<{ rawJson?: string; raw_json?: string }>(
-    controllerProcedure(
-      "/composia.controller.v1.DockerQueryService/InspectNodeImage",
-    ),
-    { nodeId, imageId },
-  );
-  return response.rawJson ?? response.raw_json ?? "{}";
+  return inspectDockerResource("DockerQueryService/InspectNodeImage", { nodeId, imageId });
 }
 
 export async function removeNodeImage(
@@ -2048,27 +1381,12 @@ export async function removeNodeImage(
   force = false,
 ): Promise<ContainerActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.DockerCommandService/RemoveImage",
-    ),
+    "DockerCommandService/RemoveImage",
     { nodeId, imageId, force },
   );
 }
 
-type TaskStepResponse = {
-  taskId?: string;
-  task_id?: string;
-  stepName?: unknown;
-  step_name?: unknown;
-  status?: unknown;
-  startedAt?: string;
-  started_at?: string;
-  finishedAt?: string;
-  finished_at?: string;
-  steps?: TaskStepResponse[];
-};
-
-function normalizeTaskStep(step: TaskStepResponse): TaskStepSummary {
+function normalizeTaskStep(step: Wire<TaskStepSummary>): TaskStepSummary {
   return {
     taskId: step.taskId ?? step.task_id ?? "",
     stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
@@ -2079,49 +1397,7 @@ function normalizeTaskStep(step: TaskStepResponse): TaskStepSummary {
   };
 }
 
-type TaskDetailResponse = TaskSummaryResponse & {
-  restore?: Partial<TaskDetail["restore"]> & {
-    backup_ids?: string[];
-    source_revision?: string;
-    previous_revision?: string;
-  };
-  migration?: Partial<TaskDetail["migration"]> & {
-    source_node_id?: string;
-    target_node_id?: string;
-    source_runtime?: string;
-    target_runtime?: string;
-    config_only?: boolean;
-    source_guarded?: boolean;
-    target_may_have_writes?: boolean;
-    resume_source?: CapabilityInput;
-    acknowledge_migration?: CapabilityInput;
-    reconciled_by?: string;
-  };
-  operationId?: string;
-  operation_id?: string;
-  source?: unknown;
-  originalRevision?: string;
-  original_revision?: string;
-  attempts?: TaskDetailResponse[];
-  nodes?: { nodeId?: string; node_id?: string; attempts?: TaskDetailResponse[] }[];
-  startedAt?: string;
-  started_at?: string;
-  finishedAt?: string;
-  finished_at?: string;
-  repoRevision?: string;
-  repo_revision?: string;
-  errorSummary?: string;
-  error_summary?: string;
-  triggeredBy?: string;
-  triggered_by?: string;
-  resultRevision?: string;
-  result_revision?: string;
-  attemptOfTaskId?: string;
-  attempt_of_task_id?: string;
-  steps?: TaskStepResponse[];
-};
-
-function normalizeTaskDetail(response: TaskDetailResponse): TaskDetail {
+function normalizeTaskDetail(response: Wire<TaskDetail>): TaskDetail {
   const { restore, migration } = response;
   return {
     ...normalizeTaskSummary(response),
@@ -2167,16 +1443,13 @@ function normalizeTaskDetail(response: TaskDetailResponse): TaskDetail {
 }
 
 export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
-  const response = await rpcCall<TaskDetailResponse>(
-    controllerProcedure("/composia.controller.v1.TaskService/GetTask"),
-    { taskId },
-  );
+  const response = await rpcCall<Wire<TaskDetail>>("TaskService/GetTask", { taskId });
   return normalizeTaskDetail({ ...response, taskId: response.taskId ?? response.task_id ?? taskId });
 }
 
 export async function runTaskAgain(taskId: string): Promise<TaskActionResult> {
   return callTaskAction(
-    controllerProcedure("/composia.controller.v1.TaskService/RunTaskAgain"),
+    "TaskService/RunTaskAgain",
     {
       taskId,
     },
@@ -2189,9 +1462,7 @@ export async function resolveTaskConfirmation(
   comment = "",
 ): Promise<TaskActionResult> {
   return callTaskAction(
-    controllerProcedure(
-      "/composia.controller.v1.TaskService/ResolveTaskConfirmation",
-    ),
+    "TaskService/ResolveTaskConfirmation",
     {
       taskId,
       decision: `TASK_CONFIRMATION_DECISION_${decision.toUpperCase()}`,
@@ -2202,22 +1473,12 @@ export async function resolveTaskConfirmation(
 
 export async function resumeMigrationSource(taskId: string): Promise<TaskActionResult> {
   return callTaskAction(
-    controllerProcedure("/composia.controller.v1.TaskService/CreateMigrationRollback"),
+    "TaskService/CreateMigrationRollback",
     { taskId, deploySource: true },
   );
 }
 
-type TaskActionResponse = {
-  taskId?: string;
-  task_id?: string;
-  operationId?: string;
-  operation_id?: string;
-  status?: string;
-  repoRevision?: string;
-  repo_revision?: string;
-};
-
-function normalizeTaskAction(response: TaskActionResponse): TaskActionResult {
+function normalizeTaskAction(response: Wire<TaskActionResult>): TaskActionResult {
   return {
     taskId: response.taskId ?? response.task_id ?? "",
     operationId: response.operationId ?? response.operation_id ?? "",
@@ -2230,29 +1491,7 @@ async function callServiceAction(
   procedure: string,
   body: RpcRequest,
 ): Promise<ServiceActionResult> {
-  const response = await rpcCall<{
-    tasks?: TaskActionResponse[];
-    repoWrite?: {
-      commitId?: string;
-      commit_id?: string;
-      syncStatus?: string;
-      sync_status?: string;
-      pushError?: string;
-      push_error?: string;
-      lastSuccessfulPullAt?: string;
-      last_successful_pull_at?: string;
-    };
-    repo_write?: {
-      commitId?: string;
-      commit_id?: string;
-      syncStatus?: string;
-      sync_status?: string;
-      pushError?: string;
-      push_error?: string;
-      lastSuccessfulPullAt?: string;
-      last_successful_pull_at?: string;
-    };
-  }>(procedure, body);
+  const response = await rpcCall<Wire<ServiceActionResult>>(procedure, body);
 
   const repoWrite = response.repoWrite ?? response.repo_write;
   return {
@@ -2275,7 +1514,7 @@ async function callTaskAction(
   procedure: string,
   body: RpcRequest,
 ): Promise<TaskActionResult> {
-  return normalizeTaskAction(await rpcCall<TaskActionResponse>(procedure, body));
+  return normalizeTaskAction(await rpcCall<Wire<TaskActionResult>>(procedure, body));
 }
 
 function toServiceActionEnum(action: ServiceAction): number {
@@ -2326,14 +1565,12 @@ function toContainerActionEnum(action: ContainerAction): number {
 
 async function rpcCall<T>(
   procedure: string,
-  body: RpcRequest,
-  extraHeaders: Record<string, string> = {},
+  body: RpcRequest = {},
   timeoutMs?: number,
 ): Promise<T> {
   return controllerRpcCall<T>({
-    procedure,
+    procedure: controllerProcedure(`/composia.controller.v1.${procedure}`),
     body,
-    extraHeaders,
     timeoutMs,
   });
 }
