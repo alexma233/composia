@@ -15,10 +15,6 @@ import (
 	"strings"
 )
 
-func StreamServiceBundle(ctx context.Context, repoDir, revision, serviceDir string, writer io.Writer) error {
-	return StreamServiceBundleWithExtras(ctx, repoDir, revision, serviceDir, nil, writer)
-}
-
 func StreamServiceBundleWithExtras(ctx context.Context, repoDir, revision, serviceDir string, extras map[string]string, writer io.Writer) error {
 	return StreamServiceBundleWithMeta(ctx, repoDir, revision, serviceDir, extras, "", writer)
 }

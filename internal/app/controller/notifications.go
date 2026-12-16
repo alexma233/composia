@@ -10,13 +10,6 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func dispatchTaskRecordNotification(notifier *appnotify.Notifier, eventType corenotify.EventType, record task.Record) {
-	if notifier == nil {
-		return
-	}
-	notifier.Dispatch(taskRecordNotificationEvent(eventType, record))
-}
-
 func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Record) appnotify.Event {
 	return appnotify.Event{
 		Type:       eventType,

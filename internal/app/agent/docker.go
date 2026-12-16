@@ -413,15 +413,6 @@ func (s *dockerServer) RemoveContainer(ctx context.Context, req *agentv1.RemoveC
 	return &agentv1.RemoveContainerResponse{}, nil
 }
 
-func (s *dockerServer) GetContainerLogs(ctx context.Context, req *agentv1.GetContainerLogsRequest, stream agentv1connect.DockerServiceGetContainerLogsServerStream) error {
-	if req.GetContainerId() == "" {
-		return connect.NewError(connect.CodeInvalidArgument, "container_id is required")
-	}
-	return s.streamContainerLogs(ctx, req.GetContainerId(), req.GetTail(), req.GetTimestamps(), true, func(content string) error {
-		return stream.Send(&agentv1.GetContainerLogsResponse{Content: content})
-	})
-}
-
 func (s *dockerServer) collectContainerLogs(ctx context.Context, containerID, tail string, timestamps bool) (string, error) {
 	var builder strings.Builder
 	if err := s.streamContainerLogs(ctx, containerID, tail, timestamps, false, func(content string) error {

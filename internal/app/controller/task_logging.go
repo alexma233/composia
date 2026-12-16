@@ -59,10 +59,6 @@ func logControllerTaskStepFailed(record task.Record, stepName task.StepName, err
 	log.Printf("controller task step failed: task_id=%s type=%s service=%s node=%s step=%s error=%q", record.TaskID, record.Type, record.ServiceName, record.NodeID, stepName, err.Error())
 }
 
-func logControllerTaskAwaitingConfirmation(record task.Record) {
-	log.Printf("controller task awaiting confirmation: task_id=%s type=%s service=%s node=%s step=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, task.StepAwaitingConfirmation)
-}
-
 func controllerLogTaskRecord(ctx context.Context, db *store.DB, taskID string) (task.Record, bool) {
 	detail, err := db.GetTask(ctx, taskID)
 	if err != nil {
