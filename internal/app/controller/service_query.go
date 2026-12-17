@@ -23,8 +23,6 @@ type serviceQueryServer struct {
 	db               *store.DB
 	cfg              *config.ControllerConfig
 	availableNodeIDs map[string]struct{}
-	taskQueue        *taskQueueNotifier
-	taskResults      *taskResultNotifier
 	dockerQueries    *dockerQueryBroker
 	repoMu           *sync.Mutex
 }

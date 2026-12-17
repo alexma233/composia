@@ -60,7 +60,7 @@ async function mockController(
       ListServiceWorkspaces: { workspaces: [workspace] },
       ListRepoFiles: filePaths(["docker-compose.yaml", "unopened.txt"]),
       GetRepoFile: { content: "# original" },
-      ListTasks: { tasks: [], totalCount: 0 },
+      ListOperations: { operations: [], totalCount: 0 },
       ListBackups: { backups: [], totalCount: 0 },
       ListServiceInstances: {},
       GetServiceImageUpdateChecks: {},
@@ -537,12 +537,12 @@ test("One activity panel links directly to both task and backup details", async 
   page,
 }) => {
   await mockController(page, {
-    ListTasks: (route) =>
+    ListOperations: (route) =>
       route.fulfill({
         json: {
-          tasks: [
+          operations: [
             {
-              taskId: "live",
+              operationId: "live",
               status: "TASK_STATUS_RUNNING",
               type: "TASK_TYPE_BACKUP",
             },
@@ -725,20 +725,20 @@ test("Task detail recovers from initial and transient 503s, and retains streamed
   const recovery = gate();
   await page.clock.install();
   await mockController(page, {
-    GetTask: async (route) => {
+    GetOperation: async (route) => {
       reads++;
       if (reads === 1 || reads === 3) return unavailable(route);
       if (reads >= 4) await recovery.wait;
-      const { taskId } = route.request().postDataJSON();
+      const { id: taskId } = route.request().postDataJSON();
       return route.fulfill({
         json: {
-          taskId,
+          operationId: taskId,
           type: "TASK_TYPE_DEPLOY",
           status: reads < 4 ? "TASK_STATUS_RUNNING" : "TASK_STATUS_SUCCEEDED",
         },
       });
     },
-    TailTaskLogs: (route) => {
+    TailOperationLogs: (route) => {
       streams++;
       return route.fulfill({
         contentType: "application/connect+json",
@@ -774,15 +774,14 @@ test("Task detail clears the previous task and stops polling a missing task", as
   let missingReads = 0;
   await page.clock.install();
   await mockController(page, {
-    GetTask: (route) => {
-      const { taskId } = route.request().postDataJSON();
+    GetOperation: (route) => {
+      const { id: taskId } = route.request().postDataJSON();
       if (taskId === "missing-task") {
         missingReads++;
         return fail(route, 404, "not_found");
       }
       return route.fulfill({
         json: {
-          taskId,
           type: "TASK_TYPE_DEPLOY",
           serviceName: "demo",
           operationId: "missing-task",
@@ -790,7 +789,7 @@ test("Task detail clears the previous task and stops polling a missing task", as
         },
       });
     },
-    TailTaskLogs: (route) =>
+    TailOperationLogs: (route) =>
       route.fulfill({
         contentType: "application/connect+json",
         body: Buffer.concat([
@@ -817,7 +816,7 @@ test("Dashboard isolates its panels, and backup detail remains visible without n
 }) => {
   await mockController(page, {
     GetSystemStatus: unavailable,
-    ListTasks: unavailable,
+    ListOperations: unavailable,
     ListBackups: (route) =>
       route.fulfill({ json: { totalCount: 17, backups: [] } }),
     GetBackup: (route) =>
@@ -905,7 +904,7 @@ test("Dashboard shows omitted system counters as zero after a successful status 
   await mockController(page, {
     GetSystemStatus: (route) =>
       route.fulfill({ json: { version: "test", configuredNodeCount: "2" } }),
-    ListTasks: unavailable,
+    ListOperations: unavailable,
   });
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Services 0/0 running" })).toBeVisible();
@@ -960,10 +959,10 @@ test("Container action distinguishes failed and cancelled terminal tasks", async
       }),
     RunContainerAction: (route) =>
       route.fulfill({
-        json: { taskId: `task-${++calls}`, status: "TASK_STATUS_PENDING" },
+        json: { operationId: `task-${++calls}`, status: "TASK_STATUS_PENDING" },
       }),
-    GetTask: (route) => {
-      const { taskId } = route.request().postDataJSON();
+    GetOperation: (route) => {
+      const { id: taskId } = route.request().postDataJSON();
       return route.fulfill({
         json: {
           taskId,
@@ -1035,8 +1034,8 @@ test("The instance viewer does not change service action scope or update eligibi
     } }),
     RunServiceAction: (route) => {
       expect(route.request().postDataJSON().nodeIds).toEqual([]);
-      return route.fulfill({ json: { tasks: nodes.map((taskId) => ({
-        operationId: "restart-both", taskId, status: "TASK_STATUS_PENDING",
+      return route.fulfill({ json: { attempts: nodes.map((taskId) => ({
+        operationId: "restart-both", attemptId: taskId, status: "TASK_STATUS_PENDING",
       })) } });
     },
   });
@@ -1123,7 +1122,7 @@ for (const change of ["nodes", "serviceName"] as const) {
       },
       RunServiceAction: (route) => {
         deployments.push(route.request().postDataJSON());
-        return route.fulfill({ json: { tasks: [{ taskId: "deploy", status: "TASK_STATUS_PENDING" }] } });
+        return route.fulfill({ json: { attempts: [{ attemptId: "deploy", status: "TASK_STATUS_PENDING" }] } });
       },
     });
     await page.goto("/services/demo");
@@ -1156,7 +1155,7 @@ test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit"
     },
     RunServiceAction: (route) => {
       deployments.push(route.request().postDataJSON().baseRevision);
-      return route.fulfill({ json: { tasks: [{ taskId: `deploy-${deployments.length}`, status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({ json: { attempts: [{ attemptId: `deploy-${deployments.length}`, status: "TASK_STATUS_PENDING" }] } });
     },
   });
   await page.goto("/services/demo?file=docker-compose.yaml");
@@ -1200,8 +1199,8 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
       updates.push(route.request().postDataJSON().imageUpdates);
       return route.fulfill({
         json: {
-          tasks: [
-            { taskId: `task-${updates.length}`, status: "TASK_STATUS_PENDING" },
+          attempts: [
+            { attemptId: `task-${updates.length}`, status: "TASK_STATUS_PENDING" },
           ],
         },
       });
@@ -1475,7 +1474,7 @@ test("Session failure keeps the protected URL and retries before mounting conten
     },
     ListNodes: (route) => route.fulfill({ json: {} }),
     ListServices: (route) => route.fulfill({ json: {} }),
-    ListTasks: (route) => {
+    ListOperations: (route) => {
       tasksRequested++;
       return route.fulfill({ json: {} });
     },
@@ -1512,7 +1511,7 @@ test("Task and backup results survive failed filter lookups and keep URL filters
     },
     ListNodes: (route) =>
       fail(route, 503, "unavailable", "private option detail"),
-    ListTasks: (route) => {
+    ListOperations: (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
         node_id: ["main"],
         service_name: ["demo"],
@@ -1523,9 +1522,9 @@ test("Task and backup results survive failed filter lookups and keep URL filters
         : route.fulfill({
             json: {
               totalCount: 1,
-              tasks: [
+              operations: [
                 {
-                  taskId: "shown-task",
+                  operationId: "shown-task",
                   serviceName: "demo",
                   type: "TASK_TYPE_DEPLOY",
                   status: "TASK_STATUS_SUCCEEDED",
@@ -1589,30 +1588,24 @@ test("Task and backup results survive failed filter lookups and keep URL filters
 test("Only eligible failures retry within the operation and retain per-node attempts", async ({ page }) => {
   let retried = false;
   const streams: string[] = [];
-  const first = { taskId: "main-1", status: "TASK_STATUS_SUCCEEDED", round: 1 };
-  const failed = { taskId: "edge-1", status: "TASK_STATUS_FAILED", round: 1 };
-  const retry = { taskId: "edge-2", status: "TASK_STATUS_SUCCEEDED", round: 2 };
+  const first = { attemptId: "main-1", nodeId: "main", status: "TASK_STATUS_SUCCEEDED", round: 1, latest: true };
+  const failed = { attemptId: "edge-1", nodeId: "edge", status: "TASK_STATUS_FAILED", round: 1,
+    executions: [{ executionId: "expired-grant", state: "EXECUTION_STATE_EXPIRED" }] };
+  const retry = { attemptId: "edge-2", nodeId: "edge", status: "TASK_STATUS_SUCCEEDED", round: 2, latest: true };
   await mockController(page, {
-    GetTask: (route) => {
-      const { taskId } = route.request().postDataJSON();
-      const common = { operationId: "deploy-all", serviceName: "demo", type: "TASK_TYPE_DEPLOY" };
-      if (taskId === failed.taskId) return route.fulfill({ json: { ...common, ...failed, nodeId: "edge" } });
-      return route.fulfill({ json: {
-        ...common, taskId, totalCount: 2, round: retried ? 2 : 1,
-        status: retried ? "TASK_STATUS_SUCCEEDED" : "TASK_STATUS_FAILED",
-        retry: { enabled: !retried }, succeededCount: retried ? 2 : 1, failedCount: retried ? 0 : 1,
-        nodes: [
-          { nodeId: "main", attempts: [first] },
-          { nodeId: "edge", attempts: retried ? [failed, retry] : [failed] },
-        ],
-      } });
-    },
-    RunTaskAgain: (route) => {
-      expect(route.request().postDataJSON()).toEqual({ taskId: "deploy-all" });
+    GetOperation: (route) => route.fulfill({ json: {
+      operationId: "deploy-all", serviceName: "demo", type: "TASK_TYPE_DEPLOY",
+      totalCount: 2, round: retried ? 2 : 1,
+      status: retried ? "TASK_STATUS_SUCCEEDED" : "TASK_STATUS_FAILED",
+      retry: { enabled: !retried }, succeededCount: retried ? 2 : 1, failedCount: retried ? 0 : 1,
+      attempts: retried ? [first, failed, retry] : [first, { ...failed, latest: true }],
+    } }),
+    RetryOperation: (route) => {
+      expect(route.request().postDataJSON()).toEqual({ operationId: "deploy-all" });
       retried = true;
-      return route.fulfill({ json: { taskId: "deploy-all", operationId: "deploy-all", status: "TASK_STATUS_RUNNING" } });
+      return route.fulfill({ json: { operationId: "deploy-all", status: "TASK_STATUS_RUNNING" } });
     },
-    TailTaskLogs: (route) => {
+    TailOperationLogs: (route) => {
       streams.push(route.request().postDataBuffer()!.toString());
       return route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) });
     },
@@ -1629,6 +1622,7 @@ test("Only eligible failures retry within the operation and retain per-node atte
   await expect.poll(() => streams.filter((body) => body.includes("deploy-all")).length).toBe(2);
   await page.getByRole("link", { name: /edge-1/ }).click();
   await expect(page).toHaveURL("/tasks/edge-1");
+  await expect(page.getByText("Offer expired")).toBeVisible();
   await expect(button).toHaveCount(0);
   await expect.poll(() => streams.at(-1)).toContain("edge-1");
 });
@@ -1643,7 +1637,7 @@ test("Node prune confirms exact commands and announces queue acceptance independ
     GetNode: (route) =>
       route.fulfill({ json: { node: { nodeId: "main", isOnline: true } } }),
     GetNodeDockerStats: (route) => route.fulfill({ json: { stats: {} } }),
-    ListTasks: async (route) => {
+    ListOperations: async (route) => {
       if (!targets.length) return route.fulfill({ json: {} });
       await firstRefresh.wait;
       return proxyFailure(route);
@@ -1653,7 +1647,7 @@ test("Node prune confirms exact commands and announces queue acceptance independ
       expect(nodeId).toBe("main");
       targets.push(target);
       await firstSubmission.wait;
-      return route.fulfill({ json: { taskId: `queued-${target}` } });
+      return route.fulfill({ json: { operationId: `queued-${target}` } });
     },
   });
   await page.goto("/nodes/main");
@@ -1931,15 +1925,15 @@ test("Log stream and action failures never display transport or backend response
     GetContainerLogs: proxyFailure,
     RunContainerAction: (route) =>
       fail(route, 503, "unavailable", "private action detail"),
-    GetTask: (route) =>
+    GetOperation: (route) =>
       route.fulfill({
         json: {
-          taskId: "failed",
+          operationId: "failed",
           type: "TASK_TYPE_DEPLOY",
           status: "TASK_STATUS_FAILED",
         },
       }),
-    TailTaskLogs: (route) =>
+    TailOperationLogs: (route) =>
       route.fulfill({
         contentType: "application/connect+json",
         body: Buffer.concat([
@@ -2314,7 +2308,7 @@ test("Repo-backed image update reports queue and commit separately, retries read
         env = "APP_TAG=2";
         failRead = true;
         return route.fulfill({ json: {
-          tasks: [{ taskId: "update-queued", status: "TASK_STATUS_PENDING" }],
+          attempts: [{ attemptId: "update-queued", status: "TASK_STATUS_PENDING" }],
           repoWrite: { commitId: revision, syncStatus: "push_failed", pushError: "private push error" },
         } });
       }
@@ -2322,7 +2316,7 @@ test("Repo-backed image update reports queue and commit separately, retries read
         revision = "external-commit";
         return fail(route, 400, "failed_precondition", 'base_revision "image-commit" does not match current HEAD "external-commit"');
       }
-      return route.fulfill({ json: { tasks: [{ taskId: "second-queued", status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({ json: { attempts: [{ attemptId: "second-queued", status: "TASK_STATUS_PENDING" }] } });
     },
   });
   await page.goto("/services/demo?file=docker-compose.yaml");
@@ -2400,7 +2394,7 @@ test("Image checks report failure, unknown and no change without offering stale 
     ] } }),
     RunServiceAction: (route) => {
       actions.push(route.request().postDataJSON());
-      return route.fulfill({ json: { tasks: [{ taskId: `task-${actions.length}`, status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({ json: { attempts: [{ attemptId: `task-${actions.length}`, status: "TASK_STATUS_PENDING" }] } });
     },
   });
   await page.goto("/services/demo");
@@ -2483,7 +2477,7 @@ test("Container removal warns of anonymous volume data loss without submitting o
     ] } }),
     RemoveContainer: (route) => {
       removes++;
-      return route.fulfill({ json: { taskId: "remove-container" } });
+      return route.fulfill({ json: { operationId: "remove-container" } });
     },
   });
   await page.goto("/nodes/main/docker/containers");
@@ -2497,16 +2491,16 @@ test("Container removal warns of anonymous volume data loss without submitting o
 
 test("Task and backup errors link to failed steps, logs or the source task without raw summaries", async ({ page }) => {
   await mockController(page, {
-    GetTask: (route) => {
-      const { taskId } = route.request().postDataJSON();
+    GetOperation: (route) => {
+      const { id: taskId } = route.request().postDataJSON();
       return route.fulfill({ json: {
-        taskId, type: "TASK_TYPE_DEPLOY", status: "TASK_STATUS_FAILED", errorSummary: "private summary",
-        steps: taskId === "failed-step-task" ? [{ stepName: "compose_up", status: "TASK_STATUS_FAILED" }] : [],
+        operationId: taskId, type: "TASK_TYPE_DEPLOY", status: "TASK_STATUS_FAILED", errorSummary: "private summary",
+        attempts: [{ attemptId: "failed-attempt", latest: true, steps: taskId === "failed-step-task" ? [{ stepName: "compose_up", status: "TASK_STATUS_FAILED" }] : [] }],
       } });
     },
-    TailTaskLogs: (route) => route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) }),
+    TailOperationLogs: (route) => route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) }),
     GetBackup: (route) => route.fulfill({ json: {
-      backupId: "backup-failed", taskId: "failed-step-task", status: "failed", errorSummary: "private summary",
+      backupId: "backup-failed", attemptId: "failed-step-task", status: "failed", errorSummary: "private summary",
     } }),
     ListNodes: (route) => route.fulfill({ json: {} }),
   });

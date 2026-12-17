@@ -51,9 +51,8 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	params, err := taskParams(deploy.ParamsJSON)
-	if err != nil || !params.PublishService {
-		t.Fatalf("expected deploy publication params, got %+v, %v", params, err)
+	if !deploy.PublishesService() {
+		t.Fatal("missing controller publication")
 	}
 	offer, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
 	if err != nil {
@@ -67,7 +66,7 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.CompleteServiceExecution(ctx, deploy.TaskID, offer.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
+	if err := db.CompleteTaskExecution(ctx, deploy.TaskID, offer.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
 	}
 	event, err := db.NextTaskOutboxEvent(ctx, now)
@@ -78,7 +77,7 @@ func testServicePublicationFailure(t *testing.T, kind task.Type) {
 	if err := server.processTaskOutboxEvent(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CompleteServiceExecution(ctx, deploy.TaskID, offer.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
+	if err := db.CompleteTaskExecution(ctx, deploy.TaskID, offer.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatalf("replay successful agent completion after publication failed: %v", err)
 	}
 	detail, err := db.GetTask(ctx, deploy.TaskID)

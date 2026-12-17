@@ -15,7 +15,7 @@ func (db *DB) RecordMigrationEvidence(ctx context.Context, id, execution, node s
 	if err != nil {
 		return err
 	}
-	result, err := db.sql.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.migration_evidence',json(?1)) WHERE task_id=?2 AND execution_id=?3 AND node_id=?4 AND parent_task_id IS NOT NULL AND params_json->'migration' IS NOT NULL AND type IN ('migrate','stop','restore') AND status='running' AND execution_state='accepted' AND (params_json->'migration_evidence' IS NULL OR params_json->'migration_evidence'=json(?1))`, string(raw), id, execution, node)
+	result, err := db.sql.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.migration_evidence',json(?1)) WHERE task_id=?2 AND execution_id=?3 AND node_id=?4 AND parent_task_id IS NOT NULL AND params_json->'migration' IS NOT NULL AND type IN ('migrate','stop','restore') AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted') AND (params_json->'migration_evidence' IS NULL OR params_json->'migration_evidence'=json(?1))`, string(raw), id, execution, node)
 	if err != nil {
 		return err
 	}
@@ -44,8 +44,30 @@ func validateMigrationAction(ctx context.Context, db sqlTaskExecer, id string) e
 	return nil
 }
 
+// Evidence and the step that consumed it must never diverge on a failed commit.
+func (db *DB) SaveMigrationCheckpoint(ctx context.Context, step task.Step, params string) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE tasks SET params_json=? WHERE task_id=? AND status='running'
+		AND type IN ('migrate','migrate_rollback') AND parent_task_id IS NULL
+		AND EXISTS(SELECT 1 FROM tasks child WHERE child.parent_task_id=tasks.task_id AND child.parent_step=? AND child.status='succeeded')`, params, step.TaskID, step.StepName)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(ErrTaskExecutionConflict, err)
+	}
+	if err := saveStep(ctx, tx, step); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // The migration bundle is not addressable by Git until the topology commit exists.
-func (db *DB) ConfirmMigrationInstall(ctx context.Context, record task.Record, revision, fingerprint string) error {
+func (db *DB) ConfirmMigrationInstall(ctx context.Context, record task.Attempt, revision, fingerprint string, pushed bool) error {
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -55,7 +77,7 @@ func (db *DB) ConfirmMigrationInstall(ctx context.Context, record task.Record, r
 	result, err := tx.ExecContext(ctx, `UPDATE service_instances AS s SET application_unknown=0,
  applied_revision=CASE WHEN s.mutation_execution_id=d.execution_id THEN ?1 ELSE s.applied_revision END,
  applied_fingerprint=?2, applied_service_dir=d.params_json->>'service_dir', applied_rustic=COALESCE(d.params_json->>'rustic_infra',0),mutation_execution_id=NULL
- FROM tasks d JOIN tasks p ON d.parent_task_id=p.task_id WHERE p.operation_id=?3 AND p.type='migrate' AND d.type='deploy' AND d.status='succeeded' AND d.execution_state='completed' AND d.params_json->>'fingerprint'=?2 AND d.service_name=s.service_name AND d.node_id=s.node_id
+ FROM tasks d JOIN tasks p ON d.parent_task_id=p.task_id WHERE p.operation_id=?3 AND p.type='migrate' AND d.type='deploy' AND d.status='succeeded' AND d.execution_id IN (SELECT execution_id FROM task_executions WHERE state='completed') AND d.params_json->>'fingerprint'=?2 AND d.service_name=s.service_name AND d.node_id=s.node_id
  AND (s.mutation_execution_id=d.execution_id OR (s.application_unknown=0 AND s.applied_fingerprint=?2 AND s.applied_revision IN (SELECT result_revision FROM tasks WHERE operation_id=?3)))`, revision, fingerprint, record.OperationID)
 	if err != nil {
 		return err
@@ -70,23 +92,52 @@ func (db *DB) ConfirmMigrationInstall(ctx context.Context, record task.Record, r
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return errors.Join(err, ErrTaskExecutionMismatch)
 	}
+	if pushed {
+		if _, err := tx.ExecContext(ctx, `UPDATE task_steps SET status='succeeded',finished_at=?
+			WHERE task_id=? AND step_name='persist_repo' AND status='running'`, time.Now().UTC().Format(time.RFC3339), record.TaskID); err != nil {
+			return err
+		}
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM migration_guards WHERE operation_id=?`, record.OperationID); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (db *DB) FailInterruptedMigrations(ctx context.Context, now time.Time) error {
-	ids, err := db.taskIDs(ctx, `SELECT task_id FROM tasks WHERE type IN ('migrate','migrate_rollback') AND parent_task_id IS NULL AND status=?`, task.StatusRunning)
+func (db *DB) ResolveMigrationConfirmation(ctx context.Context, id string, status task.Status, now time.Time, summary string) error {
+	step := task.StatusSucceeded
+	event := task.Confirmed
+	if status == task.StatusCancelled {
+		step, event = task.StatusCancelled, task.Finished
+	} else if status != task.StatusPending {
+		return ErrTaskExecutionConflict
+	}
+	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := db.CompleteTask(ctx, id, task.StatusFailed, now, "migration interrupted by controller restart; preserve both sides and inspect the last execution before recovery"); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	var awaiting bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE task_id=? AND status='awaiting_confirmation' AND type='migrate' AND parent_task_id IS NULL)`, id).Scan(&awaiting); err != nil {
+		return err
+	}
+	if !awaiting {
+		return ErrTaskExecutionConflict
+	}
+	if err := applyChange(ctx, tx, id, task.Change{Event: event, At: now, Status: status, ErrorSummary: summary}); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO task_steps(task_id,step_name,status,finished_at)
+		VALUES(?,'awaiting_confirmation',?,?) ON CONFLICT(task_id,step_name) DO UPDATE SET status=excluded.status,finished_at=excluded.finished_at`,
+		id, step, now.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	if status == task.StatusCancelled {
+		if err := finishRunningSteps(ctx, tx, id, status, now); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 var ErrMigrationGuarded = errors.New("migration target may have accepted writes; reconcile the target before starting the source")
@@ -96,7 +147,7 @@ func (db *DB) BeginMigrationStartup(ctx context.Context, id, execution, node str
 	result, err := db.sql.ExecContext(ctx, `INSERT INTO migration_guards(service_name,operation_id,source_node,target_node,project,service_dir)
  SELECT p.service_name,p.operation_id,p.params_json->>'source_node_id',d.node_id,p.params_json->>'stop_project',p.params_json->>'service_dir'
  FROM tasks d JOIN tasks p ON p.task_id=d.parent_task_id JOIN service_instances s ON d.service_name=s.service_name AND d.node_id=s.node_id
- WHERE d.task_id=?1 AND d.execution_id=?2 AND d.node_id=?3 AND d.status='running' AND d.execution_state='accepted'
+ WHERE d.task_id=?1 AND d.execution_id=?2 AND d.node_id=?3 AND d.status='running' AND d.execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted')
  AND s.mutation_execution_id=d.execution_id AND d.type='deploy' AND p.type='migrate' AND p.status='running' AND p.params_json->>'target_node_id'=d.node_id
  ON CONFLICT(operation_id) DO UPDATE SET operation_id=excluded.operation_id`, id, execution, node)
 	if err != nil {
@@ -121,7 +172,7 @@ func (db *DB) MigrationBlocked(ctx context.Context, service string) (bool, error
 	return blocked, err
 }
 
-func checkMigrationGuard(ctx context.Context, db sqlTaskExecer, r task.Record) error {
+func checkMigrationGuard(ctx context.Context, db sqlTaskExecer, r task.Attempt) error {
 	var guarded bool
 	switch r.Type {
 	case task.TypeMigrate, task.TypeMigrateRollback:
@@ -148,7 +199,7 @@ func checkMigrationGuard(ctx context.Context, db sqlTaskExecer, r task.Record) e
 
 func (db *DB) AuthorizeContainerStartup(ctx context.Context, id, execution, node, project string) error {
 	result, err := db.sql.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.docker_project',?1)
- WHERE task_id=?2 AND execution_id=?3 AND node_id=?4 AND status='running' AND execution_state='accepted' AND type IN ('docker_start','docker_restart')
+ WHERE task_id=?2 AND execution_id=?3 AND node_id=?4 AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted') AND type IN ('docker_start','docker_restart')
  AND NOT EXISTS(SELECT 1 FROM migration_guards WHERE source_node=?4 AND project=?1)
  AND NOT EXISTS(SELECT 1 FROM tasks p WHERE p.parent_task_id IS NULL AND p.type IN ('migrate','migrate_rollback') AND p.status IN ('pending','running') AND p.params_json->>'stop_project'=?1 AND ?4 IN (p.params_json->>'source_node_id',p.params_json->>'target_node_id'))`, project, id, execution, node)
 	if err != nil {
@@ -202,7 +253,7 @@ func (db *DB) VerifiedMigrationTarget(ctx context.Context, operation string) (bo
  JOIN service_instances s ON s.service_name=p.service_name AND s.node_id=d.node_id
  WHERE p.operation_id=?1 AND p.operation_round=1 AND p.type='migrate' AND d.type='deploy' AND d.service_name=p.service_name
  AND d.node_id=p.params_json->>'target_node_id' AND d.params_json->>'fingerprint'=p.params_json->>'fingerprint'
- AND d.status='succeeded' AND d.execution_state='completed' AND d.execution_id!='' AND s.runtime_status='running'
+ AND d.status='succeeded' AND d.execution_id IN (SELECT execution_id FROM task_executions WHERE state='completed') AND d.execution_id!='' AND s.runtime_status='running'
  AND ((s.mutation_execution_id=d.execution_id AND EXISTS(SELECT 1 FROM migration_guards WHERE operation_id=?1))
  OR (s.application_unknown=0 AND s.applied_fingerprint=p.params_json->>'fingerprint' AND s.applied_revision IN (SELECT result_revision FROM tasks WHERE operation_id=?1))))`, operation).Scan(&ok)
 	return ok, err

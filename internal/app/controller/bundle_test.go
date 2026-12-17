@@ -62,10 +62,11 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-bundle", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-bundle", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -80,7 +81,7 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle"})
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: "task-bundle", ExecutionId: execution})
 	if err != nil {
 		t.Fatalf("get service bundle: %v", err)
 	}
@@ -111,7 +112,7 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 		t.Fatalf("missing expected bundle entries: %+v", entries)
 	}
 
-	unauthorized, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle", ServiceDir: "other"})
+	unauthorized, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: "task-bundle", ExecutionId: execution, ServiceDir: "other"})
 	for err == nil {
 		_, err = unauthorized.Receive()
 	}
@@ -122,7 +123,7 @@ func TestBundleServiceStreamsTaskBundle(t *testing.T) {
 	if err := db.CompleteTask(ctx, "task-bundle", task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 		t.Fatalf("complete task: %v", err)
 	}
-	notRunning, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-bundle"})
+	notRunning, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: "task-bundle", ExecutionId: execution})
 	for err == nil {
 		_, err = notRunning.Receive()
 	}
@@ -159,10 +160,11 @@ func TestServiceManifestForCaddySyncWithSingleServiceDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal caddy sync task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-caddy-bundle", Type: task.TypeCaddySync, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-caddy-bundle", Type: task.TypeCaddySync, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create caddy sync task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -177,7 +179,7 @@ func TestServiceManifestForCaddySyncWithSingleServiceDir(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-bundle"})
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "task-caddy-bundle", ExecutionId: execution})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,10 +280,11 @@ func TestServiceManifestForFullCaddySync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal caddy sync task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-caddy-full-bundle", Type: task.TypeCaddySync, Source: task.SourceCLI, ServiceName: "", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-caddy-full-bundle", Type: task.TypeCaddySync, Source: task.SourceCLI, ServiceName: "", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create caddy sync task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -296,14 +299,14 @@ func TestServiceManifestForFullCaddySync(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "bravo"})
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "task-caddy-full-bundle", ExecutionId: execution, ServiceDir: "bravo"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if response.GetRelativeRoot() != "bravo" || len(response.GetFiles()) != 2 {
 		t.Fatalf("unexpected related manifest: %v", response)
 	}
-	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-caddy-full-bundle", ServiceDir: "unrelated"}); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "task-caddy-full-bundle", ExecutionId: execution, ServiceDir: "unrelated"}); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("unauthorized service manifest: %v", err)
 	}
 }
@@ -346,10 +349,11 @@ func TestBundleServiceInjectsDecryptedSecretEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal deploy task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-secret-bundle", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-secret-bundle", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -364,7 +368,7 @@ func TestBundleServiceInjectsDecryptedSecretEnv(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "task-secret-bundle"})
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: "task-secret-bundle", ExecutionId: execution})
 	if err != nil {
 		t.Fatalf("get service bundle: %v", err)
 	}
@@ -422,10 +426,11 @@ func TestServiceTaskRuntimeForBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup-bundle", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup-bundle", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -440,7 +445,7 @@ func TestServiceTaskRuntimeForBackup(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-bundle"})
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: "task-backup-bundle", ExecutionId: execution})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,10 +523,11 @@ func TestServiceManifestIncludesRelatedRusticSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup-override", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup-override", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -536,7 +542,7 @@ func TestServiceManifestIncludesRelatedRusticSecrets(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "task-backup-override", ServiceDir: "backup"})
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "task-backup-override", ExecutionId: execution, ServiceDir: "backup"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -594,10 +600,11 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal backup task params: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup-revision-bundle", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup-revision-bundle", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: revision, ParamsJSON: string(paramsJSON), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != "main-token" {
 			return "", assertError("unexpected token")
@@ -612,7 +619,7 @@ func TestServiceTaskRuntimeUsesTaskRevision(t *testing.T) {
 	defer httpServer.Close()
 
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: "task-backup-revision-bundle"})
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: "task-backup-revision-bundle", ExecutionId: execution})
 	if err != nil {
 		t.Fatal(err)
 	}

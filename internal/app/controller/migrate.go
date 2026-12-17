@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
@@ -21,7 +19,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func (server *serviceCommandServer) MigrateService(ctx context.Context, req *controllerv1.MigrateServiceRequest) (*controllerv1.TaskActionResponse, error) {
+func (server *serviceCommandServer) MigrateService(ctx context.Context, req *controllerv1.MigrateServiceRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil || req.GetServiceName() == "" || req.GetSourceNodeId() == "" || req.GetTargetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "service_name, source_node_id, and target_node_id are required")
 	}
@@ -111,54 +109,36 @@ func (server *serviceCommandServer) MigrateService(ctx context.Context, req *con
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	return server.admitMigration(ctx, task.Record{OperationID: uuid.NewString(), Type: task.TypeMigrate, ServiceName: service.Name, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision}, req.TargetNodeId)
+	return server.admitMigration(ctx, task.Operation{Type: task.TypeMigrate, ServiceName: service.Name}, task.Attempt{ParamsJSON: string(paramsJSON), RepoRevision: repoRevision}, req.TargetNodeId)
 }
 
-func (server *serviceCommandServer) admitMigration(ctx context.Context, record task.Record, target string) (*controllerv1.TaskActionResponse, error) {
+func (server *serviceCommandServer) admitMigration(ctx context.Context, op task.Operation, record task.Attempt, target string) (*controllerv1.OperationActionResponse, error) {
 	record.TaskID = uuid.NewString()
 	record.Source = requestTaskSource(ctx)
 	record.TriggeredBy, _ = rpcutil.BearerSubject(ctx)
+	if op.Round == 0 {
+		op.Source, op.TriggeredBy = record.Source, record.TriggeredBy
+	}
 	record.LogPath = filepath.Join(server.cfg.LogDir, "tasks", record.TaskID+".log")
-	if err := os.WriteFile(record.LogPath, nil, 0600); err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	constraints := store.TaskAdmissionConstraints{RequireInactiveService: true}
+	constraints := store.TaskAdmissionConstraints{}
 	if target != "" {
-		constraints.EnsureServiceInstances = []store.ServiceInstanceTarget{{ServiceName: record.ServiceName, NodeID: target}}
+		constraints.EnsureServiceInstances = []store.ServiceInstanceTarget{{ServiceName: op.ServiceName, NodeID: target}}
 	}
-	created, err := server.db.CreateTaskWithConstraints(ctx, record, constraints)
+	created, err := startOperation(ctx, server.db, op, record, constraints)
 	if err != nil {
-		_ = os.Remove(record.LogPath)
 		return nil, connectTaskAdmissionError(err)
 	}
-	notifyTaskQueue(server.taskQueue)
+	server.taskQueue.Notify()
 	return taskActionResponse(created), nil
 }
 
-func hasTaskStepStatus(steps []task.StepRecord, stepName task.StepName, status task.Status) bool {
+func hasTaskStepStatus(steps []task.Step, stepName task.StepName, status task.Status) bool {
 	for _, step := range steps {
 		if step.StepName == stepName && step.Status == status {
 			return true
 		}
 	}
 	return false
-}
-
-func (executor *controllerTaskExecutor) runControllerStep(ctx context.Context, record task.Record, stepName task.StepName, run func() error) error {
-	startedAt := time.Now().UTC()
-	logControllerTaskStepStarted(record, stepName)
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: stepName, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {
-		return err
-	}
-	if err := run(); err != nil {
-		return err
-	}
-	finishedAt := time.Now().UTC()
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: stepName, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
-		return err
-	}
-	logControllerTaskStepSucceeded(record, stepName, startedAt, finishedAt)
-	return nil
 }
 
 func migrateTargetNodes(nodes []string, sourceNodeID, targetNodeID string) []string {
@@ -267,7 +247,7 @@ func migrationRevision(ctx context.Context, cfg *config.ControllerConfig, p serv
 	return revision, false, nil
 }
 
-func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, record task.Record, p serviceTaskParams, retry bool) error {
+func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, record task.Attempt, p serviceTaskParams, retry bool) error {
 	_, final, err := migrationRevision(ctx, cfg, p, retry)
 	if err != nil || final {
 		return err
@@ -283,7 +263,7 @@ func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.C
 }
 
 // The child may have waited in the agent queue while an external commit changed the service.
-func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, child task.Record, step task.StepName) error {
+func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, child task.Attempt, step task.StepName) error {
 	if child.Type == task.TypeRestore {
 		params, err := taskParams(child.ParamsJSON)
 		if err != nil {
@@ -311,7 +291,7 @@ func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, chi
 	return nil
 }
 
-func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.Context, record task.Record, p serviceTaskParams) error {
+func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.Context, record task.Attempt, p serviceTaskParams) error {
 	if executor.repoMu == nil {
 		return errors.New("repo mutex is not configured")
 	}
@@ -359,7 +339,7 @@ func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.C
 	if fp != p.Fingerprint {
 		return errors.New("committed metadata differs from the deployed target")
 	}
-	if err := executor.db.ConfirmMigrationInstall(ctx, record, result.CommitID, fp); err != nil {
+	if err := executor.db.ConfirmMigrationInstall(ctx, record, result.CommitID, fp, result.PushError == ""); err != nil {
 		return err
 	}
 	if result.PushError != "" {

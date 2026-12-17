@@ -164,7 +164,7 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 		return err
 	}
 	reportClient := agentv1connect.NewAgentReportServiceClient(client)
-	taskClient := agentv1connect.NewAgentTaskServiceClient(client)
+	taskClient := agentv1connect.NewAgentExecutionServiceClient(client)
 	bundleClient := agentv1connect.NewBundleServiceClient(client)
 
 	log.Printf("composia agent loops started: node_id=%s controller=%s", cfg.NodeID, cfg.ControllerAddr)
@@ -324,27 +324,27 @@ func reportDockerStats(ctx context.Context, client agentv1connect.AgentReportSer
 	return nil
 }
 
-func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.AgentTaskServiceClient, bundleClient agentv1connect.BundleServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
+func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.AgentExecutionServiceClient, bundleClient agentv1connect.BundleServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
 	if err := recoverTaskExecution(pollCtx, cfg, taskClient, reportClient); err != nil {
 		return err
 	}
 	callCtx, cancel := context.WithTimeout(pollCtx, pullNextTaskTimeout)
 	defer cancel()
 
-	response, err := taskClient.PullNextTask(callCtx, &agentv1.PullNextTaskRequest{NodeId: cfg.NodeID, ExecutionProtocol: task.ExecutionProtocol})
+	response, err := taskClient.PullNextExecution(callCtx, &agentv1.PullNextExecutionRequest{NodeId: cfg.NodeID, ExecutionProtocol: task.ExecutionProtocol})
 	if err != nil {
 		return fmt.Errorf("pull next task: %w", err)
 	}
-	if !response.GetHasTask() || response.GetTask() == nil {
+	if response.GetOffer() == nil {
 		return nil
 	}
 
-	pulledTask := response.GetTask()
-	if pulledTask.GetExecutionId() == "" {
-		return errors.New("controller returned a task without execution_id")
+	pulledTask := response.GetOffer()
+	if pulledTask.GetExecutionId() == "" || pulledTask.GetAttemptId() == "" || pulledTask.GetOperationId() == "" || pulledTask.GetRound() == 0 || pulledTask.GetNodeId() != cfg.NodeID {
+		return errors.New("controller returned an invalid execution offer")
 	}
 	statePath := taskExecutionStatePath(cfg.StateDir)
-	state := persistedTaskExecution{TaskID: pulledTask.GetTaskId(), ExecutionID: pulledTask.GetExecutionId()}
+	state := persistedTaskExecution{TaskID: pulledTask.GetAttemptId(), ExecutionID: pulledTask.GetExecutionId()}
 	if err := persistTaskExecution(statePath, state); err != nil {
 		return err
 	}
@@ -365,49 +365,18 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	defer cancelExecution()
 	go renewTaskLease(executionCtx, taskClient, state.TaskID, state.ExecutionID)
 	startedAt := time.Now()
-	log.Printf("agent accepted task: task_id=%s type=%s service=%s node=%s repo_revision=%s", pulledTask.GetTaskId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision())
+	log.Printf("agent accepted task: task_id=%s type=%s service=%s node=%s repo_revision=%s", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision())
 	err = executePulledTaskWithTimeout(executionCtx, bundleClient, reportClient, cfg, pulledTask, taskExecutionTimeout)
 	duration := time.Since(startedAt).Round(time.Millisecond)
 	if err != nil {
-		log.Printf("agent task failed: task_id=%s type=%s service=%s node=%s duration=%s error=%v", pulledTask.GetTaskId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration, err)
+		log.Printf("agent task failed: task_id=%s type=%s service=%s node=%s duration=%s error=%v", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration, err)
 		return err
 	}
-	log.Printf("agent task finished: task_id=%s type=%s service=%s node=%s duration=%s", pulledTask.GetTaskId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration)
+	log.Printf("agent task finished: task_id=%s type=%s service=%s node=%s duration=%s", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration)
 	return nil
 }
 
-func executePulledTaskWithTimeout(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, timeout time.Duration) error {
-	if timeout <= 0 {
-		return executePulledTask(ctx, bundleClient, client, cfg, pulledTask)
-	}
-
-	taskCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	err := executePulledTask(taskCtx, bundleClient, client, cfg, pulledTask)
-	if err == nil {
-		return nil
-	}
-	if ctx.Err() != nil && !errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
-		return err
-	}
-
-	taskTimedOut := errors.Is(taskCtx.Err(), context.DeadlineExceeded)
-	failureSummary := err.Error()
-	if taskTimedOut {
-		failureSummary = fmt.Sprintf("task exceeded execution timeout of %s", timeout)
-	}
-	reportCtx, reportCancel := context.WithTimeout(context.WithoutCancel(ctx), taskReportTimeout)
-	defer reportCancel()
-	if reportErr := reportTaskCompletion(reportCtx, client, pulledTask.GetTaskId(), task.StatusFailed, failureSummary); reportErr != nil {
-		return fmt.Errorf("%w (report failed: %w)", err, reportErr)
-	}
-	if taskTimedOut {
-		return fmt.Errorf("%s: %w", failureSummary, err)
-	}
-	return err
-}
-
-func pollAndRunDockerQuery(ctx context.Context, taskClient agentv1connect.AgentTaskServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
+func pollAndRunDockerQuery(ctx context.Context, taskClient agentv1connect.AgentExecutionServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
 	callCtx, cancel := context.WithTimeout(ctx, pullNextTaskTimeout)
 	defer cancel()
 

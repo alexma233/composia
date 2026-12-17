@@ -91,7 +91,7 @@ backup:
 	must(err)
 	exec := claim(source.TaskID)
 	for _, name := range []string{"data", "db", "media"} {
-		_, err = reports.ReportBackupResult(ctx, &agentv1.ReportBackupResultRequest{TaskId: source.TaskID, ExecutionId: exec, DataName: name, Status: "succeeded", ArtifactRef: "snapshot-" + name, StartedAt: timestamppb.New(now), FinishedAt: timestamppb.New(now)})
+		_, err = reports.ReportBackupResult(ctx, &agentv1.ReportBackupResultRequest{AttemptId: source.TaskID, ExecutionId: exec, DataName: name, Status: "succeeded", ArtifactRef: "snapshot-" + name, StartedAt: timestamppb.New(now), FinishedAt: timestamppb.New(now)})
 		must(err)
 	}
 	must(db.CompleteTaskExecution(ctx, source.TaskID, exec, task.StatusSucceeded, now, ""))
@@ -139,7 +139,7 @@ backup:
 	if pg.RepoRevision != v2 {
 		t.Fatal("import did not use target version")
 	}
-	must(db.CompleteTaskExecution(ctx, pg.TaskId, claim(pg.TaskId), task.StatusSucceeded, now, ""))
+	must(db.CompleteTaskExecution(ctx, pg.AttemptId, claim(pg.AttemptId), task.StatusSucceeded, now, ""))
 	req.Mode = backup.ModeBackupConfig
 	req.AdditionalBackupIds = []string{source.TaskID + ":db"}
 	if _, err := api.RestoreBackup(ctx, req); err == nil {
@@ -154,10 +154,21 @@ backup:
 	for _, rollback := range []bool{true, false} {
 		created, err := api.RestoreBackup(ctx, req)
 		must(err)
-		id := created.TaskId
+		id := created.AttemptId
 		exec = claim(id)
+		reportStep := func(execution string, name agentv1.AgentTaskStepName, status agentv1.AgentTaskStatus) error {
+			_, err := reports.ReportStep(ctx, &agentv1.ReportStepRequest{AttemptId: id, ExecutionId: execution, StepName: name, Status: status})
+			return err
+		}
+		startExecution := func() {
+			t.Helper()
+			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING))
+			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED))
+			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING))
+		}
+		startExecution()
 		for _, previous := range []bool{true, false} {
-			stream, err := bundles.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: id, ExecutionId: exec, RestorePrevious: previous})
+			stream, err := bundles.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: id, ExecutionId: exec, RestorePrevious: previous})
 			must(err)
 			want := v1
 			if previous {
@@ -179,7 +190,7 @@ backup:
 		progress := &agentv1.RestoreProgress{ExistingVolumes: []string{"vol"}, WasRunning: true}
 		checkpoint := func(sequence uint32, phase, state string) error {
 			progress.Sequence, progress.Phase, progress.Targets = sequence, phase, map[string]string{"vol": state, "./dir": state, "media": state}
-			_, err := reports.ReportTaskStepState(ctx, &agentv1.ReportTaskStepStateRequest{TaskId: id, ExecutionId: exec, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING, RestoreProgress: progress})
+			_, err := reports.ReportStep(ctx, &agentv1.ReportStepRequest{AttemptId: id, ExecutionId: exec, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING, RestoreProgress: progress})
 			return err
 		}
 		must(checkpoint(1, "staging", "pending"))
@@ -201,7 +212,7 @@ backup:
 		for range 2 {
 			must(db.CompleteTaskExecution(ctx, id, exec, status, now, summary))
 		}
-		detail, err := tasks.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: id})
+		detail, err := tasks.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: id})
 		must(err)
 		if detail.Status != controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION || detail.ErrorSummary != summary || detail.GetRestore().GetPhase() != "switched" {
 			t.Fatal("restore did not retain pending state")
@@ -221,11 +232,11 @@ backup:
 		if busy, err := db.HasActiveServiceTask(ctx, "app"); err != nil || busy {
 			t.Fatal("waiting restore blocked a repo edit")
 		}
-		if _, err := db.CreateTaskIfNoActiveServiceTask(ctx, task.Record{ServiceName: "app", Type: task.TypeMigrate, Source: task.SourceCLI}); err == nil {
+		if _, err := db.StartOperation(ctx, task.Operation{Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{ServiceName: "app", Type: task.TypeMigrate, Source: task.SourceCLI}, store.TaskAdmissionConstraints{}); err == nil {
 			t.Fatal("waiting restore allowed migration")
 		}
 		for _, kind := range []task.Type{task.TypeDeploy, task.TypeUpdate, task.TypeRestore, task.TypeBackup, task.TypeStop, task.TypeRestart} {
-			r, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: kind, Source: task.SourceCLI})
+			r, err := db.StartOperation(ctx, task.Operation{Type: kind, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{ServiceName: "app", NodeID: "main", Type: kind, Source: task.SourceCLI}, store.TaskAdmissionConstraints{})
 			if kind == task.TypeDeploy || kind == task.TypeUpdate || kind == task.TypeRestore {
 				if err == nil {
 					t.Fatalf("unlocked %s", kind)
@@ -240,7 +251,7 @@ backup:
 			decision = controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK
 		}
 		resolve := func() error {
-			_, err := tasks.ResolveTaskConfirmation(ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: id, Decision: decision})
+			_, err := tasks.ResolveOperationConfirmation(ctx, &controllerv1.ResolveOperationConfirmationRequest{OperationId: id, Decision: decision})
 			return err
 		}
 		must(resolve())
@@ -248,9 +259,14 @@ backup:
 		if err := db.CompleteTaskExecution(ctx, id, exec, status, now, summary); !errors.Is(err, store.ErrTaskExecutionMismatch) {
 			t.Fatal("stale completion accepted")
 		}
+		oldExecution := exec
 		exec = claim(id)
+		if reportStep(oldExecution, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING) == nil {
+			t.Fatal("accepted previous restore execution")
+		}
+		startExecution()
 		seedAppliedService(t, db, cfg.RepoDir, "rustic")
-		_, err = reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{TaskId: id, ExecutionId: exec, ServiceDir: "rustic", Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
+		_, err = reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: id, ExecutionId: exec, ServiceDir: "rustic", Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
 		must(err)
 		provider, err := db.AppliedRusticInstance(ctx, "main")
 		must(err)
@@ -273,8 +289,24 @@ backup:
 			decision = controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE
 			must(resolve())
 			exec = claim(id)
+			startExecution()
 		}
+		must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED))
 		must(db.CompleteTaskExecution(ctx, id, exec, task.StatusSucceeded, now, ""))
+		op, err := tasks.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: id})
+		must(err)
+		wantGrants := 2
+		if !rollback {
+			wantGrants++
+		}
+		if len(op.Attempts) != 1 || len(op.Attempts[0].Executions) != wantGrants || op.Attempts[0].Executions[0].ExecutionId != oldExecution || op.Attempts[0].Executions[wantGrants-1].ExecutionId != exec {
+			t.Fatalf("restore lost grant history: %v", op)
+		}
+		steps, err := db.ListTaskSteps(ctx, id)
+		must(err)
+		if !hasTaskStepStatus(steps, task.StepRestore, status) || !hasTaskStepStatus(steps, task.StepAwaitingConfirmation, task.StatusSucceeded) {
+			t.Fatalf("confirmation replaced the original restore outcome: %+v", steps)
+		}
 		snapshot, err = db.GetServiceInstanceSnapshot(ctx, "app", "main")
 		must(err)
 		if snapshot.AppliedRevision != want || snapshot.ApplicationUnknown || currentRevision(t, cfg.RepoDir) == want {
@@ -291,7 +323,7 @@ func TestInterruptedRestoreFencesPartialData(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, phase := range []string{"cutover", "rolling_back"} {
-		_, err := db.CreateTask(ctx, task.Record{Type: task.TypeRestore, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, ServiceName: "app", NodeID: phase, ParamsJSON: `{"restore":{"mode":"data_only","progress":{"phase":"` + phase + `"}}}`})
+		_, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeRestore, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, ServiceName: "app", NodeID: phase, ParamsJSON: `{"restore":{"mode":"data_only","progress":{"phase":"` + phase + `"}}}`})
 		if err != nil {
 			t.Fatal(err)
 		}

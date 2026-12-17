@@ -11,7 +11,7 @@ import (
 )
 
 func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Context, req *agentv1.ReportServiceConsistencyCheckRequest) (*agentv1.ReportServiceConsistencyCheckResponse, error) {
-	nodeID, err := validateTaskExecutionRequest(ctx, req.GetTaskId(), req.GetExecutionId())
+	nodeID, err := validateTaskExecutionRequest(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}
@@ -22,7 +22,7 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 	serviceName, revision := "", ""
 	if req.GetServiceDir() != "" {
 		bundles := &bundleServer{db: server.db, cfg: server.cfg}
-		record, params, err := bundles.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
+		record, params, err := bundles.serviceTask(ctx, req.GetAttemptId(), req.GetExecutionId())
 		if err != nil {
 			return nil, err
 		}
@@ -57,7 +57,7 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 		}
 		serviceName = service.Name
 	}
-	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetTaskId(), req.GetExecutionId(), nodeID, serviceName, revision,
+	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetAttemptId(), req.GetExecutionId(), nodeID, serviceName, revision,
 		store.ServiceConsistencyOutcome{Status: files.GetStatus(), Reasons: files.GetReasons()},
 		store.ServiceConsistencyOutcome{Status: compose.GetStatus(), Reasons: compose.GetReasons()})
 	if err != nil {
@@ -73,6 +73,6 @@ func serviceConsistencyMessage(snapshot *store.ServiceConsistencyCheck) *agentv1
 	return &agentv1.ServiceConsistencyCheck{
 		Files:     &agentv1.ServiceConsistencyOutcome{Status: snapshot.Files.Status, Reasons: snapshot.Files.Reasons},
 		Compose:   &agentv1.ServiceConsistencyOutcome{Status: snapshot.Compose.Status, Reasons: snapshot.Compose.Reasons},
-		CheckedAt: snapshot.CheckedAt, RepoRevision: snapshot.RepoRevision, TaskId: snapshot.TaskID,
+		CheckedAt: snapshot.CheckedAt, RepoRevision: snapshot.RepoRevision, AttemptId: snapshot.TaskID,
 	}
 }

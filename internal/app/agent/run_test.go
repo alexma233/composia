@@ -85,7 +85,7 @@ func TestDecodeTaskParamsReturnsJSONError(t *testing.T) {
 func TestParseRusticMaintenanceParamsReturnsJSONError(t *testing.T) {
 	t.Parallel()
 
-	if _, err := parseRusticMaintenanceParams(&agentv1.AgentTask{ParamsJson: "{"}); err == nil {
+	if _, err := parseRusticMaintenanceParams(&agentv1.ExecutionOffer{ParamsJson: "{"}); err == nil {
 		t.Fatalf("expected invalid rustic maintenance params JSON to fail")
 	}
 }

@@ -226,7 +226,7 @@ func TestRepoCommandEncryptedUpdateRejectsActiveServiceTask(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "alpha"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-alpha", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", Status: task.StatusPending}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-alpha", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusPending}); err != nil {
 		t.Fatalf("create active task: %v", err)
 	}
 

@@ -528,6 +528,12 @@ export const fr = {
       repoRevision: "Révision du dépôt",
       resultRevision: "Révision du résultat",
     },
+    executions: "Historique des exécutions",
+    leaseDeadline: "Expiration du bail",
+    phases: { preparing: "Préparation de la mise à jour", publishing: "Publication des modifications" },
+    executionStates: {
+      offered: "Proposée", accepted: "Acceptée", leaseLost: "Bail perdu", expired: "Offre expirée", completed: "Terminée",
+    },
     taskSteps: "Étapes de la tâche",
     taskLogs: "Journaux de la tâche",
     accessibleLogLabel: "Journal de tâche pour lecteur d’écran",

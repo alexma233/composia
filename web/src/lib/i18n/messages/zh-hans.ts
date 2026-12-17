@@ -500,6 +500,12 @@ export const zhHans = {
       repoRevision: "仓库版本",
       resultRevision: "结果版本",
     },
+    executions: "执行授权记录",
+    leaseDeadline: "租约截止时间",
+    phases: { preparing: "正在准备更新", publishing: "正在发布变更" },
+    executionStates: {
+      offered: "已派发", accepted: "已接受", leaseLost: "租约丢失", expired: "派发已过期", completed: "已完成",
+    },
     taskSteps: "任务步骤",
     taskLogs: "任务日志",
     accessibleLogLabel: "屏幕阅读器任务日志",

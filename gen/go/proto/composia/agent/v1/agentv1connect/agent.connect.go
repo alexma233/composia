@@ -14,8 +14,8 @@ import (
 const (
 	// AgentReportServiceName is the fully-qualified name of the AgentReportService service.
 	AgentReportServiceName = "composia.agent.v1.AgentReportService"
-	// AgentTaskServiceName is the fully-qualified name of the AgentTaskService service.
-	AgentTaskServiceName = "composia.agent.v1.AgentTaskService"
+	// AgentExecutionServiceName is the fully-qualified name of the AgentExecutionService service.
+	AgentExecutionServiceName = "composia.agent.v1.AgentExecutionService"
 	// BundleServiceName is the fully-qualified name of the BundleService service.
 	BundleServiceName = "composia.agent.v1.BundleService"
 	// DockerServiceName is the fully-qualified name of the DockerService service.
@@ -33,12 +33,12 @@ const (
 	// AgentReportServiceHeartbeatProcedure is the procedure name of the AgentReportService's Heartbeat
 	// RPC.
 	AgentReportServiceHeartbeatProcedure = "/composia.agent.v1.AgentReportService/Heartbeat"
-	// AgentReportServiceReportTaskStateProcedure is the procedure name of the AgentReportService's
-	// ReportTaskState RPC.
-	AgentReportServiceReportTaskStateProcedure = "/composia.agent.v1.AgentReportService/ReportTaskState"
-	// AgentReportServiceReportTaskStepStateProcedure is the procedure name of the AgentReportService's
-	// ReportTaskStepState RPC.
-	AgentReportServiceReportTaskStepStateProcedure = "/composia.agent.v1.AgentReportService/ReportTaskStepState"
+	// AgentReportServiceReportExecutionProcedure is the procedure name of the AgentReportService's
+	// ReportExecution RPC.
+	AgentReportServiceReportExecutionProcedure = "/composia.agent.v1.AgentReportService/ReportExecution"
+	// AgentReportServiceReportStepProcedure is the procedure name of the AgentReportService's
+	// ReportStep RPC.
+	AgentReportServiceReportStepProcedure = "/composia.agent.v1.AgentReportService/ReportStep"
 	// AgentReportServiceUploadTaskLogsProcedure is the procedure name of the AgentReportService's
 	// UploadTaskLogs RPC.
 	AgentReportServiceUploadTaskLogsProcedure = "/composia.agent.v1.AgentReportService/UploadTaskLogs"
@@ -69,18 +69,18 @@ const (
 	// AgentReportServiceOpenContainerLogTunnelProcedure is the procedure name of the
 	// AgentReportService's OpenContainerLogTunnel RPC.
 	AgentReportServiceOpenContainerLogTunnelProcedure = "/composia.agent.v1.AgentReportService/OpenContainerLogTunnel"
-	// AgentTaskServicePullNextTaskProcedure is the procedure name of the AgentTaskService's
-	// PullNextTask RPC.
-	AgentTaskServicePullNextTaskProcedure = "/composia.agent.v1.AgentTaskService/PullNextTask"
-	// AgentTaskServiceAcknowledgeTaskProcedure is the procedure name of the AgentTaskService's
-	// AcknowledgeTask RPC.
-	AgentTaskServiceAcknowledgeTaskProcedure = "/composia.agent.v1.AgentTaskService/AcknowledgeTask"
-	// AgentTaskServiceRenewTaskLeaseProcedure is the procedure name of the AgentTaskService's
-	// RenewTaskLease RPC.
-	AgentTaskServiceRenewTaskLeaseProcedure = "/composia.agent.v1.AgentTaskService/RenewTaskLease"
-	// AgentTaskServicePullNextDockerQueryProcedure is the procedure name of the AgentTaskService's
-	// PullNextDockerQuery RPC.
-	AgentTaskServicePullNextDockerQueryProcedure = "/composia.agent.v1.AgentTaskService/PullNextDockerQuery"
+	// AgentExecutionServicePullNextExecutionProcedure is the procedure name of the
+	// AgentExecutionService's PullNextExecution RPC.
+	AgentExecutionServicePullNextExecutionProcedure = "/composia.agent.v1.AgentExecutionService/PullNextExecution"
+	// AgentExecutionServiceAcknowledgeExecutionProcedure is the procedure name of the
+	// AgentExecutionService's AcknowledgeExecution RPC.
+	AgentExecutionServiceAcknowledgeExecutionProcedure = "/composia.agent.v1.AgentExecutionService/AcknowledgeExecution"
+	// AgentExecutionServiceRenewExecutionLeaseProcedure is the procedure name of the
+	// AgentExecutionService's RenewExecutionLease RPC.
+	AgentExecutionServiceRenewExecutionLeaseProcedure = "/composia.agent.v1.AgentExecutionService/RenewExecutionLease"
+	// AgentExecutionServicePullNextDockerQueryProcedure is the procedure name of the
+	// AgentExecutionService's PullNextDockerQuery RPC.
+	AgentExecutionServicePullNextDockerQueryProcedure = "/composia.agent.v1.AgentExecutionService/PullNextDockerQuery"
 	// BundleServiceGetServiceBundleProcedure is the procedure name of the BundleService's
 	// GetServiceBundle RPC.
 	BundleServiceGetServiceBundleProcedure = "/composia.agent.v1.BundleService/GetServiceBundle"
@@ -136,18 +136,18 @@ var (
 			Procedure:  AgentReportServiceHeartbeatProcedure,
 		}
 	})
-	agentReportServiceReportTaskStateSpec = sync.OnceValue(func() connect.Spec {
+	agentReportServiceReportExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportTaskState"),
-			Procedure:  AgentReportServiceReportTaskStateProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportExecution"),
+			Procedure:  AgentReportServiceReportExecutionProcedure,
 		}
 	})
-	agentReportServiceReportTaskStepStateSpec = sync.OnceValue(func() connect.Spec {
+	agentReportServiceReportStepSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportTaskStepState"),
-			Procedure:  AgentReportServiceReportTaskStepStateProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportStep"),
+			Procedure:  AgentReportServiceReportStepProcedure,
 		}
 	})
 	agentReportServiceUploadTaskLogsSpec = sync.OnceValue(func() connect.Spec {
@@ -226,10 +226,10 @@ var (
 type AgentReportServiceClient interface {
 	// Heartbeat reports that an agent is alive and includes runtime metadata.
 	Heartbeat(context.Context, *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error)
-	// ReportTaskState reports the latest state for one task.
-	ReportTaskState(context.Context, *v1.ReportTaskStateRequest) (*v1.ReportTaskStateResponse, error)
-	// ReportTaskStepState reports the latest state for one task step.
-	ReportTaskStepState(context.Context, *v1.ReportTaskStepStateRequest) (*v1.ReportTaskStepStateResponse, error)
+	// ReportExecution reports the latest state for one task.
+	ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error)
+	// ReportStep reports the latest state for one task step.
+	ReportStep(context.Context, *v1.ReportStepRequest) (*v1.ReportStepResponse, error)
 	// UploadTaskLogs streams log chunks from the agent to the controller.
 	UploadTaskLogs(context.Context) (AgentReportServiceUploadTaskLogsClientStream, error)
 	// ReportBackupResult reports the result of one backup operation.
@@ -374,10 +374,10 @@ func (s AgentReportServiceOpenContainerLogTunnelClientStream) Close() error {
 type AgentReportServiceHandler interface {
 	// Heartbeat reports that an agent is alive and includes runtime metadata.
 	Heartbeat(context.Context, *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error)
-	// ReportTaskState reports the latest state for one task.
-	ReportTaskState(context.Context, *v1.ReportTaskStateRequest) (*v1.ReportTaskStateResponse, error)
-	// ReportTaskStepState reports the latest state for one task step.
-	ReportTaskStepState(context.Context, *v1.ReportTaskStepStateRequest) (*v1.ReportTaskStepStateResponse, error)
+	// ReportExecution reports the latest state for one task.
+	ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error)
+	// ReportStep reports the latest state for one task step.
+	ReportStep(context.Context, *v1.ReportStepRequest) (*v1.ReportStepResponse, error)
 	// UploadTaskLogs streams log chunks from the agent to the controller.
 	UploadTaskLogs(context.Context, AgentReportServiceUploadTaskLogsServerStream) error
 	// ReportBackupResult reports the result of one backup operation.
@@ -406,8 +406,8 @@ func RegisterAgentReportServiceHandler(server *connect.Server, svc AgentReportSe
 	adapter := agentReportServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: agentReportServiceHeartbeatSpec(), Handler: adapter.heartbeat},
-		connect.Method{Spec: agentReportServiceReportTaskStateSpec(), Handler: adapter.reportTaskState},
-		connect.Method{Spec: agentReportServiceReportTaskStepStateSpec(), Handler: adapter.reportTaskStepState},
+		connect.Method{Spec: agentReportServiceReportExecutionSpec(), Handler: adapter.reportExecution},
+		connect.Method{Spec: agentReportServiceReportStepSpec(), Handler: adapter.reportStep},
 		connect.Method{Spec: agentReportServiceUploadTaskLogsSpec(), Handler: adapter.uploadTaskLogs},
 		connect.Method{Spec: agentReportServiceReportBackupResultSpec(), Handler: adapter.reportBackupResult},
 		connect.Method{Spec: agentReportServiceReportServiceInstanceStatusSpec(), Handler: adapter.reportServiceInstanceStatus},
@@ -503,12 +503,12 @@ func (UnimplementedAgentReportServiceHandler) Heartbeat(context.Context, *v1.Hea
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.Heartbeat is not implemented")
 }
 
-func (UnimplementedAgentReportServiceHandler) ReportTaskState(context.Context, *v1.ReportTaskStateRequest) (*v1.ReportTaskStateResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportTaskState is not implemented")
+func (UnimplementedAgentReportServiceHandler) ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportExecution is not implemented")
 }
 
-func (UnimplementedAgentReportServiceHandler) ReportTaskStepState(context.Context, *v1.ReportTaskStepStateRequest) (*v1.ReportTaskStepStateResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportTaskStepState is not implemented")
+func (UnimplementedAgentReportServiceHandler) ReportStep(context.Context, *v1.ReportStepRequest) (*v1.ReportStepResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportStep is not implemented")
 }
 
 func (UnimplementedAgentReportServiceHandler) UploadTaskLogs(context.Context, AgentReportServiceUploadTaskLogsServerStream) error {
@@ -563,17 +563,17 @@ func (c *agentReportServiceClient) Heartbeat(ctx context.Context, req *v1.Heartb
 	return &res, nil
 }
 
-func (c *agentReportServiceClient) ReportTaskState(ctx context.Context, req *v1.ReportTaskStateRequest) (*v1.ReportTaskStateResponse, error) {
-	var res v1.ReportTaskStateResponse
-	if err := c.client.CallUnary(ctx, agentReportServiceReportTaskStateSpec(), req, &res); err != nil {
+func (c *agentReportServiceClient) ReportExecution(ctx context.Context, req *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error) {
+	var res v1.ReportExecutionResponse
+	if err := c.client.CallUnary(ctx, agentReportServiceReportExecutionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *agentReportServiceClient) ReportTaskStepState(ctx context.Context, req *v1.ReportTaskStepStateRequest) (*v1.ReportTaskStepStateResponse, error) {
-	var res v1.ReportTaskStepStateResponse
-	if err := c.client.CallUnary(ctx, agentReportServiceReportTaskStepStateSpec(), req, &res); err != nil {
+func (c *agentReportServiceClient) ReportStep(ctx context.Context, req *v1.ReportStepRequest) (*v1.ReportStepResponse, error) {
+	var res v1.ReportStepResponse
+	if err := c.client.CallUnary(ctx, agentReportServiceReportStepSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -673,24 +673,24 @@ func (h agentReportServiceHandler) heartbeat(ctx context.Context, _ connect.Spec
 	return stream.Send(res)
 }
 
-func (h agentReportServiceHandler) reportTaskState(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ReportTaskStateRequest
+func (h agentReportServiceHandler) reportExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportExecutionRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ReportTaskState(ctx, &req)
+	res, err := h.svc.ReportExecution(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h agentReportServiceHandler) reportTaskStepState(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ReportTaskStepStateRequest
+func (h agentReportServiceHandler) reportStep(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportStepRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ReportTaskStepState(ctx, &req)
+	res, err := h.svc.ReportStep(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -794,172 +794,174 @@ func (h agentReportServiceHandler) openContainerLogTunnel(ctx context.Context, _
 }
 
 var (
-	agentTaskServicePullNextTaskSpec = sync.OnceValue(func() connect.Spec {
+	agentExecutionServicePullNextExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentTaskService").Methods().ByName("PullNextTask"),
-			Procedure:  AgentTaskServicePullNextTaskProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("PullNextExecution"),
+			Procedure:  AgentExecutionServicePullNextExecutionProcedure,
 		}
 	})
-	agentTaskServiceAcknowledgeTaskSpec = sync.OnceValue(func() connect.Spec {
+	agentExecutionServiceAcknowledgeExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentTaskService").Methods().ByName("AcknowledgeTask"),
-			Procedure:  AgentTaskServiceAcknowledgeTaskProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("AcknowledgeExecution"),
+			Procedure:  AgentExecutionServiceAcknowledgeExecutionProcedure,
 		}
 	})
-	agentTaskServiceRenewTaskLeaseSpec = sync.OnceValue(func() connect.Spec {
+	agentExecutionServiceRenewExecutionLeaseSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentTaskService").Methods().ByName("RenewTaskLease"),
-			Procedure:  AgentTaskServiceRenewTaskLeaseProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("RenewExecutionLease"),
+			Procedure:  AgentExecutionServiceRenewExecutionLeaseProcedure,
 		}
 	})
-	agentTaskServicePullNextDockerQuerySpec = sync.OnceValue(func() connect.Spec {
+	agentExecutionServicePullNextDockerQuerySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentTaskService").Methods().ByName("PullNextDockerQuery"),
-			Procedure:  AgentTaskServicePullNextDockerQueryProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("PullNextDockerQuery"),
+			Procedure:  AgentExecutionServicePullNextDockerQueryProcedure,
 		}
 	})
 )
 
-// AgentTaskServiceClient is a client for the composia.agent.v1.AgentTaskService service.
-type AgentTaskServiceClient interface {
-	// PullNextTask returns the next available task for the requesting node.
-	PullNextTask(context.Context, *v1.PullNextTaskRequest) (*v1.PullNextTaskResponse, error)
-	// AcknowledgeTask confirms that the agent durably accepted an offered task.
-	AcknowledgeTask(context.Context, *v1.AcknowledgeTaskRequest) (*v1.AcknowledgeTaskResponse, error)
-	// RenewTaskLease extends an accepted task execution lease.
-	RenewTaskLease(context.Context, *v1.RenewTaskLeaseRequest) (*v1.RenewTaskLeaseResponse, error)
+// AgentExecutionServiceClient is a client for the composia.agent.v1.AgentExecutionService service.
+type AgentExecutionServiceClient interface {
+	// PullNextExecution returns the next available task for the requesting node.
+	PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error)
+	// AcknowledgeExecution confirms that the agent durably accepted an offered task.
+	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
+	// RenewExecutionLease extends an accepted task execution lease.
+	RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error)
 	// PullNextDockerQuery returns the next in-memory Docker query for the requesting node.
 	PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error)
 }
 
-// NewAgentTaskServiceClient constructs a client for the composia.agent.v1.AgentTaskService service.
-// Multiple service clients may share a single connect.Client.
-func NewAgentTaskServiceClient(client *connect.Client) AgentTaskServiceClient {
-	return &agentTaskServiceClient{client: client}
+// NewAgentExecutionServiceClient constructs a client for the
+// composia.agent.v1.AgentExecutionService service. Multiple service clients may share a single
+// connect.Client.
+func NewAgentExecutionServiceClient(client *connect.Client) AgentExecutionServiceClient {
+	return &agentExecutionServiceClient{client: client}
 }
 
-// AgentTaskServiceHandler is an implementation of the composia.agent.v1.AgentTaskService service.
-type AgentTaskServiceHandler interface {
-	// PullNextTask returns the next available task for the requesting node.
-	PullNextTask(context.Context, *v1.PullNextTaskRequest) (*v1.PullNextTaskResponse, error)
-	// AcknowledgeTask confirms that the agent durably accepted an offered task.
-	AcknowledgeTask(context.Context, *v1.AcknowledgeTaskRequest) (*v1.AcknowledgeTaskResponse, error)
-	// RenewTaskLease extends an accepted task execution lease.
-	RenewTaskLease(context.Context, *v1.RenewTaskLeaseRequest) (*v1.RenewTaskLeaseResponse, error)
+// AgentExecutionServiceHandler is an implementation of the composia.agent.v1.AgentExecutionService
+// service.
+type AgentExecutionServiceHandler interface {
+	// PullNextExecution returns the next available task for the requesting node.
+	PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error)
+	// AcknowledgeExecution confirms that the agent durably accepted an offered task.
+	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
+	// RenewExecutionLease extends an accepted task execution lease.
+	RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error)
 	// PullNextDockerQuery returns the next in-memory Docker query for the requesting node.
 	PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error)
 }
 
-// RegisterAgentTaskServiceHandler registers svc as the composia.agent.v1.AgentTaskService
+// RegisterAgentExecutionServiceHandler registers svc as the composia.agent.v1.AgentExecutionService
 // implementation on server.
-func RegisterAgentTaskServiceHandler(server *connect.Server, svc AgentTaskServiceHandler) {
-	adapter := agentTaskServiceHandler{svc: svc}
+func RegisterAgentExecutionServiceHandler(server *connect.Server, svc AgentExecutionServiceHandler) {
+	adapter := agentExecutionServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: agentTaskServicePullNextTaskSpec(), Handler: adapter.pullNextTask},
-		connect.Method{Spec: agentTaskServiceAcknowledgeTaskSpec(), Handler: adapter.acknowledgeTask},
-		connect.Method{Spec: agentTaskServiceRenewTaskLeaseSpec(), Handler: adapter.renewTaskLease},
-		connect.Method{Spec: agentTaskServicePullNextDockerQuerySpec(), Handler: adapter.pullNextDockerQuery},
+		connect.Method{Spec: agentExecutionServicePullNextExecutionSpec(), Handler: adapter.pullNextExecution},
+		connect.Method{Spec: agentExecutionServiceAcknowledgeExecutionSpec(), Handler: adapter.acknowledgeExecution},
+		connect.Method{Spec: agentExecutionServiceRenewExecutionLeaseSpec(), Handler: adapter.renewExecutionLease},
+		connect.Method{Spec: agentExecutionServicePullNextDockerQuerySpec(), Handler: adapter.pullNextDockerQuery},
 	)
 }
 
-// UnimplementedAgentTaskServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedAgentTaskServiceHandler struct{}
+// UnimplementedAgentExecutionServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedAgentExecutionServiceHandler struct{}
 
-func (UnimplementedAgentTaskServiceHandler) PullNextTask(context.Context, *v1.PullNextTaskRequest) (*v1.PullNextTaskResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentTaskService.PullNextTask is not implemented")
+func (UnimplementedAgentExecutionServiceHandler) PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.PullNextExecution is not implemented")
 }
 
-func (UnimplementedAgentTaskServiceHandler) AcknowledgeTask(context.Context, *v1.AcknowledgeTaskRequest) (*v1.AcknowledgeTaskResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentTaskService.AcknowledgeTask is not implemented")
+func (UnimplementedAgentExecutionServiceHandler) AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.AcknowledgeExecution is not implemented")
 }
 
-func (UnimplementedAgentTaskServiceHandler) RenewTaskLease(context.Context, *v1.RenewTaskLeaseRequest) (*v1.RenewTaskLeaseResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentTaskService.RenewTaskLease is not implemented")
+func (UnimplementedAgentExecutionServiceHandler) RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.RenewExecutionLease is not implemented")
 }
 
-func (UnimplementedAgentTaskServiceHandler) PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentTaskService.PullNextDockerQuery is not implemented")
+func (UnimplementedAgentExecutionServiceHandler) PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.PullNextDockerQuery is not implemented")
 }
 
-type agentTaskServiceClient struct {
+type agentExecutionServiceClient struct {
 	client *connect.Client
 }
 
-func (c *agentTaskServiceClient) PullNextTask(ctx context.Context, req *v1.PullNextTaskRequest) (*v1.PullNextTaskResponse, error) {
-	var res v1.PullNextTaskResponse
-	if err := c.client.CallUnary(ctx, agentTaskServicePullNextTaskSpec(), req, &res); err != nil {
+func (c *agentExecutionServiceClient) PullNextExecution(ctx context.Context, req *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error) {
+	var res v1.PullNextExecutionResponse
+	if err := c.client.CallUnary(ctx, agentExecutionServicePullNextExecutionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *agentTaskServiceClient) AcknowledgeTask(ctx context.Context, req *v1.AcknowledgeTaskRequest) (*v1.AcknowledgeTaskResponse, error) {
-	var res v1.AcknowledgeTaskResponse
-	if err := c.client.CallUnary(ctx, agentTaskServiceAcknowledgeTaskSpec(), req, &res); err != nil {
+func (c *agentExecutionServiceClient) AcknowledgeExecution(ctx context.Context, req *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error) {
+	var res v1.AcknowledgeExecutionResponse
+	if err := c.client.CallUnary(ctx, agentExecutionServiceAcknowledgeExecutionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *agentTaskServiceClient) RenewTaskLease(ctx context.Context, req *v1.RenewTaskLeaseRequest) (*v1.RenewTaskLeaseResponse, error) {
-	var res v1.RenewTaskLeaseResponse
-	if err := c.client.CallUnary(ctx, agentTaskServiceRenewTaskLeaseSpec(), req, &res); err != nil {
+func (c *agentExecutionServiceClient) RenewExecutionLease(ctx context.Context, req *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error) {
+	var res v1.RenewExecutionLeaseResponse
+	if err := c.client.CallUnary(ctx, agentExecutionServiceRenewExecutionLeaseSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *agentTaskServiceClient) PullNextDockerQuery(ctx context.Context, req *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
+func (c *agentExecutionServiceClient) PullNextDockerQuery(ctx context.Context, req *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
 	var res v1.PullNextDockerQueryResponse
-	if err := c.client.CallUnary(ctx, agentTaskServicePullNextDockerQuerySpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, agentExecutionServicePullNextDockerQuerySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-type agentTaskServiceHandler struct{ svc AgentTaskServiceHandler }
+type agentExecutionServiceHandler struct{ svc AgentExecutionServiceHandler }
 
-func (h agentTaskServiceHandler) pullNextTask(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PullNextTaskRequest
+func (h agentExecutionServiceHandler) pullNextExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PullNextExecutionRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.PullNextTask(ctx, &req)
+	res, err := h.svc.PullNextExecution(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h agentTaskServiceHandler) acknowledgeTask(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AcknowledgeTaskRequest
+func (h agentExecutionServiceHandler) acknowledgeExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AcknowledgeExecutionRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.AcknowledgeTask(ctx, &req)
+	res, err := h.svc.AcknowledgeExecution(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h agentTaskServiceHandler) renewTaskLease(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RenewTaskLeaseRequest
+func (h agentExecutionServiceHandler) renewExecutionLease(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RenewExecutionLeaseRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RenewTaskLease(ctx, &req)
+	res, err := h.svc.RenewExecutionLease(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h agentTaskServiceHandler) pullNextDockerQuery(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+func (h agentExecutionServiceHandler) pullNextDockerQuery(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.PullNextDockerQueryRequest
 	if err := stream.Receive(&req); err != nil {
 		return err

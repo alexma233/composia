@@ -19,7 +19,7 @@ func (application *app) runRusticInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runRusticMaintenance(action string, args []string) error {
@@ -43,11 +43,11 @@ func (application *app) runRusticMaintenance(action string, args []string) error
 		if err != nil {
 			return err
 		}
-		return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
+		return application.printTaskActionWithWait(response, waitOptions)
 	}
 	response, err := application.client.nodeCommands.PruneNodeRustic(application.ctx, &controllerv1.PruneNodeRusticRequest{NodeId: fs.Arg(0), ServiceName: *serviceName, DataName: *dataName})
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }

@@ -19,14 +19,15 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func executeBackupTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
+func (run *agentExecution) backup(ctx context.Context) error {
+	pulledTask, cfg, params := run.job, run.cfg, run.params
+	bundleClient, client, logUploader := run.bundles, run.reports, run.logs
 	if len(pulledTask.GetDataNames()) == 0 {
-		err := errors.New("backup task is missing data_names")
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return errors.New("backup task is missing data_names")
 	}
 	var serviceRoot, rusticRoot string
 	var runtimeConfig *backupcfg.RuntimeConfig
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
+	if err := run.Step(task.StepRender, func() error {
 		payload, err := getServiceTaskRuntime(ctx, bundleClient, pulledTask)
 		if err != nil {
 			return err
@@ -35,11 +36,7 @@ func executeBackupTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 		if err != nil {
 			return err
 		}
-		serviceRoot, rusticRoot, err = checkBackupServiceFiles(ctx, bundleClient, client, cfg, pulledTask, runtimeConfig.Rustic.ServiceDir)
-		if err != nil {
-			return err
-		}
-		params, err := decodeTaskParams(pulledTask.ParamsJson)
+		serviceRoot, rusticRoot, err = run.checkBackupFiles(ctx, runtimeConfig.Rustic.ServiceDir)
 		if err != nil {
 			return err
 		}
@@ -69,40 +66,36 @@ func executeBackupTask(ctx context.Context, bundleClient agentv1connect.BundleSe
 		}
 		return nil
 	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return err
 	}
 	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote backup task for service=%s data_names=%s\n", pulledTask.GetServiceName(), strings.Join(pulledTask.GetDataNames(), ","))); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepBackup, func() error {
+	if err := run.Step(task.StepBackup, func() error {
 		for _, item := range runtimeConfig.Items {
-			artifactRef, startedAt, finishedAt, err := backupRuntimeItem(ctx, cfg, serviceRoot, rusticRoot, pulledTask.GetTaskId(), item, runtimeConfig.Rustic, logUploader)
+			artifactRef, startedAt, finishedAt, err := backupRuntimeItem(ctx, cfg, serviceRoot, rusticRoot, pulledTask.GetAttemptId(), item, runtimeConfig.Rustic, logUploader)
 			if err != nil {
-				_ = reportBackupResult(ctx, client, pulledTask.GetTaskId(), pulledTask.GetServiceName(), item.Name, "", task.StatusFailed, startedAt, time.Now().UTC(), err.Error())
+				_ = reportBackupResult(ctx, client, pulledTask.GetAttemptId(), pulledTask.GetServiceName(), item.Name, "", task.StatusFailed, startedAt, time.Now().UTC(), err.Error())
 				return err
 			}
 			if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("backup completed for %s artifact=%s\n", item.Name, artifactRef)); err != nil {
 				return err
 			}
-			if err := reportBackupResult(ctx, client, pulledTask.GetTaskId(), pulledTask.GetServiceName(), item.Name, artifactRef, task.StatusSucceeded, startedAt, finishedAt, ""); err != nil {
+			if err := reportBackupResult(ctx, client, pulledTask.GetAttemptId(), pulledTask.GetServiceName(), item.Name, artifactRef, task.StatusSucceeded, startedAt, finishedAt, ""); err != nil {
 				return err
 			}
 		}
 		return nil
 	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, "backup task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return uploadTaskLog(ctx, logUploader, "backup task finished successfully\n")
 }
 
-func executeRestoreTask(ctx context.Context, bundles agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulled *agentv1.AgentTask, logs *taskLogUploader) error {
+func (run *agentExecution) restore(ctx context.Context) error {
 	var restore *restoreRun
-	id := pulled.GetTaskId()
-	if err := executeTaskStep(ctx, client, logs, id, task.StepRender, func() error {
-		payload, err := getServiceTaskRuntime(ctx, bundles, pulled)
+	if err := run.Step(task.StepRender, func() error {
+		payload, err := getServiceTaskRuntime(ctx, run.bundles, run.job)
 		if err != nil {
 			return err
 		}
@@ -113,17 +106,14 @@ func executeRestoreTask(ctx context.Context, bundles agentv1connect.BundleServic
 		if rc.Plan == nil {
 			return errors.New("restore requires a pinned restore plan")
 		}
-		restore, err = prepareRestore(ctx, cfg, pulled, bundles, client, rc, logs)
+		restore, err = run.prepareRestore(ctx, rc)
 		return err
 	}); err != nil {
-		return failTask(ctx, client, id, err)
+		return err
 	}
-	if err := executeTaskStep(ctx, client, logs, id, task.StepRestore, func() error {
-		return restore.execute(ctx, cfg)
-	}); err != nil {
-		return failTask(ctx, client, id, err)
-	}
-	return reportTaskCompletion(ctx, client, id, task.StatusSucceeded, "")
+	return run.Step(task.StepRestore, func() error {
+		return restore.execute(ctx, run.cfg)
+	})
 }
 
 func parseBackupRuntimeConfig(content string) (*backupcfg.RuntimeConfig, error) {
@@ -163,8 +153,8 @@ func parseRestoreRuntimeConfig(content string) (*backupcfg.RestoreConfig, error)
 	return &cfg, nil
 }
 
-func getServiceTaskRuntime(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.AgentTask) (string, error) {
-	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx)})
+func getServiceTaskRuntime(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.ExecutionOffer) (string, error) {
+	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
 		return "", err
 	}
@@ -174,22 +164,19 @@ func getServiceTaskRuntime(ctx context.Context, client agentv1connect.BundleServ
 	return response.GetConfigJson(), nil
 }
 
-func checkBackupServiceFiles(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, rusticDir string) (string, string, error) {
-	root, err := checkTaskServiceFiles(ctx, bundles, reports, cfg.RepoDir, pulledTask, pulledTask.GetServiceDir())
+func (run *agentExecution) checkBackupFiles(ctx context.Context, rusticDir string) (string, string, error) {
+	pulledTask := run.job
+	root, err := checkTaskServiceFiles(ctx, run.bundles, run.reports, run.cfg.RepoDir, pulledTask, pulledTask.GetServiceDir())
 	if err != nil {
 		return "", "", err
 	}
 	if rusticDir == pulledTask.GetServiceDir() {
 		return root, root, nil
 	}
-	params, err := decodeTaskParams(pulledTask.GetParamsJson())
-	if err != nil {
-		return "", "", err
+	if run.params.RusticRevision != "" {
+		pulledTask = &agentv1.ExecutionOffer{AttemptId: pulledTask.GetAttemptId(), RepoRevision: run.params.RusticRevision}
 	}
-	if params.RusticRevision != "" {
-		pulledTask = &agentv1.AgentTask{TaskId: pulledTask.GetTaskId(), RepoRevision: params.RusticRevision}
-	}
-	rusticRoot, err := checkTaskServiceFiles(ctx, bundles, reports, cfg.RepoDir, pulledTask, rusticDir)
+	rusticRoot, err := checkTaskServiceFiles(ctx, run.bundles, run.reports, run.cfg.RepoDir, pulledTask, rusticDir)
 	return root, rusticRoot, err
 }
 

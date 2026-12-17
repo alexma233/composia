@@ -32,15 +32,15 @@ type serviceImageObservation struct {
 	ErrorSummary   string
 }
 
-func reportServiceImageStatesBestEffort(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, serviceDir string, includeRemote bool, logUploader *taskLogUploader) {
+func reportServiceImageStatesBestEffort(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.ExecutionOffer, serviceDir string, includeRemote bool, logUploader *taskLogUploader) {
 	if err := reportServiceImageStates(ctx, client, pulledTask, serviceDir, includeRemote, logUploader); err != nil {
 		if logErr := uploadTaskLog(ctx, logUploader, fmt.Sprintf("warning: could not report service image states: %v\n", err)); logErr != nil {
-			log.Printf("upload image state warning for task=%s: %v", pulledTask.GetTaskId(), logErr)
+			log.Printf("upload image state warning for task=%s: %v", pulledTask.GetAttemptId(), logErr)
 		}
 	}
 }
 
-func reportServiceImageStates(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, serviceDir string, includeRemote bool, logUploader *taskLogUploader) error {
+func reportServiceImageStates(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.ExecutionOffer, serviceDir string, includeRemote bool, logUploader *taskLogUploader) error {
 	compose, _, err := loadComposeCommandConfig(serviceDir)
 	if err != nil {
 		return err
@@ -52,7 +52,7 @@ func reportServiceImageStates(ctx context.Context, client agentv1connect.AgentRe
 	return reportServiceImageObservations(ctx, client, pulledTask, observations, logUploader)
 }
 
-func reportServiceImageObservations(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, observations []serviceImageObservation, logUploader *taskLogUploader) error {
+func reportServiceImageObservations(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.ExecutionOffer, observations []serviceImageObservation, logUploader *taskLogUploader) error {
 	if len(observations) == 0 {
 		return uploadTaskLog(ctx, logUploader, "no compose service images found to report\n")
 	}
@@ -78,7 +78,7 @@ func reportServiceImageObservations(ctx context.Context, client agentv1connect.A
 		NodeId:      pulledTask.GetNodeId(),
 		Images:      images,
 		ReportedAt:  timestamppb.Now(),
-		TaskId:      pulledTask.GetTaskId(),
+		AttemptId:   pulledTask.GetAttemptId(),
 		ExecutionId: taskExecutionID(ctx),
 	})
 	if err != nil {
@@ -87,14 +87,11 @@ func reportServiceImageObservations(ctx context.Context, client agentv1connect.A
 	return uploadTaskLog(ctx, logUploader, fmt.Sprintf("reported %d service image state(s)\n", len(images)))
 }
 
-func reportServiceImageUpdateChecks(ctx context.Context, client agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, serviceDir string, serviceMeta repo.ServiceMeta, logUploader *taskLogUploader) error {
+func (run *agentExecution) reportImageChecks(ctx context.Context, serviceDir string, serviceMeta repo.ServiceMeta) error {
 	if serviceMeta.Update == nil || len(serviceMeta.Update.Images) == 0 {
-		return uploadTaskLog(ctx, logUploader, "no configured image update checks found\n")
+		return uploadTaskLog(ctx, run.logs, "no configured image update checks found\n")
 	}
-	params, err := decodeTaskParams(pulledTask.GetParamsJson())
-	if err != nil {
-		return err
-	}
+	params := run.params
 	selected := make(map[string]struct{}, len(params.ImageNames))
 	for _, imageName := range params.ImageNames {
 		imageName = strings.TrimSpace(imageName)
@@ -121,20 +118,20 @@ func reportServiceImageUpdateChecks(ctx context.Context, client agentv1connect.A
 		checks = append(checks, collectServiceImageUpdateCheck(ctx, serviceDir, imageName, image, serviceMeta.Update.DiscoverySources, params.ForgeCandidates[imageName], params.ForgeCandidateSources[imageName]))
 	}
 	if len(checks) == 0 {
-		return uploadTaskLog(ctx, logUploader, "no selected image update checks found\n")
+		return uploadTaskLog(ctx, run.logs, "no selected image update checks found\n")
 	}
-	_, err = client.ReportServiceImageUpdateChecks(ctx, &agentv1.ReportServiceImageUpdateChecksRequest{
-		ServiceName: pulledTask.GetServiceName(),
-		NodeId:      pulledTask.GetNodeId(),
+	_, err := run.reports.ReportServiceImageUpdateChecks(ctx, &agentv1.ReportServiceImageUpdateChecksRequest{
+		ServiceName: run.job.GetServiceName(),
+		NodeId:      run.job.GetNodeId(),
 		Checks:      checks,
 		ReportedAt:  timestamppb.Now(),
-		TaskId:      pulledTask.GetTaskId(),
+		AttemptId:   run.job.GetAttemptId(),
 		ExecutionId: taskExecutionID(ctx),
 	})
 	if err != nil {
 		return fmt.Errorf("report service image update checks: %w", err)
 	}
-	return uploadTaskLog(ctx, logUploader, fmt.Sprintf("reported %d service image update check(s)\n", len(checks)))
+	return uploadTaskLog(ctx, run.logs, fmt.Sprintf("reported %d service image update check(s)\n", len(checks)))
 }
 
 func collectServiceImageUpdateCheck(ctx context.Context, serviceDir, imageName string, image repo.ImageUpdateConfig, discoverySources map[string]repo.ImageUpdateDiscovery, injectedCandidates []string, injectedSourceCandidates map[string][]string) *agentv1.ServiceImageUpdateCheck {

@@ -51,7 +51,7 @@ Deno.test("loadTaskLists pins actionable operations independently of filtered hi
   const original = globalThis.fetch;
   const requests = [];
   const failed = {
-    taskId: "old",
+    operationId: "old",
     status: "TASK_STATUS_FAILED",
     totalCount: 3,
     failedCount: 1,
@@ -61,9 +61,9 @@ Deno.test("loadTaskLists pins actionable operations independently of filtered hi
   globalThis.fetch = async (_, init) => {
     const body = JSON.parse(init.body);
     requests.push(body);
-    if (body.actionableOnly) return Response.json({ tasks: [failed] });
+    if (body.actionableOnly) return Response.json({ operations: [failed] });
     if (body.page === 3) return new Response(null, { status: 503 });
-    return Response.json({ tasks: [failed, { taskId: "other" }], totalCount: 50 });
+    return Response.json({ operations: [failed, { operationId: "other" }], totalCount: 50 });
   };
   try {
     const filter = { nodeId: ["edge"], excludeType: ["backup"] };
@@ -86,43 +86,47 @@ Deno.test("loadTaskLists pins actionable operations independently of filtered hi
   }
 });
 
-Deno.test("operation actions keep execution IDs and normalize both attempt layouts", async () => {
+Deno.test("operation history keeps attempts, delegated steps and grants distinct", async () => {
   const original = globalThis.fetch;
   const operationId = "batch";
-  const tasks = ["a", "b"].map((taskId) => ({ taskId, operationId }));
+  const actions = ["a", "b"].map((attemptId) => ({ attemptId, operationId }));
   const attempts = [
-    { ...tasks[1], status: "TASK_STATUS_FAILED", steps: [{ taskId: "child", stepName: "TASK_STEP_NAME_PULL" }] },
-    { taskId: "b2", round: 2, status: "TASK_STATUS_SUCCEEDED" },
+    { attemptId: "a", nodeId: "main", latest: true, status: "TASK_STATUS_SUCCEEDED" },
+    { attemptId: "b", nodeId: "edge", status: "TASK_STATUS_FAILED", steps: [{
+      stepName: "TASK_STEP_NAME_BACKUP",
+      delegated: { attemptId: "child", steps: [{ stepName: "TASK_STEP_NAME_PULL" }] },
+    }] },
+    { attemptId: "b2", nodeId: "edge", round: 2, latest: true, status: "TASK_STATUS_SUCCEEDED",
+      executions: [{ executionId: "old", state: "EXECUTION_STATE_EXPIRED" }, { executionId: "new", state: "EXECUTION_STATE_COMPLETED" }] },
   ];
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
     if (url.endsWith("RunServiceAction")) {
       assertEquals(body.nodeIds, body.action === 1 ? [] : ["edge"]);
-      return Response.json({ tasks });
+      return Response.json({ attempts: actions });
     }
-    if (url.endsWith("RunTaskAgain")) {
-      assertEquals(body.taskId, operationId);
-      return Response.json({ taskId: operationId, operationId });
+    if (url.endsWith("OperationService/RetryOperation")) {
+      assertEquals(body.operationId, operationId);
+      return Response.json({ operationId });
     }
-    return Response.json(body.taskId === operationId
-      ? { operationId, nodes: [{ nodeId: "edge", attempts }], round: 2 }
-      : { attempts });
+    assertEquals(url.endsWith("OperationService/GetOperation"), true);
+    return Response.json({ operationId, attempts, round: 2 });
   };
   try {
     const result = await runServiceAction("app", "deploy");
     for (const action of ["restart", "backup", "stop"]) {
       await runServiceAction("app", action, { nodeIds: ["edge"] });
     }
-    assertEquals(result.tasks.map(({ taskId, operationId }) => ({ taskId, operationId })), tasks);
+    assertEquals(result.tasks.map(({ taskId, operationId }) => ({ attemptId: taskId, operationId })), actions);
     const retry = await runTaskAgain(result.tasks[0].operationId);
     const detail = await loadTaskDetail(retry.operationId);
-    const single = await loadTaskDetail("single");
-    assertEquals(detail.nodes[0].attempts, single.attempts);
-    assertEquals(single.attempts[0].steps[0].stepName, "pull");
-    assertEquals(single.attempts[0].steps[0].taskId, "child");
-    assertEquals(single.attempts[1].round, 2);
-    assertEquals(single.attempts[1].status, "succeeded");
-    assertEquals(detail.retry.enabled, false);
+    assertEquals(detail.nodes[1].attempts.map((a) => a.attemptId), ["b", "b2"]);
+    assertEquals(detail.nodes[1].attempts[1].executions.map((e) => e.state), ["expired", "completed"]);
+    const failed = await loadTaskDetail("b");
+    assertEquals(failed.status, "failed");
+    assertEquals(failed.steps[0].delegated.attemptId, "child");
+    assertEquals((await loadTaskDetail("child")).steps[0].stepName, "pull");
+    assertEquals(failed.retry.enabled, false);
   } finally {
     globalThis.fetch = original;
   }
@@ -166,7 +170,7 @@ Deno.test("restore selection preserves pinned versions, compatible batch choices
       restoreTargets: [target, { nodeId: "new", modes: ["backup_config"] }],
     });
     assertEquals(JSON.parse(init.body), { backupId: "batch:app", ...selection });
-    return Response.json({ taskId: "restore" });
+    return Response.json({ attemptId: "restore", operationId: "restore" });
   };
   try {
     const backup = await loadBackupDetail("batch:app");
@@ -187,15 +191,15 @@ Deno.test("restore recovery follows the durable phase, including startup failure
   const decisions = [];
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
-    if (url.endsWith("GetTask")) return Response.json({
-      taskId: body.taskId, type: "TASK_TYPE_RESTORE", status: "TASK_STATUS_AWAITING_CONFIRMATION",
+    if (url.endsWith("GetOperation")) return Response.json({
+      operationId: body.id, type: "TASK_TYPE_RESTORE", status: "TASK_STATUS_AWAITING_CONFIRMATION",
       errorSummary: "startup failed", restore: {
         mode: "data_only", phase: "switched", action: "apply", targets: { vol: "switched" },
         backupIds: ["first", "second"], sourceRevision: "old", previousRevision: "new",
       },
     });
     decisions.push(body.decision);
-    return Response.json({ taskId: body.taskId });
+    return Response.json({ operationId: body.operationId });
   };
   try {
     const task = await loadTaskDetail("restore");
@@ -224,14 +228,14 @@ Deno.test("migration recovery requires explicit capabilities and reconciliation 
     if (url.endsWith("GetServiceWorkspace")) return Response.json({
       workspace: { actions: { migrateConfigOnly: true, migrate: { enabled: true } } },
     });
-    if (url.endsWith("GetTask")) return Response.json({
-      type: "TASK_TYPE_MIGRATE", status: "TASK_STATUS_FAILED", taskId: body.taskId,
-      migration: body.taskId === "early" ? { resumeSource: { enabled: true } } : {
-        sourceGuarded: true, targetMayHaveWrites: true, acknowledgeMigration: { enabled: body.taskId === "manual" },
+    if (url.endsWith("GetOperation")) return Response.json({
+      type: "TASK_TYPE_MIGRATE", status: "TASK_STATUS_FAILED", operationId: body.id,
+      migration: body.id === "early" ? { resumeSource: { enabled: true } } : {
+        sourceGuarded: true, targetMayHaveWrites: true, acknowledgeMigration: { enabled: body.id === "manual" },
       },
     });
     commands.push([url.split("/").at(-1), body]);
-    return Response.json({ taskId: body.taskId });
+    return Response.json({ operationId: body.operationId });
   };
   try {
     assertEquals((await loadServiceWorkspace("app")).actions.migrateConfigOnly, true);
@@ -245,8 +249,8 @@ Deno.test("migration recovery requires explicit capabilities and reconciliation 
     await resolveTaskConfirmation(manual.taskId, "acknowledge_migration_reconciled");
     await resumeMigrationSource(early.taskId);
     assertEquals(commands, [
-      ["ResolveTaskConfirmation", { taskId: "manual", decision: "TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED", comment: "" }],
-      ["CreateMigrationRollback", { taskId: "early", deploySource: true }],
+      ["ResolveOperationConfirmation", { operationId: "manual", decision: "TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED", comment: "" }],
+      ["CreateMigrationRollback", { operationId: "early", deploySource: true }],
     ]);
   } finally {
     globalThis.fetch = original;

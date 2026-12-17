@@ -36,7 +36,7 @@ func (db *DB) RecordRestoreProgress(ctx context.Context, taskID, executionID, no
 	}
 	defer func() { _ = tx.Rollback() }()
 	var raw string
-	err = tx.QueryRowContext(ctx, `SELECT params_json FROM tasks WHERE task_id=? AND execution_id=? AND node_id=? AND type='restore' AND status='running' AND execution_state='accepted'`, taskID, executionID, node).Scan(&raw)
+	err = tx.QueryRowContext(ctx, `SELECT params_json FROM tasks WHERE task_id=? AND execution_id=? AND node_id=? AND type='restore' AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted')`, taskID, executionID, node).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) || executionID == "" {
 		return ErrTaskExecutionMismatch
 	}
@@ -153,11 +153,16 @@ func validRestoreTransition(action, from, to string) bool {
 }
 
 // Reuse the task and journal but never the execution ID. A concurrent Backup or Stop must finish first.
-func (db *DB) ResolveRestore(ctx context.Context, record task.Record, action, actor string) error {
+func (db *DB) ResolveRestore(ctx context.Context, record task.Attempt, action, actor string) error {
 	if action != backup.ActionRollback && action != backup.ActionConfirm {
 		return ErrTaskExecutionConflict
 	}
-	result, err := db.sql.ExecContext(ctx, `UPDATE tasks SET status='pending',execution_id=NULL,execution_state=NULL,execution_accepted_at=NULL,execution_heartbeat_at=NULL,log_confirmed_seq=0,
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE tasks SET log_confirmed_seq=0,
         params_json=json_set(params_json,'$.restore.action',?1,'$.restore_actor',?2),error_summary=NULL
         WHERE task_id=?3 AND execution_id=?4 AND type='restore' AND parent_task_id IS NULL AND status='awaiting_confirmation'
         AND (params_json->>'$.restore.progress.phase'='switched'
@@ -170,7 +175,10 @@ func (db *DB) ResolveRestore(ctx context.Context, record task.Record, action, ac
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return errors.Join(ErrTaskExecutionConflict, err)
 	}
-	return nil
+	if err := applyChange(ctx, tx, record.TaskID, task.Change{Event: task.Confirmed, At: time.Now().UTC()}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func finishRestore(ctx context.Context, tx *sql.Tx, id string, plan backup.RestorePlan, status task.Status, now time.Time) (task.Status, error) {
@@ -224,9 +232,6 @@ func finishRestore(ctx context.Context, tx *sql.Tx, id string, plan backup.Resto
 		}
 	}
 	if waiting {
-		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.restore_result',?) WHERE task_id=?`, status, id); err != nil {
-			return "", err
-		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO task_steps(task_id,step_name,status,started_at) VALUES (?,'awaiting_confirmation','awaiting_confirmation',?) ON CONFLICT(task_id,step_name) DO NOTHING`, id, now.UTC().Format(time.RFC3339)); err != nil {
 			return "", err
 		}

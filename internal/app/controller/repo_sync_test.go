@@ -186,7 +186,7 @@ func TestPinnedDeploymentUsesCommittedTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetAttemptId())
 	if err != nil || detail.Record.NodeID != "main" || detail.Record.RepoRevision != base {
 		t.Fatalf("deployment used uncommitted targets: %+v, %v", detail.Record, err)
 	}

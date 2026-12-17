@@ -80,7 +80,7 @@ func (db *DB) RecordServiceConsistencyCheck(ctx context.Context, taskID, executi
 	result, err := db.sql.ExecContext(ctx, `UPDATE service_instances SET consistency_json = ?
  WHERE service_name = ? AND node_id = ? AND (? = ? OR applied_revision = ?) AND EXISTS (
  SELECT 1 FROM tasks WHERE task_id = ? AND execution_id = ? AND node_id = ? AND COALESCE(service_name, '') = ? AND repo_revision = ?
- AND status = 'running' AND execution_state IN ('accepted', 'lease_lost'))`, string(encoded), serviceName, nodeID, revision, record.RepoRevision, revision, taskID, executionID, nodeID, record.ServiceName, record.RepoRevision)
+ AND status = 'running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state IN ('accepted', 'lease_lost')))`, string(encoded), serviceName, nodeID, revision, record.RepoRevision, revision, taskID, executionID, nodeID, record.ServiceName, record.RepoRevision)
 	if err != nil {
 		return fmt.Errorf("record service consistency: %w", err)
 	}

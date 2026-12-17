@@ -271,17 +271,17 @@ var (
 // service.
 type NodeMaintenanceServiceClient interface {
 	// SyncNodeCaddyFiles starts a task to sync Caddy files on one node.
-	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error)
+	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.OperationActionResponse, error)
 	// ReloadNodeCaddy starts a task to reload Caddy on one node.
-	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error)
+	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.OperationActionResponse, error)
 	// PruneNodeDocker starts a task to prune Docker resources on one node.
-	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error)
+	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.OperationActionResponse, error)
 	// InitNodeRustic starts a task to initialize the Rustic repository on one node.
-	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error)
+	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.OperationActionResponse, error)
 	// ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
-	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error)
+	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.OperationActionResponse, error)
 	// PruneNodeRustic starts a task to prune Rustic data on one node.
-	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error)
+	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.OperationActionResponse, error)
 }
 
 // NewNodeMaintenanceServiceClient constructs a client for the
@@ -295,17 +295,17 @@ func NewNodeMaintenanceServiceClient(client *connect.Client) NodeMaintenanceServ
 // composia.controller.v1.NodeMaintenanceService service.
 type NodeMaintenanceServiceHandler interface {
 	// SyncNodeCaddyFiles starts a task to sync Caddy files on one node.
-	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error)
+	SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.OperationActionResponse, error)
 	// ReloadNodeCaddy starts a task to reload Caddy on one node.
-	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error)
+	ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.OperationActionResponse, error)
 	// PruneNodeDocker starts a task to prune Docker resources on one node.
-	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error)
+	PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.OperationActionResponse, error)
 	// InitNodeRustic starts a task to initialize the Rustic repository on one node.
-	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error)
+	InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.OperationActionResponse, error)
 	// ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
-	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error)
+	ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.OperationActionResponse, error)
 	// PruneNodeRustic starts a task to prune Rustic data on one node.
-	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error)
+	PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.OperationActionResponse, error)
 }
 
 // RegisterNodeMaintenanceServiceHandler registers svc as the
@@ -325,27 +325,27 @@ func RegisterNodeMaintenanceServiceHandler(server *connect.Server, svc NodeMaint
 // UnimplementedNodeMaintenanceServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedNodeMaintenanceServiceHandler struct{}
 
-func (UnimplementedNodeMaintenanceServiceHandler) SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) SyncNodeCaddyFiles(context.Context, *v1.SyncNodeCaddyFilesRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) ReloadNodeCaddy(context.Context, *v1.ReloadNodeCaddyRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeDocker(context.Context, *v1.PruneNodeDockerRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.PruneNodeDocker is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) InitNodeRustic(context.Context, *v1.InitNodeRusticRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.InitNodeRustic is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) ForgetNodeRustic(context.Context, *v1.ForgetNodeRusticRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic is not implemented")
 }
 
-func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error) {
+func (UnimplementedNodeMaintenanceServiceHandler) PruneNodeRustic(context.Context, *v1.PruneNodeRusticRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.NodeMaintenanceService.PruneNodeRustic is not implemented")
 }
 
@@ -353,48 +353,48 @@ type nodeMaintenanceServiceClient struct {
 	client *connect.Client
 }
 
-func (c *nodeMaintenanceServiceClient) SyncNodeCaddyFiles(ctx context.Context, req *v1.SyncNodeCaddyFilesRequest) (*v1.SyncNodeCaddyFilesResponse, error) {
-	var res v1.SyncNodeCaddyFilesResponse
+func (c *nodeMaintenanceServiceClient) SyncNodeCaddyFiles(ctx context.Context, req *v1.SyncNodeCaddyFilesRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceSyncNodeCaddyFilesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *nodeMaintenanceServiceClient) ReloadNodeCaddy(ctx context.Context, req *v1.ReloadNodeCaddyRequest) (*v1.ReloadNodeCaddyResponse, error) {
-	var res v1.ReloadNodeCaddyResponse
+func (c *nodeMaintenanceServiceClient) ReloadNodeCaddy(ctx context.Context, req *v1.ReloadNodeCaddyRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceReloadNodeCaddySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *nodeMaintenanceServiceClient) PruneNodeDocker(ctx context.Context, req *v1.PruneNodeDockerRequest) (*v1.PruneNodeDockerResponse, error) {
-	var res v1.PruneNodeDockerResponse
+func (c *nodeMaintenanceServiceClient) PruneNodeDocker(ctx context.Context, req *v1.PruneNodeDockerRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServicePruneNodeDockerSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *nodeMaintenanceServiceClient) InitNodeRustic(ctx context.Context, req *v1.InitNodeRusticRequest) (*v1.InitNodeRusticResponse, error) {
-	var res v1.InitNodeRusticResponse
+func (c *nodeMaintenanceServiceClient) InitNodeRustic(ctx context.Context, req *v1.InitNodeRusticRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceInitNodeRusticSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *nodeMaintenanceServiceClient) ForgetNodeRustic(ctx context.Context, req *v1.ForgetNodeRusticRequest) (*v1.ForgetNodeRusticResponse, error) {
-	var res v1.ForgetNodeRusticResponse
+func (c *nodeMaintenanceServiceClient) ForgetNodeRustic(ctx context.Context, req *v1.ForgetNodeRusticRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServiceForgetNodeRusticSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *nodeMaintenanceServiceClient) PruneNodeRustic(ctx context.Context, req *v1.PruneNodeRusticRequest) (*v1.PruneNodeRusticResponse, error) {
-	var res v1.PruneNodeRusticResponse
+func (c *nodeMaintenanceServiceClient) PruneNodeRustic(ctx context.Context, req *v1.PruneNodeRusticRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, nodeMaintenanceServicePruneNodeRusticSpec(), req, &res); err != nil {
 		return nil, err
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -19,17 +18,14 @@ import (
 )
 
 type nodeQueryServer struct {
-	db          *store.DB
-	cfg         *config.ControllerConfig
-	taskQueue   *taskQueueNotifier
-	taskResults *taskResultNotifier
+	db  *store.DB
+	cfg *config.ControllerConfig
 }
 
 type nodeMaintenanceServer struct {
-	db          *store.DB
-	cfg         *config.ControllerConfig
-	taskQueue   *taskQueueNotifier
-	taskResults *taskResultNotifier
+	db        *store.DB
+	cfg       *config.ControllerConfig
+	taskQueue *taskQueueNotifier
 }
 
 func (server *nodeQueryServer) ListNodes(ctx context.Context, _ *controllerv1.ListNodesRequest) (*controllerv1.ListNodesResponse, error) {
@@ -94,7 +90,7 @@ func (server *nodeQueryServer) GetNodeDockerStats(ctx context.Context, req *cont
 	}, nil
 }
 
-func (server *nodeMaintenanceServer) ReloadNodeCaddy(ctx context.Context, req *controllerv1.ReloadNodeCaddyRequest) (*controllerv1.ReloadNodeCaddyResponse, error) {
+func (server *nodeMaintenanceServer) ReloadNodeCaddy(ctx context.Context, req *controllerv1.ReloadNodeCaddyRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil || req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
@@ -103,12 +99,12 @@ func (server *nodeMaintenanceServer) ReloadNodeCaddy(ctx context.Context, req *c
 		return nil, err
 	}
 
-	notifyTaskQueue(server.taskQueue)
+	server.taskQueue.Notify()
 
-	return &controllerv1.ReloadNodeCaddyResponse{TaskId: createdTask.TaskID}, nil
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *nodeMaintenanceServer) SyncNodeCaddyFiles(ctx context.Context, req *controllerv1.SyncNodeCaddyFilesRequest) (*controllerv1.SyncNodeCaddyFilesResponse, error) {
+func (server *nodeMaintenanceServer) SyncNodeCaddyFiles(ctx context.Context, req *controllerv1.SyncNodeCaddyFilesRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil || req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
@@ -116,11 +112,11 @@ func (server *nodeMaintenanceServer) SyncNodeCaddyFiles(ctx context.Context, req
 	if err != nil {
 		return nil, err
 	}
-	notifyTaskQueue(server.taskQueue)
-	return &controllerv1.SyncNodeCaddyFilesResponse{TaskId: createdTask.TaskID}, nil
+	server.taskQueue.Notify()
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *controllerv1.PruneNodeDockerRequest) (*controllerv1.PruneNodeDockerResponse, error) {
+func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *controllerv1.PruneNodeDockerRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil || req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
@@ -142,30 +138,22 @@ func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *c
 	taskID := uuid.NewString()
 	paramsJSON := fmt.Sprintf(`{"target":%q}`, target)
 
-	createdTask, err := server.db.CreateTask(ctx, task.Record{
-		TaskID:      taskID,
-		Type:        task.TypePrune,
-		Source:      requestTaskSource(ctx),
-		TriggeredBy: triggeredBy,
-		NodeID:      req.GetNodeId(),
-		Status:      task.StatusPending,
-		ParamsJSON:  paramsJSON,
-		LogPath:     filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
-	})
+	createdTask, err := startOperation(ctx, server.db, task.Operation{OperationID: taskID, Type: task.TypePrune, Source: requestTaskSource(ctx), TriggeredBy: triggeredBy}, task.Attempt{
+		TaskID:     taskID,
+		NodeID:     req.GetNodeId(),
+		Status:     task.StatusPending,
+		ParamsJSON: paramsJSON,
+		LogPath:    filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
+	}, store.TaskAdmissionConstraints{})
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return nil, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
-	}
-	notifyTaskQueue(server.taskQueue)
+	server.taskQueue.Notify()
 
-	return &controllerv1.PruneNodeDockerResponse{
-		TaskId: taskID,
-	}, nil
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *controllerv1.PruneNodeRusticRequest) (*controllerv1.PruneNodeRusticResponse, error) {
+func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *controllerv1.PruneNodeRusticRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
@@ -181,11 +169,11 @@ func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *c
 	if err != nil {
 		return nil, err
 	}
-	notifyTaskQueue(server.taskQueue)
-	return &controllerv1.PruneNodeRusticResponse{TaskId: createdTask.TaskID}, nil
+	server.taskQueue.Notify()
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *controllerv1.InitNodeRusticRequest) (*controllerv1.InitNodeRusticResponse, error) {
+func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *controllerv1.InitNodeRusticRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
@@ -201,11 +189,11 @@ func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *co
 	if err != nil {
 		return nil, err
 	}
-	notifyTaskQueue(server.taskQueue)
-	return &controllerv1.InitNodeRusticResponse{TaskId: createdTask.TaskID}, nil
+	server.taskQueue.Notify()
+	return taskActionResponse(createdTask), nil
 }
 
-func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *controllerv1.ForgetNodeRusticRequest) (*controllerv1.ForgetNodeRusticResponse, error) {
+func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *controllerv1.ForgetNodeRusticRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "request is required")
 	}
@@ -221,8 +209,8 @@ func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *
 	if err != nil {
 		return nil, err
 	}
-	notifyTaskQueue(server.taskQueue)
-	return &controllerv1.ForgetNodeRusticResponse{TaskId: createdTask.TaskID}, nil
+	server.taskQueue.Notify()
+	return taskActionResponse(createdTask), nil
 }
 
 func validateDockerPruneTarget(target string) (string, error) {

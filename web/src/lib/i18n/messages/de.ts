@@ -529,6 +529,12 @@ export const de = {
       repoRevision: "Repo-Revision",
       resultRevision: "Ergebnis-Revision",
     },
+    executions: "Ausführungsverlauf",
+    leaseDeadline: "Leasingfrist",
+    phases: { preparing: "Update wird vorbereitet", publishing: "Änderungen werden veröffentlicht" },
+    executionStates: {
+      offered: "Angeboten", accepted: "Angenommen", leaseLost: "Lease verloren", expired: "Angebot abgelaufen", completed: "Abgeschlossen",
+    },
     taskSteps: "Task-Schritte",
     taskLogs: "Task-Logs",
     accessibleLogLabel: "Task-Log für Screenreader",

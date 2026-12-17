@@ -526,6 +526,12 @@ export const enUS = {
       repoRevision: "Repo revision",
       resultRevision: "Result revision",
     },
+    executions: "Execution history",
+    leaseDeadline: "Lease deadline",
+    phases: { preparing: "Preparing update", publishing: "Publishing changes" },
+    executionStates: {
+      offered: "Offered", accepted: "Accepted", leaseLost: "Lease lost", expired: "Offer expired", completed: "Completed",
+    },
     taskSteps: "Task steps",
     taskLogs: "Task logs",
     accessibleLogLabel: "Screen reader task log",

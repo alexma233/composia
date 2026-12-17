@@ -385,24 +385,24 @@ func (application *app) runServiceLogs(serviceName string, args []string) error 
 		if err := requireArgs(fs.Args(), 0, "composia service <service> logs [--task task] [--node node]"); err != nil {
 			return err
 		}
-		return application.streamTaskLogs(application.ctx, *taskID)
+		return application.streamTaskLogs(application.ctx, *taskID, nil)
 	}
 	if err := requireArgs(fs.Args(), 0, "composia service <service> logs [--task task] [--node node]"); err != nil {
 		return err
 	}
-	request := &controllerv1.ListTasksRequest{ServiceName: []string{serviceName}, PageSize: 1, Page: 1}
+	request := &controllerv1.ListOperationsRequest{ServiceName: []string{serviceName}, PageSize: 1, Page: 1}
 	if strings.TrimSpace(*nodeID) != "" {
 		request.NodeId = []string{strings.TrimSpace(*nodeID)}
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, request)
+	response, err := application.client.tasks.ListOperations(application.ctx, request)
 	if err != nil {
 		return err
 	}
-	tasks := response.GetTasks()
+	tasks := response.GetOperations()
 	if len(tasks) == 0 {
 		return fmt.Errorf("no tasks found for service %q", serviceName)
 	}
-	return application.streamTaskLogs(application.ctx, tasks[0].GetTaskId())
+	return application.streamTaskLogs(application.ctx, tasks[0].GetOperationId(), nil)
 }
 
 func (application *app) runServicePS(serviceName string, args []string) error {
@@ -512,7 +512,7 @@ func (application *app) printServiceDetail(service *controllerv1.GetServiceRespo
 			strconv.Itoa(len(instance.GetContainers())),
 			instance.GetUpdatedAt(),
 			instance.GetVersion().GetStatus(), instance.GetVersion().GetAppliedRevision(),
-			files, compose, consistency.GetCheckedAt(), consistency.GetRepoRevision(), consistency.GetTaskId(),
+			files, compose, consistency.GetCheckedAt(), consistency.GetRepoRevision(), consistency.GetAttemptId(),
 			strings.Join(consistency.GetFiles().GetReasons(), "; "), strings.Join(consistency.GetCompose().GetReasons(), "; "),
 		})
 	}

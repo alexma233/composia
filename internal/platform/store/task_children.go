@@ -2,42 +2,22 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func (db *DB) GetTaskChild(ctx context.Context, parentID string, kind task.Type) (task.Record, error) {
-	var id string
-	if err := db.sql.QueryRowContext(ctx, `SELECT task_id FROM tasks WHERE parent_task_id = ? AND type = ?`, parentID, kind).Scan(&id); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return task.Record{}, ErrTaskNotFound
-		}
-		return task.Record{}, err
-	}
-	return db.getTaskRecord(ctx, id)
+func (db *DB) GetTaskChild(ctx context.Context, parentID string, kind task.Type) (task.Attempt, error) {
+	return scanTaskRecord(db.sql.QueryRowContext(ctx, selectTaskRecords+"WHERE parent_task_id=? AND type=?", parentID, kind))
 }
 
-func (db *DB) ListTaskChildren(ctx context.Context, parentID string) ([]task.Record, error) {
-	ids, err := db.taskIDs(ctx, `SELECT task_id FROM tasks WHERE parent_task_id = ? ORDER BY rowid`, parentID)
-	if err != nil {
-		return nil, err
-	}
-	children := make([]task.Record, 0, len(ids))
-	for _, id := range ids {
-		child, err := db.getTaskRecord(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		children = append(children, child)
-	}
-	return children, nil
+func (db *DB) ListTaskChildren(ctx context.Context, parentID string) ([]task.Attempt, error) {
+	return taskRecords(ctx, db.sql, `WHERE parent_task_id=? ORDER BY rowid`, parentID)
 }
 
-func (db *DB) taskIDs(ctx context.Context, query string, arg any) ([]string, error) {
-	rows, err := db.sql.QueryContext(ctx, query, arg)
+func queryIDs(ctx context.Context, db sqlTaskExecer, query string, args ...any) ([]string, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -53,38 +33,110 @@ func (db *DB) taskIDs(ctx context.Context, query string, arg any) ([]string, err
 	return ids, rows.Err()
 }
 
-func (db *DB) QueuePreparedUpdates(ctx context.Context, records []task.Record, revision, resultRevision string) error {
+// The Git write is external. Persist its intent for all targets before making it.
+func (db *DB) BeginUpdateEdit(ctx context.Context, updates []task.Attempt, startedAt time.Time) error {
+	if len(updates) == 0 {
+		return ErrTaskExecutionConflict
+	}
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, record := range records {
-		result, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET status = ?, execution_state = NULL, repo_revision = ?, result_revision = ?, params_json = ?
-			WHERE task_id = ? AND execution_state = ? AND (
-				COALESCE(json_extract(params_json, '$.update_backup'), 0) = 0 OR EXISTS (
-					SELECT 1 FROM tasks AS backup WHERE backup.parent_task_id = tasks.task_id AND backup.type = ? AND backup.status = ?
-				)
-			)
-		`, task.StatusPending, revision, nullableString(resultRevision), record.ParamsJSON, record.TaskID, task.ExecutionPreparing, task.TypeBackup, task.StatusSucceeded)
+	for _, a := range updates {
+		result, err := tx.ExecContext(ctx, `INSERT INTO task_steps(task_id,step_name,status,started_at)
+			SELECT t.task_id,'persist_repo','running',? FROM tasks t JOIN operation_actions w ON w.task_id=t.task_id
+			WHERE t.task_id=? AND t.operation_id=? AND t.operation_round=? AND t.phase='preparing'
+			AND (w.kind='edit' OR (w.kind='prepare' AND EXISTS(SELECT 1 FROM tasks c WHERE c.parent_task_id=t.task_id AND c.type='backup' AND c.status='succeeded')))`,
+			startedAt.UTC().Format(time.RFC3339), a.TaskID, updates[0].OperationID, updates[0].Round)
 		if err != nil {
 			return err
 		}
-		if count, err := result.RowsAffected(); err != nil || count != 1 {
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
 			return errors.Join(ErrTaskExecutionConflict, err)
 		}
 	}
 	return tx.Commit()
 }
 
-func (db *DB) FailInterruptedUpdatePreparations(ctx context.Context, now time.Time) error {
-	ids, err := db.taskIDs(ctx, `SELECT task_id FROM tasks WHERE execution_state = ?`, task.ExecutionPreparing)
+// A successful edit, its revision pins and every target's delivery must become visible together.
+func (db *DB) QueuePreparedUpdates(ctx context.Context, records []task.Attempt, revision, resultRevision string, edited bool) error {
+	if len(records) == 0 {
+		return ErrTaskExecutionConflict
+	}
+	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := db.CompleteTask(ctx, id, task.StatusFailed, now, "update preparation was interrupted by a controller restart"); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	for _, record := range records {
+		if record.OperationID != records[0].OperationID || record.Round != records[0].Round {
+			return ErrTaskExecutionConflict
+		}
+		if edited {
+			result, err := tx.ExecContext(ctx, `UPDATE task_steps SET status='succeeded',finished_at=? WHERE task_id=? AND step_name='persist_repo' AND status='running'`, time.Now().UTC().Format(time.RFC3339), record.TaskID)
+			if err != nil {
+				return err
+			}
+			if n, err := result.RowsAffected(); err != nil || n != 1 {
+				return errors.Join(ErrTaskExecutionConflict, err)
+			}
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE tasks SET repo_revision=?,result_revision=?,params_json=?
+			WHERE task_id=? AND operation_id=? AND operation_round=? AND status='running' AND phase='preparing'
+			AND EXISTS(SELECT 1 FROM operation_actions w WHERE w.task_id=tasks.task_id AND (w.kind='edit' OR
+				(w.kind='prepare' AND EXISTS(SELECT 1 FROM tasks child WHERE child.parent_task_id=tasks.task_id AND child.type='backup' AND child.status='succeeded'))))`,
+			revision, nullableString(resultRevision), record.ParamsJSON, record.TaskID, record.OperationID, record.Round)
+		if err != nil {
+			return err
+		}
+		if count, err := result.RowsAffected(); err != nil || count != 1 {
+			return errors.Join(ErrTaskExecutionConflict, err)
+		}
+		if err := applyChange(ctx, tx, record.TaskID, task.Change{Event: task.UpdatePrepared, At: time.Now().UTC()}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (db *DB) FailPreparedUpdates(ctx context.Context, records []task.Attempt, at time.Time, reason string) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, a := range records {
+		var active bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM operation_actions WHERE task_id=? AND operation_id=? AND kind IN ('prepare','edit'))`, a.TaskID, a.OperationID).Scan(&active); err != nil {
+			return err
+		}
+		if !active {
+			return ErrTaskExecutionConflict
+		}
+		if err := completeAttempt(ctx, tx, a.TaskID, task.StatusFailed, at, reason); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// A finalized migration only needs its terminal write. Never repeat an uncertain external change.
+func (db *DB) RecoverControllerAttempts(ctx context.Context, now time.Time) error {
+	interrupted, err := taskRecords(ctx, db.sql, `WHERE work_kind IN ('prepare','edit','advance') OR (work_kind='controller' AND type IN ('migrate','migrate_rollback'))`)
+	if err != nil {
+		return err
+	}
+	for _, a := range interrupted {
+		var finalized bool
+		if err := db.sql.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_steps WHERE task_id=? AND step_name='finalize' AND status='succeeded')`, a.TaskID).Scan(&finalized); err != nil {
+			return err
+		}
+		reason := a.InterruptionReason(finalized)
+		if reason == "" {
+			continue
+		}
+		if err := db.CompleteTask(ctx, a.TaskID, task.StatusFailed, now, reason); err != nil {
 			return err
 		}
 	}

@@ -120,7 +120,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		}
 	}
 	var order []store.ScheduleTarget
-	pending := make(map[store.ScheduleTarget][]task.Record)
+	pending := make(map[store.ScheduleTarget][]task.Attempt)
 	for _, batch := range batches {
 		options := serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &windowStart}
 		var nodes, data []string
@@ -155,7 +155,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		pending[key] = append(pending[key], records...)
 	}
 	for _, key := range order {
-		if _, err := server.admitServiceTasks(ctx, pending[key], ""); err != nil {
+		if _, err := server.admitServiceTasks(ctx, task.Operation{Type: key.Type, ServiceName: key.Service}, pending[key], ""); err != nil {
 			log.Printf("scheduler deferred %s for %s: %v", key.Type, key.Service, err)
 		}
 	}
@@ -270,7 +270,7 @@ func scheduleRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *confi
 	if _, err := createNodeRusticMaintenanceTask(ctx, db, cfg, availableNodeIDs, nodeID, taskType, rusticMaintenanceTaskParams{ServiceDir: serviceDir, RepoWide: true}, task.SourceSchedule, &createdAt); err != nil {
 		return err
 	}
-	notifyTaskQueue(taskQueue)
+	taskQueue.Notify()
 	return nil
 }
 

@@ -21,8 +21,8 @@ export type ServiceConsistencyResponse = {
   checked_at?: string;
   repoRevision?: string;
   repo_revision?: string;
-  taskId?: string;
-  task_id?: string;
+  attemptId?: string;
+  attempt_id?: string;
 };
 
 export function latestServiceConsistency(
@@ -64,6 +64,6 @@ export function serviceConsistency(
     compose: outcome(value?.compose),
     checkedAt: value?.checkedAt ?? value?.checked_at ?? "",
     repoRevision: value?.repoRevision ?? value?.repo_revision ?? "",
-    taskId: value?.taskId ?? value?.task_id ?? "",
+    taskId: value?.attemptId ?? value?.attempt_id ?? "",
   };
 }

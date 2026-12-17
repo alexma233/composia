@@ -65,7 +65,7 @@ func (uploader *taskLogUploader) Upload(ctx context.Context, content string) err
 		defer cancel()
 	}
 	uploader.pending = append(uploader.pending, &agentv1.UploadTaskLogsRequest{
-		TaskId:      uploader.taskID,
+		AttemptId:   uploader.taskID,
 		ExecutionId: uploader.executionID,
 		Seq:         uploader.nextSeq,
 		SentAt:      timestamppb.Now(),
@@ -145,8 +145,8 @@ func (uploader *taskLogUploader) sendPendingLog(ctx context.Context, current *ag
 }
 
 func (uploader *taskLogUploader) applyAck(current *agentv1.UploadTaskLogsRequest, ack *agentv1.UploadTaskLogsResponse) (bool, error) {
-	if ack.GetTaskId() != "" && ack.GetTaskId() != uploader.taskID {
-		return false, fmt.Errorf("unexpected log ack task_id %q", ack.GetTaskId())
+	if ack.GetAttemptId() != "" && ack.GetAttemptId() != uploader.taskID {
+		return false, fmt.Errorf("unexpected log ack task_id %q", ack.GetAttemptId())
 	}
 	if ack.GetLastConfirmedSeq() < uploader.lastConfirmedSeq {
 		uploader.lastConfirmedSeq = ack.GetLastConfirmedSeq()

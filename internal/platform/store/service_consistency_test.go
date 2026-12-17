@@ -30,7 +30,7 @@ func TestServiceConsistencyPersistsWithoutChangingRuntime(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	// A deploy task proves the storage contract is independent of image_check.
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "check", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: "revision", CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "check", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: "revision", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))

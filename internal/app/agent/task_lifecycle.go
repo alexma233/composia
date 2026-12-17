@@ -8,49 +8,33 @@ import (
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func executeTaskStep(ctx context.Context, client agentv1connect.AgentReportServiceClient, logUploader *taskLogUploader, taskID string, stepName task.StepName, execute func() error) error {
-	stepStartedAt := time.Now()
-	startedAt := timestamppb.New(stepStartedAt)
-	stepDuration := func() time.Duration {
-		return time.Since(stepStartedAt).Round(time.Millisecond)
+func (run *agentExecution) reportStep(ctx context.Context, step task.Step, cause error) error {
+	req := &agentv1.ReportStepRequest{
+		AttemptId: step.TaskID, StepName: protoAgentTaskStepName(step.StepName),
+		Status: protoAgentTaskStatus(step.Status), StartedAt: timestamppb.New(*step.StartedAt),
 	}
-	logStepFailed := func(err error) {
-		log.Printf("agent task step failed: task_id=%s step=%s duration=%s error=%v", taskID, stepName, stepDuration(), err)
+	if step.FinishedAt != nil {
+		req.FinishedAt = timestamppb.New(*step.FinishedAt)
 	}
-
-	log.Printf("agent task step started: task_id=%s step=%s", taskID, stepName)
-	if err := reportTaskStepStateWithTimeout(ctx, client, &agentv1.ReportTaskStepStateRequest{TaskId: taskID, StepName: protoAgentTaskStepName(stepName), Status: protoAgentTaskStatus(task.StatusRunning), StartedAt: startedAt}, taskReportTimeout); err != nil {
-		logStepFailed(err)
-		return fmt.Errorf("report running step %s: %w", stepName, err)
+	if err := reportTaskStepStateWithTimeout(ctx, run.reports, req, taskReportTimeout); err != nil {
+		// The running report can authorize a mutation. A later transport error cannot undo one.
+		if step.Status == task.StatusRunning {
+			return fmt.Errorf("report running step %s: %w", step.StepName, err)
+		}
+		log.Printf("agent step status report failed: task_id=%s step=%s error=%v", step.TaskID, step.StepName, err)
 	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("step %s started\n", stepName)); err != nil {
-		logStepFailed(err)
-		return err
+	state := string(step.Status)
+	if cause != nil {
+		state = fmt.Sprintf("failed: %v", cause)
+	} else if step.Status == task.StatusRunning {
+		state = "started"
 	}
-	if err := execute(); err != nil {
-		finishedAt := timestamppb.Now()
-		_ = reportTaskStepStateWithTimeout(ctx, client, &agentv1.ReportTaskStepStateRequest{TaskId: taskID, StepName: protoAgentTaskStepName(stepName), Status: protoAgentTaskStatus(task.StatusFailed), StartedAt: startedAt, FinishedAt: finishedAt}, taskReportTimeout)
-		_ = uploadTaskLog(ctx, logUploader, fmt.Sprintf("step %s failed: %v\n", stepName, err))
-		logStepFailed(err)
-		return err
-	}
-	finishedAt := timestamppb.Now()
-	if err := reportTaskStepStateWithTimeout(ctx, client, &agentv1.ReportTaskStepStateRequest{TaskId: taskID, StepName: protoAgentTaskStepName(stepName), Status: protoAgentTaskStatus(task.StatusSucceeded), StartedAt: startedAt, FinishedAt: finishedAt}, taskReportTimeout); err != nil {
-		logStepFailed(err)
-		log.Printf("agent task step succeeded but its status report failed: task_id=%s step=%s error=%v", taskID, stepName, err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("step %s succeeded\n", stepName)); err != nil {
-		logStepFailed(err)
-		return err
-	}
-	log.Printf("agent task step succeeded: task_id=%s step=%s duration=%s", taskID, stepName, stepDuration())
-	return nil
+	log.Printf("agent task step %s: task_id=%s step=%s duration=%s", state, step.TaskID, step.StepName, time.Since(*step.StartedAt).Round(time.Millisecond))
+	return uploadTaskLog(ctx, run.logs, fmt.Sprintf("step %s %s\n", step.StepName, state))
 }
 
 func reportTaskCompletion(ctx context.Context, client agentv1connect.AgentReportServiceClient, taskID string, status task.Status, errorSummary string) error {
@@ -70,7 +54,7 @@ func reportTaskCompletionWithTimeout(ctx context.Context, client agentv1connect.
 		callCtx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	_, err := client.ReportTaskState(callCtx, &agentv1.ReportTaskStateRequest{TaskId: taskID, ExecutionId: taskExecutionID(ctx), Status: protoAgentTaskStatus(status), ErrorSummary: errorSummary, FinishedAt: timestamppb.New(finishedAt)})
+	_, err := client.ReportExecution(callCtx, &agentv1.ReportExecutionRequest{AttemptId: taskID, ExecutionId: taskExecutionID(ctx), Status: protoAgentTaskStatus(status), ErrorSummary: errorSummary, FinishedAt: timestamppb.New(finishedAt)})
 	if err != nil {
 		return fmt.Errorf("report task completion: %w", err)
 	}
@@ -82,7 +66,7 @@ func reportTaskCompletionWithTimeout(ctx context.Context, client agentv1connect.
 	return nil
 }
 
-func reportTaskStepStateWithTimeout(ctx context.Context, client agentv1connect.AgentReportServiceClient, request *agentv1.ReportTaskStepStateRequest, timeout time.Duration) error {
+func reportTaskStepStateWithTimeout(ctx context.Context, client agentv1connect.AgentReportServiceClient, request *agentv1.ReportStepRequest, timeout time.Duration) error {
 	callCtx := ctx
 	var cancel context.CancelFunc
 	if timeout > 0 {
@@ -90,21 +74,11 @@ func reportTaskStepStateWithTimeout(ctx context.Context, client agentv1connect.A
 		defer cancel()
 	}
 	request.ExecutionId = taskExecutionID(ctx)
-	_, err := client.ReportTaskStepState(callCtx, request)
+	_, err := client.ReportStep(callCtx, request)
 	if err != nil {
 		return err
 	}
 	return nil
-}
-
-func failTask(ctx context.Context, client agentv1connect.AgentReportServiceClient, taskID string, err error) error {
-	_ = reportTaskCompletion(ctx, client, taskID, task.StatusFailed, err.Error())
-	return err
-}
-
-func failServiceTask(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, err error) error {
-	_ = reportServiceStatus(ctx, client, cfg, pulledTask.GetServiceName(), store.ServiceRuntimeError)
-	return failTask(ctx, client, pulledTask.GetTaskId(), err)
 }
 
 func uploadTaskLog(ctx context.Context, logUploader *taskLogUploader, content string) error {
@@ -133,6 +107,9 @@ func reportBackupResult(ctx context.Context, client agentv1connect.AgentReportSe
 			}
 			return nil
 		}
+		if isRejectedTaskExecution(err) {
+			return err
+		}
 		timer := time.NewTimer(500 * time.Millisecond)
 		select {
 		case <-ctx.Done():
@@ -146,6 +123,6 @@ func reportBackupResult(ctx context.Context, client agentv1connect.AgentReportSe
 func sendPersistedBackupResult(ctx context.Context, client agentv1connect.AgentReportServiceClient, taskID, executionID string, result persistedBackupResult) error {
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	_, err := client.ReportBackupResult(callCtx, &agentv1.ReportBackupResultRequest{TaskId: taskID, ServiceName: result.ServiceName, DataName: result.DataName, Status: string(result.Status), StartedAt: timestamppb.New(result.StartedAt), FinishedAt: timestamppb.New(result.FinishedAt), ArtifactRef: result.ArtifactRef, ErrorSummary: result.ErrorSummary, ExecutionId: executionID})
+	_, err := client.ReportBackupResult(callCtx, &agentv1.ReportBackupResultRequest{AttemptId: taskID, ServiceName: result.ServiceName, DataName: result.DataName, Status: string(result.Status), StartedAt: timestamppb.New(result.StartedAt), FinishedAt: timestamppb.New(result.FinishedAt), ArtifactRef: result.ArtifactRef, ErrorSummary: result.ErrorSummary, ExecutionId: executionID})
 	return err
 }

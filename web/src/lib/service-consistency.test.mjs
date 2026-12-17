@@ -30,13 +30,16 @@ Deno.test(
       repoRevision: "revision",
       taskId: "task-id",
     };
-    assertEquals(serviceConsistency(expected), expected);
+    assertEquals(
+      serviceConsistency({ ...expected, attemptId: expected.taskId }),
+      expected,
+    );
     assertEquals(
       serviceConsistency({
         ...outcomes,
         checked_at: expected.checkedAt,
         repo_revision: expected.repoRevision,
-        task_id: expected.taskId,
+        attempt_id: expected.taskId,
       }),
       expected,
     );

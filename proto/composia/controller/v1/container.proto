@@ -10,9 +10,9 @@ option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia
 // DockerCommandService exposes node-scoped Docker command entrypoints.
 service DockerCommandService {
   // RunContainerAction starts an async action for one container on one node.
-  rpc RunContainerAction(RunContainerActionRequest) returns (TaskActionResponse);
+  rpc RunContainerAction(RunContainerActionRequest) returns (OperationActionResponse);
   // RemoveContainer starts an async deletion for one container on one node.
-  rpc RemoveContainer(RemoveContainerRequest) returns (TaskActionResponse);
+  rpc RemoveContainer(RemoveContainerRequest) returns (OperationActionResponse);
   // GetContainerLogs streams log text for one container.
   rpc GetContainerLogs(GetContainerLogsRequest) returns (stream GetContainerLogsResponse);
   // OpenContainerExec opens an interactive exec session for one container.
@@ -20,11 +20,11 @@ service DockerCommandService {
   // RunContainerExec runs a non-interactive exec command and returns collected output.
   rpc RunContainerExec(RunContainerExecRequest) returns (RunContainerExecResponse);
   // RemoveNetwork starts an async deletion for one network on one node.
-  rpc RemoveNetwork(RemoveNetworkRequest) returns (TaskActionResponse);
+  rpc RemoveNetwork(RemoveNetworkRequest) returns (OperationActionResponse);
   // RemoveVolume starts an async deletion for one volume on one node.
-  rpc RemoveVolume(RemoveVolumeRequest) returns (TaskActionResponse);
+  rpc RemoveVolume(RemoveVolumeRequest) returns (OperationActionResponse);
   // RemoveImage starts an async deletion for one image on one node.
-  rpc RemoveImage(RemoveImageRequest) returns (TaskActionResponse);
+  rpc RemoveImage(RemoveImageRequest) returns (OperationActionResponse);
 }
 
 // ContainerAction identifies a container lifecycle action.

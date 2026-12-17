@@ -607,31 +607,31 @@ func (x *HeartbeatResponse) GetReceivedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// PullNextTaskRequest identifies the node that is requesting work.
-type PullNextTaskRequest struct {
+// PullNextExecutionRequest identifies the node that is requesting work.
+type PullNextExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// node_id is the stable node identifier.
 	NodeId string `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// execution_protocol must be 4; legacy agents cannot claim new tasks.
+	// execution_protocol must be 5; legacy agents cannot claim new tasks.
 	ExecutionProtocol uint32 `protobuf:"varint,2,opt,name=execution_protocol,json=executionProtocol,proto3" json:"execution_protocol,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
-func (x *PullNextTaskRequest) Reset() {
-	*x = PullNextTaskRequest{}
+func (x *PullNextExecutionRequest) Reset() {
+	*x = PullNextExecutionRequest{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PullNextTaskRequest) String() string {
+func (x *PullNextExecutionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PullNextTaskRequest) ProtoMessage() {}
+func (*PullNextExecutionRequest) ProtoMessage() {}
 
-func (x *PullNextTaskRequest) ProtoReflect() protoreflect.Message {
+func (x *PullNextExecutionRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -643,30 +643,30 @@ func (x *PullNextTaskRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PullNextTaskRequest.ProtoReflect.Descriptor instead.
-func (*PullNextTaskRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use PullNextExecutionRequest.ProtoReflect.Descriptor instead.
+func (*PullNextExecutionRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *PullNextTaskRequest) GetNodeId() string {
+func (x *PullNextExecutionRequest) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
 	}
 	return ""
 }
 
-func (x *PullNextTaskRequest) GetExecutionProtocol() uint32 {
+func (x *PullNextExecutionRequest) GetExecutionProtocol() uint32 {
 	if x != nil {
 		return x.ExecutionProtocol
 	}
 	return 0
 }
 
-// AgentTask describes one executable task assigned to an agent.
-type AgentTask struct {
+// ExecutionOffer describes one executable task assigned to an agent.
+type ExecutionOffer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID assigned to the agent.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id identifies the target attempt, not this delivery.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// type identifies the task kind assigned by the controller.
 	Type AgentTaskType `protobuf:"varint,2,opt,name=type,proto3,enum=composia.agent.v1.AgentTaskType" json:"type,omitempty"`
 	// service_name is the logical service name.
@@ -684,25 +684,29 @@ type AgentTask struct {
 	// execution_id identifies this specific delivery and rejects stale reports.
 	ExecutionId string `protobuf:"bytes,9,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	// lease_expires_at is the controller deadline for acknowledging or renewing this execution.
-	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	LeaseExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	OperationId     string                 `protobuf:"bytes,11,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Round           uint32                 `protobuf:"varint,12,opt,name=round,proto3" json:"round,omitempty"`
+	ParentAttemptId string                 `protobuf:"bytes,13,opt,name=parent_attempt_id,json=parentAttemptId,proto3" json:"parent_attempt_id,omitempty"`
+	ParentStep      AgentTaskStepName      `protobuf:"varint,14,opt,name=parent_step,json=parentStep,proto3,enum=composia.agent.v1.AgentTaskStepName" json:"parent_step,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
-func (x *AgentTask) Reset() {
-	*x = AgentTask{}
+func (x *ExecutionOffer) Reset() {
+	*x = ExecutionOffer{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AgentTask) String() string {
+func (x *ExecutionOffer) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AgentTask) ProtoMessage() {}
+func (*ExecutionOffer) ProtoMessage() {}
 
-func (x *AgentTask) ProtoReflect() protoreflect.Message {
+func (x *ExecutionOffer) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -714,103 +718,131 @@ func (x *AgentTask) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AgentTask.ProtoReflect.Descriptor instead.
-func (*AgentTask) Descriptor() ([]byte, []int) {
+// Deprecated: Use ExecutionOffer.ProtoReflect.Descriptor instead.
+func (*ExecutionOffer) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *AgentTask) GetTaskId() string {
+func (x *ExecutionOffer) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *AgentTask) GetType() AgentTaskType {
+func (x *ExecutionOffer) GetType() AgentTaskType {
 	if x != nil {
 		return x.Type
 	}
 	return AgentTaskType_AGENT_TASK_TYPE_UNSPECIFIED
 }
 
-func (x *AgentTask) GetServiceName() string {
+func (x *ExecutionOffer) GetServiceName() string {
 	if x != nil {
 		return x.ServiceName
 	}
 	return ""
 }
 
-func (x *AgentTask) GetNodeId() string {
+func (x *ExecutionOffer) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
 	}
 	return ""
 }
 
-func (x *AgentTask) GetRepoRevision() string {
+func (x *ExecutionOffer) GetRepoRevision() string {
 	if x != nil {
 		return x.RepoRevision
 	}
 	return ""
 }
 
-func (x *AgentTask) GetServiceDir() string {
+func (x *ExecutionOffer) GetServiceDir() string {
 	if x != nil {
 		return x.ServiceDir
 	}
 	return ""
 }
 
-func (x *AgentTask) GetDataNames() []string {
+func (x *ExecutionOffer) GetDataNames() []string {
 	if x != nil {
 		return x.DataNames
 	}
 	return nil
 }
 
-func (x *AgentTask) GetParamsJson() string {
+func (x *ExecutionOffer) GetParamsJson() string {
 	if x != nil {
 		return x.ParamsJson
 	}
 	return ""
 }
 
-func (x *AgentTask) GetExecutionId() string {
+func (x *ExecutionOffer) GetExecutionId() string {
 	if x != nil {
 		return x.ExecutionId
 	}
 	return ""
 }
 
-func (x *AgentTask) GetLeaseExpiresAt() *timestamppb.Timestamp {
+func (x *ExecutionOffer) GetLeaseExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LeaseExpiresAt
 	}
 	return nil
 }
 
-type AcknowledgeTaskRequest struct {
+func (x *ExecutionOffer) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ExecutionOffer) GetRound() uint32 {
+	if x != nil {
+		return x.Round
+	}
+	return 0
+}
+
+func (x *ExecutionOffer) GetParentAttemptId() string {
+	if x != nil {
+		return x.ParentAttemptId
+	}
+	return ""
+}
+
+func (x *ExecutionOffer) GetParentStep() AgentTaskStepName {
+	if x != nil {
+		return x.ParentStep
+	}
+	return AgentTaskStepName_AGENT_TASK_STEP_NAME_UNSPECIFIED
+}
+
+type AcknowledgeExecutionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *AcknowledgeTaskRequest) Reset() {
-	*x = AcknowledgeTaskRequest{}
+func (x *AcknowledgeExecutionRequest) Reset() {
+	*x = AcknowledgeExecutionRequest{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AcknowledgeTaskRequest) String() string {
+func (x *AcknowledgeExecutionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AcknowledgeTaskRequest) ProtoMessage() {}
+func (*AcknowledgeExecutionRequest) ProtoMessage() {}
 
-func (x *AcknowledgeTaskRequest) ProtoReflect() protoreflect.Message {
+func (x *AcknowledgeExecutionRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -822,46 +854,46 @@ func (x *AcknowledgeTaskRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AcknowledgeTaskRequest.ProtoReflect.Descriptor instead.
-func (*AcknowledgeTaskRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use AcknowledgeExecutionRequest.ProtoReflect.Descriptor instead.
+func (*AcknowledgeExecutionRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *AcknowledgeTaskRequest) GetTaskId() string {
+func (x *AcknowledgeExecutionRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *AcknowledgeTaskRequest) GetExecutionId() string {
+func (x *AcknowledgeExecutionRequest) GetExecutionId() string {
 	if x != nil {
 		return x.ExecutionId
 	}
 	return ""
 }
 
-type AcknowledgeTaskResponse struct {
+type AcknowledgeExecutionResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
-func (x *AcknowledgeTaskResponse) Reset() {
-	*x = AcknowledgeTaskResponse{}
+func (x *AcknowledgeExecutionResponse) Reset() {
+	*x = AcknowledgeExecutionResponse{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *AcknowledgeTaskResponse) String() string {
+func (x *AcknowledgeExecutionResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*AcknowledgeTaskResponse) ProtoMessage() {}
+func (*AcknowledgeExecutionResponse) ProtoMessage() {}
 
-func (x *AcknowledgeTaskResponse) ProtoReflect() protoreflect.Message {
+func (x *AcknowledgeExecutionResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -873,40 +905,40 @@ func (x *AcknowledgeTaskResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AcknowledgeTaskResponse.ProtoReflect.Descriptor instead.
-func (*AcknowledgeTaskResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use AcknowledgeExecutionResponse.ProtoReflect.Descriptor instead.
+func (*AcknowledgeExecutionResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *AcknowledgeTaskResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
+func (x *AcknowledgeExecutionResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LeaseExpiresAt
 	}
 	return nil
 }
 
-type RenewTaskLeaseRequest struct {
+type RenewExecutionLeaseRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RenewTaskLeaseRequest) Reset() {
-	*x = RenewTaskLeaseRequest{}
+func (x *RenewExecutionLeaseRequest) Reset() {
+	*x = RenewExecutionLeaseRequest{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RenewTaskLeaseRequest) String() string {
+func (x *RenewExecutionLeaseRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RenewTaskLeaseRequest) ProtoMessage() {}
+func (*RenewExecutionLeaseRequest) ProtoMessage() {}
 
-func (x *RenewTaskLeaseRequest) ProtoReflect() protoreflect.Message {
+func (x *RenewExecutionLeaseRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -918,46 +950,46 @@ func (x *RenewTaskLeaseRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RenewTaskLeaseRequest.ProtoReflect.Descriptor instead.
-func (*RenewTaskLeaseRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use RenewExecutionLeaseRequest.ProtoReflect.Descriptor instead.
+func (*RenewExecutionLeaseRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *RenewTaskLeaseRequest) GetTaskId() string {
+func (x *RenewExecutionLeaseRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *RenewTaskLeaseRequest) GetExecutionId() string {
+func (x *RenewExecutionLeaseRequest) GetExecutionId() string {
 	if x != nil {
 		return x.ExecutionId
 	}
 	return ""
 }
 
-type RenewTaskLeaseResponse struct {
+type RenewExecutionLeaseResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
-func (x *RenewTaskLeaseResponse) Reset() {
-	*x = RenewTaskLeaseResponse{}
+func (x *RenewExecutionLeaseResponse) Reset() {
+	*x = RenewExecutionLeaseResponse{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RenewTaskLeaseResponse) String() string {
+func (x *RenewExecutionLeaseResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RenewTaskLeaseResponse) ProtoMessage() {}
+func (*RenewExecutionLeaseResponse) ProtoMessage() {}
 
-func (x *RenewTaskLeaseResponse) ProtoReflect() protoreflect.Message {
+func (x *RenewExecutionLeaseResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -969,43 +1001,41 @@ func (x *RenewTaskLeaseResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RenewTaskLeaseResponse.ProtoReflect.Descriptor instead.
-func (*RenewTaskLeaseResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use RenewExecutionLeaseResponse.ProtoReflect.Descriptor instead.
+func (*RenewExecutionLeaseResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *RenewTaskLeaseResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
+func (x *RenewExecutionLeaseResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LeaseExpiresAt
 	}
 	return nil
 }
 
-// PullNextTaskResponse indicates whether a task was assigned.
-type PullNextTaskResponse struct {
+// PullNextExecutionResponse indicates whether a task was assigned.
+type PullNextExecutionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// has_task is false when there is currently no task to run.
-	HasTask bool `protobuf:"varint,1,opt,name=has_task,json=hasTask,proto3" json:"has_task,omitempty"`
-	// task is populated only when has_task is true.
-	Task          *AgentTask `protobuf:"bytes,2,opt,name=task,proto3" json:"task,omitempty"`
+	// Absent when the long poll timed out.
+	Offer         *ExecutionOffer `protobuf:"bytes,1,opt,name=offer,proto3" json:"offer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PullNextTaskResponse) Reset() {
-	*x = PullNextTaskResponse{}
+func (x *PullNextExecutionResponse) Reset() {
+	*x = PullNextExecutionResponse{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PullNextTaskResponse) String() string {
+func (x *PullNextExecutionResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PullNextTaskResponse) ProtoMessage() {}
+func (*PullNextExecutionResponse) ProtoMessage() {}
 
-func (x *PullNextTaskResponse) ProtoReflect() protoreflect.Message {
+func (x *PullNextExecutionResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1017,21 +1047,14 @@ func (x *PullNextTaskResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PullNextTaskResponse.ProtoReflect.Descriptor instead.
-func (*PullNextTaskResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use PullNextExecutionResponse.ProtoReflect.Descriptor instead.
+func (*PullNextExecutionResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *PullNextTaskResponse) GetHasTask() bool {
+func (x *PullNextExecutionResponse) GetOffer() *ExecutionOffer {
 	if x != nil {
-		return x.HasTask
-	}
-	return false
-}
-
-func (x *PullNextTaskResponse) GetTask() *AgentTask {
-	if x != nil {
-		return x.Task
+		return x.Offer
 	}
 	return nil
 }
@@ -1368,11 +1391,11 @@ func (x *PullNextDockerQueryResponse) GetQuery() *DockerQueryTask {
 	return nil
 }
 
-// ReportTaskStateRequest reports the latest task-level state from an agent.
-type ReportTaskStateRequest struct {
+// ReportExecutionRequest reports the latest task-level state from an agent.
+type ReportExecutionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID being updated.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID being updated.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// status is the latest task status observed by the agent.
 	Status AgentTaskStatus `protobuf:"varint,2,opt,name=status,proto3,enum=composia.agent.v1.AgentTaskStatus" json:"status,omitempty"`
 	// error_summary contains the task failure summary when the task fails.
@@ -1385,20 +1408,20 @@ type ReportTaskStateRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReportTaskStateRequest) Reset() {
-	*x = ReportTaskStateRequest{}
+func (x *ReportExecutionRequest) Reset() {
+	*x = ReportExecutionRequest{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReportTaskStateRequest) String() string {
+func (x *ReportExecutionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReportTaskStateRequest) ProtoMessage() {}
+func (*ReportExecutionRequest) ProtoMessage() {}
 
-func (x *ReportTaskStateRequest) ProtoReflect() protoreflect.Message {
+func (x *ReportExecutionRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1410,67 +1433,67 @@ func (x *ReportTaskStateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReportTaskStateRequest.ProtoReflect.Descriptor instead.
-func (*ReportTaskStateRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReportExecutionRequest.ProtoReflect.Descriptor instead.
+func (*ReportExecutionRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *ReportTaskStateRequest) GetTaskId() string {
+func (x *ReportExecutionRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *ReportTaskStateRequest) GetStatus() AgentTaskStatus {
+func (x *ReportExecutionRequest) GetStatus() AgentTaskStatus {
 	if x != nil {
 		return x.Status
 	}
 	return AgentTaskStatus_AGENT_TASK_STATUS_UNSPECIFIED
 }
 
-func (x *ReportTaskStateRequest) GetErrorSummary() string {
+func (x *ReportExecutionRequest) GetErrorSummary() string {
 	if x != nil {
 		return x.ErrorSummary
 	}
 	return ""
 }
 
-func (x *ReportTaskStateRequest) GetFinishedAt() *timestamppb.Timestamp {
+func (x *ReportExecutionRequest) GetFinishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FinishedAt
 	}
 	return nil
 }
 
-func (x *ReportTaskStateRequest) GetExecutionId() string {
+func (x *ReportExecutionRequest) GetExecutionId() string {
 	if x != nil {
 		return x.ExecutionId
 	}
 	return ""
 }
 
-// ReportTaskStateResponse acknowledges a task state update.
-type ReportTaskStateResponse struct {
+// ReportExecutionResponse acknowledges a task state update.
+type ReportExecutionResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReportTaskStateResponse) Reset() {
-	*x = ReportTaskStateResponse{}
+func (x *ReportExecutionResponse) Reset() {
+	*x = ReportExecutionResponse{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReportTaskStateResponse) String() string {
+func (x *ReportExecutionResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReportTaskStateResponse) ProtoMessage() {}
+func (*ReportExecutionResponse) ProtoMessage() {}
 
-func (x *ReportTaskStateResponse) ProtoReflect() protoreflect.Message {
+func (x *ReportExecutionResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1482,16 +1505,16 @@ func (x *ReportTaskStateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReportTaskStateResponse.ProtoReflect.Descriptor instead.
-func (*ReportTaskStateResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReportExecutionResponse.ProtoReflect.Descriptor instead.
+func (*ReportExecutionResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
-// ReportTaskStepStateRequest reports the latest task step state from an agent.
-type ReportTaskStepStateRequest struct {
+// ReportStepRequest reports the latest task step state from an agent.
+type ReportStepRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID being updated.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID being updated.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// step_name identifies the step being updated.
 	StepName AgentTaskStepName `protobuf:"varint,2,opt,name=step_name,json=stepName,proto3,enum=composia.agent.v1.AgentTaskStepName" json:"step_name,omitempty"`
 	// status is the latest step status observed by the agent.
@@ -1512,20 +1535,20 @@ type ReportTaskStepStateRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReportTaskStepStateRequest) Reset() {
-	*x = ReportTaskStepStateRequest{}
+func (x *ReportStepRequest) Reset() {
+	*x = ReportStepRequest{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReportTaskStepStateRequest) String() string {
+func (x *ReportStepRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReportTaskStepStateRequest) ProtoMessage() {}
+func (*ReportStepRequest) ProtoMessage() {}
 
-func (x *ReportTaskStepStateRequest) ProtoReflect() protoreflect.Message {
+func (x *ReportStepRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1537,75 +1560,75 @@ func (x *ReportTaskStepStateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReportTaskStepStateRequest.ProtoReflect.Descriptor instead.
-func (*ReportTaskStepStateRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReportStepRequest.ProtoReflect.Descriptor instead.
+func (*ReportStepRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *ReportTaskStepStateRequest) GetTaskId() string {
+func (x *ReportStepRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *ReportTaskStepStateRequest) GetStepName() AgentTaskStepName {
+func (x *ReportStepRequest) GetStepName() AgentTaskStepName {
 	if x != nil {
 		return x.StepName
 	}
 	return AgentTaskStepName_AGENT_TASK_STEP_NAME_UNSPECIFIED
 }
 
-func (x *ReportTaskStepStateRequest) GetStatus() AgentTaskStatus {
+func (x *ReportStepRequest) GetStatus() AgentTaskStatus {
 	if x != nil {
 		return x.Status
 	}
 	return AgentTaskStatus_AGENT_TASK_STATUS_UNSPECIFIED
 }
 
-func (x *ReportTaskStepStateRequest) GetStartedAt() *timestamppb.Timestamp {
+func (x *ReportStepRequest) GetStartedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartedAt
 	}
 	return nil
 }
 
-func (x *ReportTaskStepStateRequest) GetFinishedAt() *timestamppb.Timestamp {
+func (x *ReportStepRequest) GetFinishedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.FinishedAt
 	}
 	return nil
 }
 
-func (x *ReportTaskStepStateRequest) GetExecutionId() string {
+func (x *ReportStepRequest) GetExecutionId() string {
 	if x != nil {
 		return x.ExecutionId
 	}
 	return ""
 }
 
-func (x *ReportTaskStepStateRequest) GetBeforeInstall() bool {
+func (x *ReportStepRequest) GetBeforeInstall() bool {
 	if x != nil {
 		return x.BeforeInstall
 	}
 	return false
 }
 
-func (x *ReportTaskStepStateRequest) GetRestoreProgress() *RestoreProgress {
+func (x *ReportStepRequest) GetRestoreProgress() *RestoreProgress {
 	if x != nil {
 		return x.RestoreProgress
 	}
 	return nil
 }
 
-func (x *ReportTaskStepStateRequest) GetMigrationEvidence() *MigrationEvidence {
+func (x *ReportStepRequest) GetMigrationEvidence() *MigrationEvidence {
 	if x != nil {
 		return x.MigrationEvidence
 	}
 	return nil
 }
 
-func (x *ReportTaskStepStateRequest) GetDockerProject() string {
+func (x *ReportStepRequest) GetDockerProject() string {
 	if x != nil && x.DockerProject != nil {
 		return *x.DockerProject
 	}
@@ -1766,27 +1789,27 @@ func (x *RestoreProgress) GetExistingVolumes() []string {
 	return nil
 }
 
-// ReportTaskStepStateResponse acknowledges a task step state update.
-type ReportTaskStepStateResponse struct {
+// ReportStepResponse acknowledges a task step state update.
+type ReportStepResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReportTaskStepStateResponse) Reset() {
-	*x = ReportTaskStepStateResponse{}
+func (x *ReportStepResponse) Reset() {
+	*x = ReportStepResponse{}
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReportTaskStepStateResponse) String() string {
+func (x *ReportStepResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReportTaskStepStateResponse) ProtoMessage() {}
+func (*ReportStepResponse) ProtoMessage() {}
 
-func (x *ReportTaskStepStateResponse) ProtoReflect() protoreflect.Message {
+func (x *ReportStepResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1798,16 +1821,16 @@ func (x *ReportTaskStepStateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReportTaskStepStateResponse.ProtoReflect.Descriptor instead.
-func (*ReportTaskStepStateResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReportStepResponse.ProtoReflect.Descriptor instead.
+func (*ReportStepResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 // UploadTaskLogsRequest carries one ordered log chunk for a task.
 type UploadTaskLogsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID receiving the log chunk.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID receiving the log chunk.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// seq is a monotonically increasing sequence number per task log stream.
 	Seq uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	// sent_at is the agent time when this log chunk was sent.
@@ -1849,9 +1872,9 @@ func (*UploadTaskLogsRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *UploadTaskLogsRequest) GetTaskId() string {
+func (x *UploadTaskLogsRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -1887,8 +1910,8 @@ func (x *UploadTaskLogsRequest) GetExecutionId() string {
 // UploadTaskLogsResponse acknowledges received task log chunks.
 type UploadTaskLogsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID receiving the acknowledgement.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID receiving the acknowledgement.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// last_confirmed_seq is the last sequence the controller accepted.
 	LastConfirmedSeq uint64 `protobuf:"varint,2,opt,name=last_confirmed_seq,json=lastConfirmedSeq,proto3" json:"last_confirmed_seq,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -1925,9 +1948,9 @@ func (*UploadTaskLogsResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
-func (x *UploadTaskLogsResponse) GetTaskId() string {
+func (x *UploadTaskLogsResponse) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -2326,8 +2349,8 @@ type ReportBackupResultRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// backup_id is the backup record ID being updated.
 	BackupId string `protobuf:"bytes,1,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
-	// task_id is the controller task ID that triggered the backup.
-	TaskId string `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID that triggered the backup.
+	AttemptId string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// service_name is the logical service name.
 	ServiceName string `protobuf:"bytes,3,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
 	// data_name is the service data entry that was backed up.
@@ -2384,9 +2407,9 @@ func (x *ReportBackupResultRequest) GetBackupId() string {
 	return ""
 }
 
-func (x *ReportBackupResultRequest) GetTaskId() string {
+func (x *ReportBackupResultRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -2495,7 +2518,7 @@ type ReportServiceInstanceStatusRequest struct {
 	RuntimeStatus string `protobuf:"bytes,3,opt,name=runtime_status,json=runtimeStatus,proto3" json:"runtime_status,omitempty"`
 	// reported_at is the time when the status snapshot was observed.
 	ReportedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=reported_at,json=reportedAt,proto3" json:"reported_at,omitempty"`
-	TaskId        string                 `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                 `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2559,9 +2582,9 @@ func (x *ReportServiceInstanceStatusRequest) GetReportedAt() *timestamppb.Timest
 	return nil
 }
 
-func (x *ReportServiceInstanceStatusRequest) GetTaskId() string {
+func (x *ReportServiceInstanceStatusRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -2718,7 +2741,7 @@ type ReportServiceImageStatesRequest struct {
 	NodeId        string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	Images        []*ServiceImageState   `protobuf:"bytes,3,rep,name=images,proto3" json:"images,omitempty"`
 	ReportedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=reported_at,json=reportedAt,proto3" json:"reported_at,omitempty"`
-	TaskId        string                 `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                 `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2782,9 +2805,9 @@ func (x *ReportServiceImageStatesRequest) GetReportedAt() *timestamppb.Timestamp
 	return nil
 }
 
-func (x *ReportServiceImageStatesRequest) GetTaskId() string {
+func (x *ReportServiceImageStatesRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -2973,7 +2996,7 @@ type ReportServiceImageUpdateChecksRequest struct {
 	NodeId        string                     `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	Checks        []*ServiceImageUpdateCheck `protobuf:"bytes,3,rep,name=checks,proto3" json:"checks,omitempty"`
 	ReportedAt    *timestamppb.Timestamp     `protobuf:"bytes,4,opt,name=reported_at,json=reportedAt,proto3" json:"reported_at,omitempty"`
-	TaskId        string                     `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                     `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                     `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3037,9 +3060,9 @@ func (x *ReportServiceImageUpdateChecksRequest) GetReportedAt() *timestamppb.Tim
 	return nil
 }
 
-func (x *ReportServiceImageUpdateChecksRequest) GetTaskId() string {
+func (x *ReportServiceImageUpdateChecksRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -3091,8 +3114,8 @@ func (*ReportServiceImageUpdateChecksResponse) Descriptor() ([]byte, []int) {
 // GetServiceBundleRequest identifies the task whose bundle should be streamed.
 type GetServiceBundleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id is the controller task ID whose bundle should be streamed.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id is the controller task ID whose bundle should be streamed.
+	AttemptId string `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	// service_dir overrides the task service directory for multi-service bundle consumers.
 	ServiceDir  string `protobuf:"bytes,2,opt,name=service_dir,json=serviceDir,proto3" json:"service_dir,omitempty"`
 	ExecutionId string `protobuf:"bytes,3,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
@@ -3132,9 +3155,9 @@ func (*GetServiceBundleRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
-func (x *GetServiceBundleRequest) GetTaskId() string {
+func (x *GetServiceBundleRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -3236,7 +3259,7 @@ func (x *GetServiceBundleResponse) GetData() []byte {
 // GetServiceManifestRequest identifies an active service-scoped execution.
 type GetServiceManifestRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
-	TaskId      string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId   string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	// service_dir selects a related service authorized by the task; empty selects its primary service.
 	ServiceDir string `protobuf:"bytes,3,opt,name=service_dir,json=serviceDir,proto3" json:"service_dir,omitempty"`
@@ -3276,9 +3299,9 @@ func (*GetServiceManifestRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{37}
 }
 
-func (x *GetServiceManifestRequest) GetTaskId() string {
+func (x *GetServiceManifestRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -3431,7 +3454,7 @@ func (x *GetServiceManifestResponse) GetFiles() []*ServiceManifestFile {
 
 type GetServiceTaskRuntimeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId   string                 `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3467,9 +3490,9 @@ func (*GetServiceTaskRuntimeRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{40}
 }
 
-func (x *GetServiceTaskRuntimeRequest) GetTaskId() string {
+func (x *GetServiceTaskRuntimeRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -6303,7 +6326,7 @@ type ServiceConsistencyCheck struct {
 	Compose       *ServiceConsistencyOutcome `protobuf:"bytes,2,opt,name=compose,proto3" json:"compose,omitempty"`
 	CheckedAt     string                     `protobuf:"bytes,3,opt,name=checked_at,json=checkedAt,proto3" json:"checked_at,omitempty"`
 	RepoRevision  string                     `protobuf:"bytes,4,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
-	TaskId        string                     `protobuf:"bytes,5,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId     string                     `protobuf:"bytes,5,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6366,9 +6389,9 @@ func (x *ServiceConsistencyCheck) GetRepoRevision() string {
 	return ""
 }
 
-func (x *ServiceConsistencyCheck) GetTaskId() string {
+func (x *ServiceConsistencyCheck) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -6376,7 +6399,7 @@ func (x *ServiceConsistencyCheck) GetTaskId() string {
 // ReportServiceConsistencyCheckRequest carries outcomes; provenance is server-derived.
 type ReportServiceConsistencyCheckRequest struct {
 	state       protoimpl.MessageState     `protogen:"open.v1"`
-	TaskId      string                     `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	AttemptId   string                     `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ExecutionId string                     `protobuf:"bytes,2,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
 	Files       *ServiceConsistencyOutcome `protobuf:"bytes,3,opt,name=files,proto3" json:"files,omitempty"`
 	Compose     *ServiceConsistencyOutcome `protobuf:"bytes,4,opt,name=compose,proto3" json:"compose,omitempty"`
@@ -6416,9 +6439,9 @@ func (*ReportServiceConsistencyCheckRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{83}
 }
 
-func (x *ReportServiceConsistencyCheckRequest) GetTaskId() string {
+func (x *ReportServiceConsistencyCheckRequest) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -6503,12 +6526,13 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fdisk_free_bytes\x18\x03 \x01(\x04R\rdiskFreeBytes\"P\n" +
 	"\x11HeartbeatResponse\x12;\n" +
 	"\vreceived_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"receivedAt\"]\n" +
-	"\x13PullNextTaskRequest\x12\x17\n" +
+	"receivedAt\"b\n" +
+	"\x18PullNextExecutionRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12-\n" +
-	"\x12execution_protocol\x18\x02 \x01(\rR\x11executionProtocol\"\x85\x03\n" +
-	"\tAgentTask\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x124\n" +
+	"\x12execution_protocol\x18\x02 \x01(\rR\x11executionProtocol\"\xbc\x04\n" +
+	"\x0eExecutionOffer\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x124\n" +
 	"\x04type\x18\x02 \x01(\x0e2 .composia.agent.v1.AgentTaskTypeR\x04type\x12!\n" +
 	"\fservice_name\x18\x03 \x01(\tR\vserviceName\x12\x17\n" +
 	"\anode_id\x18\x04 \x01(\tR\x06nodeId\x12#\n" +
@@ -6521,20 +6545,26 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"paramsJson\x12!\n" +
 	"\fexecution_id\x18\t \x01(\tR\vexecutionId\x12D\n" +
 	"\x10lease_expires_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"T\n" +
-	"\x16AcknowledgeTaskRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
-	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"_\n" +
-	"\x17AcknowledgeTaskResponse\x12D\n" +
-	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"S\n" +
-	"\x15RenewTaskLeaseRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
-	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"^\n" +
-	"\x16RenewTaskLeaseResponse\x12D\n" +
-	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"c\n" +
-	"\x14PullNextTaskResponse\x12\x19\n" +
-	"\bhas_task\x18\x01 \x01(\bR\ahasTask\x120\n" +
-	"\x04task\x18\x02 \x01(\v2\x1c.composia.agent.v1.AgentTaskR\x04task\"\x94\a\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12!\n" +
+	"\foperation_id\x18\v \x01(\tR\voperationId\x12\x14\n" +
+	"\x05round\x18\f \x01(\rR\x05round\x12*\n" +
+	"\x11parent_attempt_id\x18\r \x01(\tR\x0fparentAttemptId\x12E\n" +
+	"\vparent_step\x18\x0e \x01(\x0e2$.composia.agent.v1.AgentTaskStepNameR\n" +
+	"parentStep\"_\n" +
+	"\x1bAcknowledgeExecutionRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
+	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"d\n" +
+	"\x1cAcknowledgeExecutionResponse\x12D\n" +
+	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"^\n" +
+	"\x1aRenewExecutionLeaseRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
+	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"c\n" +
+	"\x1bRenewExecutionLeaseResponse\x12D\n" +
+	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"T\n" +
+	"\x19PullNextExecutionResponse\x127\n" +
+	"\x05offer\x18\x01 \x01(\v2!.composia.agent.v1.ExecutionOfferR\x05offer\"\x94\a\n" +
 	"\x0fDockerQueryTask\x12\x19\n" +
 	"\bquery_id\x18\x01 \x01(\tR\aqueryId\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12S\n" +
@@ -6555,17 +6585,19 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"t\n" +
 	"\x1bPullNextDockerQueryResponse\x12\x1b\n" +
 	"\thas_query\x18\x01 \x01(\bR\bhasQuery\x128\n" +
-	"\x05query\x18\x02 \x01(\v2\".composia.agent.v1.DockerQueryTaskR\x05query\"\xf2\x01\n" +
-	"\x16ReportTaskStateRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12:\n" +
+	"\x05query\x18\x02 \x01(\v2\".composia.agent.v1.DockerQueryTaskR\x05query\"\xf8\x01\n" +
+	"\x16ReportExecutionRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12:\n" +
 	"\x06status\x18\x02 \x01(\x0e2\".composia.agent.v1.AgentTaskStatusR\x06status\x12#\n" +
 	"\rerror_summary\x18\x03 \x01(\tR\ferrorSummary\x12;\n" +
 	"\vfinished_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12!\n" +
 	"\fexecution_id\x18\x05 \x01(\tR\vexecutionId\"\x19\n" +
-	"\x17ReportTaskStateResponse\"\xd9\x04\n" +
-	"\x1aReportTaskStepStateRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12A\n" +
+	"\x17ReportExecutionResponse\"\xd6\x04\n" +
+	"\x11ReportStepRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12A\n" +
 	"\tstep_name\x18\x02 \x01(\x0e2$.composia.agent.v1.AgentTaskStepNameR\bstepName\x12:\n" +
 	"\x06status\x18\x03 \x01(\x0e2\".composia.agent.v1.AgentTaskStatusR\x06status\x129\n" +
 	"\n" +
@@ -6601,16 +6633,18 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a?\n" +
 	"\x11RollbackRefsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1d\n" +
-	"\x1bReportTaskStepStateResponse\"\xb4\x01\n" +
-	"\x15UploadTaskLogsRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x10\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x14\n" +
+	"\x12ReportStepResponse\"\xba\x01\n" +
+	"\x15UploadTaskLogsRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x123\n" +
 	"\asent_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x12\x18\n" +
 	"\acontent\x18\x04 \x01(\tR\acontent\x12!\n" +
-	"\fexecution_id\x18\x05 \x01(\tR\vexecutionId\"_\n" +
-	"\x16UploadTaskLogsResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12,\n" +
+	"\fexecution_id\x18\x05 \x01(\tR\vexecutionId\"e\n" +
+	"\x16UploadTaskLogsResponse\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12,\n" +
 	"\x12last_confirmed_seq\x18\x02 \x01(\x04R\x10lastConfirmedSeq\"\xe2\x01\n" +
 	"\x15OpenExecTunnelRequest\x12\x1d\n" +
 	"\n" +
@@ -6648,10 +6682,11 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x04tail\x18\x04 \x01(\tR\x04tail\x12\x1e\n" +
 	"\n" +
 	"timestamps\x18\x05 \x01(\bR\n" +
-	"timestamps\"\x8c\x03\n" +
+	"timestamps\"\x92\x03\n" +
 	"\x19ReportBackupResultRequest\x12\x1b\n" +
-	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
-	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12!\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12!\n" +
 	"\fservice_name\x18\x03 \x01(\tR\vserviceName\x12\x1b\n" +
 	"\tdata_name\x18\x04 \x01(\tR\bdataName\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x129\n" +
@@ -6663,14 +6698,15 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\rerror_summary\x18\t \x01(\tR\ferrorSummary\x12!\n" +
 	"\fexecution_id\x18\n" +
 	" \x01(\tR\vexecutionId\"\x1c\n" +
-	"\x1aReportBackupResultResponse\"\x80\x02\n" +
+	"\x1aReportBackupResultResponse\"\x86\x02\n" +
 	"\"ReportServiceInstanceStatusRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12%\n" +
 	"\x0eruntime_status\x18\x03 \x01(\tR\rruntimeStatus\x12;\n" +
 	"\vreported_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"reportedAt\x12\x17\n" +
-	"\atask_id\x18\x05 \x01(\tR\x06taskId\x12!\n" +
+	"reportedAt\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\"%\n" +
 	"#ReportServiceInstanceStatusResponse\"\xd3\x02\n" +
 	"\x11ServiceImageState\x12'\n" +
@@ -6681,14 +6717,15 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x15local_digest_observed\x18\x05 \x01(\bR\x13localDigestObserved\x124\n" +
 	"\x16remote_digest_observed\x18\x06 \x01(\bR\x14remoteDigestObserved\x12!\n" +
 	"\fcheck_status\x18\a \x01(\tR\vcheckStatus\x12#\n" +
-	"\rerror_summary\x18\b \x01(\tR\ferrorSummary\"\x94\x02\n" +
+	"\rerror_summary\x18\b \x01(\tR\ferrorSummary\"\x9a\x02\n" +
 	"\x1fReportServiceImageStatesRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12<\n" +
 	"\x06images\x18\x03 \x03(\v2$.composia.agent.v1.ServiceImageStateR\x06images\x12;\n" +
 	"\vreported_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"reportedAt\x12\x17\n" +
-	"\atask_id\x18\x05 \x01(\tR\x06taskId\x12!\n" +
+	"reportedAt\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\"\"\n" +
 	" ReportServiceImageStatesResponse\"\xcd\x03\n" +
 	"\x17ServiceImageUpdateCheck\x12\x1d\n" +
@@ -6707,18 +6744,20 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x10update_available\x18\n" +
 	" \x01(\bR\x0fupdateAvailable\x12!\n" +
 	"\fcheck_status\x18\v \x01(\tR\vcheckStatus\x12#\n" +
-	"\rerror_summary\x18\f \x01(\tR\ferrorSummary\"\xa0\x02\n" +
+	"\rerror_summary\x18\f \x01(\tR\ferrorSummary\"\xa6\x02\n" +
 	"%ReportServiceImageUpdateChecksRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12B\n" +
 	"\x06checks\x18\x03 \x03(\v2*.composia.agent.v1.ServiceImageUpdateCheckR\x06checks\x12;\n" +
 	"\vreported_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"reportedAt\x12\x17\n" +
-	"\atask_id\x18\x05 \x01(\tR\x06taskId\x12!\n" +
+	"reportedAt\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\"(\n" +
-	"&ReportServiceImageUpdateChecksResponse\"\xa1\x01\n" +
-	"\x17GetServiceBundleRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1f\n" +
+	"&ReportServiceImageUpdateChecksResponse\"\xa7\x01\n" +
+	"\x17GetServiceBundleRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x1f\n" +
 	"\vservice_dir\x18\x02 \x01(\tR\n" +
 	"serviceDir\x12!\n" +
 	"\fexecution_id\x18\x03 \x01(\tR\vexecutionId\x12)\n" +
@@ -6727,9 +6766,10 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12#\n" +
 	"\rrepo_revision\x18\x02 \x01(\tR\frepoRevision\x12#\n" +
 	"\rrelative_root\x18\x03 \x01(\tR\frelativeRoot\x12\x12\n" +
-	"\x04data\x18\x04 \x01(\fR\x04data\"\xa3\x01\n" +
-	"\x19GetServiceManifestRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
+	"\x04data\x18\x04 \x01(\fR\x04data\"\xa9\x01\n" +
+	"\x19GetServiceManifestRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12\x1f\n" +
 	"\vservice_dir\x18\x03 \x01(\tR\n" +
 	"serviceDir\x12)\n" +
@@ -6741,9 +6781,10 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x1aGetServiceManifestResponse\x12#\n" +
 	"\rrepo_revision\x18\x01 \x01(\tR\frepoRevision\x12#\n" +
 	"\rrelative_root\x18\x02 \x01(\tR\frelativeRoot\x12<\n" +
-	"\x05files\x18\x03 \x03(\v2&.composia.agent.v1.ServiceManifestFileR\x05files\"Z\n" +
-	"\x1cGetServiceTaskRuntimeRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
+	"\x05files\x18\x03 \x03(\v2&.composia.agent.v1.ServiceManifestFileR\x05files\"`\n" +
+	"\x1cGetServiceTaskRuntimeRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"\x86\x01\n" +
 	"\x1dGetServiceTaskRuntimeResponse\x12#\n" +
 	"\rrepo_revision\x18\x01 \x01(\tR\frepoRevision\x12\x1f\n" +
@@ -6967,16 +7008,18 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x13RemoveImageResponse\"M\n" +
 	"\x19ServiceConsistencyOutcome\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x18\n" +
-	"\areasons\x18\x02 \x03(\tR\areasons\"\x82\x02\n" +
+	"\areasons\x18\x02 \x03(\tR\areasons\"\x88\x02\n" +
 	"\x17ServiceConsistencyCheck\x12B\n" +
 	"\x05files\x18\x01 \x01(\v2,.composia.agent.v1.ServiceConsistencyOutcomeR\x05files\x12F\n" +
 	"\acompose\x18\x02 \x01(\v2,.composia.agent.v1.ServiceConsistencyOutcomeR\acompose\x12\x1d\n" +
 	"\n" +
 	"checked_at\x18\x03 \x01(\tR\tcheckedAt\x12#\n" +
-	"\rrepo_revision\x18\x04 \x01(\tR\frepoRevision\x12\x17\n" +
-	"\atask_id\x18\x05 \x01(\tR\x06taskId\"\x8f\x02\n" +
-	"$ReportServiceConsistencyCheckRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
+	"\rrepo_revision\x18\x04 \x01(\tR\frepoRevision\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\"\x95\x02\n" +
+	"$ReportServiceConsistencyCheckRequest\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12B\n" +
 	"\x05files\x18\x03 \x01(\v2,.composia.agent.v1.ServiceConsistencyOutcomeR\x05files\x12F\n" +
 	"\acompose\x18\x04 \x01(\v2,.composia.agent.v1.ServiceConsistencyOutcomeR\acompose\x12\x1f\n" +
@@ -7054,11 +7097,12 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x1cCONTAINER_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONTAINER_ACTION_START\x10\x01\x12\x19\n" +
 	"\x15CONTAINER_ACTION_STOP\x10\x02\x12\x1c\n" +
-	"\x18CONTAINER_ACTION_RESTART\x10\x032\xce\f\n" +
+	"\x18CONTAINER_ACTION_RESTART\x10\x032\xb3\f\n" +
 	"\x12AgentReportService\x12V\n" +
 	"\tHeartbeat\x12#.composia.agent.v1.HeartbeatRequest\x1a$.composia.agent.v1.HeartbeatResponse\x12h\n" +
-	"\x0fReportTaskState\x12).composia.agent.v1.ReportTaskStateRequest\x1a*.composia.agent.v1.ReportTaskStateResponse\x12t\n" +
-	"\x13ReportTaskStepState\x12-.composia.agent.v1.ReportTaskStepStateRequest\x1a..composia.agent.v1.ReportTaskStepStateResponse\x12i\n" +
+	"\x0fReportExecution\x12).composia.agent.v1.ReportExecutionRequest\x1a*.composia.agent.v1.ReportExecutionResponse\x12Y\n" +
+	"\n" +
+	"ReportStep\x12$.composia.agent.v1.ReportStepRequest\x1a%.composia.agent.v1.ReportStepResponse\x12i\n" +
 	"\x0eUploadTaskLogs\x12(.composia.agent.v1.UploadTaskLogsRequest\x1a).composia.agent.v1.UploadTaskLogsResponse(\x010\x01\x12q\n" +
 	"\x12ReportBackupResult\x12,.composia.agent.v1.ReportBackupResultRequest\x1a-.composia.agent.v1.ReportBackupResultResponse\x12\x8c\x01\n" +
 	"\x1bReportServiceInstanceStatus\x125.composia.agent.v1.ReportServiceInstanceStatusRequest\x1a6.composia.agent.v1.ReportServiceInstanceStatusResponse\x12\x92\x01\n" +
@@ -7068,11 +7112,11 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x11ReportDockerStats\x12+.composia.agent.v1.ReportDockerStatsRequest\x1a,.composia.agent.v1.ReportDockerStatsResponse\x12\x80\x01\n" +
 	"\x17ReportDockerQueryResult\x121.composia.agent.v1.ReportDockerQueryResultRequest\x1a2.composia.agent.v1.ReportDockerQueryResultResponse\x12i\n" +
 	"\x0eOpenExecTunnel\x12(.composia.agent.v1.OpenExecTunnelRequest\x1a).composia.agent.v1.OpenExecTunnelResponse(\x010\x01\x12\x81\x01\n" +
-	"\x16OpenContainerLogTunnel\x120.composia.agent.v1.OpenContainerLogTunnelRequest\x1a1.composia.agent.v1.OpenContainerLogTunnelResponse(\x010\x012\xba\x03\n" +
-	"\x10AgentTaskService\x12_\n" +
-	"\fPullNextTask\x12&.composia.agent.v1.PullNextTaskRequest\x1a'.composia.agent.v1.PullNextTaskResponse\x12h\n" +
-	"\x0fAcknowledgeTask\x12).composia.agent.v1.AcknowledgeTaskRequest\x1a*.composia.agent.v1.AcknowledgeTaskResponse\x12e\n" +
-	"\x0eRenewTaskLease\x12(.composia.agent.v1.RenewTaskLeaseRequest\x1a).composia.agent.v1.RenewTaskLeaseResponse\x12t\n" +
+	"\x16OpenContainerLogTunnel\x120.composia.agent.v1.OpenContainerLogTunnelRequest\x1a1.composia.agent.v1.OpenContainerLogTunnelResponse(\x010\x012\xec\x03\n" +
+	"\x15AgentExecutionService\x12n\n" +
+	"\x11PullNextExecution\x12+.composia.agent.v1.PullNextExecutionRequest\x1a,.composia.agent.v1.PullNextExecutionResponse\x12w\n" +
+	"\x14AcknowledgeExecution\x12..composia.agent.v1.AcknowledgeExecutionRequest\x1a/.composia.agent.v1.AcknowledgeExecutionResponse\x12t\n" +
+	"\x13RenewExecutionLease\x12-.composia.agent.v1.RenewExecutionLeaseRequest\x1a..composia.agent.v1.RenewExecutionLeaseResponse\x12t\n" +
 	"\x13PullNextDockerQuery\x12-.composia.agent.v1.PullNextDockerQueryRequest\x1a..composia.agent.v1.PullNextDockerQueryResponse2\xed\x02\n" +
 	"\rBundleService\x12m\n" +
 	"\x10GetServiceBundle\x12*.composia.agent.v1.GetServiceBundleRequest\x1a+.composia.agent.v1.GetServiceBundleResponse0\x01\x12q\n" +
@@ -7118,22 +7162,22 @@ var file_proto_composia_agent_v1_agent_proto_goTypes = []any{
 	(*HeartbeatRequest)(nil),                       // 5: composia.agent.v1.HeartbeatRequest
 	(*NodeRuntimeSummary)(nil),                     // 6: composia.agent.v1.NodeRuntimeSummary
 	(*HeartbeatResponse)(nil),                      // 7: composia.agent.v1.HeartbeatResponse
-	(*PullNextTaskRequest)(nil),                    // 8: composia.agent.v1.PullNextTaskRequest
-	(*AgentTask)(nil),                              // 9: composia.agent.v1.AgentTask
-	(*AcknowledgeTaskRequest)(nil),                 // 10: composia.agent.v1.AcknowledgeTaskRequest
-	(*AcknowledgeTaskResponse)(nil),                // 11: composia.agent.v1.AcknowledgeTaskResponse
-	(*RenewTaskLeaseRequest)(nil),                  // 12: composia.agent.v1.RenewTaskLeaseRequest
-	(*RenewTaskLeaseResponse)(nil),                 // 13: composia.agent.v1.RenewTaskLeaseResponse
-	(*PullNextTaskResponse)(nil),                   // 14: composia.agent.v1.PullNextTaskResponse
+	(*PullNextExecutionRequest)(nil),               // 8: composia.agent.v1.PullNextExecutionRequest
+	(*ExecutionOffer)(nil),                         // 9: composia.agent.v1.ExecutionOffer
+	(*AcknowledgeExecutionRequest)(nil),            // 10: composia.agent.v1.AcknowledgeExecutionRequest
+	(*AcknowledgeExecutionResponse)(nil),           // 11: composia.agent.v1.AcknowledgeExecutionResponse
+	(*RenewExecutionLeaseRequest)(nil),             // 12: composia.agent.v1.RenewExecutionLeaseRequest
+	(*RenewExecutionLeaseResponse)(nil),            // 13: composia.agent.v1.RenewExecutionLeaseResponse
+	(*PullNextExecutionResponse)(nil),              // 14: composia.agent.v1.PullNextExecutionResponse
 	(*DockerQueryTask)(nil),                        // 15: composia.agent.v1.DockerQueryTask
 	(*PullNextDockerQueryRequest)(nil),             // 16: composia.agent.v1.PullNextDockerQueryRequest
 	(*PullNextDockerQueryResponse)(nil),            // 17: composia.agent.v1.PullNextDockerQueryResponse
-	(*ReportTaskStateRequest)(nil),                 // 18: composia.agent.v1.ReportTaskStateRequest
-	(*ReportTaskStateResponse)(nil),                // 19: composia.agent.v1.ReportTaskStateResponse
-	(*ReportTaskStepStateRequest)(nil),             // 20: composia.agent.v1.ReportTaskStepStateRequest
+	(*ReportExecutionRequest)(nil),                 // 18: composia.agent.v1.ReportExecutionRequest
+	(*ReportExecutionResponse)(nil),                // 19: composia.agent.v1.ReportExecutionResponse
+	(*ReportStepRequest)(nil),                      // 20: composia.agent.v1.ReportStepRequest
 	(*MigrationEvidence)(nil),                      // 21: composia.agent.v1.MigrationEvidence
 	(*RestoreProgress)(nil),                        // 22: composia.agent.v1.RestoreProgress
-	(*ReportTaskStepStateResponse)(nil),            // 23: composia.agent.v1.ReportTaskStepStateResponse
+	(*ReportStepResponse)(nil),                     // 23: composia.agent.v1.ReportStepResponse
 	(*UploadTaskLogsRequest)(nil),                  // 24: composia.agent.v1.UploadTaskLogsRequest
 	(*UploadTaskLogsResponse)(nil),                 // 25: composia.agent.v1.UploadTaskLogsResponse
 	(*OpenExecTunnelRequest)(nil),                  // 26: composia.agent.v1.OpenExecTunnelRequest
@@ -7209,144 +7253,145 @@ var file_proto_composia_agent_v1_agent_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil), // 96: google.protobuf.Timestamp
 }
 var file_proto_composia_agent_v1_agent_proto_depIdxs = []int32{
-	96, // 0: composia.agent.v1.HeartbeatRequest.sent_at:type_name -> google.protobuf.Timestamp
-	6,  // 1: composia.agent.v1.HeartbeatRequest.runtime:type_name -> composia.agent.v1.NodeRuntimeSummary
-	96, // 2: composia.agent.v1.HeartbeatResponse.received_at:type_name -> google.protobuf.Timestamp
-	0,  // 3: composia.agent.v1.AgentTask.type:type_name -> composia.agent.v1.AgentTaskType
-	96, // 4: composia.agent.v1.AgentTask.lease_expires_at:type_name -> google.protobuf.Timestamp
-	96, // 5: composia.agent.v1.AcknowledgeTaskResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	96, // 6: composia.agent.v1.RenewTaskLeaseResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 7: composia.agent.v1.PullNextTaskResponse.task:type_name -> composia.agent.v1.AgentTask
-	52, // 8: composia.agent.v1.DockerQueryTask.list_containers:type_name -> composia.agent.v1.ListContainersRequest
-	55, // 9: composia.agent.v1.DockerQueryTask.inspect_container:type_name -> composia.agent.v1.InspectContainerRequest
-	65, // 10: composia.agent.v1.DockerQueryTask.list_networks:type_name -> composia.agent.v1.ListNetworksRequest
-	68, // 11: composia.agent.v1.DockerQueryTask.inspect_network:type_name -> composia.agent.v1.InspectNetworkRequest
-	72, // 12: composia.agent.v1.DockerQueryTask.list_volumes:type_name -> composia.agent.v1.ListVolumesRequest
-	75, // 13: composia.agent.v1.DockerQueryTask.inspect_volume:type_name -> composia.agent.v1.InspectVolumeRequest
-	79, // 14: composia.agent.v1.DockerQueryTask.list_images:type_name -> composia.agent.v1.ListImagesRequest
-	82, // 15: composia.agent.v1.DockerQueryTask.inspect_image:type_name -> composia.agent.v1.InspectImageRequest
-	61, // 16: composia.agent.v1.DockerQueryTask.container_logs:type_name -> composia.agent.v1.GetContainerLogsRequest
-	63, // 17: composia.agent.v1.DockerQueryTask.run_container_exec:type_name -> composia.agent.v1.DockerQueryRunContainerExecRequest
-	15, // 18: composia.agent.v1.PullNextDockerQueryResponse.query:type_name -> composia.agent.v1.DockerQueryTask
-	1,  // 19: composia.agent.v1.ReportTaskStateRequest.status:type_name -> composia.agent.v1.AgentTaskStatus
-	96, // 20: composia.agent.v1.ReportTaskStateRequest.finished_at:type_name -> google.protobuf.Timestamp
-	2,  // 21: composia.agent.v1.ReportTaskStepStateRequest.step_name:type_name -> composia.agent.v1.AgentTaskStepName
-	1,  // 22: composia.agent.v1.ReportTaskStepStateRequest.status:type_name -> composia.agent.v1.AgentTaskStatus
-	96, // 23: composia.agent.v1.ReportTaskStepStateRequest.started_at:type_name -> google.protobuf.Timestamp
-	96, // 24: composia.agent.v1.ReportTaskStepStateRequest.finished_at:type_name -> google.protobuf.Timestamp
-	22, // 25: composia.agent.v1.ReportTaskStepStateRequest.restore_progress:type_name -> composia.agent.v1.RestoreProgress
-	21, // 26: composia.agent.v1.ReportTaskStepStateRequest.migration_evidence:type_name -> composia.agent.v1.MigrationEvidence
-	90, // 27: composia.agent.v1.MigrationEvidence.volume_bytes:type_name -> composia.agent.v1.MigrationEvidence.VolumeBytesEntry
-	91, // 28: composia.agent.v1.RestoreProgress.targets:type_name -> composia.agent.v1.RestoreProgress.TargetsEntry
-	92, // 29: composia.agent.v1.RestoreProgress.rollback_refs:type_name -> composia.agent.v1.RestoreProgress.RollbackRefsEntry
-	96, // 30: composia.agent.v1.UploadTaskLogsRequest.sent_at:type_name -> google.protobuf.Timestamp
-	96, // 31: composia.agent.v1.ReportBackupResultRequest.started_at:type_name -> google.protobuf.Timestamp
-	96, // 32: composia.agent.v1.ReportBackupResultRequest.finished_at:type_name -> google.protobuf.Timestamp
-	96, // 33: composia.agent.v1.ReportServiceInstanceStatusRequest.reported_at:type_name -> google.protobuf.Timestamp
-	34, // 34: composia.agent.v1.ReportServiceImageStatesRequest.images:type_name -> composia.agent.v1.ServiceImageState
-	96, // 35: composia.agent.v1.ReportServiceImageStatesRequest.reported_at:type_name -> google.protobuf.Timestamp
-	37, // 36: composia.agent.v1.ReportServiceImageUpdateChecksRequest.checks:type_name -> composia.agent.v1.ServiceImageUpdateCheck
-	96, // 37: composia.agent.v1.ReportServiceImageUpdateChecksRequest.reported_at:type_name -> google.protobuf.Timestamp
-	43, // 38: composia.agent.v1.GetServiceManifestResponse.files:type_name -> composia.agent.v1.ServiceManifestFile
-	47, // 39: composia.agent.v1.ReportDockerStatsRequest.stats:type_name -> composia.agent.v1.DockerStats
-	54, // 40: composia.agent.v1.ReportDockerQueryResultRequest.list_containers:type_name -> composia.agent.v1.ListContainersResponse
-	56, // 41: composia.agent.v1.ReportDockerQueryResultRequest.inspect_container:type_name -> composia.agent.v1.InspectContainerResponse
-	67, // 42: composia.agent.v1.ReportDockerQueryResultRequest.list_networks:type_name -> composia.agent.v1.ListNetworksResponse
-	69, // 43: composia.agent.v1.ReportDockerQueryResultRequest.inspect_network:type_name -> composia.agent.v1.InspectNetworkResponse
-	74, // 44: composia.agent.v1.ReportDockerQueryResultRequest.list_volumes:type_name -> composia.agent.v1.ListVolumesResponse
-	76, // 45: composia.agent.v1.ReportDockerQueryResultRequest.inspect_volume:type_name -> composia.agent.v1.InspectVolumeResponse
-	81, // 46: composia.agent.v1.ReportDockerQueryResultRequest.list_images:type_name -> composia.agent.v1.ListImagesResponse
-	83, // 47: composia.agent.v1.ReportDockerQueryResultRequest.inspect_image:type_name -> composia.agent.v1.InspectImageResponse
-	62, // 48: composia.agent.v1.ReportDockerQueryResultRequest.container_logs:type_name -> composia.agent.v1.GetContainerLogsResponse
-	64, // 49: composia.agent.v1.ReportDockerQueryResultRequest.run_container_exec:type_name -> composia.agent.v1.DockerQueryRunContainerExecResponse
-	3,  // 50: composia.agent.v1.ReportDockerQueryResultRequest.error_code:type_name -> composia.agent.v1.DockerQueryErrorCode
-	93, // 51: composia.agent.v1.ContainerInfo.labels:type_name -> composia.agent.v1.ContainerInfo.LabelsEntry
-	53, // 52: composia.agent.v1.ListContainersResponse.containers:type_name -> composia.agent.v1.ContainerInfo
-	4,  // 53: composia.agent.v1.RunContainerActionRequest.action:type_name -> composia.agent.v1.ContainerAction
-	96, // 54: composia.agent.v1.DockerQueryRunContainerExecResponse.started_at:type_name -> google.protobuf.Timestamp
-	96, // 55: composia.agent.v1.DockerQueryRunContainerExecResponse.finished_at:type_name -> google.protobuf.Timestamp
-	94, // 56: composia.agent.v1.NetworkInfo.labels:type_name -> composia.agent.v1.NetworkInfo.LabelsEntry
-	66, // 57: composia.agent.v1.ListNetworksResponse.networks:type_name -> composia.agent.v1.NetworkInfo
-	95, // 58: composia.agent.v1.VolumeInfo.labels:type_name -> composia.agent.v1.VolumeInfo.LabelsEntry
-	73, // 59: composia.agent.v1.ListVolumesResponse.volumes:type_name -> composia.agent.v1.VolumeInfo
-	80, // 60: composia.agent.v1.ListImagesResponse.images:type_name -> composia.agent.v1.ImageInfo
-	86, // 61: composia.agent.v1.ServiceConsistencyCheck.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	86, // 62: composia.agent.v1.ServiceConsistencyCheck.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	86, // 63: composia.agent.v1.ReportServiceConsistencyCheckRequest.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	86, // 64: composia.agent.v1.ReportServiceConsistencyCheckRequest.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	5,  // 65: composia.agent.v1.AgentReportService.Heartbeat:input_type -> composia.agent.v1.HeartbeatRequest
-	18, // 66: composia.agent.v1.AgentReportService.ReportTaskState:input_type -> composia.agent.v1.ReportTaskStateRequest
-	20, // 67: composia.agent.v1.AgentReportService.ReportTaskStepState:input_type -> composia.agent.v1.ReportTaskStepStateRequest
-	24, // 68: composia.agent.v1.AgentReportService.UploadTaskLogs:input_type -> composia.agent.v1.UploadTaskLogsRequest
-	30, // 69: composia.agent.v1.AgentReportService.ReportBackupResult:input_type -> composia.agent.v1.ReportBackupResultRequest
-	32, // 70: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:input_type -> composia.agent.v1.ReportServiceInstanceStatusRequest
-	88, // 71: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:input_type -> composia.agent.v1.ReportServiceConsistencyCheckRequest
-	35, // 72: composia.agent.v1.AgentReportService.ReportServiceImageStates:input_type -> composia.agent.v1.ReportServiceImageStatesRequest
-	38, // 73: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:input_type -> composia.agent.v1.ReportServiceImageUpdateChecksRequest
-	48, // 74: composia.agent.v1.AgentReportService.ReportDockerStats:input_type -> composia.agent.v1.ReportDockerStatsRequest
-	50, // 75: composia.agent.v1.AgentReportService.ReportDockerQueryResult:input_type -> composia.agent.v1.ReportDockerQueryResultRequest
-	26, // 76: composia.agent.v1.AgentReportService.OpenExecTunnel:input_type -> composia.agent.v1.OpenExecTunnelRequest
-	28, // 77: composia.agent.v1.AgentReportService.OpenContainerLogTunnel:input_type -> composia.agent.v1.OpenContainerLogTunnelRequest
-	8,  // 78: composia.agent.v1.AgentTaskService.PullNextTask:input_type -> composia.agent.v1.PullNextTaskRequest
-	10, // 79: composia.agent.v1.AgentTaskService.AcknowledgeTask:input_type -> composia.agent.v1.AcknowledgeTaskRequest
-	12, // 80: composia.agent.v1.AgentTaskService.RenewTaskLease:input_type -> composia.agent.v1.RenewTaskLeaseRequest
-	16, // 81: composia.agent.v1.AgentTaskService.PullNextDockerQuery:input_type -> composia.agent.v1.PullNextDockerQueryRequest
-	40, // 82: composia.agent.v1.BundleService.GetServiceBundle:input_type -> composia.agent.v1.GetServiceBundleRequest
-	42, // 83: composia.agent.v1.BundleService.GetServiceManifest:input_type -> composia.agent.v1.GetServiceManifestRequest
-	45, // 84: composia.agent.v1.BundleService.GetServiceTaskRuntime:input_type -> composia.agent.v1.GetServiceTaskRuntimeRequest
-	52, // 85: composia.agent.v1.DockerService.ListContainers:input_type -> composia.agent.v1.ListContainersRequest
-	55, // 86: composia.agent.v1.DockerService.InspectContainer:input_type -> composia.agent.v1.InspectContainerRequest
-	57, // 87: composia.agent.v1.DockerService.RunContainerAction:input_type -> composia.agent.v1.RunContainerActionRequest
-	59, // 88: composia.agent.v1.DockerService.RemoveContainer:input_type -> composia.agent.v1.RemoveContainerRequest
-	61, // 89: composia.agent.v1.DockerService.GetContainerLogs:input_type -> composia.agent.v1.GetContainerLogsRequest
-	65, // 90: composia.agent.v1.DockerService.ListNetworks:input_type -> composia.agent.v1.ListNetworksRequest
-	68, // 91: composia.agent.v1.DockerService.InspectNetwork:input_type -> composia.agent.v1.InspectNetworkRequest
-	70, // 92: composia.agent.v1.DockerService.RemoveNetwork:input_type -> composia.agent.v1.RemoveNetworkRequest
-	72, // 93: composia.agent.v1.DockerService.ListVolumes:input_type -> composia.agent.v1.ListVolumesRequest
-	75, // 94: composia.agent.v1.DockerService.InspectVolume:input_type -> composia.agent.v1.InspectVolumeRequest
-	77, // 95: composia.agent.v1.DockerService.RemoveVolume:input_type -> composia.agent.v1.RemoveVolumeRequest
-	79, // 96: composia.agent.v1.DockerService.ListImages:input_type -> composia.agent.v1.ListImagesRequest
-	82, // 97: composia.agent.v1.DockerService.InspectImage:input_type -> composia.agent.v1.InspectImageRequest
-	84, // 98: composia.agent.v1.DockerService.RemoveImage:input_type -> composia.agent.v1.RemoveImageRequest
-	7,  // 99: composia.agent.v1.AgentReportService.Heartbeat:output_type -> composia.agent.v1.HeartbeatResponse
-	19, // 100: composia.agent.v1.AgentReportService.ReportTaskState:output_type -> composia.agent.v1.ReportTaskStateResponse
-	23, // 101: composia.agent.v1.AgentReportService.ReportTaskStepState:output_type -> composia.agent.v1.ReportTaskStepStateResponse
-	25, // 102: composia.agent.v1.AgentReportService.UploadTaskLogs:output_type -> composia.agent.v1.UploadTaskLogsResponse
-	31, // 103: composia.agent.v1.AgentReportService.ReportBackupResult:output_type -> composia.agent.v1.ReportBackupResultResponse
-	33, // 104: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:output_type -> composia.agent.v1.ReportServiceInstanceStatusResponse
-	89, // 105: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:output_type -> composia.agent.v1.ReportServiceConsistencyCheckResponse
-	36, // 106: composia.agent.v1.AgentReportService.ReportServiceImageStates:output_type -> composia.agent.v1.ReportServiceImageStatesResponse
-	39, // 107: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:output_type -> composia.agent.v1.ReportServiceImageUpdateChecksResponse
-	49, // 108: composia.agent.v1.AgentReportService.ReportDockerStats:output_type -> composia.agent.v1.ReportDockerStatsResponse
-	51, // 109: composia.agent.v1.AgentReportService.ReportDockerQueryResult:output_type -> composia.agent.v1.ReportDockerQueryResultResponse
-	27, // 110: composia.agent.v1.AgentReportService.OpenExecTunnel:output_type -> composia.agent.v1.OpenExecTunnelResponse
-	29, // 111: composia.agent.v1.AgentReportService.OpenContainerLogTunnel:output_type -> composia.agent.v1.OpenContainerLogTunnelResponse
-	14, // 112: composia.agent.v1.AgentTaskService.PullNextTask:output_type -> composia.agent.v1.PullNextTaskResponse
-	11, // 113: composia.agent.v1.AgentTaskService.AcknowledgeTask:output_type -> composia.agent.v1.AcknowledgeTaskResponse
-	13, // 114: composia.agent.v1.AgentTaskService.RenewTaskLease:output_type -> composia.agent.v1.RenewTaskLeaseResponse
-	17, // 115: composia.agent.v1.AgentTaskService.PullNextDockerQuery:output_type -> composia.agent.v1.PullNextDockerQueryResponse
-	41, // 116: composia.agent.v1.BundleService.GetServiceBundle:output_type -> composia.agent.v1.GetServiceBundleResponse
-	44, // 117: composia.agent.v1.BundleService.GetServiceManifest:output_type -> composia.agent.v1.GetServiceManifestResponse
-	46, // 118: composia.agent.v1.BundleService.GetServiceTaskRuntime:output_type -> composia.agent.v1.GetServiceTaskRuntimeResponse
-	54, // 119: composia.agent.v1.DockerService.ListContainers:output_type -> composia.agent.v1.ListContainersResponse
-	56, // 120: composia.agent.v1.DockerService.InspectContainer:output_type -> composia.agent.v1.InspectContainerResponse
-	58, // 121: composia.agent.v1.DockerService.RunContainerAction:output_type -> composia.agent.v1.RunContainerActionResponse
-	60, // 122: composia.agent.v1.DockerService.RemoveContainer:output_type -> composia.agent.v1.RemoveContainerResponse
-	62, // 123: composia.agent.v1.DockerService.GetContainerLogs:output_type -> composia.agent.v1.GetContainerLogsResponse
-	67, // 124: composia.agent.v1.DockerService.ListNetworks:output_type -> composia.agent.v1.ListNetworksResponse
-	69, // 125: composia.agent.v1.DockerService.InspectNetwork:output_type -> composia.agent.v1.InspectNetworkResponse
-	71, // 126: composia.agent.v1.DockerService.RemoveNetwork:output_type -> composia.agent.v1.RemoveNetworkResponse
-	74, // 127: composia.agent.v1.DockerService.ListVolumes:output_type -> composia.agent.v1.ListVolumesResponse
-	76, // 128: composia.agent.v1.DockerService.InspectVolume:output_type -> composia.agent.v1.InspectVolumeResponse
-	78, // 129: composia.agent.v1.DockerService.RemoveVolume:output_type -> composia.agent.v1.RemoveVolumeResponse
-	81, // 130: composia.agent.v1.DockerService.ListImages:output_type -> composia.agent.v1.ListImagesResponse
-	83, // 131: composia.agent.v1.DockerService.InspectImage:output_type -> composia.agent.v1.InspectImageResponse
-	85, // 132: composia.agent.v1.DockerService.RemoveImage:output_type -> composia.agent.v1.RemoveImageResponse
-	99, // [99:133] is the sub-list for method output_type
-	65, // [65:99] is the sub-list for method input_type
-	65, // [65:65] is the sub-list for extension type_name
-	65, // [65:65] is the sub-list for extension extendee
-	0,  // [0:65] is the sub-list for field type_name
+	96,  // 0: composia.agent.v1.HeartbeatRequest.sent_at:type_name -> google.protobuf.Timestamp
+	6,   // 1: composia.agent.v1.HeartbeatRequest.runtime:type_name -> composia.agent.v1.NodeRuntimeSummary
+	96,  // 2: composia.agent.v1.HeartbeatResponse.received_at:type_name -> google.protobuf.Timestamp
+	0,   // 3: composia.agent.v1.ExecutionOffer.type:type_name -> composia.agent.v1.AgentTaskType
+	96,  // 4: composia.agent.v1.ExecutionOffer.lease_expires_at:type_name -> google.protobuf.Timestamp
+	2,   // 5: composia.agent.v1.ExecutionOffer.parent_step:type_name -> composia.agent.v1.AgentTaskStepName
+	96,  // 6: composia.agent.v1.AcknowledgeExecutionResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	96,  // 7: composia.agent.v1.RenewExecutionLeaseResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	9,   // 8: composia.agent.v1.PullNextExecutionResponse.offer:type_name -> composia.agent.v1.ExecutionOffer
+	52,  // 9: composia.agent.v1.DockerQueryTask.list_containers:type_name -> composia.agent.v1.ListContainersRequest
+	55,  // 10: composia.agent.v1.DockerQueryTask.inspect_container:type_name -> composia.agent.v1.InspectContainerRequest
+	65,  // 11: composia.agent.v1.DockerQueryTask.list_networks:type_name -> composia.agent.v1.ListNetworksRequest
+	68,  // 12: composia.agent.v1.DockerQueryTask.inspect_network:type_name -> composia.agent.v1.InspectNetworkRequest
+	72,  // 13: composia.agent.v1.DockerQueryTask.list_volumes:type_name -> composia.agent.v1.ListVolumesRequest
+	75,  // 14: composia.agent.v1.DockerQueryTask.inspect_volume:type_name -> composia.agent.v1.InspectVolumeRequest
+	79,  // 15: composia.agent.v1.DockerQueryTask.list_images:type_name -> composia.agent.v1.ListImagesRequest
+	82,  // 16: composia.agent.v1.DockerQueryTask.inspect_image:type_name -> composia.agent.v1.InspectImageRequest
+	61,  // 17: composia.agent.v1.DockerQueryTask.container_logs:type_name -> composia.agent.v1.GetContainerLogsRequest
+	63,  // 18: composia.agent.v1.DockerQueryTask.run_container_exec:type_name -> composia.agent.v1.DockerQueryRunContainerExecRequest
+	15,  // 19: composia.agent.v1.PullNextDockerQueryResponse.query:type_name -> composia.agent.v1.DockerQueryTask
+	1,   // 20: composia.agent.v1.ReportExecutionRequest.status:type_name -> composia.agent.v1.AgentTaskStatus
+	96,  // 21: composia.agent.v1.ReportExecutionRequest.finished_at:type_name -> google.protobuf.Timestamp
+	2,   // 22: composia.agent.v1.ReportStepRequest.step_name:type_name -> composia.agent.v1.AgentTaskStepName
+	1,   // 23: composia.agent.v1.ReportStepRequest.status:type_name -> composia.agent.v1.AgentTaskStatus
+	96,  // 24: composia.agent.v1.ReportStepRequest.started_at:type_name -> google.protobuf.Timestamp
+	96,  // 25: composia.agent.v1.ReportStepRequest.finished_at:type_name -> google.protobuf.Timestamp
+	22,  // 26: composia.agent.v1.ReportStepRequest.restore_progress:type_name -> composia.agent.v1.RestoreProgress
+	21,  // 27: composia.agent.v1.ReportStepRequest.migration_evidence:type_name -> composia.agent.v1.MigrationEvidence
+	90,  // 28: composia.agent.v1.MigrationEvidence.volume_bytes:type_name -> composia.agent.v1.MigrationEvidence.VolumeBytesEntry
+	91,  // 29: composia.agent.v1.RestoreProgress.targets:type_name -> composia.agent.v1.RestoreProgress.TargetsEntry
+	92,  // 30: composia.agent.v1.RestoreProgress.rollback_refs:type_name -> composia.agent.v1.RestoreProgress.RollbackRefsEntry
+	96,  // 31: composia.agent.v1.UploadTaskLogsRequest.sent_at:type_name -> google.protobuf.Timestamp
+	96,  // 32: composia.agent.v1.ReportBackupResultRequest.started_at:type_name -> google.protobuf.Timestamp
+	96,  // 33: composia.agent.v1.ReportBackupResultRequest.finished_at:type_name -> google.protobuf.Timestamp
+	96,  // 34: composia.agent.v1.ReportServiceInstanceStatusRequest.reported_at:type_name -> google.protobuf.Timestamp
+	34,  // 35: composia.agent.v1.ReportServiceImageStatesRequest.images:type_name -> composia.agent.v1.ServiceImageState
+	96,  // 36: composia.agent.v1.ReportServiceImageStatesRequest.reported_at:type_name -> google.protobuf.Timestamp
+	37,  // 37: composia.agent.v1.ReportServiceImageUpdateChecksRequest.checks:type_name -> composia.agent.v1.ServiceImageUpdateCheck
+	96,  // 38: composia.agent.v1.ReportServiceImageUpdateChecksRequest.reported_at:type_name -> google.protobuf.Timestamp
+	43,  // 39: composia.agent.v1.GetServiceManifestResponse.files:type_name -> composia.agent.v1.ServiceManifestFile
+	47,  // 40: composia.agent.v1.ReportDockerStatsRequest.stats:type_name -> composia.agent.v1.DockerStats
+	54,  // 41: composia.agent.v1.ReportDockerQueryResultRequest.list_containers:type_name -> composia.agent.v1.ListContainersResponse
+	56,  // 42: composia.agent.v1.ReportDockerQueryResultRequest.inspect_container:type_name -> composia.agent.v1.InspectContainerResponse
+	67,  // 43: composia.agent.v1.ReportDockerQueryResultRequest.list_networks:type_name -> composia.agent.v1.ListNetworksResponse
+	69,  // 44: composia.agent.v1.ReportDockerQueryResultRequest.inspect_network:type_name -> composia.agent.v1.InspectNetworkResponse
+	74,  // 45: composia.agent.v1.ReportDockerQueryResultRequest.list_volumes:type_name -> composia.agent.v1.ListVolumesResponse
+	76,  // 46: composia.agent.v1.ReportDockerQueryResultRequest.inspect_volume:type_name -> composia.agent.v1.InspectVolumeResponse
+	81,  // 47: composia.agent.v1.ReportDockerQueryResultRequest.list_images:type_name -> composia.agent.v1.ListImagesResponse
+	83,  // 48: composia.agent.v1.ReportDockerQueryResultRequest.inspect_image:type_name -> composia.agent.v1.InspectImageResponse
+	62,  // 49: composia.agent.v1.ReportDockerQueryResultRequest.container_logs:type_name -> composia.agent.v1.GetContainerLogsResponse
+	64,  // 50: composia.agent.v1.ReportDockerQueryResultRequest.run_container_exec:type_name -> composia.agent.v1.DockerQueryRunContainerExecResponse
+	3,   // 51: composia.agent.v1.ReportDockerQueryResultRequest.error_code:type_name -> composia.agent.v1.DockerQueryErrorCode
+	93,  // 52: composia.agent.v1.ContainerInfo.labels:type_name -> composia.agent.v1.ContainerInfo.LabelsEntry
+	53,  // 53: composia.agent.v1.ListContainersResponse.containers:type_name -> composia.agent.v1.ContainerInfo
+	4,   // 54: composia.agent.v1.RunContainerActionRequest.action:type_name -> composia.agent.v1.ContainerAction
+	96,  // 55: composia.agent.v1.DockerQueryRunContainerExecResponse.started_at:type_name -> google.protobuf.Timestamp
+	96,  // 56: composia.agent.v1.DockerQueryRunContainerExecResponse.finished_at:type_name -> google.protobuf.Timestamp
+	94,  // 57: composia.agent.v1.NetworkInfo.labels:type_name -> composia.agent.v1.NetworkInfo.LabelsEntry
+	66,  // 58: composia.agent.v1.ListNetworksResponse.networks:type_name -> composia.agent.v1.NetworkInfo
+	95,  // 59: composia.agent.v1.VolumeInfo.labels:type_name -> composia.agent.v1.VolumeInfo.LabelsEntry
+	73,  // 60: composia.agent.v1.ListVolumesResponse.volumes:type_name -> composia.agent.v1.VolumeInfo
+	80,  // 61: composia.agent.v1.ListImagesResponse.images:type_name -> composia.agent.v1.ImageInfo
+	86,  // 62: composia.agent.v1.ServiceConsistencyCheck.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	86,  // 63: composia.agent.v1.ServiceConsistencyCheck.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	86,  // 64: composia.agent.v1.ReportServiceConsistencyCheckRequest.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	86,  // 65: composia.agent.v1.ReportServiceConsistencyCheckRequest.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	5,   // 66: composia.agent.v1.AgentReportService.Heartbeat:input_type -> composia.agent.v1.HeartbeatRequest
+	18,  // 67: composia.agent.v1.AgentReportService.ReportExecution:input_type -> composia.agent.v1.ReportExecutionRequest
+	20,  // 68: composia.agent.v1.AgentReportService.ReportStep:input_type -> composia.agent.v1.ReportStepRequest
+	24,  // 69: composia.agent.v1.AgentReportService.UploadTaskLogs:input_type -> composia.agent.v1.UploadTaskLogsRequest
+	30,  // 70: composia.agent.v1.AgentReportService.ReportBackupResult:input_type -> composia.agent.v1.ReportBackupResultRequest
+	32,  // 71: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:input_type -> composia.agent.v1.ReportServiceInstanceStatusRequest
+	88,  // 72: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:input_type -> composia.agent.v1.ReportServiceConsistencyCheckRequest
+	35,  // 73: composia.agent.v1.AgentReportService.ReportServiceImageStates:input_type -> composia.agent.v1.ReportServiceImageStatesRequest
+	38,  // 74: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:input_type -> composia.agent.v1.ReportServiceImageUpdateChecksRequest
+	48,  // 75: composia.agent.v1.AgentReportService.ReportDockerStats:input_type -> composia.agent.v1.ReportDockerStatsRequest
+	50,  // 76: composia.agent.v1.AgentReportService.ReportDockerQueryResult:input_type -> composia.agent.v1.ReportDockerQueryResultRequest
+	26,  // 77: composia.agent.v1.AgentReportService.OpenExecTunnel:input_type -> composia.agent.v1.OpenExecTunnelRequest
+	28,  // 78: composia.agent.v1.AgentReportService.OpenContainerLogTunnel:input_type -> composia.agent.v1.OpenContainerLogTunnelRequest
+	8,   // 79: composia.agent.v1.AgentExecutionService.PullNextExecution:input_type -> composia.agent.v1.PullNextExecutionRequest
+	10,  // 80: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:input_type -> composia.agent.v1.AcknowledgeExecutionRequest
+	12,  // 81: composia.agent.v1.AgentExecutionService.RenewExecutionLease:input_type -> composia.agent.v1.RenewExecutionLeaseRequest
+	16,  // 82: composia.agent.v1.AgentExecutionService.PullNextDockerQuery:input_type -> composia.agent.v1.PullNextDockerQueryRequest
+	40,  // 83: composia.agent.v1.BundleService.GetServiceBundle:input_type -> composia.agent.v1.GetServiceBundleRequest
+	42,  // 84: composia.agent.v1.BundleService.GetServiceManifest:input_type -> composia.agent.v1.GetServiceManifestRequest
+	45,  // 85: composia.agent.v1.BundleService.GetServiceTaskRuntime:input_type -> composia.agent.v1.GetServiceTaskRuntimeRequest
+	52,  // 86: composia.agent.v1.DockerService.ListContainers:input_type -> composia.agent.v1.ListContainersRequest
+	55,  // 87: composia.agent.v1.DockerService.InspectContainer:input_type -> composia.agent.v1.InspectContainerRequest
+	57,  // 88: composia.agent.v1.DockerService.RunContainerAction:input_type -> composia.agent.v1.RunContainerActionRequest
+	59,  // 89: composia.agent.v1.DockerService.RemoveContainer:input_type -> composia.agent.v1.RemoveContainerRequest
+	61,  // 90: composia.agent.v1.DockerService.GetContainerLogs:input_type -> composia.agent.v1.GetContainerLogsRequest
+	65,  // 91: composia.agent.v1.DockerService.ListNetworks:input_type -> composia.agent.v1.ListNetworksRequest
+	68,  // 92: composia.agent.v1.DockerService.InspectNetwork:input_type -> composia.agent.v1.InspectNetworkRequest
+	70,  // 93: composia.agent.v1.DockerService.RemoveNetwork:input_type -> composia.agent.v1.RemoveNetworkRequest
+	72,  // 94: composia.agent.v1.DockerService.ListVolumes:input_type -> composia.agent.v1.ListVolumesRequest
+	75,  // 95: composia.agent.v1.DockerService.InspectVolume:input_type -> composia.agent.v1.InspectVolumeRequest
+	77,  // 96: composia.agent.v1.DockerService.RemoveVolume:input_type -> composia.agent.v1.RemoveVolumeRequest
+	79,  // 97: composia.agent.v1.DockerService.ListImages:input_type -> composia.agent.v1.ListImagesRequest
+	82,  // 98: composia.agent.v1.DockerService.InspectImage:input_type -> composia.agent.v1.InspectImageRequest
+	84,  // 99: composia.agent.v1.DockerService.RemoveImage:input_type -> composia.agent.v1.RemoveImageRequest
+	7,   // 100: composia.agent.v1.AgentReportService.Heartbeat:output_type -> composia.agent.v1.HeartbeatResponse
+	19,  // 101: composia.agent.v1.AgentReportService.ReportExecution:output_type -> composia.agent.v1.ReportExecutionResponse
+	23,  // 102: composia.agent.v1.AgentReportService.ReportStep:output_type -> composia.agent.v1.ReportStepResponse
+	25,  // 103: composia.agent.v1.AgentReportService.UploadTaskLogs:output_type -> composia.agent.v1.UploadTaskLogsResponse
+	31,  // 104: composia.agent.v1.AgentReportService.ReportBackupResult:output_type -> composia.agent.v1.ReportBackupResultResponse
+	33,  // 105: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:output_type -> composia.agent.v1.ReportServiceInstanceStatusResponse
+	89,  // 106: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:output_type -> composia.agent.v1.ReportServiceConsistencyCheckResponse
+	36,  // 107: composia.agent.v1.AgentReportService.ReportServiceImageStates:output_type -> composia.agent.v1.ReportServiceImageStatesResponse
+	39,  // 108: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:output_type -> composia.agent.v1.ReportServiceImageUpdateChecksResponse
+	49,  // 109: composia.agent.v1.AgentReportService.ReportDockerStats:output_type -> composia.agent.v1.ReportDockerStatsResponse
+	51,  // 110: composia.agent.v1.AgentReportService.ReportDockerQueryResult:output_type -> composia.agent.v1.ReportDockerQueryResultResponse
+	27,  // 111: composia.agent.v1.AgentReportService.OpenExecTunnel:output_type -> composia.agent.v1.OpenExecTunnelResponse
+	29,  // 112: composia.agent.v1.AgentReportService.OpenContainerLogTunnel:output_type -> composia.agent.v1.OpenContainerLogTunnelResponse
+	14,  // 113: composia.agent.v1.AgentExecutionService.PullNextExecution:output_type -> composia.agent.v1.PullNextExecutionResponse
+	11,  // 114: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:output_type -> composia.agent.v1.AcknowledgeExecutionResponse
+	13,  // 115: composia.agent.v1.AgentExecutionService.RenewExecutionLease:output_type -> composia.agent.v1.RenewExecutionLeaseResponse
+	17,  // 116: composia.agent.v1.AgentExecutionService.PullNextDockerQuery:output_type -> composia.agent.v1.PullNextDockerQueryResponse
+	41,  // 117: composia.agent.v1.BundleService.GetServiceBundle:output_type -> composia.agent.v1.GetServiceBundleResponse
+	44,  // 118: composia.agent.v1.BundleService.GetServiceManifest:output_type -> composia.agent.v1.GetServiceManifestResponse
+	46,  // 119: composia.agent.v1.BundleService.GetServiceTaskRuntime:output_type -> composia.agent.v1.GetServiceTaskRuntimeResponse
+	54,  // 120: composia.agent.v1.DockerService.ListContainers:output_type -> composia.agent.v1.ListContainersResponse
+	56,  // 121: composia.agent.v1.DockerService.InspectContainer:output_type -> composia.agent.v1.InspectContainerResponse
+	58,  // 122: composia.agent.v1.DockerService.RunContainerAction:output_type -> composia.agent.v1.RunContainerActionResponse
+	60,  // 123: composia.agent.v1.DockerService.RemoveContainer:output_type -> composia.agent.v1.RemoveContainerResponse
+	62,  // 124: composia.agent.v1.DockerService.GetContainerLogs:output_type -> composia.agent.v1.GetContainerLogsResponse
+	67,  // 125: composia.agent.v1.DockerService.ListNetworks:output_type -> composia.agent.v1.ListNetworksResponse
+	69,  // 126: composia.agent.v1.DockerService.InspectNetwork:output_type -> composia.agent.v1.InspectNetworkResponse
+	71,  // 127: composia.agent.v1.DockerService.RemoveNetwork:output_type -> composia.agent.v1.RemoveNetworkResponse
+	74,  // 128: composia.agent.v1.DockerService.ListVolumes:output_type -> composia.agent.v1.ListVolumesResponse
+	76,  // 129: composia.agent.v1.DockerService.InspectVolume:output_type -> composia.agent.v1.InspectVolumeResponse
+	78,  // 130: composia.agent.v1.DockerService.RemoveVolume:output_type -> composia.agent.v1.RemoveVolumeResponse
+	81,  // 131: composia.agent.v1.DockerService.ListImages:output_type -> composia.agent.v1.ListImagesResponse
+	83,  // 132: composia.agent.v1.DockerService.InspectImage:output_type -> composia.agent.v1.InspectImageResponse
+	85,  // 133: composia.agent.v1.DockerService.RemoveImage:output_type -> composia.agent.v1.RemoveImageResponse
+	100, // [100:134] is the sub-list for method output_type
+	66,  // [66:100] is the sub-list for method input_type
+	66,  // [66:66] is the sub-list for extension type_name
+	66,  // [66:66] is the sub-list for extension extendee
+	0,   // [0:66] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_agent_v1_agent_proto_init() }

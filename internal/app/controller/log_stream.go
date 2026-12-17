@@ -34,13 +34,13 @@ func (server *agentReportServer) UploadTaskLogs(ctx context.Context, stream agen
 			}
 			return err
 		}
-		if message.GetTaskId() == "" {
-			return connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+		if message.GetAttemptId() == "" {
+			return connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 		}
 		if message.GetSeq() == 0 {
 			return connect.NewError(connect.CodeInvalidArgument, "seq must be greater than 0")
 		}
-		if err := server.bindTaskLogUploadSession(ctx, session, message.GetTaskId(), message.GetExecutionId()); err != nil {
+		if err := server.bindTaskLogUploadSession(ctx, session, message.GetAttemptId(), message.GetExecutionId()); err != nil {
 			return err
 		}
 
@@ -76,7 +76,7 @@ func (server *agentReportServer) bindTaskLogUploadSession(ctx context.Context, s
 		return nil
 	}
 	if taskID != session.taskID || executionID != session.executionID {
-		return connect.NewError(connect.CodeInvalidArgument, "all log events in one stream must use the same task_id and execution_id")
+		return connect.NewError(connect.CodeInvalidArgument, "all log events in one stream must use the same attempt_id and execution_id")
 	}
 	return nil
 }
@@ -113,7 +113,7 @@ func (server *agentReportServer) applyTaskLogUpload(ctx context.Context, session
 }
 
 func taskLogAckResponse(taskID string, confirmedSeq uint64) *agentv1.UploadTaskLogsResponse {
-	return &agentv1.UploadTaskLogsResponse{TaskId: taskID, LastConfirmedSeq: confirmedSeq}
+	return &agentv1.UploadTaskLogsResponse{AttemptId: taskID, LastConfirmedSeq: confirmedSeq}
 }
 
 func (server *agentReportServer) resetTaskLogAck(taskID string) {

@@ -15,7 +15,7 @@ import (
 
 const DatabaseFileName = "composia.db"
 
-const sqliteSchemaVersion = 19
+const sqliteSchemaVersion = 21
 
 const sqliteForeignKeysOn = `PRAGMA foreign_keys = ON;`
 
@@ -555,6 +555,18 @@ func (db *DB) GetNodeSnapshot(ctx context.Context, nodeID string) (NodeSnapshot,
 }
 
 func (db *DB) UpdateServiceInstanceRuntimeStatus(ctx context.Context, serviceName, nodeID, runtimeStatus string, updatedAt time.Time) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := updateServiceRuntime(ctx, tx, serviceName, nodeID, runtimeStatus, updatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func updateServiceRuntime(ctx context.Context, tx *sql.Tx, serviceName, nodeID, runtimeStatus string, updatedAt time.Time) error {
 	if serviceName == "" {
 		return errors.New("service name is required")
 	}
@@ -564,11 +576,6 @@ func (db *DB) UpdateServiceInstanceRuntimeStatus(ctx context.Context, serviceNam
 	if !IsValidServiceRuntimeStatus(runtimeStatus) {
 		return fmt.Errorf("invalid service runtime status %q", runtimeStatus)
 	}
-	tx, err := db.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin service instance runtime update for %q@%q: %w", serviceName, nodeID, err)
-	}
-	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, `
 		UPDATE service_instances
 		SET runtime_status = ?, updated_at = ?
@@ -584,13 +591,7 @@ func (db *DB) UpdateServiceInstanceRuntimeStatus(ctx context.Context, serviceNam
 	if affected == 0 {
 		return ErrServiceNotFound
 	}
-	if err := refreshServiceAggregateStatusTx(ctx, tx, serviceName); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit service instance runtime update for %q@%q: %w", serviceName, nodeID, err)
-	}
-	return nil
+	return refreshServiceAggregateStatusTx(ctx, tx, serviceName)
 }
 
 func (db *DB) SetServiceInstancePendingDeploy(ctx context.Context, serviceName, nodeID, revision string) error {
@@ -984,6 +985,7 @@ func (db *DB) LatestServiceImageUpdateChecks(ctx context.Context, serviceName st
 type sqliteMigration struct {
 	version            int
 	disableForeignKeys bool
+	backfill           func(context.Context, *sql.Tx) error
 	statements         []string
 }
 
@@ -1587,7 +1589,7 @@ func (db *DB) migrate(ctx context.Context) error {
             );`,
 			`CREATE UNIQUE INDEX IF NOT EXISTS idx_migration_attempt ON tasks(operation_id,operation_round) WHERE type='migrate' AND parent_task_id IS NULL;`,
 		},
-	}}
+	}, operationMigration, operationStateMigration}
 
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
@@ -1618,6 +1620,11 @@ func (db *DB) migrate(ctx context.Context) error {
 		for _, statement := range migration.statements {
 			if err := applySQLiteMigrationStatement(ctx, tx, statement); err != nil {
 				return err
+			}
+		}
+		if migration.backfill != nil {
+			if err := migration.backfill(ctx, tx); err != nil {
+				return fmt.Errorf("backfill sqlite migration %d: %w", migration.version, err)
 			}
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d;`, migration.version)); err != nil {
@@ -1681,7 +1688,7 @@ func sqliteUserVersion(ctx context.Context, tx *sql.Tx) (int, error) {
 
 func applySQLiteMigrationStatement(ctx context.Context, tx *sql.Tx, statement string) error {
 	if _, err := tx.ExecContext(ctx, statement); err != nil {
-		if (strings.HasPrefix(statement, `ALTER TABLE backups ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE service_instances ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE tasks ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE task_outbox ADD COLUMN `)) && isDuplicateColumnError(err) {
+		if (strings.HasPrefix(statement, `ALTER TABLE backups ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE service_instances ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE tasks ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE task_steps ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE operations ADD COLUMN `) || strings.HasPrefix(statement, `ALTER TABLE task_outbox ADD COLUMN `)) && isDuplicateColumnError(err) {
 			return nil
 		}
 		return fmt.Errorf("apply sqlite schema statement: %w", err)

@@ -180,13 +180,33 @@ export type TaskSummary = {
   createdAt: string;
 };
 
+export type TaskAttempt = {
+  attemptId: string;
+  nodeId: string;
+  type: string;
+  round: number;
+  latest: boolean;
+  phase: string;
+  status: string;
+  source: string;
+  createdAt: string;
+  startedAt: string;
+  finishedAt: string;
+  triggeredBy: string;
+  repoRevision: string;
+  originalRevision: string;
+  resultRevision: string;
+  errorSummary: string;
+  steps: TaskStepSummary[];
+  executions: { executionId: string; state: string; leaseExpiresAt: string; result: string }[];
+};
+
 export type TaskStepSummary = {
-  taskId: string;
+  delegated?: TaskAttempt;
   stepName: string;
   status: string;
   startedAt: string;
   finishedAt: string;
-  steps: TaskStepSummary[];
 };
 
 export type TaskDetail = TaskSummary & {
@@ -213,8 +233,9 @@ export type TaskDetail = TaskSummary & {
   };
   operationId: string;
   originalRevision: string;
-  attempts: TaskDetail[];
-  nodes: { nodeId: string; attempts: TaskDetail[] }[];
+  attempts: TaskAttempt[];
+  nodes: { nodeId: string; attempts: TaskAttempt[] }[];
+  current?: TaskAttempt;
   source: string;
   startedAt: string;
   finishedAt: string;
@@ -222,7 +243,6 @@ export type TaskDetail = TaskSummary & {
   errorSummary: string;
   triggeredBy: string;
   resultRevision: string;
-  attemptOfTaskId: string;
   steps: TaskStepSummary[];
 };
 
@@ -306,7 +326,7 @@ export async function migrateService(
 
 export type BackupSummary = {
   backupId: string;
-  taskId: string;
+  attemptId: string;
   serviceName: string;
   nodeId: string;
   dataName: string;
@@ -634,9 +654,11 @@ export type BackupFilter = HistoryFilter & {
   excludeDataName?: string[];
 };
 
-function normalizeTaskSummary(task: Wire<TaskSummary>): TaskSummary {
+type OperationSummary = Omit<TaskSummary, "taskId"> & { operationId: string };
+
+function normalizeTaskSummary(task: Wire<OperationSummary>): TaskSummary {
   return {
-    taskId: task.taskId ?? task.task_id ?? "",
+    taskId: task.operationId ?? task.operation_id ?? "",
     type: normalizeTaskType(task.type),
     status: normalizeTaskStatus(task.status),
     serviceName: task.serviceName ?? task.service_name ?? "",
@@ -656,9 +678,9 @@ export async function loadTasks(
   filter?: TaskFilter,
 ): Promise<PaginatedResult<TaskSummary>> {
   const response = await rpcCall<{
-    tasks?: Wire<TaskSummary>[];
+    operations?: Wire<OperationSummary>[];
     totalCount?: number;
-  }>("TaskService/ListTasks", {
+  }>("OperationService/ListOperations", {
     page,
     pageSize,
     actionableOnly: filter?.actionableOnly,
@@ -672,7 +694,7 @@ export async function loadTasks(
     exclude_type: (filter?.excludeType ?? []).map(encodeTaskType),
   });
   return {
-    items: (response.tasks ?? []).map(normalizeTaskSummary),
+    items: (response.operations ?? []).map(normalizeTaskSummary),
     totalCount: response.totalCount ?? 0,
   };
 }
@@ -726,7 +748,7 @@ export async function loadBackupDetail(
   const response = await rpcCall<Wire<BackupDetail>>("BackupQueryService/GetBackup", { backupId });
   return {
     backupId: response.backupId ?? response.backup_id ?? backupId,
-    taskId: response.taskId ?? response.task_id ?? "",
+    attemptId: response.attemptId ?? response.attempt_id ?? "",
     serviceName: response.serviceName ?? response.service_name ?? "",
     dataName: response.dataName ?? response.data_name ?? "",
     nodeId: response.nodeId ?? response.node_id ?? "",
@@ -1003,8 +1025,7 @@ export async function loadNodeDockerStats(
 }
 
 async function nodeMaintenance(action: string, body: RpcRequest) {
-  const response = await rpcCall<Wire<TaskActionResult>>(`NodeMaintenanceService/${action}`, body);
-  return { taskId: response.taskId ?? response.task_id ?? "" };
+  return callTaskAction(`NodeMaintenanceService/${action}`, body);
 }
 
 export async function pruneNodeDocker(nodeId: string, target = "all") {
@@ -1386,21 +1407,76 @@ export async function removeNodeImage(
   );
 }
 
-function normalizeTaskStep(step: Wire<TaskStepSummary>): TaskStepSummary {
+function normalizeAttempt(attempt: Wire<TaskAttempt>): TaskAttempt {
   return {
-    taskId: step.taskId ?? step.task_id ?? "",
-    stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
-    status: normalizeTaskStatus(step.status),
-    startedAt: step.startedAt ?? step.started_at ?? "",
-    finishedAt: step.finishedAt ?? step.finished_at ?? "",
-    steps: (step.steps ?? []).map(normalizeTaskStep),
+    attemptId: attempt.attemptId ?? attempt.attempt_id ?? "",
+    nodeId: attempt.nodeId ?? attempt.node_id ?? "",
+    type: normalizeTaskType(attempt.type),
+    status: normalizeTaskStatus(attempt.status),
+    phase: normalizeEnumSuffix("ATTEMPT_PHASE_", attempt.phase),
+    source: normalizeTaskSource(attempt.source),
+    round: attempt.round ?? 1,
+    latest: attempt.latest === true,
+    createdAt: attempt.createdAt ?? attempt.created_at ?? "",
+    startedAt: attempt.startedAt ?? attempt.started_at ?? "",
+    finishedAt: attempt.finishedAt ?? attempt.finished_at ?? "",
+    triggeredBy: attempt.triggeredBy ?? attempt.triggered_by ?? "",
+    repoRevision: attempt.repoRevision ?? attempt.repo_revision ?? "",
+    originalRevision: attempt.originalRevision ?? attempt.original_revision ?? "",
+    resultRevision: attempt.resultRevision ?? attempt.result_revision ?? "",
+    errorSummary: attempt.errorSummary ?? attempt.error_summary ?? "",
+    steps: (attempt.steps ?? []).map((step) => ({
+      stepName: normalizeTaskStepName(step.stepName ?? step.step_name),
+      status: normalizeTaskStatus(step.status),
+      startedAt: step.startedAt ?? step.started_at ?? "",
+      finishedAt: step.finishedAt ?? step.finished_at ?? "",
+      delegated: step.delegated && normalizeAttempt(step.delegated),
+    })),
+    executions: (attempt.executions ?? []).map((e) => ({
+      executionId: e.executionId ?? e.execution_id ?? "",
+      state: normalizeEnumSuffix("EXECUTION_STATE_", e.state),
+      leaseExpiresAt: e.leaseExpiresAt ?? e.lease_expires_at ?? "",
+      result: normalizeTaskStatus(e.result),
+    })),
   };
 }
 
-function normalizeTaskDetail(response: Wire<TaskDetail>): TaskDetail {
-  const { restore, migration } = response;
+export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
+  const response = await rpcCall<Wire<TaskDetail>>("OperationService/GetOperation", { id: taskId });
+  const operationId = response.operationId ?? response.operation_id ?? taskId;
+  const attempts = (response.attempts ?? []).map(normalizeAttempt);
+  const selected = taskId !== operationId
+    ? attempts.flatMap((a) => [a, ...a.steps.map((step) => step.delegated)]).find((a) => a?.attemptId === taskId)
+    : undefined;
+  const groups = new Map<string, TaskAttempt[]>();
+  for (const a of attempts) {
+    const group = groups.get(a.nodeId);
+    if (group) group.push(a);
+    else groups.set(a.nodeId, [a]);
+  }
+  const multi = !selected && groups.size > 1;
+  const current = selected ?? (multi ? undefined : attempts.find((a) => a.latest));
+  const { restore, migration } = selected ? {} : response;
   return {
     ...normalizeTaskSummary(response),
+    taskId,
+    operationId,
+    current,
+    nodes: multi ? Array.from(groups, ([nodeId, attempts]) => ({ nodeId, attempts })) : [],
+    attempts: multi || selected ? [] : attempts,
+    steps: current?.steps ?? [],
+    resultRevision: current?.resultRevision ?? "",
+    ...(selected && {
+      type: selected.type,
+      nodeId: selected.nodeId,
+      status: selected.status,
+      round: selected.round,
+      totalCount: 1,
+      succeededCount: Number(selected.status === "succeeded"),
+      failedCount: Number(selected.status === "failed"),
+      retry: parseCapability(null),
+      createdAt: selected.createdAt,
+    }),
     restore: restore && {
       mode: restore.mode ?? "",
       action: restore.action ?? "",
@@ -1422,37 +1498,20 @@ function normalizeTaskDetail(response: Wire<TaskDetail>): TaskDetail {
       resumeSource: parseCapability(migration.resumeSource ?? migration.resume_source),
       acknowledgeMigration: parseCapability(migration.acknowledgeMigration ?? migration.acknowledge_migration),
     },
-    operationId: response.operationId ?? response.operation_id ?? "",
-    originalRevision: response.originalRevision ?? response.original_revision ?? "",
-    source: normalizeTaskSource(response.source),
-    attempts: (response.attempts ?? []).map(normalizeTaskDetail),
-    nodes: (response.nodes ?? []).map((node) => ({
-      nodeId: node.nodeId ?? node.node_id ?? "",
-      attempts: (node.attempts ?? []).map(normalizeTaskDetail),
-    })),
-    startedAt: response.startedAt ?? response.started_at ?? "",
-    finishedAt: response.finishedAt ?? response.finished_at ?? "",
-    repoRevision: response.repoRevision ?? response.repo_revision ?? "",
-    errorSummary: response.errorSummary ?? response.error_summary ?? "",
-    triggeredBy: response.triggeredBy ?? response.triggered_by ?? "",
-    resultRevision: response.resultRevision ?? response.result_revision ?? "",
-    attemptOfTaskId:
-      response.attemptOfTaskId ?? response.attempt_of_task_id ?? "",
-    steps: (response.steps ?? []).map(normalizeTaskStep),
+    originalRevision: selected?.originalRevision ?? response.originalRevision ?? response.original_revision ?? "",
+    source: selected?.source ?? normalizeTaskSource(response.source),
+    startedAt: selected?.startedAt ?? response.startedAt ?? response.started_at ?? "",
+    finishedAt: selected?.finishedAt ?? response.finishedAt ?? response.finished_at ?? "",
+    repoRevision: selected?.repoRevision ?? response.repoRevision ?? response.repo_revision ?? "",
+    errorSummary: selected?.errorSummary ?? response.errorSummary ?? response.error_summary ?? "",
+    triggeredBy: selected?.triggeredBy ?? response.triggeredBy ?? response.triggered_by ?? "",
   };
-}
-
-export async function loadTaskDetail(taskId: string): Promise<TaskDetail> {
-  const response = await rpcCall<Wire<TaskDetail>>("TaskService/GetTask", { taskId });
-  return normalizeTaskDetail({ ...response, taskId: response.taskId ?? response.task_id ?? taskId });
 }
 
 export async function runTaskAgain(taskId: string): Promise<TaskActionResult> {
   return callTaskAction(
-    "TaskService/RunTaskAgain",
-    {
-      taskId,
-    },
+    "OperationService/RetryOperation",
+    { operationId: taskId },
   );
 }
 
@@ -1462,9 +1521,9 @@ export async function resolveTaskConfirmation(
   comment = "",
 ): Promise<TaskActionResult> {
   return callTaskAction(
-    "TaskService/ResolveTaskConfirmation",
+    "OperationService/ResolveOperationConfirmation",
     {
-      taskId,
+      operationId: taskId,
       decision: `TASK_CONFIRMATION_DECISION_${decision.toUpperCase()}`,
       comment,
     },
@@ -1473,15 +1532,18 @@ export async function resolveTaskConfirmation(
 
 export async function resumeMigrationSource(taskId: string): Promise<TaskActionResult> {
   return callTaskAction(
-    "TaskService/CreateMigrationRollback",
-    { taskId, deploySource: true },
+    "OperationService/CreateMigrationRollback",
+    { operationId: taskId, deploySource: true },
   );
 }
 
-function normalizeTaskAction(response: Wire<TaskActionResult>): TaskActionResult {
+type OperationAction = Omit<TaskActionResult, "taskId"> & { attemptId: string };
+
+function normalizeTaskAction(response: Wire<OperationAction>): TaskActionResult {
+  const operationId = response.operationId ?? response.operation_id ?? "";
   return {
-    taskId: response.taskId ?? response.task_id ?? "",
-    operationId: response.operationId ?? response.operation_id ?? "",
+    taskId: response.attemptId ?? response.attempt_id ?? operationId,
+    operationId,
     status: normalizeTaskStatus(response.status),
     repoRevision: response.repoRevision ?? response.repo_revision ?? "",
   };
@@ -1491,11 +1553,11 @@ async function callServiceAction(
   procedure: string,
   body: RpcRequest,
 ): Promise<ServiceActionResult> {
-  const response = await rpcCall<Wire<ServiceActionResult>>(procedure, body);
+  const response = await rpcCall<Wire<{ attempts: OperationAction[]; repoWrite?: RepoWriteResult }>>(procedure, body);
 
   const repoWrite = response.repoWrite ?? response.repo_write;
   return {
-    tasks: (response.tasks ?? []).map(normalizeTaskAction),
+    tasks: (response.attempts ?? []).map(normalizeTaskAction),
     repoWrite: repoWrite
       ? {
           commitId: repoWrite.commitId ?? repoWrite.commit_id ?? "",
@@ -1514,7 +1576,7 @@ async function callTaskAction(
   procedure: string,
   body: RpcRequest,
 ): Promise<TaskActionResult> {
-  return normalizeTaskAction(await rpcCall<Wire<TaskActionResult>>(procedure, body));
+  return normalizeTaskAction(await rpcCall<Wire<OperationAction>>(procedure, body));
 }
 
 function toServiceActionEnum(action: ServiceAction): number {

@@ -200,7 +200,7 @@ func (application *app) removeDockerResource(resource, nodeID string, args []str
 	if err := application.confirmDestructive(fmt.Sprintf("This will remove %s %q on node %q.", resource, id, nodeID), yes); err != nil {
 		return err
 	}
-	var response *controllerv1.TaskActionResponse
+	var response *controllerv1.OperationActionResponse
 	var err error
 	client := application.client.dockerCommands
 	switch resource {

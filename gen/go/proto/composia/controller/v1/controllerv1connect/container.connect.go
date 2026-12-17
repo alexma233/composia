@@ -113,9 +113,9 @@ var (
 // service.
 type DockerCommandServiceClient interface {
 	// RunContainerAction starts an async action for one container on one node.
-	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error)
+	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.OperationActionResponse, error)
 	// RemoveContainer starts an async deletion for one container on one node.
-	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error)
+	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.OperationActionResponse, error)
 	// GetContainerLogs streams log text for one container.
 	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest) (DockerCommandServiceGetContainerLogsClientStream, error)
 	// OpenContainerExec opens an interactive exec session for one container.
@@ -123,11 +123,11 @@ type DockerCommandServiceClient interface {
 	// RunContainerExec runs a non-interactive exec command and returns collected output.
 	RunContainerExec(context.Context, *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error)
 	// RemoveNetwork starts an async deletion for one network on one node.
-	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error)
+	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.OperationActionResponse, error)
 	// RemoveVolume starts an async deletion for one volume on one node.
-	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error)
+	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.OperationActionResponse, error)
 	// RemoveImage starts an async deletion for one image on one node.
-	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error)
+	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.OperationActionResponse, error)
 }
 
 // NewDockerCommandServiceClient constructs a client for the
@@ -162,9 +162,9 @@ func (s DockerCommandServiceGetContainerLogsClientStream) Close() error {
 // composia.controller.v1.DockerCommandService service.
 type DockerCommandServiceHandler interface {
 	// RunContainerAction starts an async action for one container on one node.
-	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error)
+	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.OperationActionResponse, error)
 	// RemoveContainer starts an async deletion for one container on one node.
-	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error)
+	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.OperationActionResponse, error)
 	// GetContainerLogs streams log text for one container.
 	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest, DockerCommandServiceGetContainerLogsServerStream) error
 	// OpenContainerExec opens an interactive exec session for one container.
@@ -172,11 +172,11 @@ type DockerCommandServiceHandler interface {
 	// RunContainerExec runs a non-interactive exec command and returns collected output.
 	RunContainerExec(context.Context, *v1.RunContainerExecRequest) (*v1.RunContainerExecResponse, error)
 	// RemoveNetwork starts an async deletion for one network on one node.
-	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error)
+	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.OperationActionResponse, error)
 	// RemoveVolume starts an async deletion for one volume on one node.
-	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error)
+	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.OperationActionResponse, error)
 	// RemoveImage starts an async deletion for one image on one node.
-	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error)
+	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.OperationActionResponse, error)
 }
 
 // RegisterDockerCommandServiceHandler registers svc as the
@@ -214,11 +214,11 @@ func (s DockerCommandServiceGetContainerLogsServerStream) Send(res *v1.GetContai
 // UnimplementedDockerCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedDockerCommandServiceHandler struct{}
 
-func (UnimplementedDockerCommandServiceHandler) RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedDockerCommandServiceHandler) RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RunContainerAction is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedDockerCommandServiceHandler) RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveContainer is not implemented")
 }
 
@@ -234,15 +234,15 @@ func (UnimplementedDockerCommandServiceHandler) RunContainerExec(context.Context
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RunContainerExec is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedDockerCommandServiceHandler) RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveNetwork is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedDockerCommandServiceHandler) RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveVolume is not implemented")
 }
 
-func (UnimplementedDockerCommandServiceHandler) RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedDockerCommandServiceHandler) RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.DockerCommandService.RemoveImage is not implemented")
 }
 
@@ -250,16 +250,16 @@ type dockerCommandServiceClient struct {
 	client *connect.Client
 }
 
-func (c *dockerCommandServiceClient) RunContainerAction(ctx context.Context, req *v1.RunContainerActionRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *dockerCommandServiceClient) RunContainerAction(ctx context.Context, req *v1.RunContainerActionRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, dockerCommandServiceRunContainerActionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *dockerCommandServiceClient) RemoveContainer(ctx context.Context, req *v1.RemoveContainerRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *dockerCommandServiceClient) RemoveContainer(ctx context.Context, req *v1.RemoveContainerRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveContainerSpec(), req, &res); err != nil {
 		return nil, err
 	}
@@ -290,24 +290,24 @@ func (c *dockerCommandServiceClient) RunContainerExec(ctx context.Context, req *
 	return &res, nil
 }
 
-func (c *dockerCommandServiceClient) RemoveNetwork(ctx context.Context, req *v1.RemoveNetworkRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *dockerCommandServiceClient) RemoveNetwork(ctx context.Context, req *v1.RemoveNetworkRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveNetworkSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *dockerCommandServiceClient) RemoveVolume(ctx context.Context, req *v1.RemoveVolumeRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *dockerCommandServiceClient) RemoveVolume(ctx context.Context, req *v1.RemoveVolumeRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveVolumeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *dockerCommandServiceClient) RemoveImage(ctx context.Context, req *v1.RemoveImageRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *dockerCommandServiceClient) RemoveImage(ctx context.Context, req *v1.RemoveImageRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, dockerCommandServiceRemoveImageSpec(), req, &res); err != nil {
 		return nil, err
 	}

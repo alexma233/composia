@@ -28,7 +28,7 @@ service ServiceCommandService {
   // RunServiceAction starts an async action for a service and returns all created tasks.
   rpc RunServiceAction(RunServiceActionRequest) returns (RunServiceActionResponse);
   // MigrateService starts an async service migration between two nodes.
-  rpc MigrateService(MigrateServiceRequest) returns (TaskActionResponse);
+  rpc MigrateService(MigrateServiceRequest) returns (OperationActionResponse);
 }
 
 // ServiceInstanceService queries and operates on one concrete service instance.
@@ -253,7 +253,7 @@ message GetServiceImageUpdateChecksResponse {
 
 // RunServiceActionResponse returns every queued task and any repo write side effect.
 message RunServiceActionResponse {
-  repeated TaskActionResponse tasks = 1;
+  repeated OperationActionResponse attempts = 1;
   RepoWriteResult repo_write = 2;
 }
 

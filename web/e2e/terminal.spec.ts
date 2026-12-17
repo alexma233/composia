@@ -24,12 +24,12 @@ test("task logs render ANSI colors in both themes", async ({ page }) => {
   await page.route("**/GetCapabilities", (route) =>
     route.fulfill({ json: {} }),
   );
-  await page.route("**/GetTask", (route) =>
+  await page.route("**/GetOperation", (route) =>
     route.fulfill({
       json: { type: "TASK_TYPE_DEPLOY", status: "TASK_STATUS_SUCCEEDED" },
     }),
   );
-  await page.route("**/TailTaskLogs", (route) => {
+  await page.route("**/TailOperationLogs", (route) => {
     const payload = Buffer.from(
       JSON.stringify({ content: "Container probe \x1b[32mStarted\x1b[0m\n" }),
     );

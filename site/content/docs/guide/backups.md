@@ -166,16 +166,16 @@ Plan for downtime, even with `files.copy`. Before stopping the project, the agen
 The agent stages and verifies data before switching, protects the previous contents of existing volumes with temporary `--delete-never` Rustic snapshots, and switches entries inside the same mount. Local journals and controller checkpoints track each target. This is not an atomic switch across all files or volumes. A previously running project is brought back up; a new or stopped project is not automatically started. Recovery before startup is limited to verifiable states. Once startup has been attempted, writes may exist even on failure. There is **no automatic rollback** in that case. Preserve staging files and protected snapshots; check the task phase, errors, logs, and actual runtime before acting.
 
 ```bash
-composia task get "$task_id"
-composia task logs "$task_id"
+composia task get "$operation_id"
+composia task logs "$operation_id"
 ```
 
 `--wait` and `--follow` stop with a nonzero exit at `awaiting_confirmation`. This requires operator action, not a new restore. The log stream alone may stay open. There is no validation timeout. You can inspect, stop, read logs and edit Git. Restart and Backup require a fully switched restore and trusted Applied configuration. For a new node, use the task page or specify `--node` explicitly, for example `composia service my-app restart --node edge-1`. Default actions still target only declared nodes. Deploy, Update, another Restore and migration are blocked for the affected instance until resolution.
 
 After verifying the application and data, **choose one**:
 
-- `composia task approve --wait "$task_id"` accepts the switched state and cleans up the temporary rollback point. Do not approve an unverified startup.
-- `composia task rollback --wait "$task_id"` restores the previous state. **Writes made since restore will be lost.** Save anything you need first. `task reject` is not a restore rollback.
+- `composia task approve --wait "$operation_id"` accepts the switched state and cleans up the temporary rollback point. Do not approve an unverified startup.
+- `composia task rollback --wait "$operation_id"` restores the previous state. **Writes made since restore will be lost.** Save anything you need first. `task reject` is not a restore rollback.
 
 Both decisions require confirmation (`--yes` in noninteractive use). If cleanup fails, inspect the checkpoint and retry the same decision. Do not remove rollback snapshots manually.
 

@@ -527,6 +527,12 @@ export const ja = {
       repoRevision: "リポジトリリビジョン",
       resultRevision: "結果リビジョン",
     },
+    executions: "実行履歴",
+    leaseDeadline: "リース期限",
+    phases: { preparing: "更新の準備中", publishing: "変更を公開中" },
+    executionStates: {
+      offered: "割り当て済み", accepted: "受領済み", leaseLost: "リース喪失", expired: "受領期限切れ", completed: "完了",
+    },
     taskSteps: "タスクステップ",
     taskLogs: "タスクログ",
     accessibleLogLabel: "スクリーンリーダー用タスクログ",

@@ -6,13 +6,15 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Capability } from "./system_pb";
 import { file_proto_composia_controller_v1_system } from "./system_pb";
+import type { OperationActionResponseSchema } from "./task_pb";
+import { file_proto_composia_controller_v1_task } from "./task_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file proto/composia/controller/v1/node.proto.
  */
 export const file_proto_composia_controller_v1_node: GenFile = /*@__PURE__*/
-  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL25vZGUucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEiEgoQTGlzdE5vZGVzUmVxdWVzdCIhCg5HZXROb2RlUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJIrEBCgtOb2RlU3VtbWFyeRIPCgdub2RlX2lkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdlbmFibGVkGAMgASgIEhEKCWlzX29ubGluZRgEIAEoCBIWCg5sYXN0X2hlYXJ0YmVhdBgFIAEoCRI/CgdhY3Rpb25zGAYgASgLMi4uY29tcG9zaWEuY29udHJvbGxlci52MS5Ob2RlQWN0aW9uQ2FwYWJpbGl0aWVzIsoBChZOb2RlQWN0aW9uQ2FwYWJpbGl0aWVzEjYKCmNhZGR5X3N5bmMYASABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSOAoMY2FkZHlfcmVsb2FkGAIgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5Ej4KEnJ1c3RpY19tYWludGVuYW5jZRgDIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eSJHChFMaXN0Tm9kZXNSZXNwb25zZRIyCgVub2RlcxgBIAMoCzIjLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTm9kZVN1bW1hcnkiRAoPR2V0Tm9kZVJlc3BvbnNlEjEKBG5vZGUYASABKAsyIy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk5vZGVTdW1tYXJ5IiwKGUdldE5vZGVEb2NrZXJTdGF0c1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSKDAgoLRG9ja2VyU3RhdHMSGAoQY29udGFpbmVyc190b3RhbBgBIAEoDRIaChJjb250YWluZXJzX3J1bm5pbmcYAiABKA0SGgoSY29udGFpbmVyc19zdG9wcGVkGAMgASgNEhkKEWNvbnRhaW5lcnNfcGF1c2VkGAQgASgNEg4KBmltYWdlcxgFIAEoDRIQCghuZXR3b3JrcxgGIAEoDRIPCgd2b2x1bWVzGAcgASgNEhoKEnZvbHVtZXNfc2l6ZV9ieXRlcxgIIAEoBBIZChFkaXNrc191c2FnZV9ieXRlcxgJIAEoBBIdChVkb2NrZXJfc2VydmVyX3ZlcnNpb24YCiABKAkiUAoaR2V0Tm9kZURvY2tlclN0YXRzUmVzcG9uc2USMgoFc3RhdHMYASABKAsyIy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkRvY2tlclN0YXRzIlgKGVN5bmNOb2RlQ2FkZHlGaWxlc1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIUCgxzZXJ2aWNlX25hbWUYAiABKAkSFAoMZnVsbF9yZWJ1aWxkGAMgASgIIi0KGlN5bmNOb2RlQ2FkZHlGaWxlc1Jlc3BvbnNlEg8KB3Rhc2tfaWQYASABKAkiKQoWUmVsb2FkTm9kZUNhZGR5UmVxdWVzdBIPCgdub2RlX2lkGAEgASgJIioKF1JlbG9hZE5vZGVDYWRkeVJlc3BvbnNlEg8KB3Rhc2tfaWQYASABKAkiOQoWUHJ1bmVOb2RlRG9ja2VyUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEg4KBnRhcmdldBgCIAEoCSIqChdQcnVuZU5vZGVEb2NrZXJSZXNwb25zZRIPCgd0YXNrX2lkGAEgASgJIigKFUluaXROb2RlUnVzdGljUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJIikKFkluaXROb2RlUnVzdGljUmVzcG9uc2USDwoHdGFza19pZBgBIAEoCSJTChdGb3JnZXROb2RlUnVzdGljUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhQKDHNlcnZpY2VfbmFtZRgCIAEoCRIRCglkYXRhX25hbWUYAyABKAkiKwoYRm9yZ2V0Tm9kZVJ1c3RpY1Jlc3BvbnNlEg8KB3Rhc2tfaWQYASABKAkiUgoWUHJ1bmVOb2RlUnVzdGljUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhQKDHNlcnZpY2VfbmFtZRgCIAEoCRIRCglkYXRhX25hbWUYAyABKAkiKgoXUHJ1bmVOb2RlUnVzdGljUmVzcG9uc2USDwoHdGFza19pZBgBIAEoCSKBAQoZTGlzdE5vZGVDb250YWluZXJzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCCKNAgoNQ29udGFpbmVySW5mbxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWltYWdlGAMgASgJEg0KBXN0YXRlGAQgASgJEg4KBnN0YXR1cxgFIAEoCRIPCgdjcmVhdGVkGAYgASgJEkEKBmxhYmVscxgHIAMoCzIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ29udGFpbmVySW5mby5MYWJlbHNFbnRyeRINCgVwb3J0cxgIIAMoCRIQCghuZXR3b3JrcxgJIAMoCRIQCghpbWFnZV9pZBgKIAEoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImwKGkxpc3ROb2RlQ29udGFpbmVyc1Jlc3BvbnNlEjkKCmNvbnRhaW5lcnMYASADKAsyJS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNvbnRhaW5lckluZm8SEwoLdG90YWxfY291bnQYAiABKA0iRAobSW5zcGVjdE5vZGVDb250YWluZXJSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSFAoMY29udGFpbmVyX2lkGAIgASgJIjAKHEluc3BlY3ROb2RlQ29udGFpbmVyUmVzcG9uc2USEAoIcmF3X2pzb24YASABKAkifwoXTGlzdE5vZGVOZXR3b3Jrc1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKA0SDAoEcGFnZRgDIAEoDRIOCgZzZWFyY2gYBCABKAkSDwoHc29ydF9ieRgFIAEoCRIRCglzb3J0X2Rlc2MYBiABKAgivgIKC05ldHdvcmtJbmZvEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZHJpdmVyGAMgASgJEg0KBXNjb3BlGAQgASgJEhAKCGludGVybmFsGAUgASgIEhIKCmF0dGFjaGFibGUYBiABKAgSDwoHY3JlYXRlZBgHIAEoCRI/CgZsYWJlbHMYCCADKAsyLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk5ldHdvcmtJbmZvLkxhYmVsc0VudHJ5Eg4KBnN1Ym5ldBgJIAEoCRIPCgdnYXRld2F5GAogASgJEhgKEGNvbnRhaW5lcnNfY291bnQYCyABKA0SFAoMaXB2Nl9lbmFibGVkGAwgASgIGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoYTGlzdE5vZGVOZXR3b3Jrc1Jlc3BvbnNlEjUKCG5ldHdvcmtzGAEgAygLMiMuY29tcG9zaWEuY29udHJvbGxlci52MS5OZXR3b3JrSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSJAChlJbnNwZWN0Tm9kZU5ldHdvcmtSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSEgoKbmV0d29ya19pZBgCIAEoCSIuChpJbnNwZWN0Tm9kZU5ldHdvcmtSZXNwb25zZRIQCghyYXdfanNvbhgBIAEoCSKVAQoWTGlzdE5vZGVWb2x1bWVzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCBIVCg1pbmNsdWRlX3NpemVzGAcgASgIIrQCCgpWb2x1bWVJbmZvEgwKBG5hbWUYASABKAkSDgoGZHJpdmVyGAIgASgJEhIKCm1vdW50cG9pbnQYAyABKAkSDQoFc2NvcGUYBCABKAkSDwoHY3JlYXRlZBgFIAEoCRI+CgZsYWJlbHMYBiADKAsyLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlZvbHVtZUluZm8uTGFiZWxzRW50cnkSEgoKc2l6ZV9ieXRlcxgHIAEoAxIYChBjb250YWluZXJzX2NvdW50GAggASgNEg4KBmluX3VzZRgJIAEoCBISCgpzaXplX2tub3duGAogASgIEhMKC3VzYWdlX2tub3duGAsgASgIGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiYwoXTGlzdE5vZGVWb2x1bWVzUmVzcG9uc2USMwoHdm9sdW1lcxgBIAMoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVm9sdW1lSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSJAChhJbnNwZWN0Tm9kZVZvbHVtZVJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRITCgt2b2x1bWVfbmFtZRgCIAEoCSItChlJbnNwZWN0Tm9kZVZvbHVtZVJlc3BvbnNlEhAKCHJhd19qc29uGAEgASgJIn0KFUxpc3ROb2RlSW1hZ2VzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCCLWAQoJSW1hZ2VJbmZvEgoKAmlkGAEgASgJEhEKCXJlcG9fdGFncxgCIAMoCRIMCgRzaXplGAMgASgDEg8KB2NyZWF0ZWQYBCABKAkSFAoMcmVwb19kaWdlc3RzGAUgAygJEhQKDHZpcnR1YWxfc2l6ZRgGIAEoAxIUCgxhcmNoaXRlY3R1cmUYByABKAkSCgoCb3MYCCABKAkSGAoQY29udGFpbmVyc19jb3VudBgJIAEoDRITCgtpc19kYW5nbGluZxgKIAEoCBIOCgZhdXRob3IYCyABKAkiYAoWTGlzdE5vZGVJbWFnZXNSZXNwb25zZRIxCgZpbWFnZXMYASADKAsyIS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkltYWdlSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSI8ChdJbnNwZWN0Tm9kZUltYWdlUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhAKCGltYWdlX2lkGAIgASgJIiwKGEluc3BlY3ROb2RlSW1hZ2VSZXNwb25zZRIQCghyYXdfanNvbhgBIAEoCTLNAgoQTm9kZVF1ZXJ5U2VydmljZRJgCglMaXN0Tm9kZXMSKC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2Rlc1JlcXVlc3QaKS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2Rlc1Jlc3BvbnNlEloKB0dldE5vZGUSJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldE5vZGVSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlUmVzcG9uc2USewoSR2V0Tm9kZURvY2tlclN0YXRzEjEuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlRG9ja2VyU3RhdHNSZXF1ZXN0GjIuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlRG9ja2VyU3RhdHNSZXNwb25zZTLZBQoWTm9kZU1haW50ZW5hbmNlU2VydmljZRJ7ChJTeW5jTm9kZUNhZGR5RmlsZXMSMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlN5bmNOb2RlQ2FkZHlGaWxlc1JlcXVlc3QaMi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlN5bmNOb2RlQ2FkZHlGaWxlc1Jlc3BvbnNlEnIKD1JlbG9hZE5vZGVDYWRkeRIuLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVsb2FkTm9kZUNhZGR5UmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVsb2FkTm9kZUNhZGR5UmVzcG9uc2UScgoPUHJ1bmVOb2RlRG9ja2VyEi4uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVEb2NrZXJSZXF1ZXN0Gi8uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVEb2NrZXJSZXNwb25zZRJvCg5Jbml0Tm9kZVJ1c3RpYxItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuSW5pdE5vZGVSdXN0aWNSZXF1ZXN0Gi4uY29tcG9zaWEuY29udHJvbGxlci52MS5Jbml0Tm9kZVJ1c3RpY1Jlc3BvbnNlEnUKEEZvcmdldE5vZGVSdXN0aWMSLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkZvcmdldE5vZGVSdXN0aWNSZXF1ZXN0GjAuY29tcG9zaWEuY29udHJvbGxlci52MS5Gb3JnZXROb2RlUnVzdGljUmVzcG9uc2UScgoPUHJ1bmVOb2RlUnVzdGljEi4uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVSdXN0aWNSZXF1ZXN0Gi8uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVSdXN0aWNSZXNwb25zZTLfBwoSRG9ja2VyUXVlcnlTZXJ2aWNlEnsKEkxpc3ROb2RlQ29udGFpbmVycxIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVDb250YWluZXJzUmVxdWVzdBoyLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVDb250YWluZXJzUmVzcG9uc2USgQEKFEluc3BlY3ROb2RlQ29udGFpbmVyEjMuY29tcG9zaWEuY29udHJvbGxlci52MS5JbnNwZWN0Tm9kZUNvbnRhaW5lclJlcXVlc3QaNC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlQ29udGFpbmVyUmVzcG9uc2USdQoQTGlzdE5vZGVOZXR3b3JrcxIvLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVOZXR3b3Jrc1JlcXVlc3QaMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2RlTmV0d29ya3NSZXNwb25zZRJ7ChJJbnNwZWN0Tm9kZU5ldHdvcmsSMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlTmV0d29ya1JlcXVlc3QaMi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlTmV0d29ya1Jlc3BvbnNlEnIKD0xpc3ROb2RlVm9sdW1lcxIuLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVWb2x1bWVzUmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVWb2x1bWVzUmVzcG9uc2USeAoRSW5zcGVjdE5vZGVWb2x1bWUSMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlVm9sdW1lUmVxdWVzdBoxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuSW5zcGVjdE5vZGVWb2x1bWVSZXNwb25zZRJvCg5MaXN0Tm9kZUltYWdlcxItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVJbWFnZXNSZXF1ZXN0Gi4uY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0Tm9kZUltYWdlc1Jlc3BvbnNlEnUKEEluc3BlY3ROb2RlSW1hZ2USLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlSW1hZ2VSZXF1ZXN0GjAuY29tcG9zaWEuY29udHJvbGxlci52MS5JbnNwZWN0Tm9kZUltYWdlUmVzcG9uc2VCWFpWZm9yZ2Vqby5hbGV4bWEudG9wL2FsZXhtYTIzMy9jb21wb3NpYS9nZW4vZ28vcHJvdG8vY29tcG9zaWEvY29udHJvbGxlci92MTtjb250cm9sbGVydjFiBnByb3RvMw", [file_proto_composia_controller_v1_system]);
+  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL25vZGUucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEiEgoQTGlzdE5vZGVzUmVxdWVzdCIhCg5HZXROb2RlUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJIrEBCgtOb2RlU3VtbWFyeRIPCgdub2RlX2lkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdlbmFibGVkGAMgASgIEhEKCWlzX29ubGluZRgEIAEoCBIWCg5sYXN0X2hlYXJ0YmVhdBgFIAEoCRI/CgdhY3Rpb25zGAYgASgLMi4uY29tcG9zaWEuY29udHJvbGxlci52MS5Ob2RlQWN0aW9uQ2FwYWJpbGl0aWVzIsoBChZOb2RlQWN0aW9uQ2FwYWJpbGl0aWVzEjYKCmNhZGR5X3N5bmMYASABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSOAoMY2FkZHlfcmVsb2FkGAIgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5Ej4KEnJ1c3RpY19tYWludGVuYW5jZRgDIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eSJHChFMaXN0Tm9kZXNSZXNwb25zZRIyCgVub2RlcxgBIAMoCzIjLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTm9kZVN1bW1hcnkiRAoPR2V0Tm9kZVJlc3BvbnNlEjEKBG5vZGUYASABKAsyIy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk5vZGVTdW1tYXJ5IiwKGUdldE5vZGVEb2NrZXJTdGF0c1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSKDAgoLRG9ja2VyU3RhdHMSGAoQY29udGFpbmVyc190b3RhbBgBIAEoDRIaChJjb250YWluZXJzX3J1bm5pbmcYAiABKA0SGgoSY29udGFpbmVyc19zdG9wcGVkGAMgASgNEhkKEWNvbnRhaW5lcnNfcGF1c2VkGAQgASgNEg4KBmltYWdlcxgFIAEoDRIQCghuZXR3b3JrcxgGIAEoDRIPCgd2b2x1bWVzGAcgASgNEhoKEnZvbHVtZXNfc2l6ZV9ieXRlcxgIIAEoBBIZChFkaXNrc191c2FnZV9ieXRlcxgJIAEoBBIdChVkb2NrZXJfc2VydmVyX3ZlcnNpb24YCiABKAkiUAoaR2V0Tm9kZURvY2tlclN0YXRzUmVzcG9uc2USMgoFc3RhdHMYASABKAsyIy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkRvY2tlclN0YXRzIlgKGVN5bmNOb2RlQ2FkZHlGaWxlc1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIUCgxzZXJ2aWNlX25hbWUYAiABKAkSFAoMZnVsbF9yZWJ1aWxkGAMgASgIIikKFlJlbG9hZE5vZGVDYWRkeVJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSI5ChZQcnVuZU5vZGVEb2NrZXJSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDgoGdGFyZ2V0GAIgASgJIigKFUluaXROb2RlUnVzdGljUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJIlMKF0ZvcmdldE5vZGVSdXN0aWNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSFAoMc2VydmljZV9uYW1lGAIgASgJEhEKCWRhdGFfbmFtZRgDIAEoCSJSChZQcnVuZU5vZGVSdXN0aWNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSFAoMc2VydmljZV9uYW1lGAIgASgJEhEKCWRhdGFfbmFtZRgDIAEoCSKBAQoZTGlzdE5vZGVDb250YWluZXJzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCCKNAgoNQ29udGFpbmVySW5mbxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWltYWdlGAMgASgJEg0KBXN0YXRlGAQgASgJEg4KBnN0YXR1cxgFIAEoCRIPCgdjcmVhdGVkGAYgASgJEkEKBmxhYmVscxgHIAMoCzIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ29udGFpbmVySW5mby5MYWJlbHNFbnRyeRINCgVwb3J0cxgIIAMoCRIQCghuZXR3b3JrcxgJIAMoCRIQCghpbWFnZV9pZBgKIAEoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImwKGkxpc3ROb2RlQ29udGFpbmVyc1Jlc3BvbnNlEjkKCmNvbnRhaW5lcnMYASADKAsyJS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNvbnRhaW5lckluZm8SEwoLdG90YWxfY291bnQYAiABKA0iRAobSW5zcGVjdE5vZGVDb250YWluZXJSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSFAoMY29udGFpbmVyX2lkGAIgASgJIjAKHEluc3BlY3ROb2RlQ29udGFpbmVyUmVzcG9uc2USEAoIcmF3X2pzb24YASABKAkifwoXTGlzdE5vZGVOZXR3b3Jrc1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKA0SDAoEcGFnZRgDIAEoDRIOCgZzZWFyY2gYBCABKAkSDwoHc29ydF9ieRgFIAEoCRIRCglzb3J0X2Rlc2MYBiABKAgivgIKC05ldHdvcmtJbmZvEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZHJpdmVyGAMgASgJEg0KBXNjb3BlGAQgASgJEhAKCGludGVybmFsGAUgASgIEhIKCmF0dGFjaGFibGUYBiABKAgSDwoHY3JlYXRlZBgHIAEoCRI/CgZsYWJlbHMYCCADKAsyLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk5ldHdvcmtJbmZvLkxhYmVsc0VudHJ5Eg4KBnN1Ym5ldBgJIAEoCRIPCgdnYXRld2F5GAogASgJEhgKEGNvbnRhaW5lcnNfY291bnQYCyABKA0SFAoMaXB2Nl9lbmFibGVkGAwgASgIGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZgoYTGlzdE5vZGVOZXR3b3Jrc1Jlc3BvbnNlEjUKCG5ldHdvcmtzGAEgAygLMiMuY29tcG9zaWEuY29udHJvbGxlci52MS5OZXR3b3JrSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSJAChlJbnNwZWN0Tm9kZU5ldHdvcmtSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSEgoKbmV0d29ya19pZBgCIAEoCSIuChpJbnNwZWN0Tm9kZU5ldHdvcmtSZXNwb25zZRIQCghyYXdfanNvbhgBIAEoCSKVAQoWTGlzdE5vZGVWb2x1bWVzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCBIVCg1pbmNsdWRlX3NpemVzGAcgASgIIrQCCgpWb2x1bWVJbmZvEgwKBG5hbWUYASABKAkSDgoGZHJpdmVyGAIgASgJEhIKCm1vdW50cG9pbnQYAyABKAkSDQoFc2NvcGUYBCABKAkSDwoHY3JlYXRlZBgFIAEoCRI+CgZsYWJlbHMYBiADKAsyLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlZvbHVtZUluZm8uTGFiZWxzRW50cnkSEgoKc2l6ZV9ieXRlcxgHIAEoAxIYChBjb250YWluZXJzX2NvdW50GAggASgNEg4KBmluX3VzZRgJIAEoCBISCgpzaXplX2tub3duGAogASgIEhMKC3VzYWdlX2tub3duGAsgASgIGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiYwoXTGlzdE5vZGVWb2x1bWVzUmVzcG9uc2USMwoHdm9sdW1lcxgBIAMoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVm9sdW1lSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSJAChhJbnNwZWN0Tm9kZVZvbHVtZVJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRITCgt2b2x1bWVfbmFtZRgCIAEoCSItChlJbnNwZWN0Tm9kZVZvbHVtZVJlc3BvbnNlEhAKCHJhd19qc29uGAEgASgJIn0KFUxpc3ROb2RlSW1hZ2VzUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoDRIMCgRwYWdlGAMgASgNEg4KBnNlYXJjaBgEIAEoCRIPCgdzb3J0X2J5GAUgASgJEhEKCXNvcnRfZGVzYxgGIAEoCCLWAQoJSW1hZ2VJbmZvEgoKAmlkGAEgASgJEhEKCXJlcG9fdGFncxgCIAMoCRIMCgRzaXplGAMgASgDEg8KB2NyZWF0ZWQYBCABKAkSFAoMcmVwb19kaWdlc3RzGAUgAygJEhQKDHZpcnR1YWxfc2l6ZRgGIAEoAxIUCgxhcmNoaXRlY3R1cmUYByABKAkSCgoCb3MYCCABKAkSGAoQY29udGFpbmVyc19jb3VudBgJIAEoDRITCgtpc19kYW5nbGluZxgKIAEoCBIOCgZhdXRob3IYCyABKAkiYAoWTGlzdE5vZGVJbWFnZXNSZXNwb25zZRIxCgZpbWFnZXMYASADKAsyIS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkltYWdlSW5mbxITCgt0b3RhbF9jb3VudBgCIAEoDSI8ChdJbnNwZWN0Tm9kZUltYWdlUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhAKCGltYWdlX2lkGAIgASgJIiwKGEluc3BlY3ROb2RlSW1hZ2VSZXNwb25zZRIQCghyYXdfanNvbhgBIAEoCTLNAgoQTm9kZVF1ZXJ5U2VydmljZRJgCglMaXN0Tm9kZXMSKC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2Rlc1JlcXVlc3QaKS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2Rlc1Jlc3BvbnNlEloKB0dldE5vZGUSJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkdldE5vZGVSZXF1ZXN0GicuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlUmVzcG9uc2USewoSR2V0Tm9kZURvY2tlclN0YXRzEjEuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlRG9ja2VyU3RhdHNSZXF1ZXN0GjIuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXROb2RlRG9ja2VyU3RhdHNSZXNwb25zZTLWBQoWTm9kZU1haW50ZW5hbmNlU2VydmljZRJ4ChJTeW5jTm9kZUNhZGR5RmlsZXMSMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlN5bmNOb2RlQ2FkZHlGaWxlc1JlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk9wZXJhdGlvbkFjdGlvblJlc3BvbnNlEnIKD1JlbG9hZE5vZGVDYWRkeRIuLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVsb2FkTm9kZUNhZGR5UmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuT3BlcmF0aW9uQWN0aW9uUmVzcG9uc2UScgoPUHJ1bmVOb2RlRG9ja2VyEi4uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVEb2NrZXJSZXF1ZXN0Gi8uY29tcG9zaWEuY29udHJvbGxlci52MS5PcGVyYXRpb25BY3Rpb25SZXNwb25zZRJwCg5Jbml0Tm9kZVJ1c3RpYxItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuSW5pdE5vZGVSdXN0aWNSZXF1ZXN0Gi8uY29tcG9zaWEuY29udHJvbGxlci52MS5PcGVyYXRpb25BY3Rpb25SZXNwb25zZRJ0ChBGb3JnZXROb2RlUnVzdGljEi8uY29tcG9zaWEuY29udHJvbGxlci52MS5Gb3JnZXROb2RlUnVzdGljUmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuT3BlcmF0aW9uQWN0aW9uUmVzcG9uc2UScgoPUHJ1bmVOb2RlUnVzdGljEi4uY29tcG9zaWEuY29udHJvbGxlci52MS5QcnVuZU5vZGVSdXN0aWNSZXF1ZXN0Gi8uY29tcG9zaWEuY29udHJvbGxlci52MS5PcGVyYXRpb25BY3Rpb25SZXNwb25zZTLfBwoSRG9ja2VyUXVlcnlTZXJ2aWNlEnsKEkxpc3ROb2RlQ29udGFpbmVycxIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVDb250YWluZXJzUmVxdWVzdBoyLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVDb250YWluZXJzUmVzcG9uc2USgQEKFEluc3BlY3ROb2RlQ29udGFpbmVyEjMuY29tcG9zaWEuY29udHJvbGxlci52MS5JbnNwZWN0Tm9kZUNvbnRhaW5lclJlcXVlc3QaNC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlQ29udGFpbmVyUmVzcG9uc2USdQoQTGlzdE5vZGVOZXR3b3JrcxIvLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVOZXR3b3Jrc1JlcXVlc3QaMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3ROb2RlTmV0d29ya3NSZXNwb25zZRJ7ChJJbnNwZWN0Tm9kZU5ldHdvcmsSMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlTmV0d29ya1JlcXVlc3QaMi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlTmV0d29ya1Jlc3BvbnNlEnIKD0xpc3ROb2RlVm9sdW1lcxIuLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVWb2x1bWVzUmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVWb2x1bWVzUmVzcG9uc2USeAoRSW5zcGVjdE5vZGVWb2x1bWUSMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlVm9sdW1lUmVxdWVzdBoxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuSW5zcGVjdE5vZGVWb2x1bWVSZXNwb25zZRJvCg5MaXN0Tm9kZUltYWdlcxItLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuTGlzdE5vZGVJbWFnZXNSZXF1ZXN0Gi4uY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0Tm9kZUltYWdlc1Jlc3BvbnNlEnUKEEluc3BlY3ROb2RlSW1hZ2USLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLkluc3BlY3ROb2RlSW1hZ2VSZXF1ZXN0GjAuY29tcG9zaWEuY29udHJvbGxlci52MS5JbnNwZWN0Tm9kZUltYWdlUmVzcG9uc2VCWFpWZm9yZ2Vqby5hbGV4bWEudG9wL2FsZXhtYTIzMy9jb21wb3NpYS9nZW4vZ28vcHJvdG8vY29tcG9zaWEvY29udHJvbGxlci92MTtjb250cm9sbGVydjFiBnByb3RvMw", [file_proto_composia_controller_v1_system, file_proto_composia_controller_v1_task]);
 
 /**
  * ListNodesRequest requests all configured nodes.
@@ -332,25 +334,6 @@ export const SyncNodeCaddyFilesRequestSchema: GenMessage<SyncNodeCaddyFilesReque
   messageDesc(file_proto_composia_controller_v1_node, 9);
 
 /**
- * SyncNodeCaddyFilesResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.SyncNodeCaddyFilesResponse
- */
-export type SyncNodeCaddyFilesResponse = Message<"composia.controller.v1.SyncNodeCaddyFilesResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.SyncNodeCaddyFilesResponse.
- * Use `create(SyncNodeCaddyFilesResponseSchema)` to create a new message.
- */
-export const SyncNodeCaddyFilesResponseSchema: GenMessage<SyncNodeCaddyFilesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 10);
-
-/**
  * ReloadNodeCaddyRequest identifies the node whose Caddy instance should be reloaded.
  *
  * @generated from message composia.controller.v1.ReloadNodeCaddyRequest
@@ -369,26 +352,7 @@ export type ReloadNodeCaddyRequest = Message<"composia.controller.v1.ReloadNodeC
  * Use `create(ReloadNodeCaddyRequestSchema)` to create a new message.
  */
 export const ReloadNodeCaddyRequestSchema: GenMessage<ReloadNodeCaddyRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 11);
-
-/**
- * ReloadNodeCaddyResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.ReloadNodeCaddyResponse
- */
-export type ReloadNodeCaddyResponse = Message<"composia.controller.v1.ReloadNodeCaddyResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.ReloadNodeCaddyResponse.
- * Use `create(ReloadNodeCaddyResponseSchema)` to create a new message.
- */
-export const ReloadNodeCaddyResponseSchema: GenMessage<ReloadNodeCaddyResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 12);
+  messageDesc(file_proto_composia_controller_v1_node, 10);
 
 /**
  * PruneNodeDockerRequest prunes one Docker resource class on a node.
@@ -416,26 +380,7 @@ export type PruneNodeDockerRequest = Message<"composia.controller.v1.PruneNodeDo
  * Use `create(PruneNodeDockerRequestSchema)` to create a new message.
  */
 export const PruneNodeDockerRequestSchema: GenMessage<PruneNodeDockerRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 13);
-
-/**
- * PruneNodeDockerResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.PruneNodeDockerResponse
- */
-export type PruneNodeDockerResponse = Message<"composia.controller.v1.PruneNodeDockerResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.PruneNodeDockerResponse.
- * Use `create(PruneNodeDockerResponseSchema)` to create a new message.
- */
-export const PruneNodeDockerResponseSchema: GenMessage<PruneNodeDockerResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 14);
+  messageDesc(file_proto_composia_controller_v1_node, 11);
 
 /**
  * InitNodeRusticRequest initializes the Rustic repository on one node.
@@ -456,26 +401,7 @@ export type InitNodeRusticRequest = Message<"composia.controller.v1.InitNodeRust
  * Use `create(InitNodeRusticRequestSchema)` to create a new message.
  */
 export const InitNodeRusticRequestSchema: GenMessage<InitNodeRusticRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 15);
-
-/**
- * InitNodeRusticResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.InitNodeRusticResponse
- */
-export type InitNodeRusticResponse = Message<"composia.controller.v1.InitNodeRusticResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.InitNodeRusticResponse.
- * Use `create(InitNodeRusticResponseSchema)` to create a new message.
- */
-export const InitNodeRusticResponseSchema: GenMessage<InitNodeRusticResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 16);
+  messageDesc(file_proto_composia_controller_v1_node, 12);
 
 /**
  * ForgetNodeRusticRequest forgets backup snapshots for one node and dataset.
@@ -510,26 +436,7 @@ export type ForgetNodeRusticRequest = Message<"composia.controller.v1.ForgetNode
  * Use `create(ForgetNodeRusticRequestSchema)` to create a new message.
  */
 export const ForgetNodeRusticRequestSchema: GenMessage<ForgetNodeRusticRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 17);
-
-/**
- * ForgetNodeRusticResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.ForgetNodeRusticResponse
- */
-export type ForgetNodeRusticResponse = Message<"composia.controller.v1.ForgetNodeRusticResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.ForgetNodeRusticResponse.
- * Use `create(ForgetNodeRusticResponseSchema)` to create a new message.
- */
-export const ForgetNodeRusticResponseSchema: GenMessage<ForgetNodeRusticResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 18);
+  messageDesc(file_proto_composia_controller_v1_node, 13);
 
 /**
  * PruneNodeRusticRequest prunes backup data for one node and dataset.
@@ -564,26 +471,7 @@ export type PruneNodeRusticRequest = Message<"composia.controller.v1.PruneNodeRu
  * Use `create(PruneNodeRusticRequestSchema)` to create a new message.
  */
 export const PruneNodeRusticRequestSchema: GenMessage<PruneNodeRusticRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 19);
-
-/**
- * PruneNodeRusticResponse returns the created maintenance task ID.
- *
- * @generated from message composia.controller.v1.PruneNodeRusticResponse
- */
-export type PruneNodeRusticResponse = Message<"composia.controller.v1.PruneNodeRusticResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.PruneNodeRusticResponse.
- * Use `create(PruneNodeRusticResponseSchema)` to create a new message.
- */
-export const PruneNodeRusticResponseSchema: GenMessage<PruneNodeRusticResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 20);
+  messageDesc(file_proto_composia_controller_v1_node, 14);
 
 /**
  * ListNodeContainersRequest identifies the node whose containers should be listed.
@@ -639,7 +527,7 @@ export type ListNodeContainersRequest = Message<"composia.controller.v1.ListNode
  * Use `create(ListNodeContainersRequestSchema)` to create a new message.
  */
 export const ListNodeContainersRequestSchema: GenMessage<ListNodeContainersRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 21);
+  messageDesc(file_proto_composia_controller_v1_node, 15);
 
 /**
  * ContainerInfo describes one container for node-scoped list views.
@@ -719,7 +607,7 @@ export type ContainerInfo = Message<"composia.controller.v1.ContainerInfo"> & {
  * Use `create(ContainerInfoSchema)` to create a new message.
  */
 export const ContainerInfoSchema: GenMessage<ContainerInfo> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 22);
+  messageDesc(file_proto_composia_controller_v1_node, 16);
 
 /**
  * ListNodeContainersResponse returns node-scoped container summaries.
@@ -743,7 +631,7 @@ export type ListNodeContainersResponse = Message<"composia.controller.v1.ListNod
  * Use `create(ListNodeContainersResponseSchema)` to create a new message.
  */
 export const ListNodeContainersResponseSchema: GenMessage<ListNodeContainersResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 23);
+  messageDesc(file_proto_composia_controller_v1_node, 17);
 
 /**
  * InspectNodeContainerRequest identifies one node-scoped container.
@@ -771,7 +659,7 @@ export type InspectNodeContainerRequest = Message<"composia.controller.v1.Inspec
  * Use `create(InspectNodeContainerRequestSchema)` to create a new message.
  */
 export const InspectNodeContainerRequestSchema: GenMessage<InspectNodeContainerRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 24);
+  messageDesc(file_proto_composia_controller_v1_node, 18);
 
 /**
  * InspectNodeContainerResponse returns raw Docker inspect JSON.
@@ -790,7 +678,7 @@ export type InspectNodeContainerResponse = Message<"composia.controller.v1.Inspe
  * Use `create(InspectNodeContainerResponseSchema)` to create a new message.
  */
 export const InspectNodeContainerResponseSchema: GenMessage<InspectNodeContainerResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 25);
+  messageDesc(file_proto_composia_controller_v1_node, 19);
 
 /**
  * ListNodeNetworksRequest identifies the node whose networks should be listed.
@@ -846,7 +734,7 @@ export type ListNodeNetworksRequest = Message<"composia.controller.v1.ListNodeNe
  * Use `create(ListNodeNetworksRequestSchema)` to create a new message.
  */
 export const ListNodeNetworksRequestSchema: GenMessage<ListNodeNetworksRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 26);
+  messageDesc(file_proto_composia_controller_v1_node, 20);
 
 /**
  * NetworkInfo describes one Docker network for node-scoped list views.
@@ -942,7 +830,7 @@ export type NetworkInfo = Message<"composia.controller.v1.NetworkInfo"> & {
  * Use `create(NetworkInfoSchema)` to create a new message.
  */
 export const NetworkInfoSchema: GenMessage<NetworkInfo> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 27);
+  messageDesc(file_proto_composia_controller_v1_node, 21);
 
 /**
  * ListNodeNetworksResponse returns node-scoped network summaries.
@@ -966,7 +854,7 @@ export type ListNodeNetworksResponse = Message<"composia.controller.v1.ListNodeN
  * Use `create(ListNodeNetworksResponseSchema)` to create a new message.
  */
 export const ListNodeNetworksResponseSchema: GenMessage<ListNodeNetworksResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 28);
+  messageDesc(file_proto_composia_controller_v1_node, 22);
 
 /**
  * InspectNodeNetworkRequest identifies one node-scoped network.
@@ -994,7 +882,7 @@ export type InspectNodeNetworkRequest = Message<"composia.controller.v1.InspectN
  * Use `create(InspectNodeNetworkRequestSchema)` to create a new message.
  */
 export const InspectNodeNetworkRequestSchema: GenMessage<InspectNodeNetworkRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 29);
+  messageDesc(file_proto_composia_controller_v1_node, 23);
 
 /**
  * InspectNodeNetworkResponse returns raw Docker inspect JSON.
@@ -1013,7 +901,7 @@ export type InspectNodeNetworkResponse = Message<"composia.controller.v1.Inspect
  * Use `create(InspectNodeNetworkResponseSchema)` to create a new message.
  */
 export const InspectNodeNetworkResponseSchema: GenMessage<InspectNodeNetworkResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 30);
+  messageDesc(file_proto_composia_controller_v1_node, 24);
 
 /**
  * ListNodeVolumesRequest identifies the node whose volumes should be listed.
@@ -1076,7 +964,7 @@ export type ListNodeVolumesRequest = Message<"composia.controller.v1.ListNodeVol
  * Use `create(ListNodeVolumesRequestSchema)` to create a new message.
  */
 export const ListNodeVolumesRequestSchema: GenMessage<ListNodeVolumesRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 31);
+  messageDesc(file_proto_composia_controller_v1_node, 25);
 
 /**
  * VolumeInfo describes one Docker volume for node-scoped list views.
@@ -1167,7 +1055,7 @@ export type VolumeInfo = Message<"composia.controller.v1.VolumeInfo"> & {
  * Use `create(VolumeInfoSchema)` to create a new message.
  */
 export const VolumeInfoSchema: GenMessage<VolumeInfo> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 32);
+  messageDesc(file_proto_composia_controller_v1_node, 26);
 
 /**
  * ListNodeVolumesResponse returns node-scoped volume summaries.
@@ -1191,7 +1079,7 @@ export type ListNodeVolumesResponse = Message<"composia.controller.v1.ListNodeVo
  * Use `create(ListNodeVolumesResponseSchema)` to create a new message.
  */
 export const ListNodeVolumesResponseSchema: GenMessage<ListNodeVolumesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 33);
+  messageDesc(file_proto_composia_controller_v1_node, 27);
 
 /**
  * InspectNodeVolumeRequest identifies one node-scoped volume.
@@ -1219,7 +1107,7 @@ export type InspectNodeVolumeRequest = Message<"composia.controller.v1.InspectNo
  * Use `create(InspectNodeVolumeRequestSchema)` to create a new message.
  */
 export const InspectNodeVolumeRequestSchema: GenMessage<InspectNodeVolumeRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 34);
+  messageDesc(file_proto_composia_controller_v1_node, 28);
 
 /**
  * InspectNodeVolumeResponse returns raw Docker inspect JSON.
@@ -1238,7 +1126,7 @@ export type InspectNodeVolumeResponse = Message<"composia.controller.v1.InspectN
  * Use `create(InspectNodeVolumeResponseSchema)` to create a new message.
  */
 export const InspectNodeVolumeResponseSchema: GenMessage<InspectNodeVolumeResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 35);
+  messageDesc(file_proto_composia_controller_v1_node, 29);
 
 /**
  * ListNodeImagesRequest identifies the node whose images should be listed.
@@ -1294,7 +1182,7 @@ export type ListNodeImagesRequest = Message<"composia.controller.v1.ListNodeImag
  * Use `create(ListNodeImagesRequestSchema)` to create a new message.
  */
 export const ListNodeImagesRequestSchema: GenMessage<ListNodeImagesRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 36);
+  messageDesc(file_proto_composia_controller_v1_node, 30);
 
 /**
  * ImageInfo describes one Docker image for node-scoped list views.
@@ -1383,7 +1271,7 @@ export type ImageInfo = Message<"composia.controller.v1.ImageInfo"> & {
  * Use `create(ImageInfoSchema)` to create a new message.
  */
 export const ImageInfoSchema: GenMessage<ImageInfo> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 37);
+  messageDesc(file_proto_composia_controller_v1_node, 31);
 
 /**
  * ListNodeImagesResponse returns node-scoped image summaries.
@@ -1407,7 +1295,7 @@ export type ListNodeImagesResponse = Message<"composia.controller.v1.ListNodeIma
  * Use `create(ListNodeImagesResponseSchema)` to create a new message.
  */
 export const ListNodeImagesResponseSchema: GenMessage<ListNodeImagesResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 38);
+  messageDesc(file_proto_composia_controller_v1_node, 32);
 
 /**
  * InspectNodeImageRequest identifies one node-scoped image.
@@ -1435,7 +1323,7 @@ export type InspectNodeImageRequest = Message<"composia.controller.v1.InspectNod
  * Use `create(InspectNodeImageRequestSchema)` to create a new message.
  */
 export const InspectNodeImageRequestSchema: GenMessage<InspectNodeImageRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 39);
+  messageDesc(file_proto_composia_controller_v1_node, 33);
 
 /**
  * InspectNodeImageResponse returns raw Docker inspect JSON.
@@ -1454,7 +1342,7 @@ export type InspectNodeImageResponse = Message<"composia.controller.v1.InspectNo
  * Use `create(InspectNodeImageResponseSchema)` to create a new message.
  */
 export const InspectNodeImageResponseSchema: GenMessage<InspectNodeImageResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_node, 40);
+  messageDesc(file_proto_composia_controller_v1_node, 34);
 
 /**
  * NodeQueryService exposes read-only node and node-scoped task queries.
@@ -1509,7 +1397,7 @@ export const NodeMaintenanceService: GenService<{
   syncNodeCaddyFiles: {
     methodKind: "unary";
     input: typeof SyncNodeCaddyFilesRequestSchema;
-    output: typeof SyncNodeCaddyFilesResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
    * ReloadNodeCaddy starts a task to reload Caddy on one node.
@@ -1519,7 +1407,7 @@ export const NodeMaintenanceService: GenService<{
   reloadNodeCaddy: {
     methodKind: "unary";
     input: typeof ReloadNodeCaddyRequestSchema;
-    output: typeof ReloadNodeCaddyResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
    * PruneNodeDocker starts a task to prune Docker resources on one node.
@@ -1529,7 +1417,7 @@ export const NodeMaintenanceService: GenService<{
   pruneNodeDocker: {
     methodKind: "unary";
     input: typeof PruneNodeDockerRequestSchema;
-    output: typeof PruneNodeDockerResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
    * InitNodeRustic starts a task to initialize the Rustic repository on one node.
@@ -1539,7 +1427,7 @@ export const NodeMaintenanceService: GenService<{
   initNodeRustic: {
     methodKind: "unary";
     input: typeof InitNodeRusticRequestSchema;
-    output: typeof InitNodeRusticResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
    * ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
@@ -1549,7 +1437,7 @@ export const NodeMaintenanceService: GenService<{
   forgetNodeRustic: {
     methodKind: "unary";
     input: typeof ForgetNodeRusticRequestSchema;
-    output: typeof ForgetNodeRusticResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
    * PruneNodeRustic starts a task to prune Rustic data on one node.
@@ -1559,7 +1447,7 @@ export const NodeMaintenanceService: GenService<{
   pruneNodeRustic: {
     methodKind: "unary";
     input: typeof PruneNodeRusticRequestSchema;
-    output: typeof PruneNodeRusticResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_proto_composia_controller_v1_node, 1);

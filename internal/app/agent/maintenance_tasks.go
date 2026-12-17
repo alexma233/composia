@@ -5,36 +5,22 @@ import (
 	"fmt"
 	"os/exec"
 
-	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func executePruneTask(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	params := parsePruneParams(pulledTask)
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting prune task: target=%s\n", params.Target)); err != nil {
+func (run *agentExecution) prune(ctx context.Context) error {
+	params := parsePruneParams(run.job)
+	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting prune task: target=%s\n", params.Target)); err != nil {
 		return err
 	}
-
-	var pruneErr error
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepPrune, func() error {
-		pruneErr = runDockerPrune(ctx, params.Target, func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
+	if err := run.Step(task.StepPrune, func() error {
+		return runDockerPrune(ctx, params.Target, func(output string) error {
+			return uploadTaskLog(ctx, run.logs, output)
 		})
-		return pruneErr
 	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return err
 	}
-
-	if pruneErr != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), pruneErr)
-	}
-
-	if err := uploadTaskLog(ctx, logUploader, "prune task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return uploadTaskLog(ctx, run.logs, "prune task finished successfully\n")
 }
 
 func runDockerPrune(ctx context.Context, target string, uploadLog func(string) error) error {

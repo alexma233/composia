@@ -41,29 +41,11 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	}
 	runtimeCtx, cancelRuntime := context.WithCancel(ctx)
 	var background sync.WaitGroup
-	var backgroundMu sync.Mutex
 	defer func() {
-		backgroundMu.Lock()
 		cancelRuntime()
-		backgroundMu.Unlock()
 		background.Wait()
 		_ = db.Close()
 	}()
-	startBackground := func(run func()) {
-		background.Add(1)
-		go func() {
-			defer background.Done()
-			run()
-		}()
-	}
-	startUpdatePreparation := func(run func(context.Context)) {
-		backgroundMu.Lock()
-		defer backgroundMu.Unlock()
-		if runtimeCtx.Err() != nil {
-			return
-		}
-		startBackground(func() { run(runtimeCtx) })
-	}
 
 	nodeIDs := make([]string, 0, len(cfg.Nodes))
 	availableNodeIDs := make(map[string]struct{}, len(cfg.Nodes))
@@ -80,27 +62,23 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	if _, _, err := db.SweepExpiredTaskExecutions(runtimeCtx, time.Now().UTC()); err != nil {
 		return err
 	}
-	if err := db.FailInterruptedMigrations(runtimeCtx, time.Now().UTC()); err != nil {
-		return err
-	}
-	if err := db.FailInterruptedUpdatePreparations(runtimeCtx, time.Now().UTC()); err != nil {
+	if err := db.RecoverControllerAttempts(runtimeCtx, time.Now().UTC()); err != nil {
 		return err
 	}
 	repoMu := &sync.Mutex{}
 	repoCommands := &repoCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, repoMu: repoMu}
 	taskQueue := newTaskQueueNotifier()
-	taskResults := newTaskResultNotifier()
 	dockerQueries := newDockerQueryBroker()
 	execManager := newExecTunnelManager()
 	logManager := newContainerLogTunnelManager()
-	startBackground(func() { execManager.runSessionSweeper(runtimeCtx, execSessionSweepInterval) })
+	background.Go(func() { execManager.runSessionSweeper(runtimeCtx, execSessionSweepInterval) })
 	notifier, err := appnotify.New(cfg.Notifications)
 	if err != nil {
 		return fmt.Errorf("initialize notifications: %w", err)
 	}
-	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, dnsProviders: defaultDNSProviderFactory{}, taskResults: taskResults, repoMu: repoMu, notifier: notifier}
-	reportServer := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: taskQueue, taskResults: taskResults, dockerQueries: dockerQueries, execManager: execManager, logManager: logManager, repoMu: repoMu, notifier: notifier, executor: executor, startUpdatePreparation: startUpdatePreparation}
-	startBackground(func() { runTaskOutbox(runtimeCtx, reportServer) })
+	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, dnsProviders: defaultDNSProviderFactory{}, repoMu: repoMu}
+	reportServer := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, logState: &taskLogAckState{confirmedBy: make(map[string]uint64)}, taskQueue: taskQueue, dockerQueries: dockerQueries, execManager: execManager, logManager: logManager, repoMu: repoMu, notifier: notifier, executor: executor}
+	background.Go(func() { runTaskOutbox(runtimeCtx, reportServer) })
 
 	services, err := repo.DiscoverServices(cfg.RepoDir, availableNodeIDs)
 	if err != nil {
@@ -109,7 +87,7 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	if err := syncDeclaredServices(runtimeCtx, db, services); err != nil {
 		return err
 	}
-	startBackground(func() {
+	background.Go(func() {
 		runControllerTasks(runtimeCtx, executor)
 	})
 
@@ -143,7 +121,7 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 	})
 	registerAgentHandlers(mux, reportServer, agentInterceptor)
 	accessMux := http.NewServeMux()
-	registerAccessHandlers(accessMux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, taskResults, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision, startUpdatePreparation)
+	registerAccessHandlers(accessMux, cfg, configPath, db, accessInterceptor, availableNodeIDs, taskQueue, dockerQueries, execManager, logManager, repoCommands, reload, reloadRevision)
 	mux.Handle(rpcutil.ControllerAPIBasePath+"/", webSessions.authenticateRPC(accessMux))
 	mux.HandleFunc(webSessionPath, webSessions.serveHTTP)
 	registerMetricsHandler(mux, db, accessTokens, controllerStartedAt)
@@ -162,11 +140,11 @@ func runControllerRuntime(ctx context.Context, cfg *config.ControllerConfig, con
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	startBackground(func() { sweepOfflineNodes(runtimeCtx, db, notifier) })
-	startBackground(func() { sweepTaskExecutionLeases(runtimeCtx, db, taskQueue) })
-	startBackground(func() { autoPullRepo(runtimeCtx, repoCommands, taskQueue) })
-	startBackground(func() { runScheduledTasks(runtimeCtx, db, cfg, availableNodeIDs, taskQueue, repoMu) })
-	startBackground(func() {
+	background.Go(func() { sweepOfflineNodes(runtimeCtx, db, notifier) })
+	background.Go(func() { sweepTaskExecutionLeases(runtimeCtx, db, taskQueue) })
+	background.Go(func() { autoPullRepo(runtimeCtx, repoCommands, taskQueue) })
+	background.Go(func() { runScheduledTasks(runtimeCtx, db, cfg, availableNodeIDs, taskQueue, repoMu) })
+	background.Go(func() {
 		<-runtimeCtx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -207,7 +185,7 @@ func sweepTaskExecutionLeases(ctx context.Context, db *store.DB, taskQueue *task
 				continue
 			}
 			if requeued > 0 {
-				notifyTaskQueue(taskQueue)
+				taskQueue.Notify()
 			}
 			if lost > 0 {
 				log.Printf("task execution leases lost: count=%d", lost)

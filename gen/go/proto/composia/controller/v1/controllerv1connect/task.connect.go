@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	// TaskServiceName is the fully-qualified name of the TaskService service.
-	TaskServiceName = "composia.controller.v1.TaskService"
+	// OperationServiceName is the fully-qualified name of the OperationService service.
+	OperationServiceName = "composia.controller.v1.OperationService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -24,109 +24,107 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// TaskServiceListTasksProcedure is the procedure name of the TaskService's ListTasks RPC.
-	TaskServiceListTasksProcedure = "/composia.controller.v1.TaskService/ListTasks"
-	// TaskServiceGetTaskProcedure is the procedure name of the TaskService's GetTask RPC.
-	TaskServiceGetTaskProcedure = "/composia.controller.v1.TaskService/GetTask"
-	// TaskServiceTailTaskLogsProcedure is the procedure name of the TaskService's TailTaskLogs RPC.
-	TaskServiceTailTaskLogsProcedure = "/composia.controller.v1.TaskService/TailTaskLogs"
-	// TaskServiceRunTaskAgainProcedure is the procedure name of the TaskService's RunTaskAgain RPC.
-	TaskServiceRunTaskAgainProcedure = "/composia.controller.v1.TaskService/RunTaskAgain"
-	// TaskServiceFailLostTaskExecutionProcedure is the procedure name of the TaskService's
-	// FailLostTaskExecution RPC.
-	TaskServiceFailLostTaskExecutionProcedure = "/composia.controller.v1.TaskService/FailLostTaskExecution"
-	// TaskServiceResolveTaskConfirmationProcedure is the procedure name of the TaskService's
-	// ResolveTaskConfirmation RPC.
-	TaskServiceResolveTaskConfirmationProcedure = "/composia.controller.v1.TaskService/ResolveTaskConfirmation"
-	// TaskServiceCreateMigrationRollbackProcedure is the procedure name of the TaskService's
+	// OperationServiceListOperationsProcedure is the procedure name of the OperationService's
+	// ListOperations RPC.
+	OperationServiceListOperationsProcedure = "/composia.controller.v1.OperationService/ListOperations"
+	// OperationServiceGetOperationProcedure is the procedure name of the OperationService's
+	// GetOperation RPC.
+	OperationServiceGetOperationProcedure = "/composia.controller.v1.OperationService/GetOperation"
+	// OperationServiceTailOperationLogsProcedure is the procedure name of the OperationService's
+	// TailOperationLogs RPC.
+	OperationServiceTailOperationLogsProcedure = "/composia.controller.v1.OperationService/TailOperationLogs"
+	// OperationServiceRetryOperationProcedure is the procedure name of the OperationService's
+	// RetryOperation RPC.
+	OperationServiceRetryOperationProcedure = "/composia.controller.v1.OperationService/RetryOperation"
+	// OperationServiceFailLostExecutionProcedure is the procedure name of the OperationService's
+	// FailLostExecution RPC.
+	OperationServiceFailLostExecutionProcedure = "/composia.controller.v1.OperationService/FailLostExecution"
+	// OperationServiceResolveOperationConfirmationProcedure is the procedure name of the
+	// OperationService's ResolveOperationConfirmation RPC.
+	OperationServiceResolveOperationConfirmationProcedure = "/composia.controller.v1.OperationService/ResolveOperationConfirmation"
+	// OperationServiceCreateMigrationRollbackProcedure is the procedure name of the OperationService's
 	// CreateMigrationRollback RPC.
-	TaskServiceCreateMigrationRollbackProcedure = "/composia.controller.v1.TaskService/CreateMigrationRollback"
+	OperationServiceCreateMigrationRollbackProcedure = "/composia.controller.v1.OperationService/CreateMigrationRollback"
 )
 
 var (
-	taskServiceListTasksSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceListOperationsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("ListTasks"),
-			Procedure:  TaskServiceListTasksProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("ListOperations"),
+			Procedure:  OperationServiceListOperationsProcedure,
 		}
 	})
-	taskServiceGetTaskSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceGetOperationSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("GetTask"),
-			Procedure:  TaskServiceGetTaskProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("GetOperation"),
+			Procedure:  OperationServiceGetOperationProcedure,
 		}
 	})
-	taskServiceTailTaskLogsSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceTailOperationLogsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("TailTaskLogs"),
-			Procedure:  TaskServiceTailTaskLogsProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("TailOperationLogs"),
+			Procedure:  OperationServiceTailOperationLogsProcedure,
 		}
 	})
-	taskServiceRunTaskAgainSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceRetryOperationSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("RunTaskAgain"),
-			Procedure:  TaskServiceRunTaskAgainProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("RetryOperation"),
+			Procedure:  OperationServiceRetryOperationProcedure,
 		}
 	})
-	taskServiceFailLostTaskExecutionSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceFailLostExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("FailLostTaskExecution"),
-			Procedure:  TaskServiceFailLostTaskExecutionProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("FailLostExecution"),
+			Procedure:  OperationServiceFailLostExecutionProcedure,
 		}
 	})
-	taskServiceResolveTaskConfirmationSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceResolveOperationConfirmationSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("ResolveTaskConfirmation"),
-			Procedure:  TaskServiceResolveTaskConfirmationProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("ResolveOperationConfirmation"),
+			Procedure:  OperationServiceResolveOperationConfirmationProcedure,
 		}
 	})
-	taskServiceCreateMigrationRollbackSpec = sync.OnceValue(func() connect.Spec {
+	operationServiceCreateMigrationRollbackSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("TaskService").Methods().ByName("CreateMigrationRollback"),
-			Procedure:  TaskServiceCreateMigrationRollbackProcedure,
+			Schema:     v1.File_proto_composia_controller_v1_task_proto.Services().ByName("OperationService").Methods().ByName("CreateMigrationRollback"),
+			Procedure:  OperationServiceCreateMigrationRollbackProcedure,
 		}
 	})
 )
 
-// TaskServiceClient is a client for the composia.controller.v1.TaskService service.
-type TaskServiceClient interface {
-	// ListTasks returns task summaries using include and exclude filters.
-	ListTasks(context.Context, *v1.ListTasksRequest) (*v1.ListTasksResponse, error)
-	// GetTask returns the full detail for one task.
-	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
-	// TailTaskLogs streams incremental log content for one task.
-	TailTaskLogs(context.Context, *v1.TailTaskLogsRequest) (TaskServiceTailTaskLogsClientStream, error)
-	// RunTaskAgain retries the failed targets of an operation.
-	RunTaskAgain(context.Context, *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error)
-	// FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
-	FailLostTaskExecution(context.Context, *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error)
-	// ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
-	ResolveTaskConfirmation(context.Context, *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error)
-	// CreateMigrationRollback explicitly requests a safe source resume after migration failure.
-	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error)
+// OperationServiceClient is a client for the composia.controller.v1.OperationService service.
+type OperationServiceClient interface {
+	ListOperations(context.Context, *v1.ListOperationsRequest) (*v1.ListOperationsResponse, error)
+	GetOperation(context.Context, *v1.GetOperationRequest) (*v1.Operation, error)
+	TailOperationLogs(context.Context, *v1.TailOperationLogsRequest) (OperationServiceTailOperationLogsClientStream, error)
+	RetryOperation(context.Context, *v1.RetryOperationRequest) (*v1.OperationActionResponse, error)
+	FailLostExecution(context.Context, *v1.FailLostExecutionRequest) (*v1.OperationActionResponse, error)
+	ResolveOperationConfirmation(context.Context, *v1.ResolveOperationConfirmationRequest) (*v1.OperationActionResponse, error)
+	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.OperationActionResponse, error)
 }
 
-// NewTaskServiceClient constructs a client for the composia.controller.v1.TaskService service.
-// Multiple service clients may share a single connect.Client.
-func NewTaskServiceClient(client *connect.Client) TaskServiceClient {
-	return &taskServiceClient{client: client}
+// NewOperationServiceClient constructs a client for the composia.controller.v1.OperationService
+// service. Multiple service clients may share a single connect.Client.
+func NewOperationServiceClient(client *connect.Client) OperationServiceClient {
+	return &operationServiceClient{client: client}
 }
 
-// TaskServiceTailTaskLogsClientStream is the client stream for the TaskService's TailTaskLogs RPC.
-type TaskServiceTailTaskLogsClientStream struct {
+// OperationServiceTailOperationLogsClientStream is the client stream for the OperationService's
+// TailOperationLogs RPC.
+type OperationServiceTailOperationLogsClientStream struct {
 	stream connect.ClientStream
 }
 
 // Receive returns the next response message from the server.
-func (s TaskServiceTailTaskLogsClientStream) Receive() (*v1.TailTaskLogsResponse, error) {
-	var res v1.TailTaskLogsResponse
+func (s OperationServiceTailOperationLogsClientStream) Receive() (*v1.TailOperationLogsResponse, error) {
+	var res v1.TailOperationLogsResponse
 	if err := s.stream.Receive(&res); err != nil {
 		return nil, err
 	}
@@ -135,220 +133,215 @@ func (s TaskServiceTailTaskLogsClientStream) Receive() (*v1.TailTaskLogsResponse
 
 // Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
 // stream abandoned before io.EOF.
-func (s TaskServiceTailTaskLogsClientStream) Close() error {
+func (s OperationServiceTailOperationLogsClientStream) Close() error {
 	return s.stream.Close()
 }
 
-// TaskServiceHandler is an implementation of the composia.controller.v1.TaskService service.
-type TaskServiceHandler interface {
-	// ListTasks returns task summaries using include and exclude filters.
-	ListTasks(context.Context, *v1.ListTasksRequest) (*v1.ListTasksResponse, error)
-	// GetTask returns the full detail for one task.
-	GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error)
-	// TailTaskLogs streams incremental log content for one task.
-	TailTaskLogs(context.Context, *v1.TailTaskLogsRequest, TaskServiceTailTaskLogsServerStream) error
-	// RunTaskAgain retries the failed targets of an operation.
-	RunTaskAgain(context.Context, *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error)
-	// FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
-	FailLostTaskExecution(context.Context, *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error)
-	// ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
-	ResolveTaskConfirmation(context.Context, *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error)
-	// CreateMigrationRollback explicitly requests a safe source resume after migration failure.
-	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error)
+// OperationServiceHandler is an implementation of the composia.controller.v1.OperationService
+// service.
+type OperationServiceHandler interface {
+	ListOperations(context.Context, *v1.ListOperationsRequest) (*v1.ListOperationsResponse, error)
+	GetOperation(context.Context, *v1.GetOperationRequest) (*v1.Operation, error)
+	TailOperationLogs(context.Context, *v1.TailOperationLogsRequest, OperationServiceTailOperationLogsServerStream) error
+	RetryOperation(context.Context, *v1.RetryOperationRequest) (*v1.OperationActionResponse, error)
+	FailLostExecution(context.Context, *v1.FailLostExecutionRequest) (*v1.OperationActionResponse, error)
+	ResolveOperationConfirmation(context.Context, *v1.ResolveOperationConfirmationRequest) (*v1.OperationActionResponse, error)
+	CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.OperationActionResponse, error)
 }
 
-// RegisterTaskServiceHandler registers svc as the composia.controller.v1.TaskService implementation
-// on server.
-func RegisterTaskServiceHandler(server *connect.Server, svc TaskServiceHandler) {
-	adapter := taskServiceHandler{svc: svc}
+// RegisterOperationServiceHandler registers svc as the composia.controller.v1.OperationService
+// implementation on server.
+func RegisterOperationServiceHandler(server *connect.Server, svc OperationServiceHandler) {
+	adapter := operationServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: taskServiceListTasksSpec(), Handler: adapter.listTasks},
-		connect.Method{Spec: taskServiceGetTaskSpec(), Handler: adapter.getTask},
-		connect.Method{Spec: taskServiceTailTaskLogsSpec(), Handler: adapter.tailTaskLogs},
-		connect.Method{Spec: taskServiceRunTaskAgainSpec(), Handler: adapter.runTaskAgain},
-		connect.Method{Spec: taskServiceFailLostTaskExecutionSpec(), Handler: adapter.failLostTaskExecution},
-		connect.Method{Spec: taskServiceResolveTaskConfirmationSpec(), Handler: adapter.resolveTaskConfirmation},
-		connect.Method{Spec: taskServiceCreateMigrationRollbackSpec(), Handler: adapter.createMigrationRollback},
+		connect.Method{Spec: operationServiceListOperationsSpec(), Handler: adapter.listOperations},
+		connect.Method{Spec: operationServiceGetOperationSpec(), Handler: adapter.getOperation},
+		connect.Method{Spec: operationServiceTailOperationLogsSpec(), Handler: adapter.tailOperationLogs},
+		connect.Method{Spec: operationServiceRetryOperationSpec(), Handler: adapter.retryOperation},
+		connect.Method{Spec: operationServiceFailLostExecutionSpec(), Handler: adapter.failLostExecution},
+		connect.Method{Spec: operationServiceResolveOperationConfirmationSpec(), Handler: adapter.resolveOperationConfirmation},
+		connect.Method{Spec: operationServiceCreateMigrationRollbackSpec(), Handler: adapter.createMigrationRollback},
 	)
 }
 
-// TaskServiceTailTaskLogsServerStream is the server stream for the TaskService's TailTaskLogs RPC.
-type TaskServiceTailTaskLogsServerStream struct {
+// OperationServiceTailOperationLogsServerStream is the server stream for the OperationService's
+// TailOperationLogs RPC.
+type OperationServiceTailOperationLogsServerStream struct {
 	stream connect.ServerStream
 }
 
 // SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s TaskServiceTailTaskLogsServerStream) SendHeaders() error {
+func (s OperationServiceTailOperationLogsServerStream) SendHeaders() error {
 	return s.stream.SendHeaders()
 }
 
 // Send sends a response message to the client.
-func (s TaskServiceTailTaskLogsServerStream) Send(res *v1.TailTaskLogsResponse) error {
+func (s OperationServiceTailOperationLogsServerStream) Send(res *v1.TailOperationLogsResponse) error {
 	return s.stream.Send(res)
 }
 
-// UnimplementedTaskServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedTaskServiceHandler struct{}
+// UnimplementedOperationServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOperationServiceHandler struct{}
 
-func (UnimplementedTaskServiceHandler) ListTasks(context.Context, *v1.ListTasksRequest) (*v1.ListTasksResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.ListTasks is not implemented")
+func (UnimplementedOperationServiceHandler) ListOperations(context.Context, *v1.ListOperationsRequest) (*v1.ListOperationsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.ListOperations is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) GetTask(context.Context, *v1.GetTaskRequest) (*v1.GetTaskResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.GetTask is not implemented")
+func (UnimplementedOperationServiceHandler) GetOperation(context.Context, *v1.GetOperationRequest) (*v1.Operation, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.GetOperation is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) TailTaskLogs(context.Context, *v1.TailTaskLogsRequest, TaskServiceTailTaskLogsServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.TailTaskLogs is not implemented")
+func (UnimplementedOperationServiceHandler) TailOperationLogs(context.Context, *v1.TailOperationLogsRequest, OperationServiceTailOperationLogsServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.TailOperationLogs is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) RunTaskAgain(context.Context, *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.RunTaskAgain is not implemented")
+func (UnimplementedOperationServiceHandler) RetryOperation(context.Context, *v1.RetryOperationRequest) (*v1.OperationActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.RetryOperation is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) FailLostTaskExecution(context.Context, *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.FailLostTaskExecution is not implemented")
+func (UnimplementedOperationServiceHandler) FailLostExecution(context.Context, *v1.FailLostExecutionRequest) (*v1.OperationActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.FailLostExecution is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) ResolveTaskConfirmation(context.Context, *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.ResolveTaskConfirmation is not implemented")
+func (UnimplementedOperationServiceHandler) ResolveOperationConfirmation(context.Context, *v1.ResolveOperationConfirmationRequest) (*v1.OperationActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.ResolveOperationConfirmation is not implemented")
 }
 
-func (UnimplementedTaskServiceHandler) CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.TaskService.CreateMigrationRollback is not implemented")
+func (UnimplementedOperationServiceHandler) CreateMigrationRollback(context.Context, *v1.CreateMigrationRollbackRequest) (*v1.OperationActionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.OperationService.CreateMigrationRollback is not implemented")
 }
 
-type taskServiceClient struct {
+type operationServiceClient struct {
 	client *connect.Client
 }
 
-func (c *taskServiceClient) ListTasks(ctx context.Context, req *v1.ListTasksRequest) (*v1.ListTasksResponse, error) {
-	var res v1.ListTasksResponse
-	if err := c.client.CallUnary(ctx, taskServiceListTasksSpec(), req, &res); err != nil {
+func (c *operationServiceClient) ListOperations(ctx context.Context, req *v1.ListOperationsRequest) (*v1.ListOperationsResponse, error) {
+	var res v1.ListOperationsResponse
+	if err := c.client.CallUnary(ctx, operationServiceListOperationsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *taskServiceClient) GetTask(ctx context.Context, req *v1.GetTaskRequest) (*v1.GetTaskResponse, error) {
-	var res v1.GetTaskResponse
-	if err := c.client.CallUnary(ctx, taskServiceGetTaskSpec(), req, &res); err != nil {
+func (c *operationServiceClient) GetOperation(ctx context.Context, req *v1.GetOperationRequest) (*v1.Operation, error) {
+	var res v1.Operation
+	if err := c.client.CallUnary(ctx, operationServiceGetOperationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *taskServiceClient) TailTaskLogs(ctx context.Context, req *v1.TailTaskLogsRequest) (TaskServiceTailTaskLogsClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, taskServiceTailTaskLogsSpec(), req)
+func (c *operationServiceClient) TailOperationLogs(ctx context.Context, req *v1.TailOperationLogsRequest) (OperationServiceTailOperationLogsClientStream, error) {
+	stream, err := c.client.CallServerStream(ctx, operationServiceTailOperationLogsSpec(), req)
 	if err != nil {
-		return TaskServiceTailTaskLogsClientStream{}, err
+		return OperationServiceTailOperationLogsClientStream{}, err
 	}
-	return TaskServiceTailTaskLogsClientStream{stream: stream}, nil
+	return OperationServiceTailOperationLogsClientStream{stream: stream}, nil
 }
 
-func (c *taskServiceClient) RunTaskAgain(ctx context.Context, req *v1.RunTaskAgainRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
-	if err := c.client.CallUnary(ctx, taskServiceRunTaskAgainSpec(), req, &res); err != nil {
+func (c *operationServiceClient) RetryOperation(ctx context.Context, req *v1.RetryOperationRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
+	if err := c.client.CallUnary(ctx, operationServiceRetryOperationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *taskServiceClient) FailLostTaskExecution(ctx context.Context, req *v1.FailLostTaskExecutionRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
-	if err := c.client.CallUnary(ctx, taskServiceFailLostTaskExecutionSpec(), req, &res); err != nil {
+func (c *operationServiceClient) FailLostExecution(ctx context.Context, req *v1.FailLostExecutionRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
+	if err := c.client.CallUnary(ctx, operationServiceFailLostExecutionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *taskServiceClient) ResolveTaskConfirmation(ctx context.Context, req *v1.ResolveTaskConfirmationRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
-	if err := c.client.CallUnary(ctx, taskServiceResolveTaskConfirmationSpec(), req, &res); err != nil {
+func (c *operationServiceClient) ResolveOperationConfirmation(ctx context.Context, req *v1.ResolveOperationConfirmationRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
+	if err := c.client.CallUnary(ctx, operationServiceResolveOperationConfirmationSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *taskServiceClient) CreateMigrationRollback(ctx context.Context, req *v1.CreateMigrationRollbackRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
-	if err := c.client.CallUnary(ctx, taskServiceCreateMigrationRollbackSpec(), req, &res); err != nil {
+func (c *operationServiceClient) CreateMigrationRollback(ctx context.Context, req *v1.CreateMigrationRollbackRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
+	if err := c.client.CallUnary(ctx, operationServiceCreateMigrationRollbackSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-type taskServiceHandler struct{ svc TaskServiceHandler }
+type operationServiceHandler struct{ svc OperationServiceHandler }
 
-func (h taskServiceHandler) listTasks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListTasksRequest
+func (h operationServiceHandler) listOperations(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListOperationsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListTasks(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h taskServiceHandler) getTask(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetTaskRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.GetTask(ctx, &req)
+	res, err := h.svc.ListOperations(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h taskServiceHandler) tailTaskLogs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.TailTaskLogsRequest
+func (h operationServiceHandler) getOperation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetOperationRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	return h.svc.TailTaskLogs(ctx, &req, TaskServiceTailTaskLogsServerStream{stream: stream})
-}
-
-func (h taskServiceHandler) runTaskAgain(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RunTaskAgainRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RunTaskAgain(ctx, &req)
+	res, err := h.svc.GetOperation(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h taskServiceHandler) failLostTaskExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FailLostTaskExecutionRequest
+func (h operationServiceHandler) tailOperationLogs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.TailOperationLogsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.FailLostTaskExecution(ctx, &req)
+	return h.svc.TailOperationLogs(ctx, &req, OperationServiceTailOperationLogsServerStream{stream: stream})
+}
+
+func (h operationServiceHandler) retryOperation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RetryOperationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RetryOperation(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h taskServiceHandler) resolveTaskConfirmation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ResolveTaskConfirmationRequest
+func (h operationServiceHandler) failLostExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FailLostExecutionRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ResolveTaskConfirmation(ctx, &req)
+	res, err := h.svc.FailLostExecution(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h taskServiceHandler) createMigrationRollback(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+func (h operationServiceHandler) resolveOperationConfirmation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ResolveOperationConfirmationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ResolveOperationConfirmation(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h operationServiceHandler) createMigrationRollback(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.CreateMigrationRollbackRequest
 	if err := stream.Receive(&req); err != nil {
 		return err

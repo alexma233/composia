@@ -27,9 +27,9 @@ func (f *restoreFixture) GetBackup(context.Context, *controllerv1.GetBackupReque
 	}, nil
 }
 
-func (f *restoreFixture) RestoreBackup(_ context.Context, req *controllerv1.RestoreBackupRequest) (*controllerv1.TaskActionResponse, error) {
+func (f *restoreFixture) RestoreBackup(_ context.Context, req *controllerv1.RestoreBackupRequest) (*controllerv1.OperationActionResponse, error) {
 	f.request = req
-	return &controllerv1.TaskActionResponse{TaskId: "restore"}, nil
+	return &controllerv1.OperationActionResponse{AttemptId: "restore"}, nil
 }
 
 func TestBackupRestoreModeAndAdditionalItems(t *testing.T) {

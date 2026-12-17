@@ -50,10 +50,10 @@ func enqueueTaskOutboxEvent(ctx context.Context, db sqlTaskExecer, taskID, event
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO task_outbox(event_id,task_id,event_type,next_attempt_at,created_at,outcome_key)
 		SELECT ?1,t.task_id,?2,?3,?3,
-		CASE WHEN ?2='task_completed' AND t.parent_task_id IS NULL AND NOT EXISTS (
-			SELECT 1 FROM tasks sibling WHERE sibling.operation_id=t.operation_id AND sibling.operation_round=t.operation_round
-			AND sibling.status IN ('pending','running','awaiting_confirmation')
-		) THEN COALESCE(t.operation_id,t.task_id)||':'||t.operation_round END
+		CASE WHEN ?2='task_completed' AND t.parent_task_id IS NULL AND EXISTS (
+			SELECT 1 FROM operations op WHERE op.operation_id=t.operation_id AND op.round=t.operation_round
+			AND op.status IN ('succeeded','failed','cancelled')
+		) THEN t.operation_id||':'||t.operation_round END
 		FROM tasks t WHERE t.task_id=?4
 		ON CONFLICT DO NOTHING
 	`, uuid.NewString(), eventType, createdAt.UTC().Format(time.RFC3339), taskID)

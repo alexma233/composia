@@ -52,9 +52,11 @@ type restoreRun struct {
 	logs    *taskLogUploader
 }
 
-func prepareRestore(ctx context.Context, cfg *config.AgentConfig, pulled *agentv1.AgentTask, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, rc *backup.RestoreConfig, logs *taskLogUploader) (*restoreRun, error) {
+func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.RestoreConfig) (*restoreRun, error) {
+	cfg, pulled, params := run.cfg, run.job, run.params
+	bundles, reports, logs := run.bundles, run.reports, run.logs
 	plan := rc.Plan
-	if !restoreName.MatchString(pulled.TaskId) || rc.Rustic.ServiceDir == pulled.ServiceDir || rc.Rustic.NodeID != pulled.NodeId {
+	if !restoreName.MatchString(pulled.AttemptId) || rc.Rustic.ServiceDir == pulled.ServiceDir || rc.Rustic.NodeID != pulled.NodeId {
 		return nil, errors.New("invalid restore identity or provider")
 	}
 	for _, item := range rc.Items {
@@ -69,17 +71,17 @@ func prepareRestore(ctx context.Context, cfg *config.AgentConfig, pulled *agentv
 	if err = repo.CheckNoSymlinks(cfg.RepoDir, rel); err != nil {
 		return nil, err
 	}
-	work := filepath.Join(filepath.Dir(root), ".composia-restore-"+pulled.TaskId)
-	r := &restoreRun{restoreJournal: &restoreJournal{Root: root, Work: work, ID: pulled.TaskId, Service: pulled.ServiceName, Config: rc}, reports: reports, logs: logs}
+	work := filepath.Join(filepath.Dir(root), ".composia-restore-"+pulled.AttemptId)
+	r := &restoreRun{restoreJournal: &restoreJournal{Root: root, Work: work, ID: pulled.AttemptId, Service: pulled.ServiceName, Config: rc}, reports: reports, logs: logs}
 	if plan.Action == backup.ActionImport {
-		r.Root, r.RusticRoot, err = checkBackupServiceFiles(ctx, bundles, reports, cfg, pulled, rc.Rustic.ServiceDir)
+		r.Root, r.RusticRoot, err = run.checkBackupFiles(ctx, rc.Rustic.ServiceDir)
 		if err != nil {
 			return nil, err
 		}
 		return r, preflightPostgres(ctx, r.Root, r.RusticRoot, rc)
 	}
 	manifest := func(dir, revision string, previous bool) ([]*agentv1.ServiceManifestFile, error) {
-		m, err := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, RestorePrevious: previous})
+		m, err := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, RestorePrevious: previous})
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +92,7 @@ func prepareRestore(ctx context.Context, cfg *config.AgentConfig, pulled *agentv
 	}
 	check := func(path, dir string, files []*agentv1.ServiceManifestFile) error {
 		err := verifyServiceFiles(path, files)
-		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{TaskId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}})
+		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}})
 		return errors.Join(err, reportErr)
 	}
 	fresh := plan.Action == backup.ActionApply || plan.Action == backup.ActionMigration
@@ -102,10 +104,6 @@ func prepareRestore(ctx context.Context, cfg *config.AgentConfig, pulled *agentv
 		if err = check(root, rel, r.Previous); err != nil {
 			return nil, err
 		}
-	}
-	params, err := decodeTaskParams(pulled.ParamsJson)
-	if err != nil {
-		return nil, err
 	}
 	dir := rc.Rustic.ServiceDir
 	r.RusticRoot, _, err = resolveRepoRelativePath(cfg.RepoDir, dir, "rustic_dir")

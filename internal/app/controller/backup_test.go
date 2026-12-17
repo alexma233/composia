@@ -34,10 +34,10 @@ func TestBackupQueryServiceListAndGetBackup(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-1: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "bravo", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 14, 5, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "bravo", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 14, 5, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-2: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, store.BackupDetail{BackupID: "backup-1", TaskID: "task-1", ServiceName: "alpha", DataName: "config", Status: "succeeded", StartedAt: "2026-04-04T14:00:00Z", FinishedAt: "2026-04-04T14:01:00Z", ArtifactRef: "snapshot-1"}); err != nil {
@@ -114,7 +114,7 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	}
 	fp := seedAppliedService(t, db, repoDir, "alpha")
 	seedAppliedService(t, db, repoDir, "backup")
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, store.BackupDetail{BackupID: "backup-1", TaskID: "task-backup", SourceRevision: currentRevision(t, repoDir), SourceFingerprint: fp, SourceDir: "alpha", ServiceName: "alpha", DataName: "config", Status: string(task.StatusSucceeded), StartedAt: "2026-04-04T14:00:00Z", FinishedAt: "2026-04-04T14:01:00Z", ArtifactRef: "snapshot-1"}); err != nil {
@@ -144,10 +144,10 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore backup: %v", err)
 	}
-	if response.GetTaskId() == "" {
+	if response.GetAttemptId() == "" {
 		t.Fatalf("expected restore task ID")
 	}
-	detail, err := db.GetTask(ctx, response.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get restore task: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
 	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	now := time.Now()
-	restore := acceptMigrationChild(t, ctx, db, "edge")
+	restore := acceptNodeTask(t, ctx, db, "edge")
 	for i, phase := range []string{backup.PhaseStaging, backup.PhaseCutover, backup.PhaseSwitched} {
 		progress := backup.RestoreProgress{Sequence: uint32(i + 1), Phase: phase, Targets: map[string]string{"./config": []string{"pending", "staged", "switched"}[i]}}
 		if err := db.RecordRestoreProgress(ctx, restore.TaskID, restore.ExecutionID, "edge", progress); err != nil {

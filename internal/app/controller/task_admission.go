@@ -21,71 +21,85 @@ import (
 	"github.com/google/uuid"
 )
 
-func createNodeCaddyReloadTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID string, source task.Source, dedupeKeys ...string) (task.Record, error) {
+func startOperation(ctx context.Context, db *store.DB, op task.Operation, target task.Attempt, c store.TaskAdmissionConstraints) (task.Attempt, error) {
+	created, err := admitOperation(ctx, db, op, []task.Attempt{target}, c)
+	if err != nil {
+		return task.Attempt{}, err
+	}
+	return created[0], nil
+}
+
+// Workers can claim immediately after commit, so never create or truncate a log after admission.
+func admitOperation(ctx context.Context, db *store.DB, op task.Operation, targets []task.Attempt, c store.TaskAdmissionConstraints) ([]task.Attempt, error) {
+	var logs []string
+	cleanup := func() {
+		for _, path := range logs {
+			_ = os.Remove(path)
+		}
+	}
+	for _, target := range targets {
+		if target.Phase == task.PhasePreparing {
+			continue
+		}
+		f, err := os.OpenFile(target.LogPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			cleanup()
+			return nil, fmt.Errorf("create task log: %w", err)
+		}
+		logs = append(logs, target.LogPath)
+		if err := f.Close(); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+	created, err := db.AdmitOperation(ctx, op, targets, c)
+	if err != nil {
+		cleanup()
+	}
+	return created, err
+}
+
+func createNodeCaddyReloadTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID string, source task.Source) (task.Attempt, error) {
 	if nodeID == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
+		return task.Attempt{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	if err := validateTaskTargetNode(ctx, db, cfg, nodeID, task.TypeCaddyReload); err != nil {
-		return task.Record{}, err
+		return task.Attempt{}, err
 	}
 	service, err := repo.FindCaddyInfraService(cfg.RepoDir, availableNodeIDs)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	serviceDir, err := filepath.Rel(cfg.RepoDir, service.Directory)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve caddy service directory: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve caddy service directory: %w", err))
 	}
 	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir})
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
-	dedupeKey := ""
-	if len(dedupeKeys) > 0 {
-		dedupeKey = dedupeKeys[0]
-	}
-	createdTask, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{
-		TaskID:      taskID,
-		Type:        task.TypeCaddyReload,
-		Source:      source,
-		TriggeredBy: triggeredBy,
-		ServiceName: service.Name,
-		NodeID:      nodeID,
-		Status:      task.StatusPending,
-		ParamsJSON:  string(paramsJSON),
-		LogPath:     filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
-		DedupeKey:   dedupeKey,
-	})
+	op := task.Operation{OperationID: taskID, Type: task.TypeCaddyReload, ServiceName: service.Name, Source: source, TriggeredBy: triggeredBy}
+	createdTask, err := startOperation(ctx, db, op, task.Attempt{
+		TaskID: taskID, NodeID: nodeID, ParamsJSON: string(paramsJSON), LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
+	}, store.TaskAdmissionConstraints{})
 	if err != nil {
-		if dedupeKey != "" {
-			if existing, lookupErr := db.GetTaskByDedupeKey(ctx, dedupeKey); lookupErr == nil {
-				return existing, nil
-			}
-		}
-		var duplicate store.DuplicateTaskError
-		if errors.As(err, &duplicate) {
-			return db.GetTaskByDedupeKey(ctx, duplicate.DedupeKey)
-		}
-		return task.Record{}, connectTaskAdmissionError(err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Attempt{}, connectTaskAdmissionError(err)
 	}
 	return createdTask, nil
 }
 
-func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID, serviceName string, fullRebuild bool, source task.Source) (task.Record, error) {
+func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID, serviceName string, fullRebuild bool, source task.Source) (task.Attempt, error) {
 	if nodeID == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
+		return task.Attempt{}, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	if err := validateTaskTargetNode(ctx, db, cfg, nodeID, task.TypeCaddySync); err != nil {
-		return task.Record{}, err
+		return task.Attempt{}, err
 	}
 	repoRevision, err := repo.CurrentRevision(cfg.RepoDir)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("resolve repo revision: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("resolve repo revision: %w", err))
 	}
 	var (
 		serviceDirs []string
@@ -95,7 +109,7 @@ func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.Cont
 	if fullRebuild {
 		services, err := repo.DiscoverServices(cfg.RepoDir, availableNodeIDs)
 		if err != nil {
-			return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+			return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		for _, service := range services {
 			if !repo.CaddyManaged(service) {
@@ -107,7 +121,7 @@ func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.Cont
 				}
 				relativeDir, err := filepath.Rel(cfg.RepoDir, service.Directory)
 				if err != nil {
-					return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+					return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 				}
 				serviceDirs = append(serviceDirs, relativeDir)
 				break
@@ -117,21 +131,21 @@ func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.Cont
 		matchedName = ""
 	} else {
 		if serviceName == "" {
-			return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "service_name is required when full_rebuild is false")
+			return task.Attempt{}, connect.NewError(connect.CodeInvalidArgument, "service_name is required when full_rebuild is false")
 		}
 		service, err := repo.FindService(cfg.RepoDir, availableNodeIDs, serviceName)
 		if err != nil {
-			return task.Record{}, rpcError(connect.CodeNotFound, err)
+			return task.Attempt{}, rpcError(connect.CodeNotFound, err)
 		}
 		if !repo.CaddyManaged(service) {
-			return task.Record{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not declare network.caddy", service.Name)
+			return task.Attempt{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not declare network.caddy", service.Name)
 		}
 		if _, err := resolveTargetNodeIDs(service, []string{nodeID}); err != nil {
-			return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+			return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		relativeDir, err := filepath.Rel(cfg.RepoDir, service.Directory)
 		if err != nil {
-			return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+			return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 		}
 		serviceDirs = []string{relativeDir}
 		serviceDir = relativeDir
@@ -139,116 +153,51 @@ func createNodeCaddySyncTask(ctx context.Context, db *store.DB, cfg *config.Cont
 	}
 	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, ServiceDirs: serviceDirs, FullRebuild: fullRebuild})
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
 	}
 	taskID := uuid.NewString()
-	createdTask, err := db.CreateTask(ctx, task.Record{TaskID: taskID, Type: task.TypeCaddySync, Source: source, ServiceName: matchedName, NodeID: nodeID, Status: task.StatusPending, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log")})
+	op := task.Operation{OperationID: taskID, Type: task.TypeCaddySync, ServiceName: matchedName, Source: source}
+	createdTask, err := startOperation(ctx, db, op, task.Attempt{TaskID: taskID, NodeID: nodeID, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log")}, store.TaskAdmissionConstraints{})
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Attempt{}, connectTaskAdmissionError(err)
 	}
 	return createdTask, nil
 }
 
-func createServiceCloudflareTunnelSyncTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, serviceName, excludedServiceDir string, source task.Source, dedupeKeys ...string) (task.Record, error) {
+func createServiceCloudflareTunnelSyncTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, serviceName string, source task.Source) (task.Attempt, error) {
 	if serviceName == "" {
-		return task.Record{}, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
+		return task.Attempt{}, connect.NewError(connect.CodeInvalidArgument, "service_name is required")
 	}
 	service, err := repo.FindService(cfg.RepoDir, availableNodeIDs, serviceName)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeNotFound, err)
+		return task.Attempt{}, rpcError(connect.CodeNotFound, err)
 	}
 	if !repo.CloudflareTunnelManaged(service) {
-		return task.Record{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not declare network.cloudflare_tunnel", service.Name)
+		return task.Attempt{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q does not declare network.cloudflare_tunnel", service.Name)
 	}
 	if cfg.CloudflareTunnel == nil {
-		return task.Record{}, connect.NewError(connect.CodeFailedPrecondition, "controller cloudflare_tunnel is not configured")
+		return task.Attempt{}, connect.NewError(connect.CodeFailedPrecondition, "controller cloudflare_tunnel is not configured")
 	}
 	repoRevision, err := repo.CurrentRevision(cfg.RepoDir)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("resolve repo revision: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("resolve repo revision: %w", err))
 	}
 	serviceDir, err := filepath.Rel(cfg.RepoDir, service.Directory)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
-	}
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir, ExcludedServiceDir: excludedServiceDir})
-	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
-	}
-	triggeredBy, _ := rpcutil.BearerSubject(ctx)
-	taskID := uuid.NewString()
-	dedupeKey := ""
-	if len(dedupeKeys) > 0 {
-		dedupeKey = dedupeKeys[0]
-	}
-	createdTask, err := db.CreateTaskIfNoActiveServiceTask(ctx, task.Record{TaskID: taskID, Type: task.TypeCloudflareTunnelSync, Source: source, TriggeredBy: triggeredBy, ServiceName: service.Name, Status: task.StatusPending, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log"), DedupeKey: dedupeKey})
-	if err != nil {
-		if dedupeKey != "" {
-			if existing, lookupErr := db.GetTaskByDedupeKey(ctx, dedupeKey); lookupErr == nil {
-				return existing, nil
-			}
-		}
-		var duplicate store.DuplicateTaskError
-		if errors.As(err, &duplicate) {
-			return db.GetTaskByDedupeKey(ctx, duplicate.DedupeKey)
-		}
-		return task.Record{}, connectTaskAdmissionError(err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
-	}
-	return createdTask, nil
-}
-
-func createServiceDNSUpdateTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, service repo.Service, nodeID, repoRevision string, source task.Source, dedupeKey string) (task.Record, error) {
-	if _, err := resolveTargetNodeIDs(service, []string{nodeID}); err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	if err := validateTaskTargetNode(ctx, db, cfg, nodeID, task.TypeDNSUpdate); err != nil {
-		return task.Record{}, err
-	}
-	serviceDir, err := filepath.Rel(cfg.RepoDir, service.Directory)
-	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
 	}
 	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: serviceDir})
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
-	}
-	if dedupeKey != "" {
-		if existing, lookupErr := db.GetTaskByDedupeKey(ctx, dedupeKey); lookupErr == nil {
-			return existing, nil
-		} else if !errors.Is(lookupErr, store.ErrTaskNotFound) {
-			return task.Record{}, rpcError(connect.CodeInternal, lookupErr)
-		}
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("encode task params: %w", err))
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
-	createdTask, err := db.CreateTaskIfNoActiveServiceTask(ctx, task.Record{
-		TaskID:       taskID,
-		Type:         task.TypeDNSUpdate,
-		Source:       source,
-		TriggeredBy:  triggeredBy,
-		ServiceName:  service.Name,
-		NodeID:       nodeID,
-		ParamsJSON:   string(paramsJSON),
-		RepoRevision: repoRevision,
-		LogPath:      filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
-		DedupeKey:    dedupeKey,
-	})
+	op := task.Operation{OperationID: taskID, Type: task.TypeCloudflareTunnelSync, ServiceName: service.Name, Source: source, TriggeredBy: triggeredBy}
+	createdTask, err := startOperation(ctx, db, op, task.Attempt{
+		TaskID: taskID, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
+	}, store.TaskAdmissionConstraints{})
 	if err != nil {
-		if dedupeKey != "" {
-			if existing, lookupErr := db.GetTaskByDedupeKey(ctx, dedupeKey); lookupErr == nil {
-				return existing, nil
-			}
-		}
-		return task.Record{}, connectTaskAdmissionError(err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Attempt{}, connectTaskAdmissionError(err)
 	}
 	return createdTask, nil
 }
@@ -287,50 +236,39 @@ func chooseRusticMainNode(ctx context.Context, db *store.DB, cfg *config.Control
 	return online[rand.Intn(len(online))], nil
 }
 
-func createNodeRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID string, taskType task.Type, params rusticMaintenanceTaskParams, source task.Source, createdAt *time.Time) (task.Record, error) {
+func createNodeRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, nodeID string, taskType task.Type, params rusticMaintenanceTaskParams, source task.Source, createdAt *time.Time) (task.Attempt, error) {
 	if err := validateTaskTargetNode(ctx, db, cfg, nodeID, taskType); err != nil {
-		return task.Record{}, err
+		return task.Attempt{}, err
 	}
 	rusticService, err := repo.FindRusticInfraService(cfg.RepoDir, availableNodeIDs)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	if err := validateRusticServiceTargetNode(rusticService, nodeID); err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	serviceDir, err := filepath.Rel(cfg.RepoDir, rusticService.Directory)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve rustic service directory: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("resolve rustic service directory: %w", err))
 	}
 	params.ServiceDir = serviceDir
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("encode rustic maintenance task params: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, fmt.Errorf("encode rustic maintenance task params: %w", err))
 	}
 	repoRevision, err := repo.CurrentRevision(cfg.RepoDir)
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
-	createdTask, err := db.CreateTask(ctx, task.Record{
-		TaskID:       taskID,
-		Type:         taskType,
-		Source:       source,
-		TriggeredBy:  triggeredBy,
-		ServiceName:  rusticService.Name,
-		NodeID:       nodeID,
-		Status:       task.StatusPending,
-		ParamsJSON:   string(paramsJSON),
-		RepoRevision: repoRevision,
-		CreatedAt:    derefTime(createdAt),
-		LogPath:      filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
-	})
+	op := task.Operation{OperationID: taskID, Type: taskType, ServiceName: rusticService.Name, Source: source, TriggeredBy: triggeredBy, CreatedAt: derefTime(createdAt)}
+	createdTask, err := startOperation(ctx, db, op, task.Attempt{
+		TaskID: taskID, NodeID: nodeID, ParamsJSON: string(paramsJSON), RepoRevision: repoRevision,
+		CreatedAt: op.CreatedAt, LogPath: filepath.Join(cfg.LogDir, "tasks", taskID+".log"),
+	}, store.TaskAdmissionConstraints{})
 	if err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, err)
-	}
-	if err := os.WriteFile(createdTask.LogPath, []byte(""), 0o600); err != nil {
-		return task.Record{}, rpcError(connect.CodeInternal, fmt.Errorf("create task log file: %w", err))
+		return task.Attempt{}, rpcError(connect.CodeInternal, err)
 	}
 	return createdTask, nil
 }
@@ -357,7 +295,7 @@ func connectTaskAdmissionError(err error) error {
 	return rpcError(connect.CodeInternal, err)
 }
 
-func createServiceTaskWithOptions(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, serviceName string, nodeIDs []string, taskType task.Type, dataNames []string, options serviceTaskCreateOptions) (task.Record, error) {
+func createServiceTaskWithOptions(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, serviceName string, nodeIDs []string, taskType task.Type, dataNames []string, options serviceTaskCreateOptions) (task.Attempt, error) {
 	return (&serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs}).createServiceTaskWithOptions(ctx, serviceName, nodeIDs, taskType, dataNames, options)
 }
 

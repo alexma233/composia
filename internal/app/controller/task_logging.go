@@ -9,7 +9,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func logControllerAssignedTask(record task.Record) {
+func logControllerAssignedTask(record task.Attempt) {
 	log.Printf("controller assigned task: task_id=%s type=%s service=%s node=%s repo_revision=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, record.RepoRevision)
 }
 
@@ -26,7 +26,7 @@ func logControllerReceivedTaskState(ctx context.Context, db *store.DB, taskID st
 	log.Printf("controller received task state: task_id=%s type=%s service=%s node=%s status=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, status)
 }
 
-func logControllerReceivedTaskStepState(ctx context.Context, db *store.DB, step task.StepRecord) {
+func logControllerReceivedTaskStepState(ctx context.Context, db *store.DB, step task.Step) {
 	record, ok := controllerLogTaskRecord(ctx, db, step.TaskID)
 	if !ok {
 		log.Printf("controller received task step state: task_id=%s step=%s status=%s", step.TaskID, step.StepName, step.Status)
@@ -35,40 +35,40 @@ func logControllerReceivedTaskStepState(ctx context.Context, db *store.DB, step 
 	log.Printf("controller received task step state: task_id=%s type=%s service=%s node=%s step=%s status=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, step.StepName, step.Status)
 }
 
-func logControllerTaskStarted(record task.Record) {
+func logControllerTaskStarted(record task.Attempt) {
 	log.Printf("controller task started: task_id=%s type=%s service=%s node=%s repo_revision=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, record.RepoRevision)
 }
 
-func logControllerTaskFinished(record task.Record, finishedAt time.Time) {
+func logControllerTaskFinished(record task.Attempt, finishedAt time.Time) {
 	log.Printf("controller task finished: task_id=%s type=%s service=%s node=%s duration=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, controllerTaskDuration(record, finishedAt))
 }
 
-func logControllerTaskFailed(record task.Record, finishedAt time.Time, err error) {
+func logControllerTaskFailed(record task.Attempt, finishedAt time.Time, err error) {
 	log.Printf("controller task failed: task_id=%s type=%s service=%s node=%s duration=%s error=%q", record.TaskID, record.Type, record.ServiceName, record.NodeID, controllerTaskDuration(record, finishedAt), err.Error())
 }
 
-func logControllerTaskStepStarted(record task.Record, stepName task.StepName) {
+func logControllerTaskStepStarted(record task.Attempt, stepName task.StepName) {
 	log.Printf("controller task step started: task_id=%s type=%s service=%s node=%s step=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, stepName)
 }
 
-func logControllerTaskStepSucceeded(record task.Record, stepName task.StepName, startedAt, finishedAt time.Time) {
+func logControllerTaskStepSucceeded(record task.Attempt, stepName task.StepName, startedAt, finishedAt time.Time) {
 	log.Printf("controller task step succeeded: task_id=%s type=%s service=%s node=%s step=%s duration=%s", record.TaskID, record.Type, record.ServiceName, record.NodeID, stepName, finishedAt.Sub(startedAt).Round(time.Millisecond))
 }
 
-func logControllerTaskStepFailed(record task.Record, stepName task.StepName, err error) {
+func logControllerTaskStepFailed(record task.Attempt, stepName task.StepName, err error) {
 	log.Printf("controller task step failed: task_id=%s type=%s service=%s node=%s step=%s error=%q", record.TaskID, record.Type, record.ServiceName, record.NodeID, stepName, err.Error())
 }
 
-func controllerLogTaskRecord(ctx context.Context, db *store.DB, taskID string) (task.Record, bool) {
+func controllerLogTaskRecord(ctx context.Context, db *store.DB, taskID string) (task.Attempt, bool) {
 	detail, err := db.GetTask(ctx, taskID)
 	if err != nil {
 		log.Printf("controller task log lookup failed: task_id=%s error=%q", taskID, err.Error())
-		return task.Record{}, false
+		return task.Attempt{}, false
 	}
 	return detail.Record, true
 }
 
-func controllerTaskDuration(record task.Record, finishedAt time.Time) time.Duration {
+func controllerTaskDuration(record task.Attempt, finishedAt time.Time) time.Duration {
 	if record.StartedAt == nil {
 		return 0
 	}

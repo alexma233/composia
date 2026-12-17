@@ -46,8 +46,9 @@ async function runServiceTask(page: Page, action: "deploy" | "stop") {
   await page.getByRole("button", { name, exact: true }).click();
   const response = await pending;
   expect(response.ok(), await response.text()).toBe(true);
-  const { tasks } = await response.json();
-  const path = `/tasks/${tasks[0].operationId}`;
+  const { attempts } = await response.json();
+  expect(attempts[0].attemptId).toBeTruthy();
+  const path = `/tasks/${attempts[0].operationId}`;
   await page.locator(`a[href="${path}"]`).first().click();
   await expect(page).toHaveURL(path);
 }
@@ -84,6 +85,9 @@ async function expectSucceededTaskDetails(page: Page, heading: string) {
   await expect(
     page.getByText("Completed", { exact: true }).first(),
   ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByText("Execution history", { exact: true }),
+  ).toBeVisible();
   await expectTaskTerminalReady(page);
   await expect(
     page.getByRole("button", { name: "Retry failed targets" }),

@@ -59,7 +59,7 @@ func (application *app) runBackupList(args []string) error {
 	for _, backup := range response.GetBackups() {
 		rows = append(rows, []string{
 			backup.GetBackupId(),
-			backup.GetTaskId(),
+			backup.GetAttemptId(),
 			backup.GetServiceName(),
 			backup.GetNodeId(),
 			backup.GetDataName(),
@@ -92,7 +92,7 @@ func (application *app) runBackupGet(args []string) error {
 		{"source_revision", backup.GetSourceRevision()},
 		{"source_fingerprint", backup.GetSourceFingerprint()},
 		{"backup_id", backup.GetBackupId()},
-		{"task_id", backup.GetTaskId()},
+		{"attempt_id", backup.GetAttemptId()},
 		{"service_name", backup.GetServiceName()},
 		{"node_id", backup.GetNodeId()},
 		{"data_name", backup.GetDataName()},

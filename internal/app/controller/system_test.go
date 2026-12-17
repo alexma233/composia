@@ -74,9 +74,7 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 		nil,
 		nil,
 		nil,
-		nil,
 		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: availableNodeIDs, repoMu: &sync.Mutex{}},
-		nil,
 		nil,
 		nil,
 	)
@@ -131,7 +129,7 @@ func TestControllerJSONWireCompatibility(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil, nil)
+	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil)
 	const procedure = "/api/controller/composia.controller.v1.SystemService/GetCurrentConfig"
 	for _, tc := range []struct {
 		token      string

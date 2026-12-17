@@ -32,7 +32,7 @@ func (server imageCheckManifestServer) GetServiceBundle(context.Context, *agentv
 }
 
 func (server imageCheckManifestServer) GetServiceManifest(_ context.Context, req *agentv1.GetServiceManifestRequest) (*agentv1.GetServiceManifestResponse, error) {
-	if req.GetTaskId() != "task-image-check" {
+	if req.GetAttemptId() != "task-image-check" {
 		return nil, errors.New("unexpected task")
 	}
 	return server.manifest, nil
@@ -157,10 +157,8 @@ esac
 			defer reportHTTPServer.Close()
 			bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 			reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-			logUploader := newTaskLogUploader(reportClient, "task-image-check")
-			defer func() { _ = logUploader.Close() }()
-			pulledTask := &agentv1.AgentTask{TaskId: "task-image-check", Type: protoAgentTaskType(task.TypeImageCheck), ServiceName: "demo", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "demo"}
-			err = executeImageCheckTask(t.Context(), bundleClient, reportClient, cfg, pulledTask, logUploader)
+			pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-image-check", Type: protoAgentTaskType(task.TypeImageCheck), ServiceName: "demo", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "demo"}
+			err = executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0)
 			wantSuccess := scenario == "config-infra" || scenario == "running" || scenario == "registry-error"
 			if wantSuccess != (err == nil) {
 				t.Fatalf("unexpected task result: %v", err)

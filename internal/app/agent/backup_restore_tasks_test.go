@@ -223,7 +223,26 @@ func TestApplyRestoreItemRejectsUnknownStrategy(t *testing.T) {
 	}
 }
 
+type cancelOnRestoreStop struct {
+	agentv1connect.AgentReportServiceClient
+	cancel context.CancelFunc
+}
+
+func (c cancelOnRestoreStop) ReportServiceInstanceStatus(ctx context.Context, req *agentv1.ReportServiceInstanceStatusRequest) (*agentv1.ReportServiceInstanceStatusResponse, error) {
+	resp, err := c.AgentReportServiceClient.ReportServiceInstanceStatus(ctx, req)
+	if req.RuntimeStatus == "stopped" {
+		c.cancel()
+	}
+	return resp, err
+}
+
 func TestExecuteRestoreTaskRestoresFilesCopyItem(t *testing.T) {
+	t.Run("success", func(t *testing.T) { testExecuteRestoreTask(t, false) })
+	t.Run("shutdown during staging", func(t *testing.T) { testExecuteRestoreTask(t, true) })
+}
+
+func testExecuteRestoreTask(t *testing.T, shutdown bool) {
+	t.Helper()
 	rootDir := t.TempDir()
 	cfg := &config.AgentConfig{RepoDir: filepath.Join(rootDir, "repo"), StateDir: filepath.Join(rootDir, "state")}
 	if err := os.MkdirAll(cfg.RepoDir, 0o750); err != nil {
@@ -274,14 +293,35 @@ func TestExecuteRestoreTaskRestoresFilesCopyItem(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-	logUploader := newTaskLogUploader(reportClient, "task-restore")
-	defer func() { _ = logUploader.Close() }()
-	pulledTask := &agentv1.AgentTask{TaskId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "app", ParamsJson: `{"rustic_revision":"deadbeef"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "app", ParamsJson: `{"rustic_revision":"deadbeef"}`}
 
 	writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "app", "config", "old.txt"), "old")
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
-	if err := executeRestoreTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if shutdown {
+		pulledTask.ExecutionId = "restore-exec"
+		rt := &taskExecutionRuntime{path: taskExecutionStatePath(cfg.StateDir), state: persistedTaskExecution{
+			TaskID: pulledTask.AttemptId, ExecutionID: pulledTask.ExecutionId, Acknowledged: true,
+		}}
+		ctx, cancel := context.WithCancel(withTaskExecution(t.Context(), rt))
+		defer cancel()
+		if err := runAgentTask(ctx, bundleClient, cancelOnRestoreStop{reportClient, cancel}, cfg, pulledTask, nil, 0); err == nil || ctx.Err() == nil {
+			t.Fatalf("expected interrupted staging: %v", err)
+		}
+		state, err := loadTaskExecution(rt.path)
+		if err != nil || state.Completion == nil || state.Completion.Status != task.StatusFailed {
+			t.Fatalf("missing terminal restore failure: %+v, %v", state.Completion, err)
+		}
+		if err := recoverTaskExecution(t.Context(), cfg, nil, reportClient); err != nil {
+			t.Fatal(err)
+		}
+		commands := readAgentTestFile(t, logFile)
+		if strings.Count(commands, " down") != 1 || strings.Count(commands, " up -d --wait") != 1 {
+			t.Fatalf("expected one stop and one recovery: %s", commands)
+		}
+		return
+	}
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("executeRestoreTask returned error: %v", err)
 	}
 	if got := readAgentTestFile(t, logFile); !strings.Contains(got, "compose --project-name infra-rustic -f compose.yaml run --rm") || !strings.Contains(got, "restore fa123456") {

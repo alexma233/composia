@@ -52,12 +52,14 @@ func (r *restoreRun) saveAndSend(ctx context.Context) error {
 
 func (r *restoreRun) send(ctx context.Context) error {
 	p := r.Config.Plan.Progress
-	req := &agentv1.ReportTaskStepStateRequest{TaskId: r.ID, StepName: protoAgentTaskStepName(task.StepRestore), Status: protoAgentTaskStatus(task.StatusRunning), RestoreProgress: &agentv1.RestoreProgress{Sequence: p.Sequence, Phase: p.Phase, WasRunning: p.WasRunning, Targets: p.Targets, RollbackRefs: p.RollbackRefs, ExistingVolumes: p.ExistingVolumes}}
+	req := &agentv1.ReportStepRequest{AttemptId: r.ID, StepName: protoAgentTaskStepName(task.StepRestore), Status: protoAgentTaskStatus(task.StatusRunning), RestoreProgress: &agentv1.RestoreProgress{Sequence: p.Sequence, Phase: p.Phase, WasRunning: p.WasRunning, Targets: p.Targets, RollbackRefs: p.RollbackRefs, ExistingVolumes: p.ExistingVolumes}}
 	if err := reportTaskStepStateWithTimeout(ctx, r.reports, req, taskReportTimeout); err != nil {
 		return fmt.Errorf("persist restore checkpoint %s: %w", p.Phase, err)
 	}
 	return nil
 }
+
+var errRestoreRecovered = errors.New("restore failed; original state recovered")
 
 func (r *restoreRun) execute(ctx context.Context, cfg *config.AgentConfig) error {
 	p := r.Config.Plan
@@ -84,7 +86,10 @@ func (r *restoreRun) execute(ctx context.Context, cfg *config.AgentConfig) error
 	if err := r.stage(ctx); err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 		defer cancel()
-		return errors.Join(err, r.abortStage(cleanupCtx))
+		if cleanupErr := r.abortStage(cleanupCtx); cleanupErr != nil {
+			return errors.Join(err, cleanupErr)
+		}
+		return fmt.Errorf("%w: %w", errRestoreRecovered, err)
 	}
 	if err := r.checkpoint(ctx, backup.PhaseCutover); err != nil {
 		// The server may have committed the journal but lost the response. Never discard an ambiguous phase.
@@ -99,7 +104,7 @@ func (r *restoreRun) execute(ctx context.Context, cfg *config.AgentConfig) error
 		if recovery := r.rollback(ctx, true); recovery != nil {
 			return errors.Join(err, fmt.Errorf("cutover uncertain; keep stopped and inspect retained data: %w", recovery))
 		}
-		return fmt.Errorf("restore failed; original state recovered: %w", err)
+		return fmt.Errorf("%w: %w", errRestoreRecovered, err)
 	}
 	if err := r.checkpoint(ctx, backup.PhaseSwitched); err != nil {
 		return fmt.Errorf("switched checkpoint uncertain; keep stopped: %w", err)

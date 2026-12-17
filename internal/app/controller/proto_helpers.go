@@ -11,6 +11,9 @@ import (
 )
 
 var (
+	protoAgentStep        = rpcutil.EnumEncoder[task.StepName, agentv1.AgentTaskStepName](agentv1.AgentTaskStepName_name)
+	protoAttemptPhase     = rpcutil.EnumEncoder[task.Phase, controllerv1.AttemptPhase](controllerv1.AttemptPhase_name)
+	protoExecutionState   = rpcutil.EnumEncoder[task.ExecutionState, controllerv1.ExecutionState](controllerv1.ExecutionState_name)
 	protoTaskType         = rpcutil.EnumEncoder[task.Type, controllerv1.TaskType](controllerv1.TaskType_name)
 	protoTaskStatus       = rpcutil.EnumEncoder[task.Status, controllerv1.TaskStatus](controllerv1.TaskStatus_name)
 	protoTaskSource       = rpcutil.EnumEncoder[task.Source, controllerv1.TaskSource](controllerv1.TaskSource_name)

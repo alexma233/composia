@@ -48,15 +48,15 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	fp := seedAppliedRevision(t, db, &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets}, "demo", revision)
-	for _, record := range []task.Record{
-		{TaskID: "check", Type: task.TypeImageCheck, Status: task.StatusRunning},
+	for _, record := range []task.Attempt{
 		{TaskID: "finished", Type: task.TypeImageCheck, Status: task.StatusSucceeded},
+		{TaskID: "check", Type: task.TypeImageCheck, Status: task.StatusPending},
 	} {
 		record.ServiceName, record.NodeID, record.RepoRevision = "demo", "main", revision
 		record.ParamsJSON = `{"service_dir":"demo","fingerprint":"` + fp + `"}`
 		record.CreatedAt = time.Now().UTC()
 		record.Source = task.SourceCLI
-		if _, err := db.CreateTask(ctx, record); err != nil {
+		if _, err := seedAttempt(ctx, db, record); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,10 +67,11 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 	client := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
+	execution := acceptNodeTask(t, ctx, db, "main").ExecutionID
 	request := func(taskID string) (*agentv1.GetServiceManifestResponse, error) {
-		return client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: taskID})
+		return client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: taskID, ExecutionId: execution})
 	}
-	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: "check"})
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: "check", ExecutionId: execution})
 	if err == nil {
 		for err == nil {
 			_, err = stream.Receive()
@@ -111,10 +112,10 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		}
 	}
 	other := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("other")))
-	if _, err := other.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "check"}); err == nil {
+	if _, err := other.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "check", ExecutionId: execution}); err == nil {
 		t.Fatal("another node could read secret hashes")
 	}
-	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: "check", ExecutionId: "stale"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: "check", ExecutionId: "stale"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("stale execution accepted: %v", err)
 	}
 
@@ -141,9 +142,10 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusRunning, RepoRevision: currentRevision(t, repoDir), ParamsJSON: `{"service_dir":"demo","fingerprint":"` + current + `"}`}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusPending, RepoRevision: currentRevision(t, repoDir), ParamsJSON: `{"service_dir":"demo","fingerprint":"` + current + `"}`}); err != nil {
 		t.Fatal(err)
 	}
+	execution = acceptNodeTask(t, ctx, db, "main").ExecutionID
 	if _, err := request("deploy"); err != nil {
 		t.Fatalf("active service task could not fetch manifest: %v", err)
 	}

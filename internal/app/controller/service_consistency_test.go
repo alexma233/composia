@@ -36,7 +36,7 @@ func TestReportServiceConsistencyCheckAuthorizationAndMapping(t *testing.T) {
 		}
 	}
 	now := time.Now().UTC()
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "check", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: "revision", CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "check", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", RepoRevision: "revision", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
@@ -59,7 +59,7 @@ func TestReportServiceConsistencyCheckAuthorizationAndMapping(t *testing.T) {
 	client := func(node string) agentv1connect.AgentReportServiceClient {
 		return agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(node)))
 	}
-	request := &agentv1.ReportServiceConsistencyCheckRequest{TaskId: "check", ExecutionId: offered.ExecutionID, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "drifted", Reasons: []string{"config differs"}}}
+	request := &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: "check", ExecutionId: offered.ExecutionID, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "drifted", Reasons: []string{"config differs"}}}
 	if _, err := client("other").ReportServiceConsistencyCheck(ctx, request); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("foreign report: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestReportServiceConsistencyCheckAuthorizationAndMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary, detail := serviceInstanceSummaryMessage(record).GetConsistency(), serviceInstanceDetailMessage(record, nil).GetConsistency()
-	if !proto.Equal(summary, detail) || summary.GetCheckedAt() == "" || summary.GetTaskId() != "check" || summary.GetRepoRevision() != "revision" || !proto.Equal(summary.GetCompose(), request.GetCompose()) || !proto.Equal(summary.GetFiles(), request.GetFiles()) {
+	if !proto.Equal(summary, detail) || summary.GetCheckedAt() == "" || summary.GetAttemptId() != "check" || summary.GetRepoRevision() != "revision" || !proto.Equal(summary.GetCompose(), request.GetCompose()) || !proto.Equal(summary.GetFiles(), request.GetFiles()) {
 		t.Fatalf("query mapping: %+v", summary)
 	}
 	if record.RuntimeStatus != empty.RuntimeStatus || record.UpdatedAt != empty.UpdatedAt {

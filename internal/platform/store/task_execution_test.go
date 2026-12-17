@@ -18,7 +18,7 @@ func TestTaskExecutionLeaseLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	createdAt := time.Date(2026, 7, 12, 1, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-lease", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-lease", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", CreatedAt: createdAt}); err != nil {
 		t.Fatal(err)
 	}
 	offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", createdAt.Add(time.Minute), createdAt.Add(2*time.Minute))
@@ -65,7 +65,7 @@ func TestExpiredUnacknowledgedTaskOfferIsRequeued(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 12, 2, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-offer", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-offer", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute)); err != nil {
@@ -92,6 +92,23 @@ func TestExpiredUnacknowledgedTaskOfferIsRequeued(t *testing.T) {
 	if detail.Record.Status != task.StatusPending || detail.Record.ExecutionID != "" {
 		t.Fatalf("unexpected requeued task: %+v", detail.Record)
 	}
+	next, err := db.ClaimNextPendingTaskForNode(ctx, "main", now.Add(3*time.Minute), now.Add(4*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := db.Executions(ctx, next.TaskID)
+	if err != nil || len(history) != 2 || history[0].ExecutionState != task.ExecutionExpired || history[0].ExecutionID == next.ExecutionID || history[1].ExecutionState != task.ExecutionOffered || history[1].ExecutionID != next.ExecutionID {
+		t.Fatalf("redelivery: %+v %v", history, err)
+	}
+	if err := db.AcknowledgeTaskExecution(ctx, next.TaskID, history[0].ExecutionID, now, now.Add(time.Minute)); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("stale grant: %v", err)
+	}
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: next.TaskID, ExecutionID: history[0].ExecutionID, StepName: task.StepRender, Status: task.StatusRunning}); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("step from expired grant: %v", err)
+	}
+	if err := db.CompleteTaskExecution(ctx, next.TaskID, "", task.StatusSucceeded, now, ""); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("missing grant: %v", err)
+	}
 }
 
 func TestCompleteTaskExecutionIsIdempotentAndEnqueuesOutbox(t *testing.T) {
@@ -106,7 +123,7 @@ func TestCompleteTaskExecutionIsIdempotentAndEnqueuesOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 12, 3, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-complete", Type: task.TypeDeploy, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-complete", Type: task.TypeRestart, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
@@ -117,7 +134,7 @@ func TestCompleteTaskExecutionIsIdempotentAndEnqueuesOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	stepStartedAt := now.Add(10 * time.Second)
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: offered.TaskID, StepName: task.StepComposeUp, Status: task.StatusRunning, StartedAt: &stepStartedAt}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: offered.TaskID, StepName: task.StepComposeUp, Status: task.StatusRunning, StartedAt: &stepStartedAt}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.CompleteTaskExecution(ctx, offered.TaskID, offered.ExecutionID, task.StatusSucceeded, now.Add(30*time.Second), ""); err != nil {
@@ -183,7 +200,7 @@ func TestFailLostTaskExecutionUpdatesRuntimeAndSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 12, 4, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-lost", Type: task.TypeDeploy, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-lost", Type: task.TypeDeploy, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
@@ -193,13 +210,16 @@ func TestFailLostTaskExecutionUpdatesRuntimeAndSteps(t *testing.T) {
 	if err := db.AcknowledgeTaskExecution(ctx, offered.TaskID, offered.ExecutionID, now, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: offered.TaskID, StepName: task.StepComposeUp, Status: task.StatusRunning}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: offered.TaskID, StepName: task.StepComposeUp, Status: task.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := db.SweepExpiredTaskExecutions(ctx, now.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.FailLostTaskExecution(ctx, offered.TaskID, now.Add(3*time.Minute), "lost"); err != nil {
+	if _, err := db.FailLostExecution(ctx, offered.TaskID, now, "wrong ID"); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("attempt ID was accepted as a grant: %v", err)
+	}
+	if _, err := db.FailLostExecution(ctx, offered.ExecutionID, now.Add(3*time.Minute), "lost"); err != nil {
 		t.Fatal(err)
 	}
 	instance, err := db.GetServiceInstanceSnapshot(ctx, "alpha", "main")
@@ -234,9 +254,9 @@ func TestServiceInstallFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	start := func(revision string) task.Record {
+	start := func(revision string) task.Attempt {
 		t.Helper()
-		if _, err := db.CreateTask(ctx, task.Record{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: revision, ParamsJSON: `{"service_dir":"app","fingerprint":"digest"}`}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: revision, ParamsJSON: `{"service_dir":"app","fingerprint":"digest"}`}); err != nil {
 			t.Fatal(err)
 		}
 		offer, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
@@ -266,6 +286,9 @@ func TestServiceInstallFence(t *testing.T) {
 	if err := db.CompleteTaskExecution(ctx, first.TaskID, first.ExecutionID, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.CompleteTask(ctx, first.TaskID, task.StatusSucceeded, now, ""); err != nil {
+		t.Fatal(err)
+	}
 	before := start("v2")
 	if err := db.CompleteTaskExecution(ctx, before.TaskID, before.ExecutionID, task.StatusFailed, now, "render"); err != nil {
 		t.Fatal(err)
@@ -285,4 +308,82 @@ func TestServiceInstallFence(t *testing.T) {
 		t.Fatal("stale install accepted")
 	}
 	check("", true)
+}
+
+func TestCaddyFailureKeepsTheConfirmedInstall(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []task.Type{task.TypeDeploy, task.TypeUpdate} {
+		for _, step := range []task.StepName{task.StepCaddySync, task.StepCaddyReload} {
+			t.Run(string(kind)+"/"+string(step), func(t *testing.T) {
+				ctx := t.Context()
+				db := openTestDB(t)
+				defer func() { _ = db.Close() }()
+				if err := syncDeclaredServicesForTests(ctx, db, "app"); err != nil {
+					t.Fatal(err)
+				}
+				now := time.Now().UTC()
+				start := func() task.Attempt {
+					t.Helper()
+					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: "new", ParamsJSON: `{"service_dir":"app","fingerprint":"new-fp"}`}); err != nil {
+						t.Fatal(err)
+					}
+					a, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := db.AcknowledgeTaskExecution(ctx, a.TaskID, a.ExecutionID, now, now.Add(time.Minute)); err != nil {
+						t.Fatal(err)
+					}
+					if err := db.BeginServiceInstall(ctx, a.TaskID, a.ExecutionID, "main"); err != nil {
+						t.Fatal(err)
+					}
+					return a
+				}
+				fail := func(a task.Attempt) {
+					t.Helper()
+					if err := db.UpsertTaskStep(ctx, task.Step{TaskID: a.TaskID, ExecutionID: a.ExecutionID, StepName: step, Status: task.StatusFailed}); err != nil {
+						t.Fatal(err)
+					}
+					if err := db.CompleteTaskExecution(ctx, a.TaskID, a.ExecutionID, task.StatusFailed, now, "failed to publish"); err != nil {
+						t.Fatal(err)
+					}
+					op, err := db.GetOperation(ctx, a.OperationID)
+					if err != nil || op.Status != task.StatusFailed {
+						t.Fatalf("lost publication failure: %v %v", op, err)
+					}
+				}
+				a := start()
+				if step == task.StepCaddySync {
+					// A config-only service has no Compose step.
+					// The first success can commit before its ACK reaches the agent.
+					for range 2 {
+						if err := db.ReportExecutionRuntime(ctx, a.TaskID, a.ExecutionID, "app", "main", ServiceRuntimeRunning, now); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if s, err := db.GetServiceInstanceSnapshot(ctx, "app", "main"); err != nil || s.AppliedRevision != "new" || s.ApplicationUnknown {
+						t.Fatalf("install still pending at publication: %+v %v", s, err)
+					}
+				} else {
+					if err := db.UpsertTaskStep(ctx, task.Step{TaskID: a.TaskID, ExecutionID: a.ExecutionID, StepName: task.StepComposeUp, Status: task.StatusSucceeded}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				fail(a)
+				s, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
+				if err != nil || s.ApplicationUnknown || s.AppliedRevision != "new" || s.AppliedFingerprint != "new-fp" || s.RuntimeStatus != ServiceRuntimeRunning {
+					t.Fatalf("lost applied config: %+v %v", s, err)
+				}
+				next := start()
+				if err := db.ReportExecutionRuntime(ctx, next.TaskID, a.ExecutionID, "app", "main", ServiceRuntimeRunning, now); !errors.Is(err, ErrTaskExecutionMismatch) {
+					t.Fatalf("stale grant: %v", err)
+				}
+				fail(next)
+				s, err = db.GetServiceInstanceSnapshot(ctx, "app", "main")
+				if err != nil || !s.ApplicationUnknown || s.AppliedRevision != "" {
+					t.Fatalf("trusted publication without an install: %+v %v", s, err)
+				}
+			})
+		}
+	}
 }

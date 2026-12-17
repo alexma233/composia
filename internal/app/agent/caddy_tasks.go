@@ -16,54 +16,45 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func executeCaddyReloadTask(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	if err := executeCaddyReloadStep(ctx, client, cfg, pulledTask.GetTaskId(), pulledTask.GetServiceDir(), logUploader); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+func (run *agentExecution) reloadCaddy(ctx context.Context) error {
+	if err := run.reloadCaddyStep(ctx, run.job.ServiceDir); err != nil {
+		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, "caddy reload task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return uploadTaskLog(ctx, run.logs, "caddy reload task finished successfully\n")
 }
 
-func executeCaddyReloadStep(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, taskID, serviceDir string, logUploader *taskLogUploader) error {
-	return executeTaskStep(ctx, client, logUploader, taskID, task.StepCaddyReload, func() error {
-		serviceRoot, _, err := resolveRepoRelativePath(cfg.RepoDir, serviceDir, "caddy service_dir")
+func (run *agentExecution) reloadCaddyStep(ctx context.Context, dir string) error {
+	return run.Step(task.StepCaddyReload, func() error {
+		root, _, err := resolveRepoRelativePath(run.cfg.RepoDir, dir, "caddy service_dir")
 		if err != nil {
 			return err
 		}
-		meta, err := loadCaddyInfraMeta(serviceRoot)
+		meta, err := loadCaddyInfraMeta(root)
 		if err != nil {
 			return err
 		}
-		return runCaddyReload(ctx, serviceRoot, meta.Compose, meta.ComposeService, meta.ConfigDir, func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
+		return runCaddyReload(ctx, root, meta.Compose, meta.ComposeService, meta.ConfigDir, func(output string) error {
+			return uploadTaskLog(ctx, run.logs, output)
 		})
 	})
 }
 
-func executeCaddySyncTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	params, err := decodeTaskParams(pulledTask.GetParamsJson())
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting caddy sync task for service=%s node=%s repo_revision=%s full_rebuild=%t\n", pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision(), params.FullRebuild)); err != nil {
+func (run *agentExecution) syncCaddy(ctx context.Context) error {
+	job := run.job
+	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting caddy sync task for service=%s node=%s repo_revision=%s full_rebuild=%t\n", job.ServiceName, job.NodeId, job.RepoRevision, run.params.FullRebuild)); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepRender, func() error {
-		return uploadTaskLog(ctx, logUploader, "render step completed for caddy sync task\n")
+	if err := run.Step(task.StepRender, func() error {
+		return uploadTaskLog(ctx, run.logs, "render step completed for caddy sync task\n")
 	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepCaddySync, func() error {
-		return syncCaddyFilesForTask(ctx, bundleClient, client, cfg, pulledTask, params, logUploader)
+	if err := run.Step(task.StepCaddySync, func() error {
+		return syncCaddyFilesForTask(ctx, run.bundles, run.reports, run.cfg, job, run.params, run.logs)
 	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, "caddy sync task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return uploadTaskLog(ctx, run.logs, "caddy sync task finished successfully\n")
 }
 
 type caddyInfraMeta struct {
@@ -106,15 +97,7 @@ func runCaddyReload(ctx context.Context, serviceDir string, compose composeComma
 	return nil
 }
 
-func executeCaddySyncStep(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader, serviceRoot string) error {
-	return executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepCaddySync, func() error {
-		return syncServiceCaddyFile(ctx, cfg, pulledTask.GetServiceDir(), serviceRoot, func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
-		})
-	})
-}
-
-func syncCaddyFilesForTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, params controllerTaskParams, logUploader *taskLogUploader) error {
+func syncCaddyFilesForTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.ExecutionOffer, params controllerTaskParams, logUploader *taskLogUploader) error {
 	serviceDirs := append([]string(nil), params.ServiceDirs...)
 	if len(serviceDirs) == 0 && pulledTask.GetServiceDir() != "" {
 		serviceDirs = []string{pulledTask.GetServiceDir()}

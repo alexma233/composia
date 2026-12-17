@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
 func (application *app) runTaskList(args []string) error {
@@ -37,7 +38,7 @@ func (application *app) runTaskList(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, &controllerv1.ListTasksRequest{
+	response, err := application.client.tasks.ListOperations(application.ctx, &controllerv1.ListOperationsRequest{
 		ActionableOnly:     *actionable,
 		Status:             taskStatusesFromTexts([]string(statuses)),
 		ServiceName:        []string(services),
@@ -56,14 +57,14 @@ func (application *app) runTaskList(args []string) error {
 	return application.printTaskList(response)
 }
 
-func (application *app) printTaskList(response *controllerv1.ListTasksResponse) error {
+func (application *app) printTaskList(response *controllerv1.ListOperationsResponse) error {
 	if application.isJSONOutput() {
 		return application.printMessage(response)
 	}
-	rows := make([][]string, 0, len(response.GetTasks()))
-	for _, task := range response.GetTasks() {
+	rows := make([][]string, 0, len(response.GetOperations()))
+	for _, task := range response.GetOperations() {
 		rows = append(rows, []string{
-			task.GetTaskId(),
+			task.GetOperationId(),
 			taskTypeText(task.GetType()),
 			taskStatusText(task.GetStatus()),
 			task.GetServiceName(),
@@ -73,7 +74,7 @@ func (application *app) printTaskList(response *controllerv1.ListTasksResponse) 
 			boolText(task.GetRetry().GetEnabled()), boolText(task.GetResumeSource().GetEnabled()), boolText(task.GetAcknowledgeMigration().GetEnabled()),
 		})
 	}
-	if err := application.writeTable([]string{"TASK", "TYPE", "STATUS", "SERVICE", "NODE", "CREATED", "ROUND", "TOTAL", "OK", "FAILED", "RETRY", "RESUME SOURCE", "ACK MIGRATION"}, rows); err != nil {
+	if err := application.writeTable([]string{"OPERATION", "TYPE", "STATUS", "SERVICE", "NODE", "CREATED", "ROUND", "TOTAL", "OK", "FAILED", "RETRY", "RESUME SOURCE", "ACK MIGRATION"}, rows); err != nil {
 		return err
 	}
 	return application.writeCount("total_count", response.GetTotalCount())
@@ -83,7 +84,7 @@ func (application *app) runTaskGet(args []string) error {
 	if err := requireArgs(args, 1, "composia task get <task>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.GetTask(application.ctx, &controllerv1.GetTaskRequest{TaskId: args[0]})
+	response, err := application.client.tasks.GetOperation(application.ctx, &controllerv1.GetOperationRequest{Id: args[0]})
 	if err != nil {
 		return err
 	}
@@ -97,7 +98,7 @@ func (application *app) runTaskLogs(args []string) error {
 	if err := requireArgs(args, 1, "composia task logs <task>"); err != nil {
 		return err
 	}
-	return application.streamTaskLogs(application.ctx, args[0])
+	return application.streamTaskLogs(application.ctx, args[0], nil)
 }
 
 func (application *app) runTaskAgain(args []string) error {
@@ -109,7 +110,7 @@ func (application *app) runTaskAgain(args []string) error {
 	if err := requireArgs(fs.Args(), 1, "composia task run-again [--wait] [--follow] [--timeout duration] <task>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.RunTaskAgain(application.ctx, &controllerv1.RunTaskAgainRequest{TaskId: fs.Arg(0)})
+	response, err := application.client.tasks.RetryOperation(application.ctx, &controllerv1.RetryOperationRequest{OperationId: fs.Arg(0)})
 	if err != nil {
 		return err
 	}
@@ -122,10 +123,10 @@ func (application *app) runTaskFailLost(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if err := requireArgs(fs.Args(), 1, "composia task fail-lost [--error-summary text] <task>"); err != nil {
+	if err := requireArgs(fs.Args(), 1, "composia task fail-lost [--error-summary text] <execution>"); err != nil {
 		return err
 	}
-	response, err := application.client.tasks.FailLostTaskExecution(application.ctx, &controllerv1.FailLostTaskExecutionRequest{TaskId: fs.Arg(0), ErrorSummary: *errorSummary})
+	response, err := application.client.tasks.FailLostExecution(application.ctx, &controllerv1.FailLostExecutionRequest{ExecutionId: fs.Arg(0), ErrorSummary: *errorSummary})
 	if err != nil {
 		return err
 	}
@@ -166,7 +167,7 @@ func (application *app) runTaskResolve(action string, args []string) error {
 		return err
 	}
 	id := fs.Arg(0)
-	detail, err := application.client.tasks.GetTask(application.ctx, &controllerv1.GetTaskRequest{TaskId: id})
+	detail, err := application.client.tasks.GetOperation(application.ctx, &controllerv1.GetOperationRequest{Id: id})
 	if err != nil {
 		return err
 	}
@@ -201,11 +202,11 @@ func (application *app) runTaskResolve(action string, args []string) error {
 			return err
 		}
 	}
-	var response *controllerv1.TaskActionResponse
+	var response *controllerv1.OperationActionResponse
 	if action == "resume-source" {
-		response, err = application.client.tasks.CreateMigrationRollback(application.ctx, &controllerv1.CreateMigrationRollbackRequest{TaskId: id, DeploySource: true})
+		response, err = application.client.tasks.CreateMigrationRollback(application.ctx, &controllerv1.CreateMigrationRollbackRequest{OperationId: id, DeploySource: true})
 	} else {
-		response, err = application.client.tasks.ResolveTaskConfirmation(application.ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: id, Decision: taskDecisionFromText(action), Comment: comment})
+		response, err = application.client.tasks.ResolveOperationConfirmation(application.ctx, &controllerv1.ResolveOperationConfirmationRequest{OperationId: id, Decision: taskDecisionFromText(action), Comment: comment})
 	}
 	if err != nil {
 		return err
@@ -221,9 +222,8 @@ func (application *app) confirmRecovery(warning string, yes *bool) error {
 	return application.confirmDestructive(warning, yes)
 }
 
-func (application *app) printTaskDetail(task *controllerv1.GetTaskResponse) error {
+func (application *app) printTaskDetail(task *controllerv1.Operation) error {
 	if err := application.writeKV([][2]string{
-		{"task_id", task.GetTaskId()},
 		{"operation_id", task.GetOperationId()},
 		{"round", uintText(task.GetRound())},
 		{"total", uintText(task.GetTotalCount())},
@@ -237,14 +237,10 @@ func (application *app) printTaskDetail(task *controllerv1.GetTaskResponse) erro
 		{"service_name", task.GetServiceName()},
 		{"node_id", task.GetNodeId()},
 		{"status", taskStatusText(task.GetStatus())},
-		{"execution_state", task.GetExecutionState()},
-		{"lease_expires_at", formatProtoTimestamp(task.GetLeaseExpiresAt())},
 		{"created_at", formatProtoTimestamp(task.GetCreatedAt())},
 		{"started_at", formatProtoTimestamp(task.GetStartedAt())},
 		{"finished_at", formatProtoTimestamp(task.GetFinishedAt())},
 		{"repo_revision", task.GetRepoRevision()},
-		{"result_revision", task.GetResultRevision()},
-		{"attempt_of_task_id", task.GetAttemptOfTaskId()},
 		{"triggered_by", task.GetTriggeredBy()},
 		{"error_summary", task.GetErrorSummary()},
 	}); err != nil {
@@ -281,36 +277,41 @@ func (application *app) printTaskDetail(task *controllerv1.GetTaskResponse) erro
 			return err
 		}
 	}
-	attempts := task.GetAttempts()
-	for _, node := range task.GetNodes() {
-		attempts = append(attempts, node.GetAttempts()...)
-	}
-	var rows [][]string
-	if len(attempts) > 0 {
-		for _, a := range attempts {
-			rows = append(rows, []string{a.GetTaskId(), a.GetNodeId(), uintText(a.GetRound()), taskStatusText(a.GetStatus()), a.GetExecutionState(), a.GetRepoRevision(), a.GetResultRevision(), a.GetErrorSummary()})
+	var attempts, executions, rows [][]string
+	appendAttempt := func(a *controllerv1.Attempt) {
+		attempts = append(attempts, []string{a.AttemptId, a.NodeId, uintText(a.Round), taskStatusText(a.Status), rpcutil.EnumName(a.Phase, controllerv1.AttemptPhase_name), a.RepoRevision, a.ResultRevision, a.PreviousAttemptId, a.ErrorSummary})
+		for _, e := range a.Executions {
+			executions = append(executions, []string{a.AttemptId, e.ExecutionId, rpcutil.EnumName(e.State, controllerv1.ExecutionState_name), formatProtoTimestamp(e.LeaseExpiresAt), taskStatusText(e.Result)})
 		}
-		if err := application.writeTable([]string{"ATTEMPT", "NODE", "ROUND", "STATUS", "EXECUTION", "REVISION", "RESULT", "ERROR"}, rows); err != nil {
+	}
+	for _, a := range task.Attempts {
+		appendAttempt(a)
+		for _, step := range a.Steps {
+			rows = append(rows, stepRow(a.AttemptId, step))
+			if child := step.Delegated; child != nil {
+				appendAttempt(child)
+				for _, nested := range child.Steps {
+					rows = append(rows, stepRow(child.AttemptId, nested))
+				}
+			}
+		}
+	}
+	if len(attempts) > 0 {
+		if err := application.writeTable([]string{"ATTEMPT", "NODE", "ROUND", "STATUS", "PHASE", "REVISION", "RESULT", "PREVIOUS", "ERROR"}, attempts); err != nil {
 			return err
 		}
-	} else {
-		attempts = []*controllerv1.GetTaskResponse{task}
 	}
-	rows = nil
-	for _, a := range attempts {
-		for _, step := range a.GetSteps() {
-			rows = append(rows, stepRow(a.GetTaskId(), step))
-			for _, child := range step.GetSteps() {
-				rows = append(rows, stepRow(step.GetTaskId(), child))
-			}
+	if len(executions) > 0 {
+		if err := application.writeTable([]string{"ATTEMPT", "EXECUTION", "STATE", "LEASE EXPIRES", "RESULT"}, executions); err != nil {
+			return err
 		}
 	}
 	if len(rows) == 0 {
 		return nil
 	}
-	return application.writeTable([]string{"TASK", "STEP", "STATUS", "STARTED", "FINISHED", "DELEGATED TASK"}, rows)
+	return application.writeTable([]string{"ATTEMPT", "STEP", "STATUS", "STARTED", "FINISHED", "DELEGATED ATTEMPT"}, rows)
 }
 
-func stepRow(id string, step *controllerv1.TaskStepSummary) []string {
-	return []string{id, taskStepNameText(step.GetStepName()), taskStatusText(step.GetStatus()), formatProtoTimestamp(step.GetStartedAt()), formatProtoTimestamp(step.GetFinishedAt()), step.GetTaskId()}
+func stepRow(id string, step *controllerv1.Step) []string {
+	return []string{id, taskStepNameText(step.GetStepName()), taskStatusText(step.GetStatus()), formatProtoTimestamp(step.GetStartedAt()), formatProtoTimestamp(step.GetFinishedAt()), step.GetDelegated().GetAttemptId()}
 }

@@ -42,9 +42,9 @@ func consistencyOutcome(err error) *agentv1.ServiceConsistencyOutcome {
 }
 
 // checkServiceConsistency reports configuration before any runtime or registry observation.
-func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, pulledTask *agentv1.AgentTask, serviceRoot string) (meta repo.ServiceMeta, containers *checkedServiceContainers, err error) {
+func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, pulledTask *agentv1.ExecutionOffer, serviceRoot string) (meta repo.ServiceMeta, containers *checkedServiceContainers, err error) {
 	report := &agentv1.ReportServiceConsistencyCheckRequest{
-		TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx),
+		AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx),
 		Files: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}, Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
 	}
 	defer func() {
@@ -73,8 +73,8 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 	return meta, containers, err
 }
 
-func checkServiceFiles(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.AgentTask, serviceRoot string) error {
-	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx), ServiceDir: pulledTask.GetServiceDir()})
+func checkServiceFiles(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.ExecutionOffer, serviceRoot string) error {
+	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx), ServiceDir: pulledTask.GetServiceDir()})
 	if err != nil {
 		return fmt.Errorf("get service manifest: %w", err)
 	}
@@ -86,15 +86,15 @@ func checkServiceFiles(ctx context.Context, client agentv1connect.BundleServiceC
 }
 
 // File-only tasks must not require live containers, including restore before deployment.
-func checkTaskServiceFiles(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, repoDir string, pulledTask *agentv1.AgentTask, serviceDir string) (string, error) {
+func checkTaskServiceFiles(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, repoDir string, pulledTask *agentv1.ExecutionOffer, serviceDir string) (string, error) {
 	root, relative, err := resolveRepoRelativePath(repoDir, serviceDir, "service_dir")
 	if err != nil {
 		return "", err
 	}
-	checkTask := &agentv1.AgentTask{TaskId: pulledTask.GetTaskId(), RepoRevision: pulledTask.GetRepoRevision(), ServiceDir: relative}
+	checkTask := &agentv1.ExecutionOffer{AttemptId: pulledTask.GetAttemptId(), RepoRevision: pulledTask.GetRepoRevision(), ServiceDir: relative}
 	err = checkServiceFiles(ctx, bundles, checkTask, root)
 	_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{
-		TaskId: pulledTask.GetTaskId(), ExecutionId: taskExecutionID(ctx), ServiceDir: relative,
+		AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx), ServiceDir: relative,
 		Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
 	})
 	return root, errors.Join(err, reportErr)

@@ -24,6 +24,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
+	"github.com/libdns/libdns"
 )
 
 func TestMigratePhysicalDataSelection(t *testing.T) {
@@ -112,13 +113,13 @@ migrate:
 			// ListTasks has no source filter, so the source is matched on the loaded records.
 			checkDailyTasks := func(source task.Source) {
 				t.Helper()
-				records, _, err := db.ListTasks(ctx, nil, []string{"app"}, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 50)
+				records, _, err := db.ListOperations(ctx, nil, []string{"app"}, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 50)
 				if err != nil {
 					t.Fatal(err)
 				}
 				matched := 0
 				for _, summary := range records {
-					attempts, err := db.OperationAttempts(ctx, summary.TaskID, 0)
+					attempts, err := db.OperationAttempts(ctx, summary.OperationID, 0)
 					if err != nil || len(attempts) != 1 {
 						t.Fatalf("expected one backup attempt: %v", err)
 					}
@@ -175,7 +176,7 @@ migrate:
 			if !slices.Equal(declaredService.TargetNodes, []string{"main"}) {
 				t.Fatalf("migration admission changed declared nodes: %v", declaredService.TargetNodes)
 			}
-			detail, err := db.GetTask(ctx, response.GetTaskId())
+			detail, err := db.GetTask(ctx, response.GetAttemptId())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -183,31 +184,22 @@ migrate:
 				t.Fatalf("migration selected %v", names)
 			}
 			runGit(t, cfg.RepoDir, "commit", "--allow-empty", "-m", "advance HEAD after migration admission")
-			if err := db.TransitionTaskStatus(ctx, detail.Record.TaskID, task.StatusPending, task.StatusRunning, ""); err != nil {
-				t.Fatal(err)
-			}
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), taskResults: newTaskResultNotifier(), repoMu: &sync.Mutex{}}
-			done := make(chan struct{})
-			var executionErr error
-			go func() {
-				executionErr = executor.executeMigrateTask(ctx, detail.Record)
-				close(done)
-			}()
-			defer func() { cancel(); <-done }()
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
 			seen := map[task.StepName]bool{}
-			ticker := time.NewTicker(5 * time.Millisecond)
-			defer ticker.Stop()
 			for len(seen) < 6 {
-				select {
-				case <-done:
-					t.Fatalf("early exit: %v", executionErr)
-				case <-ctx.Done():
-					t.Fatal("migration did not create backup, restore, and deploy children")
-				case <-ticker.C:
+				if err := executor.advance(ctx); err != nil {
+					t.Fatal(err)
+				}
+				// Repeating a wakeup while a child is pending must not dispatch another command.
+				if err := executor.advance(ctx); err != nil {
+					t.Fatal(err)
 				}
 				records, err := db.ListTaskChildren(ctx, detail.Record.TaskID)
 				if err != nil {
 					t.Fatal(err)
+				}
+				if len(records) != len(seen)+1 {
+					t.Fatalf("expected one new child, got %d after %v", len(records), seen)
 				}
 				for _, child := range records {
 					if child.Status != task.StatusPending {
@@ -225,7 +217,7 @@ migrate:
 					if seen[step] {
 						t.Fatalf("duplicate step: %v", step)
 					}
-					child = acceptMigrationChild(t, ctx, db, child.NodeID)
+					child = acceptNodeTask(t, ctx, db, child.NodeID)
 					if err := validateServiceTaskVersion(ctx, db, child, params); err != nil {
 						t.Fatalf("%s validation: %v", step, err)
 					}
@@ -292,10 +284,10 @@ migrate:
 						if child.NodeID != "edge" || !seen[task.StepRestore] {
 							t.Fatalf("target deployment must follow restore: %+v", child)
 						}
-						if params.PublishService || params.Migration.TargetDigest != "target" || !slices.Equal(params.Migration.FinalNodes, []string{"edge"}) {
+						if child.PublishesService() || params.Migration.TargetDigest != "target" || !slices.Equal(params.Migration.FinalNodes, []string{"edge"}) {
 							t.Fatalf("migration must own publication and deploy the final topology: %+v", params)
 						}
-						if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: child.TaskID, StepName: task.StepRender, Status: task.StatusSucceeded}); err != nil {
+						if err := db.UpsertTaskStep(ctx, task.Step{TaskID: child.TaskID, StepName: task.StepRender, Status: task.StatusSucceeded}); err != nil {
 							t.Fatal(err)
 						}
 					default:
@@ -305,12 +297,10 @@ migrate:
 					if err := db.CompleteTaskExecution(ctx, child.TaskID, child.ExecutionID, task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 						t.Fatal(err)
 					}
-					notifyTaskResult(executor.taskResults, child.TaskID)
 				}
 			}
-			<-done
-			if executionErr != nil {
-				t.Fatal(executionErr)
+			if err := executor.advance(ctx); err != nil {
+				t.Fatal(err)
 			}
 			finished, err := db.GetTask(ctx, detail.Record.TaskID)
 			if err != nil || finished.Record.Status != task.StatusSucceeded || finished.Record.ResultRevision == "" {
@@ -320,13 +310,13 @@ migrate:
 			if _, err := requireCurrentVersion(ctx, db, "app", "edge", desiredVersion{"app", fp}); err != nil {
 				t.Fatal(err)
 			}
-			page, err := (&taskServer{db: db}).GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: detail.Record.OperationID})
-			if err != nil || !slices.ContainsFunc(page.GetSteps(), func(step *controllerv1.TaskStepSummary) bool {
-				return step.GetStepName() == protoTaskStepName(task.StepComposeUp) && len(step.GetSteps()) == 1 && step.GetSteps()[0].GetStepName() == protoTaskStepName(task.StepRender)
+			page, err := (&taskServer{db: db}).GetOperation(ctx, &controllerv1.GetOperationRequest{Id: detail.Record.OperationID})
+			if err != nil || !slices.ContainsFunc(page.Attempts[0].GetSteps(), func(step *controllerv1.Step) bool {
+				return step.GetStepName() == protoTaskStepName(task.StepComposeUp) && len(step.GetDelegated().GetSteps()) == 1 && step.GetDelegated().GetSteps()[0].GetStepName() == protoTaskStepName(task.StepRender)
 			}) {
 				t.Fatalf("target deployment steps not visible on migration: %+v, %v", page, err)
 			}
-			_, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
+			_, count, err := db.ListOperations(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
 			want := uint32(1)
 			if withBackup {
 				want += 2
@@ -358,7 +348,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if response.GetTaskId() == "" {
+		if response.GetAttemptId() == "" {
 			t.Fatal("migration task was not created")
 		}
 		checkConfigOnly(false)
@@ -376,7 +366,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 		if !slices.Equal(service.TargetNodes, []string{"main"}) {
 			t.Fatalf("admission changed declared nodes: %v", service.TargetNodes)
 		}
-		childTasks, _, err := db.ListTasks(ctx, nil, []string{"app"}, []string{"edge"}, nil, nil, nil, nil, nil, 1, 50)
+		childTasks, _, err := db.ListOperations(ctx, nil, []string{"app"}, []string{"edge"}, nil, nil, nil, nil, nil, 1, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,9 +412,9 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 	t.Run("conflicting admission leaves no target instance", func(t *testing.T) {
 		db, cfg := newMigrateAdmissionFixture(t)
 		ctx := context.Background()
-		if _, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{
+		if _, err := db.StartOperation(ctx, task.Operation{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{
 			Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", Status: task.StatusPending,
-		}); err != nil {
+		}, store.TaskAdmissionConstraints{}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -473,7 +463,7 @@ func newMigrateAdmissionFixture(t *testing.T) (*store.DB, *config.ControllerConf
 	return db, cfg
 }
 
-func acceptMigrationChild(t *testing.T, ctx context.Context, db *store.DB, node string) task.Record {
+func acceptNodeTask(t *testing.T, ctx context.Context, db *store.DB, node string) task.Attempt {
 	t.Helper()
 	now := time.Now().UTC()
 	child, err := db.ClaimNextPendingTaskForNode(ctx, node, now, now.Add(time.Minute))
@@ -488,6 +478,132 @@ func acceptMigrationChild(t *testing.T, ctx context.Context, db *store.DB, node 
 		t.Fatal(err)
 	}
 	return accepted
+}
+
+type uncertainDNS struct {
+	fakeDNSClient
+	writes int
+}
+
+func (client *uncertainDNS) SetRecords(ctx context.Context, zone string, records []libdns.Record) ([]libdns.Record, error) {
+	client.writes++
+	_, _ = client.fakeDNSClient.SetRecords(ctx, zone, records)
+	return nil, errors.New("DNS response lost")
+}
+
+func TestMigrationContinuation(t *testing.T) {
+	for _, scenario := range []string{"external edit after stop", "retry completion", "restart after finalize", "restart before claim", "DNS result lost"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			db, cfg := newMigrateAdmissionFixture(t)
+			api := &taskServer{db: db, cfg: cfg, repoMu: &sync.Mutex{}, availableNodeIDs: configuredNodeIDs(cfg)}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, repoMu: api.repoMu, availableNodeIDs: api.availableNodeIDs}
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			dns := &uncertainDNS{fakeDNSClient: fakeDNSClient{zones: []libdns.Zone{{Name: "example.com."}}}}
+			if scenario == "DNS result lost" {
+				cfg.Nodes[1].PublicIPv4 = "203.0.113.11"
+				cfg.DNS = &config.ControllerDNSConfig{}
+				executor.dnsProviders = fakeDNSProviderFactory{client: dns}
+				must(os.WriteFile(filepath.Join(cfg.RepoDir, "app", repo.MetaFileName), []byte("name: app\nnodes: [main]\nnetwork:\n  dns:\n    - provider: cloudflare\n      hostname: app.example.com\n      record_type: A\n"), 0o600))
+				runGit(t, cfg.RepoDir, "commit", "-am", "add DNS")
+				seedAppliedService(t, db, cfg.RepoDir, "app")
+			}
+			result, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+			must(err)
+			if scenario == "restart before claim" {
+				must(db.RecoverControllerAttempts(ctx, time.Now()))
+				parent, err := db.GetTask(ctx, result.AttemptId)
+				must(err)
+				if parent.Record.Status != task.StatusFailed {
+					t.Fatalf("migration survived restart: %v", parent.Record.Status)
+				}
+				if _, err := db.ClaimNextPendingTaskOfType(ctx, task.TypeMigrate, time.Now()); !errors.Is(err, store.ErrNoPendingTask) {
+					t.Fatalf("migration still claimable: %v", err)
+				}
+				return
+			}
+			for _, node := range []string{"main", "edge", "main", "edge"} {
+				must(executor.advance(ctx))
+				child := acceptNodeTask(t, ctx, db, node)
+				switch child.Type {
+				case task.TypeMigrate:
+					if node == "main" {
+						must(db.RecordMigrationEvidence(ctx, child.TaskID, child.ExecutionID, node, backupcfg.MigrationEvidence{WasRunning: true}))
+					}
+				case task.TypeStop:
+					must(db.RecordMigrationEvidence(ctx, child.TaskID, child.ExecutionID, node, backupcfg.MigrationEvidence{WasRunning: true, Digest: "stopped"}))
+				case task.TypeDeploy:
+					must(db.BeginServiceInstall(ctx, child.TaskID, child.ExecutionID, node))
+					must(db.BeginMigrationStartup(ctx, child.TaskID, child.ExecutionID, node))
+				default:
+					t.Fatalf("unexpected child: %s", child.Type)
+				}
+				must(db.CompleteTaskExecution(ctx, child.TaskID, child.ExecutionID, task.StatusSucceeded, time.Now(), ""))
+				if child.Type == task.TypeStop && scenario == "external edit after stop" {
+					must(os.WriteFile(filepath.Join(cfg.RepoDir, "app", repo.MetaFileName), []byte("name: app\nnodes: [main]\nproject_name: changed\n"), 0o600))
+					runGit(t, cfg.RepoDir, "commit", "-am", "external edit")
+					if err := executor.advance(ctx); err == nil || !strings.Contains(err.Error(), "migration service changed") {
+						t.Fatalf("expected conflict before deployment: %v", err)
+					}
+					runGit(t, cfg.RepoDir, "revert", "--no-edit", "HEAD")
+					parent, err := db.GetTask(ctx, result.AttemptId)
+					must(err)
+					if !hasTaskStepStatus(parent.Steps, task.StepComposeDown, task.StatusSucceeded) {
+						t.Fatal("lost completed stop")
+					}
+					_, err = api.migrationAction(ctx, parent.Record, true)
+					must(err)
+					return
+				}
+			}
+			if scenario == "DNS result lost" {
+				_, err = db.SQL().ExecContext(ctx, `CREATE TRIGGER reject_terminal BEFORE INSERT ON task_outbox
+					WHEN NEW.event_type='task_completed' BEGIN SELECT RAISE(ABORT,'outbox unavailable'); END`)
+				must(err)
+				err = executor.advance(ctx)
+				if err == nil || !strings.Contains(err.Error(), "DNS response lost") || !strings.Contains(err.Error(), "outbox unavailable") {
+					t.Fatalf("expected both failures: %v", err)
+				}
+				_, err = db.SQL().ExecContext(ctx, "DROP TRIGGER reject_terminal")
+				must(err)
+				err = executor.advance(ctx)
+				if err == nil || !strings.Contains(err.Error(), "uncertain") || dns.writes != 1 {
+					t.Fatalf("repeated write: %d, %v", dns.writes, err)
+				}
+				op, err := db.GetOperation(ctx, result.OperationId)
+				must(err)
+				if op.Status != task.StatusFailed {
+					t.Fatalf("migration state: %v", op.Status)
+				}
+				return
+			}
+			_, err = db.SQL().ExecContext(ctx, `CREATE TRIGGER fail_completion BEFORE UPDATE OF status ON tasks
+				WHEN OLD.type='migrate' AND OLD.parent_task_id IS NULL AND NEW.status='succeeded'
+				BEGIN SELECT RAISE(ABORT, 'transient write failure'); END`)
+			must(err)
+			if err := executor.advance(ctx); err == nil || !strings.Contains(err.Error(), "transient write failure") {
+				t.Fatalf("expected completion failure: %v", err)
+			}
+			_, err = db.SQL().ExecContext(ctx, "DROP TRIGGER fail_completion")
+			must(err)
+			revision := mustCurrentRevision(t, cfg.RepoDir)
+			if scenario == "restart after finalize" {
+				must(db.RecoverControllerAttempts(ctx, time.Now()))
+			}
+			must(executor.advance(ctx))
+			parent, err := db.GetTask(ctx, result.AttemptId)
+			must(err)
+			if parent.Record.Status != task.StatusSucceeded || parent.Record.ResultRevision != revision || mustCurrentRevision(t, cfg.RepoDir) != revision {
+				t.Fatalf("expected only the final status write: %+v", parent.Record)
+			}
+		})
+	}
 }
 
 func TestMigrationRejectsUnsafeData(t *testing.T) {
@@ -529,8 +645,9 @@ migrate:
 }
 
 func TestMigrationPublicationRecovery(t *testing.T) {
-	for _, choice := range []string{"retry", "repush", "acknowledge", "manual-git", "failed-start", "interrupted", "resume"} {
-		t.Run(choice, func(t *testing.T) {
+	for _, scenario := range []string{"retry", "repush", "acknowledge", "manual-git", "failed-start", "interrupted", "resume", "pending-retry", "pending-resume"} {
+		t.Run(scenario, func(t *testing.T) {
+			choice := strings.TrimPrefix(scenario, "pending-")
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
@@ -555,14 +672,14 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			if _, err := db.SQL().ExecContext(ctx, `UPDATE service_instances SET applied_revision=?,applied_fingerprint=?,applied_service_dir='app' WHERE service_name='app'`, mustCurrentRevision(t, cfg.RepoDir), fp); err != nil {
 				t.Fatal(err)
 			}
-			api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}, taskResults: newTaskResultNotifier()}
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: api.availableNodeIDs, repoMu: api.repoMu, taskResults: api.taskResults}
+			api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: api.availableNodeIDs, repoMu: api.repoMu}
 			reports := &agentReportServer{db: db, cfg: cfg}
 			response, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{ServiceName: "app", NodeID: "other", Type: task.TypeDeploy, Source: task.SourceAutoDeploy}); err == nil {
+			if _, err := db.StartOperation(ctx, task.Operation{Type: task.TypeDeploy, Source: task.SourceAutoDeploy, ServiceName: "app"}, task.Attempt{ServiceName: "app", NodeID: "other", Type: task.TypeDeploy, Source: task.SourceAutoDeploy}, store.TaskAdmissionConstraints{}); err == nil {
 				t.Fatal("migration owner did not lock the service")
 			}
 			parent, err := db.ClaimNextPendingTaskOfType(ctx, task.TypeMigrate, time.Now())
@@ -581,12 +698,12 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			if err := db.UpdateTaskParamsJSON(ctx, parent.TaskID, string(encoded)); err != nil {
 				t.Fatal(err)
 			}
-			simulate := func(kind task.Type, node string) task.Record {
+			simulate := func(kind task.Type, node string, step task.StepName) task.Attempt {
 				t.Helper()
-				if _, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{ServiceName: "app", NodeID: node, ParentTaskID: parent.TaskID, Type: kind, RepoRevision: parent.RepoRevision, ParamsJSON: string(encoded), Source: task.SourceCLI}); err != nil {
+				if _, err := db.DelegateStep(ctx, task.Attempt{ServiceName: "app", NodeID: node, ParentTaskID: parent.TaskID, ParentStep: step, Type: kind, RepoRevision: parent.RepoRevision, ParamsJSON: string(encoded), Source: task.SourceCLI}); err != nil {
 					t.Fatal(err)
 				}
-				child := acceptMigrationChild(t, ctx, db, node)
+				child := acceptNodeTask(t, ctx, db, node)
 				if kind == task.TypeStop && choice == "retry" {
 					writeTopology("other, main")
 					if err := reports.authorizeMigrationStep(ctx, child, task.StepComposeDown); err == nil {
@@ -599,7 +716,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if err := reports.authorizeMigrationStep(ctx, child, workflowStepForChild(kind)); err != nil {
+				if err := reports.authorizeMigrationStep(ctx, child, step); err != nil {
 					t.Fatal(err)
 				}
 				status := task.StatusSucceeded
@@ -612,14 +729,14 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				if kind == task.TypeDeploy && choice == "interrupted" {
 					status = task.StatusRunning
 				}
-				if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: parent.TaskID, StepName: workflowStepForChild(kind), Status: status}); err != nil {
+				if err := db.UpsertTaskStep(ctx, task.Step{TaskID: parent.TaskID, StepName: step, Status: status}); err != nil {
 					t.Fatal(err)
 				}
 				return child
 			}
-			simulate(task.TypeStop, "main")
+			simulate(task.TypeStop, "main", task.StepComposeDown)
 			if choice != "resume" {
-				simulate(task.TypeDeploy, "edge")
+				simulate(task.TypeDeploy, "edge", task.StepComposeUp)
 			}
 			var topologyRevision string
 			if choice == "repush" {
@@ -637,15 +754,15 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				writeTopology("main, other")
 			}
 			if choice == "interrupted" {
-				if err := db.FailInterruptedMigrations(ctx, time.Now()); err != nil {
+				if err := db.RecoverControllerAttempts(ctx, time.Now()); err != nil {
 					t.Fatal(err)
 				}
 			} else if err := db.CompleteTask(ctx, parent.TaskID, task.StatusFailed, time.Now(), "injected failure"); err != nil {
 				t.Fatal(err)
 			}
-			state := func() *controllerv1.GetTaskResponse {
+			state := func() *controllerv1.Operation {
 				t.Helper()
-				d, err := api.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: response.OperationId})
+				d, err := api.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: response.OperationId})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -672,7 +789,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				}
 				return
 			}
-			request := &controllerv1.CreateMigrationRollbackRequest{TaskId: parent.TaskID, DeploySource: true}
+			request := &controllerv1.CreateMigrationRollbackRequest{OperationId: parent.TaskID, DeploySource: true}
 			if choice == "resume" {
 				if before.Migration.SourceGuarded || !before.Migration.GetResumeSource().GetEnabled() || before.Retry.Enabled {
 					t.Fatalf("expected confirmed resume only: %v", before)
@@ -687,7 +804,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				if before.Migration.SourceGuarded || !before.Retry.Enabled {
 					t.Fatalf("expected publication retry after local cutover: %v", before)
 				}
-				if _, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: response.OperationId}); err != nil {
+				if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: response.OperationId}); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -698,15 +815,15 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 					t.Fatal("unsafe source resume")
 				}
 				for _, kind := range []task.Type{task.TypeDeploy, task.TypeRestart, task.TypeUpdate, task.TypeRestore, task.TypeMigrate} {
-					if _, err := db.CreateTask(ctx, task.Record{Type: kind, NodeID: "main", Source: task.SourceAutoDeploy, ServiceName: "app"}); !errors.Is(err, store.ErrMigrationGuarded) {
+					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, NodeID: "main", Source: task.SourceAutoDeploy, ServiceName: "app"}); !errors.Is(err, store.ErrMigrationGuarded) {
 						t.Fatalf("guard missed %s: %v", kind, err)
 					}
 				}
 				for _, kind := range []task.Type{task.TypeDockerStart, task.TypeDockerRestart} {
-					if _, err := db.CreateTask(ctx, task.Record{Type: kind, NodeID: "main", ParamsJSON: `{"id":"container"}`, Source: task.SourceCLI}); err != nil {
+					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, NodeID: "main", ParamsJSON: `{"id":"container"}`, Source: task.SourceCLI}); err != nil {
 						t.Fatal(err)
 					}
-					docker := acceptMigrationChild(t, ctx, db, "main")
+					docker := acceptNodeTask(t, ctx, db, "main")
 					if err := db.AuthorizeContainerStartup(ctx, docker.TaskID, docker.ExecutionID, "main", "app"); !errors.Is(err, store.ErrMigrationGuarded) {
 						t.Fatalf("guard allowed %s", kind)
 					}
@@ -719,26 +836,26 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				}
 				switch choice {
 				case "acknowledge":
-					if _, err := api.ResolveTaskConfirmation(ctx, &controllerv1.ResolveTaskConfirmationRequest{TaskId: parent.TaskID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE}); err == nil {
+					if _, err := api.ResolveOperationConfirmation(ctx, &controllerv1.ResolveOperationConfirmationRequest{OperationId: parent.TaskID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE}); err == nil {
 						t.Fatal("approve unlocked source")
 					}
 					rpc := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(string) (string, error) { return "operator", nil }))
-					controllerv1connect.RegisterTaskServiceHandler(rpc, api)
+					controllerv1connect.RegisterOperationServiceHandler(rpc, api)
 					mux := http.NewServeMux()
 					connecthttp.Mount(mux, rpc)
 					server := httptest.NewServer(mux)
 					defer server.Close()
-					client := controllerv1connect.NewTaskServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-					ack := &controllerv1.ResolveTaskConfirmationRequest{TaskId: parent.OperationID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED}
+					client := controllerv1connect.NewOperationServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+					ack := &controllerv1.ResolveOperationConfirmationRequest{OperationId: parent.OperationID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED}
 					writeTopology("other")
-					if _, err := client.ResolveTaskConfirmation(ctx, ack); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+					if _, err := client.ResolveOperationConfirmation(ctx, ack); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 						t.Fatalf("acknowledged without selecting the source: %v", err)
 					}
 					writeTopology("main, other")
-					if _, err := client.ResolveTaskConfirmation(ctx, ack); err != nil {
+					if _, err := client.ResolveOperationConfirmation(ctx, ack); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := client.ResolveTaskConfirmation(ctx, ack); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+					if _, err := client.ResolveOperationConfirmation(ctx, ack); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 						t.Fatalf("stale acknowledgment: %v", err)
 					}
 					if after := state(); after.Migration.SourceGuarded || after.Migration.ReconciledBy != "operator" || after.GetRetry().GetEnabled() {
@@ -754,7 +871,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 					if !state().Migration.SourceGuarded {
 						t.Fatal("topology alone released source")
 					}
-					if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: parent.TaskID, StepName: task.StepCloudflareTunnelSync, Status: task.StatusSucceeded}); err != nil {
+					if err := db.UpsertTaskStep(ctx, task.Step{TaskID: parent.TaskID, StepName: task.StepCloudflareTunnelSync, Status: task.StatusSucceeded}); err != nil {
 						t.Fatal(err)
 					}
 					topology, err := db.MigratingTunnelTargets(ctx)
@@ -768,15 +885,27 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 					t.Fatal("external service edit did not block retry")
 				}
 				writeTopology("main, other")
-				if _, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: response.OperationId}); err != nil {
+				if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: response.OperationId}); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: parent.TaskID}); err == nil {
+				if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: parent.TaskID}); err == nil {
 					t.Fatal("duplicate retry admitted")
 				}
 			}
-			done := make(chan error, 1)
-			go func() { done <- executor.runNextPendingTask(ctx) }()
+			if strings.HasPrefix(scenario, "pending-") {
+				if err := db.RecoverControllerAttempts(ctx, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				for _, kind := range []task.Type{task.TypeMigrate, task.TypeMigrateRollback} {
+					if _, err := db.ClaimNextPendingTaskOfType(ctx, kind, time.Now()); !errors.Is(err, store.ErrNoPendingTask) {
+						t.Fatalf("claim after restart: %s %v", kind, err)
+					}
+				}
+				if choice == "retry" && !state().Migration.SourceGuarded {
+					t.Fatal("interrupted retry released the source guard")
+				}
+				return
+			}
 			want := []task.Type{task.TypeMigrate}
 			if choice == "resume" {
 				want = append(want, task.TypeRestart)
@@ -786,36 +915,25 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				if i > 0 {
 					node = "main"
 				}
-				for {
-					select {
-					case err := <-done:
-						t.Fatalf("unexpected early exit: %v", err)
-					case <-ctx.Done():
-						t.Fatal(ctx.Err())
-					case <-time.After(10 * time.Millisecond):
-					}
-					c, err := db.ClaimNextPendingTaskForNode(ctx, node, time.Now(), time.Now().Add(time.Minute))
-					if errors.Is(err, store.ErrNoPendingTask) {
-						continue
-					}
-					if err != nil || c.Type != kind {
-						t.Fatalf("unexpected recovery child %s: %v", c.Type, err)
-					}
-					cp := mustTaskParams(t, c.ParamsJSON)
-					if cp.Migration.VerifyReady != (choice != "resume") || cp.Migration.Resume != (choice == "resume") {
-						t.Fatal("unsafe recovery plan")
-					}
-					if err := db.AcknowledgeTaskExecution(ctx, c.TaskID, c.ExecutionID, time.Now(), time.Now().Add(time.Minute)); err != nil {
-						t.Fatal(err)
-					}
-					if err := db.CompleteTaskExecution(ctx, c.TaskID, c.ExecutionID, task.StatusSucceeded, time.Now(), ""); err != nil {
-						t.Fatal(err)
-					}
-					notifyTaskResult(api.taskResults, c.TaskID)
-					break
+				if err := executor.advance(ctx); err != nil {
+					t.Fatal(err)
+				}
+				c, err := db.ClaimNextPendingTaskForNode(ctx, node, time.Now(), time.Now().Add(time.Minute))
+				if err != nil || c.Type != kind {
+					t.Fatalf("unexpected recovery child %s: %v", c.Type, err)
+				}
+				cp := mustTaskParams(t, c.ParamsJSON)
+				if cp.Migration.VerifyReady != (choice != "resume") || cp.Migration.Resume != (choice == "resume") {
+					t.Fatal("unsafe recovery plan")
+				}
+				if err := db.AcknowledgeTaskExecution(ctx, c.TaskID, c.ExecutionID, time.Now(), time.Now().Add(time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+				if err := db.CompleteTaskExecution(ctx, c.TaskID, c.ExecutionID, task.StatusSucceeded, time.Now(), ""); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if err := <-done; err != nil {
+			if err := executor.advance(ctx); err != nil {
 				t.Fatal(err)
 			}
 			after := state()
@@ -823,7 +941,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				t.Fatalf("stale migration state: %v", after)
 			}
 			if choice != "resume" {
-				if choice == "repush" && after.ResultRevision != topologyRevision {
+				if choice == "repush" && after.Attempts[len(after.Attempts)-1].ResultRevision != topologyRevision {
 					t.Fatalf("unrelated commit changed the migration result: %v", after)
 				}
 				if len(after.Attempts) != 2 || after.Round != 2 || after.Status != controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED {
@@ -838,5 +956,36 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMigrationDetailsUseDelegatedSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, cfg := newMigrateAdmissionFixture(t)
+	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
+	result, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := db.ClaimNextPendingTaskOfType(ctx, task.TypeMigrate, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := db.GetOperation(ctx, result.OperationId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.DelegateStep(ctx, task.Attempt{ParentTaskID: parent.TaskID, ParentStep: task.StepComposeUp, NodeID: "edge", Type: task.TypeDeploy, ServiceName: "app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := api.operationDetail(ctx, before)
+	if err != nil || previous.Migration.TargetMayHaveWrites || len(previous.Attempts[0].Steps) != 0 {
+		t.Fatalf("old snapshot saw new deployment: %v %v", previous, err)
+	}
+	current, err := api.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: result.OperationId})
+	if err != nil || !current.Migration.TargetMayHaveWrites || len(current.Attempts[0].Steps) != 1 || current.Attempts[0].Steps[0].Delegated == nil {
+		t.Fatalf("missing deployment: %v %v", current, err)
 	}
 }

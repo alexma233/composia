@@ -32,16 +32,15 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 	for _, operation := range []struct {
 		kind       task.Type
 		checkFiles bool
-		execute    func(context.Context, agentv1connect.BundleServiceClient, agentv1connect.AgentReportServiceClient, *config.AgentConfig, *agentv1.AgentTask, *taskLogUploader) error
 	}{
-		{task.TypeBackup, true, executeBackupTask},
-		{task.TypeRestore, true, executeRestoreTask},
-		{task.TypeCaddySync, true, executeCaddySyncTask},
-		{task.TypeStop, false, executeStopTask},
-		{task.TypeRestart, true, executeRestartTask},
-		{task.TypeRusticInit, false, executeRusticInitTask},
-		{task.TypeRusticForget, false, executeRusticForgetTask},
-		{task.TypeRusticPrune, false, executeRusticPruneTask},
+		{task.TypeBackup, true},
+		{task.TypeRestore, true},
+		{task.TypeCaddySync, true},
+		{task.TypeStop, false},
+		{task.TypeRestart, true},
+		{task.TypeRusticInit, false},
+		{task.TypeRusticForget, false},
+		{task.TypeRusticPrune, false},
 	} {
 		scenarios := []string{"match", "drift", "missing", "related-drift"}
 		if operation.kind == task.TypeRestart {
@@ -123,7 +122,7 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				defer server.Close()
 				bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 				reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
-				pulled := &agentv1.AgentTask{TaskId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", ServiceDir: "demo", RepoRevision: "deadbeef", NodeId: "main", DataNames: []string{"data"}}
+				pulled := &agentv1.ExecutionOffer{AttemptId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", ServiceDir: "demo", RepoRevision: "deadbeef", NodeId: "main", DataNames: []string{"data"}}
 				if operation.kind == task.TypeRestore {
 					logFile = installRestoreDocker(t)
 					pulled.ParamsJson = `{"rustic_revision":"deadbeef"}`
@@ -131,7 +130,7 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				if operation.kind == task.TypeCaddySync {
 					pulled.ParamsJson = `{"service_dirs":["demo","backup"],"full_rebuild":true}`
 				}
-				err = operation.execute(t.Context(), bundleClient, reportClient, cfg, pulled, nil)
+				err = runAgentTask(t.Context(), bundleClient, reportClient, cfg, pulled, nil, 0)
 				wantFailure := scenario == "missing" || (operation.checkFiles && scenario != "match" && scenario != "running")
 				if (err != nil) != wantFailure {
 					t.Fatalf("unexpected task result: %v", err)

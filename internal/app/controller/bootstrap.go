@@ -179,12 +179,12 @@ func waitControllerRuntimeReady(ctx context.Context, ready <-chan error, done <-
 func registerAgentHandlers(mux *http.ServeMux, reportServer *agentReportServer, interceptor connect.ServerInterceptor) {
 	rpcServer := connect.NewServer(interceptor)
 	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, reportServer)
-	agentv1connect.RegisterAgentTaskServiceHandler(rpcServer, &agentTaskServer{db: reportServer.db, taskQueue: reportServer.taskQueue, dockerQueries: reportServer.dockerQueries})
+	agentv1connect.RegisterAgentExecutionServiceHandler(rpcServer, &agentTaskServer{db: reportServer.db, taskQueue: reportServer.taskQueue, dockerQueries: reportServer.dockerQueries})
 	agentv1connect.RegisterBundleServiceHandler(rpcServer, &bundleServer{db: reportServer.db, cfg: reportServer.cfg})
 	connecthttp.Mount(prefixedRPCMux{mux, rpcutil.AgentAPIBasePath}, rpcServer, connecthttp.WithReadMaxBytes(0))
 }
 
-func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, configPath string, db *store.DB, interceptor connect.ServerInterceptor, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, taskResults *taskResultNotifier, dockerQueries *dockerQueryBroker, execManager *execTunnelManager, logManager *containerLogTunnelManager, repoCommands *repoCommandServer, reload func(context.Context) error, reloadRevision func(context.Context, string) error, startUpdatePreparation func(func(context.Context))) {
+func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, configPath string, db *store.DB, interceptor connect.ServerInterceptor, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, dockerQueries *dockerQueryBroker, execManager *execTunnelManager, logManager *containerLogTunnelManager, repoCommands *repoCommandServer, reload func(context.Context) error, reloadRevision func(context.Context, string) error) {
 	rpcServer := connect.NewServer(interceptor)
 	repoMu := repoCommands.repoLock()
 	controllerv1connect.RegisterSystemServiceHandler(rpcServer, &systemServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, reload: reload})
@@ -195,14 +195,14 @@ func registerAccessHandlers(mux *http.ServeMux, cfg *config.ControllerConfig, co
 	backupSvc := &backupServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue}
 	controllerv1connect.RegisterBackupQueryServiceHandler(rpcServer, backupSvc)
 	controllerv1connect.RegisterBackupCommandServiceHandler(rpcServer, backupSvc)
-	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, dockerQueries: dockerQueries, repoMu: repoMu})
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, repoMu: repoMu, startUpdatePreparation: startUpdatePreparation})
-	controllerv1connect.RegisterServiceInstanceServiceHandler(rpcServer, &serviceInstanceServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, dockerQueries: dockerQueries})
-	controllerv1connect.RegisterNodeQueryServiceHandler(rpcServer, &nodeQueryServer{db: db, cfg: cfg, taskQueue: taskQueue, taskResults: taskResults})
-	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: cfg, taskQueue: taskQueue, taskResults: taskResults})
+	controllerv1connect.RegisterServiceQueryServiceHandler(rpcServer, &serviceQueryServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, dockerQueries: dockerQueries, repoMu: repoMu})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, repoMu: repoMu})
+	controllerv1connect.RegisterServiceInstanceServiceHandler(rpcServer, &serviceInstanceServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, dockerQueries: dockerQueries})
+	controllerv1connect.RegisterNodeQueryServiceHandler(rpcServer, &nodeQueryServer{db: db, cfg: cfg})
+	controllerv1connect.RegisterNodeMaintenanceServiceHandler(rpcServer, &nodeMaintenanceServer{db: db, cfg: cfg, taskQueue: taskQueue})
 	controllerv1connect.RegisterDockerQueryServiceHandler(rpcServer, &dockerQueryServer{db: db, cfg: cfg, dockerQueries: dockerQueries})
-	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{db: db, cfg: cfg, taskQueue: taskQueue, taskResults: taskResults, dockerQueries: dockerQueries, execManager: execManager, logManager: logManager})
-	controllerv1connect.RegisterTaskServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, taskResults: taskResults, repoMu: repoMu, startUpdatePreparation: startUpdatePreparation})
+	controllerv1connect.RegisterDockerCommandServiceHandler(rpcServer, &dockerCommandServer{db: db, cfg: cfg, taskQueue: taskQueue, dockerQueries: dockerQueries, execManager: execManager, logManager: logManager})
+	controllerv1connect.RegisterOperationServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue, repoMu: repoMu})
 	connecthttp.Mount(prefixedRPCMux{mux, rpcutil.ControllerAPIBasePath}, rpcServer, connecthttp.WithReadMaxBytes(0))
 }
 

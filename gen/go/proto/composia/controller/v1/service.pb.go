@@ -1618,9 +1618,9 @@ func (x *GetServiceImageUpdateChecksResponse) GetChecks() []*ServiceImageUpdateC
 
 // RunServiceActionResponse returns every queued task and any repo write side effect.
 type RunServiceActionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tasks         []*TaskActionResponse  `protobuf:"bytes,1,rep,name=tasks,proto3" json:"tasks,omitempty"`
-	RepoWrite     *RepoWriteResult       `protobuf:"bytes,2,opt,name=repo_write,json=repoWrite,proto3" json:"repo_write,omitempty"`
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Attempts      []*OperationActionResponse `protobuf:"bytes,1,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	RepoWrite     *RepoWriteResult           `protobuf:"bytes,2,opt,name=repo_write,json=repoWrite,proto3" json:"repo_write,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1655,9 +1655,9 @@ func (*RunServiceActionResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *RunServiceActionResponse) GetTasks() []*TaskActionResponse {
+func (x *RunServiceActionResponse) GetAttempts() []*OperationActionResponse {
 	if x != nil {
-		return x.Tasks
+		return x.Attempts
 	}
 	return nil
 }
@@ -2271,9 +2271,9 @@ const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"checked_at\x18\x0f \x01(\tR\tcheckedAt\"u\n" +
 	"#GetServiceImageUpdateChecksResponse\x12N\n" +
-	"\x06checks\x18\x01 \x03(\v26.composia.controller.v1.ServiceImageUpdateCheckSummaryR\x06checks\"\xa4\x01\n" +
-	"\x18RunServiceActionResponse\x12@\n" +
-	"\x05tasks\x18\x01 \x03(\v2*.composia.controller.v1.TaskActionResponseR\x05tasks\x12F\n" +
+	"\x06checks\x18\x01 \x03(\v26.composia.controller.v1.ServiceImageUpdateCheckSummaryR\x06checks\"\xaf\x01\n" +
+	"\x18RunServiceActionResponse\x12K\n" +
+	"\battempts\x18\x01 \x03(\v2/.composia.controller.v1.OperationActionResponseR\battempts\x12F\n" +
 	"\n" +
 	"repo_write\x18\x02 \x01(\v2'.composia.controller.v1.RepoWriteResultR\trepoWrite\"\x86\x01\n" +
 	"\x15MigrateServiceRequest\x12!\n" +
@@ -2340,10 +2340,10 @@ const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"GetService\x12).composia.controller.v1.GetServiceRequest\x1a*.composia.controller.v1.GetServiceResponse\x12~\n" +
 	"\x13GetServiceWorkspace\x122.composia.controller.v1.GetServiceWorkspaceRequest\x1a3.composia.controller.v1.GetServiceWorkspaceResponse\x12\x96\x01\n" +
-	"\x1bGetServiceImageUpdateChecks\x12:.composia.controller.v1.GetServiceImageUpdateChecksRequest\x1a;.composia.controller.v1.GetServiceImageUpdateChecksResponse2\xfb\x01\n" +
+	"\x1bGetServiceImageUpdateChecks\x12:.composia.controller.v1.GetServiceImageUpdateChecksRequest\x1a;.composia.controller.v1.GetServiceImageUpdateChecksResponse2\x80\x02\n" +
 	"\x15ServiceCommandService\x12u\n" +
-	"\x10RunServiceAction\x12/.composia.controller.v1.RunServiceActionRequest\x1a0.composia.controller.v1.RunServiceActionResponse\x12k\n" +
-	"\x0eMigrateService\x12-.composia.controller.v1.MigrateServiceRequest\x1a*.composia.controller.v1.TaskActionResponse2\x99\x02\n" +
+	"\x10RunServiceAction\x12/.composia.controller.v1.RunServiceActionRequest\x1a0.composia.controller.v1.RunServiceActionResponse\x12p\n" +
+	"\x0eMigrateService\x12-.composia.controller.v1.MigrateServiceRequest\x1a/.composia.controller.v1.OperationActionResponse2\x99\x02\n" +
 	"\x16ServiceInstanceService\x12\x81\x01\n" +
 	"\x14ListServiceInstances\x123.composia.controller.v1.ListServiceInstancesRequest\x1a4.composia.controller.v1.ListServiceInstancesResponse\x12{\n" +
 	"\x12GetServiceInstance\x121.composia.controller.v1.GetServiceInstanceRequest\x1a2.composia.controller.v1.GetServiceInstanceResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
@@ -2393,7 +2393,7 @@ var file_proto_composia_controller_v1_service_proto_goTypes = []any{
 	(*ListServicesResponse)(nil),                // 27: composia.controller.v1.ListServicesResponse
 	(*v1.ServiceConsistencyCheck)(nil),          // 28: composia.agent.v1.ServiceConsistencyCheck
 	(*Capability)(nil),                          // 29: composia.controller.v1.Capability
-	(*TaskActionResponse)(nil),                  // 30: composia.controller.v1.TaskActionResponse
+	(*OperationActionResponse)(nil),             // 30: composia.controller.v1.OperationActionResponse
 	(*RepoWriteResult)(nil),                     // 31: composia.controller.v1.RepoWriteResult
 }
 var file_proto_composia_controller_v1_service_proto_depIdxs = []int32{
@@ -2421,7 +2421,7 @@ var file_proto_composia_controller_v1_service_proto_depIdxs = []int32{
 	3,  // 21: composia.controller.v1.ListServiceInstancesResponse.instances:type_name -> composia.controller.v1.ServiceInstanceSummary
 	5,  // 22: composia.controller.v1.GetServiceInstanceResponse.instance:type_name -> composia.controller.v1.ServiceInstanceDetail
 	19, // 23: composia.controller.v1.GetServiceImageUpdateChecksResponse.checks:type_name -> composia.controller.v1.ServiceImageUpdateCheckSummary
-	30, // 24: composia.controller.v1.RunServiceActionResponse.tasks:type_name -> composia.controller.v1.TaskActionResponse
+	30, // 24: composia.controller.v1.RunServiceActionResponse.attempts:type_name -> composia.controller.v1.OperationActionResponse
 	31, // 25: composia.controller.v1.RunServiceActionResponse.repo_write:type_name -> composia.controller.v1.RepoWriteResult
 	0,  // 26: composia.controller.v1.RunServiceActionRequest.action:type_name -> composia.controller.v1.ServiceAction
 	1,  // 27: composia.controller.v1.RunServiceActionRequest.compose_recreate_mode:type_name -> composia.controller.v1.ComposeRecreateMode
@@ -2442,7 +2442,7 @@ var file_proto_composia_controller_v1_service_proto_depIdxs = []int32{
 	13, // 42: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:output_type -> composia.controller.v1.GetServiceWorkspaceResponse
 	20, // 43: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:output_type -> composia.controller.v1.GetServiceImageUpdateChecksResponse
 	21, // 44: composia.controller.v1.ServiceCommandService.RunServiceAction:output_type -> composia.controller.v1.RunServiceActionResponse
-	30, // 45: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.TaskActionResponse
+	30, // 45: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.OperationActionResponse
 	15, // 46: composia.controller.v1.ServiceInstanceService.ListServiceInstances:output_type -> composia.controller.v1.ListServiceInstancesResponse
 	17, // 47: composia.controller.v1.ServiceInstanceService.GetServiceInstance:output_type -> composia.controller.v1.GetServiceInstanceResponse
 	39, // [39:48] is the sub-list for method output_type

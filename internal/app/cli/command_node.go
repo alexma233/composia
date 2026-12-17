@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
-	"google.golang.org/protobuf/proto"
 )
 
 func (application *app) runNodeStats(args []string) error {
@@ -107,7 +106,7 @@ func (application *app) runNodeTasks(args []string) error {
 	if err != nil {
 		return err
 	}
-	response, err := application.client.tasks.ListTasks(application.ctx, &controllerv1.ListTasksRequest{NodeId: []string{fs.Arg(0)}, Status: taskStatusesFromTexts([]string{*status}), PageSize: pageSize, Page: page})
+	response, err := application.client.tasks.ListOperations(application.ctx, &controllerv1.ListOperationsRequest{NodeId: []string{fs.Arg(0)}, Status: taskStatusesFromTexts([]string{*status}), PageSize: pageSize, Page: page})
 	if err != nil {
 		return err
 	}
@@ -127,7 +126,7 @@ func (application *app) runNodeReloadCaddy(args []string) error {
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runNodeSyncCaddyFiles(args []string) error {
@@ -145,7 +144,7 @@ func (application *app) runNodeSyncCaddyFiles(args []string) error {
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func (application *app) runNodePrune(args []string) error {
@@ -166,24 +165,7 @@ func (application *app) runNodePrune(args []string) error {
 	if err != nil {
 		return err
 	}
-	return application.printTaskIDWithWait(response, response.GetTaskId(), waitOptions)
-}
-
-func (application *app) printTaskID(message proto.Message, taskID string) error {
-	if application.isJSONOutput() {
-		return application.printMessage(message)
-	}
-	return application.writeKV([][2]string{{"task_id", taskID}})
-}
-
-func (application *app) printTaskIDWithWait(message proto.Message, taskID string, options waitOptions) error {
-	if err := application.printTaskID(message, taskID); err != nil {
-		return err
-	}
-	if !options.shouldWait() {
-		return nil
-	}
-	return application.waitTask(taskID, options)
+	return application.printTaskActionWithWait(response, waitOptions)
 }
 
 func capabilityText(capability *controllerv1.Capability) (bool, string) {

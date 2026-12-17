@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
-	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -43,12 +42,12 @@ type serviceTaskParams struct {
 	RestoreItems            []restoreTaskItem              `json:"restore_items,omitempty"`
 	ComposeRecreateMode     string                         `json:"compose_recreate_mode,omitempty"`
 	// Preserve the wire key for deploys already in flight.
-	PublishService    bool     `json:"publish_deploy,omitempty"`
-	CaddyReloadDir    string   `json:"caddy_reload_dir,omitempty"`
-	SkipDNS           bool     `json:"skip_dns,omitempty"`
-	TunnelTargetNodes []string `json:"tunnel_target_nodes,omitempty"`
-	UpdateBackup      bool     `json:"update_backup,omitempty"`
-	UpdateRepoEdit    bool     `json:"update_repo_edit,omitempty"`
+	CaddyReloadDir    string      `json:"caddy_reload_dir,omitempty"`
+	SkipDNS           bool        `json:"skip_dns,omitempty"`
+	TunnelTargetNodes []string    `json:"tunnel_target_nodes,omitempty"`
+	UpdateBackup      bool        `json:"update_backup,omitempty"`
+	UpdateRepoEdit    bool        `json:"update_repo_edit,omitempty"`
+	Preparation       *updatePlan `json:"preparation,omitempty"`
 }
 
 type restoreTaskItem struct {
@@ -80,17 +79,6 @@ func taskParams(paramsJSON string) (serviceTaskParams, error) {
 		return serviceTaskParams{}, fmt.Errorf("decode task params: %w", err)
 	}
 	return params, nil
-}
-
-func findTaskStepStartedAt(steps []task.StepRecord, stepName task.StepName) *time.Time {
-	for _, step := range steps {
-		if step.StepName != stepName || step.StartedAt == nil {
-			continue
-		}
-		startedAt := step.StartedAt.UTC()
-		return &startedAt
-	}
-	return nil
 }
 
 func protoTime(value *timestamppb.Timestamp) *time.Time {

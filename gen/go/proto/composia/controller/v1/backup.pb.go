@@ -25,8 +25,8 @@ const (
 type BackupSummary struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	BackupId string                 `protobuf:"bytes,1,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
-	// task_id links the backup record to the originating task.
-	TaskId      string `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id links the backup record to the originating attempt.
+	AttemptId   string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ServiceName string `protobuf:"bytes,3,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
 	DataName    string `protobuf:"bytes,4,opt,name=data_name,json=dataName,proto3" json:"data_name,omitempty"`
 	// status is the latest backup status string.
@@ -79,9 +79,9 @@ func (x *BackupSummary) GetBackupId() string {
 	return ""
 }
 
-func (x *BackupSummary) GetTaskId() string {
+func (x *BackupSummary) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -371,8 +371,8 @@ func (x *GetBackupRequest) GetBackupId() string {
 type GetBackupResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	BackupId string                 `protobuf:"bytes,1,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
-	// task_id links the backup record to the originating task.
-	TaskId      string `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// attempt_id links the backup record to the originating attempt.
+	AttemptId   string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	ServiceName string `protobuf:"bytes,3,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
 	DataName    string `protobuf:"bytes,4,opt,name=data_name,json=dataName,proto3" json:"data_name,omitempty"`
 	// status is the latest backup status string.
@@ -434,9 +434,9 @@ func (x *GetBackupResponse) GetBackupId() string {
 	return ""
 }
 
-func (x *GetBackupResponse) GetTaskId() string {
+func (x *GetBackupResponse) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
@@ -800,10 +800,11 @@ var File_proto_composia_controller_v1_backup_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\n" +
-	")proto/composia/controller/v1/backup.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a)proto/composia/controller/v1/system.proto\"\xce\x02\n" +
+	")proto/composia/controller/v1/backup.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a)proto/composia/controller/v1/system.proto\"\xd4\x02\n" +
 	"\rBackupSummary\x12\x1b\n" +
-	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
-	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12!\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12!\n" +
 	"\fservice_name\x18\x03 \x01(\tR\vserviceName\x12\x1b\n" +
 	"\tdata_name\x18\x04 \x01(\tR\bdataName\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x12\x1d\n" +
@@ -832,10 +833,11 @@ const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\vtotal_count\x18\x02 \x01(\rR\n" +
 	"totalCount\"/\n" +
 	"\x10GetBackupRequest\x12\x1b\n" +
-	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\"\xdf\x04\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\"\xe5\x04\n" +
 	"\x11GetBackupResponse\x12\x1b\n" +
-	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x17\n" +
-	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12!\n" +
+	"\tbackup_id\x18\x01 \x01(\tR\bbackupId\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12!\n" +
 	"\fservice_name\x18\x03 \x01(\tR\vserviceName\x12\x1b\n" +
 	"\tdata_name\x18\x04 \x01(\tR\bdataName\x12\x16\n" +
 	"\x06status\x18\x05 \x01(\tR\x06status\x12\x1d\n" +
@@ -872,9 +874,9 @@ const file_proto_composia_controller_v1_backup_proto_rawDesc = "" +
 	"\x15additional_backup_ids\x18\x04 \x03(\tR\x13additionalBackupIds2\xde\x01\n" +
 	"\x12BackupQueryService\x12f\n" +
 	"\vListBackups\x12*.composia.controller.v1.ListBackupsRequest\x1a+.composia.controller.v1.ListBackupsResponse\x12`\n" +
-	"\tGetBackup\x12(.composia.controller.v1.GetBackupRequest\x1a).composia.controller.v1.GetBackupResponse2\x81\x01\n" +
-	"\x14BackupCommandService\x12i\n" +
-	"\rRestoreBackup\x12,.composia.controller.v1.RestoreBackupRequest\x1a*.composia.controller.v1.TaskActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
+	"\tGetBackup\x12(.composia.controller.v1.GetBackupRequest\x1a).composia.controller.v1.GetBackupResponse2\x86\x01\n" +
+	"\x14BackupCommandService\x12n\n" +
+	"\rRestoreBackup\x12,.composia.controller.v1.RestoreBackupRequest\x1a/.composia.controller.v1.OperationActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
 
 var (
 	file_proto_composia_controller_v1_backup_proto_rawDescOnce sync.Once
@@ -900,7 +902,7 @@ var file_proto_composia_controller_v1_backup_proto_goTypes = []any{
 	(*BackupActionCapabilities)(nil), // 7: composia.controller.v1.BackupActionCapabilities
 	(*RestoreBackupRequest)(nil),     // 8: composia.controller.v1.RestoreBackupRequest
 	(*Capability)(nil),               // 9: composia.controller.v1.Capability
-	(*TaskActionResponse)(nil),       // 10: composia.controller.v1.TaskActionResponse
+	(*OperationActionResponse)(nil),  // 10: composia.controller.v1.OperationActionResponse
 }
 var file_proto_composia_controller_v1_backup_proto_depIdxs = []int32{
 	0,  // 0: composia.controller.v1.ListBackupsResponse.backups:type_name -> composia.controller.v1.BackupSummary
@@ -913,7 +915,7 @@ var file_proto_composia_controller_v1_backup_proto_depIdxs = []int32{
 	8,  // 7: composia.controller.v1.BackupCommandService.RestoreBackup:input_type -> composia.controller.v1.RestoreBackupRequest
 	2,  // 8: composia.controller.v1.BackupQueryService.ListBackups:output_type -> composia.controller.v1.ListBackupsResponse
 	4,  // 9: composia.controller.v1.BackupQueryService.GetBackup:output_type -> composia.controller.v1.GetBackupResponse
-	10, // 10: composia.controller.v1.BackupCommandService.RestoreBackup:output_type -> composia.controller.v1.TaskActionResponse
+	10, // 10: composia.controller.v1.BackupCommandService.RestoreBackup:output_type -> composia.controller.v1.OperationActionResponse
 	8,  // [8:11] is the sub-list for method output_type
 	5,  // [5:8] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name

@@ -10,7 +10,7 @@ import (
 )
 
 func (server *bundleServer) GetServiceTaskRuntime(ctx context.Context, req *agentv1.GetServiceTaskRuntimeRequest) (*agentv1.GetServiceTaskRuntimeResponse, error) {
-	record, params, err := server.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
+	record, params, err := server.serviceTask(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}

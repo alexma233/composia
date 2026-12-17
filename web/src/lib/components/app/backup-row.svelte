@@ -21,6 +21,6 @@
   <TableCell>
     <Badge variant={taskStatusTone(backup.status)}>{taskStatusLabel(backup.status, $messages)}</Badge>
   </TableCell>
-  <TableCell class="text-muted-foreground">{backup.taskId}</TableCell>
+  <TableCell class="text-muted-foreground">{backup.attemptId}</TableCell>
   <TableCell class="text-muted-foreground">{formatTimestamp(backup.finishedAt || backup.startedAt)}</TableCell>
 </TableRow>

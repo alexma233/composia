@@ -165,11 +165,8 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-	logUploader := newTaskLogUploader(reportClient, "task-config")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "host-service", ParamsJson: `{"caddy_reload_dir":"edge"}`}
-	if err := executeDeployTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "host-service", ParamsJson: `{"caddy_reload_dir":"edge"}`}
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute infra.config deploy task: %v", err)
 	}
 
@@ -269,11 +266,8 @@ func TestExecuteStopTaskDownloadsBundleAndRunsComposeDown(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-1")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{
-		TaskId:       "task-1",
+	pulledTask := &agentv1.ExecutionOffer{
+		AttemptId:    "task-1",
 		Type:         protoAgentTaskType(task.TypeStop),
 		ServiceName:  "demo",
 		NodeId:       "main",
@@ -281,7 +275,7 @@ func TestExecuteStopTaskDownloadsBundleAndRunsComposeDown(t *testing.T) {
 		ServiceDir:   "demo",
 	}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
-	if err := executeStopTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute stop task: %v", err)
 	}
 
@@ -381,13 +375,10 @@ func TestExecuteBackupTaskRunsRusticAndReportsSnapshot(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-backup")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-backup", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
-	if err := executeBackupTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute backup task: %v", err)
 	}
 
@@ -474,12 +465,9 @@ func TestExecuteCaddySyncTaskCopiesServiceCaddyFile(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-caddy-sync")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-caddy-sync", Type: protoAgentTaskType(task.TypeCaddySync), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo"}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-sync", Type: protoAgentTaskType(task.TypeCaddySync), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo"}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
-	if err := executeCaddySyncTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute caddy sync task: %v", err)
 	}
 	content, err := os.ReadFile(filepath.Join(cfg.CaddyGeneratedDir(), "demo.caddy"))
@@ -682,13 +670,10 @@ func TestExecuteBackupTaskStopsComposeForTarAfterStop(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-tar")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-tar", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-tar", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
-	if err := executeBackupTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute tar_after_stop backup task: %v", err)
 	}
 	dockerLog, err := os.ReadFile(dockerLogFile) //nolint:gosec
@@ -770,13 +755,10 @@ func TestExecuteBackupTaskRunsPGDumpAll(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-pg")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-pg", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"db"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-pg", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"db"}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
-	if err := executeBackupTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute pgdumpall backup task: %v", err)
 	}
 	dockerLog, err := os.ReadFile(dockerLogFile) //nolint:gosec
@@ -854,13 +836,10 @@ func TestExecuteBackupTaskReportsFailedBackupItem(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-backup-fail")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-backup-fail", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup-fail", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
-	if err := executeBackupTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err == nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err == nil {
 		t.Fatalf("expected backup task to fail")
 	}
 	reportServer.mu.Lock()
@@ -948,11 +927,8 @@ func TestExecuteCaddyReloadTaskRunsComposeExec(t *testing.T) {
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-caddy-reload")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-caddy-reload", Type: protoAgentTaskType(task.TypeCaddyReload), ServiceName: "edge-proxy", NodeId: "main", ServiceDir: "caddy"}
-	if err := executeCaddyReloadTask(context.Background(), reportClient, cfg, pulledTask, logUploader); err != nil {
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-reload", Type: protoAgentTaskType(task.TypeCaddyReload), ServiceName: "edge-proxy", NodeId: "main", ServiceDir: "caddy"}
+	if err := executePulledTaskWithTimeout(t.Context(), nil, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute caddy reload task: %v", err)
 	}
 
@@ -1040,12 +1016,9 @@ func TestExecuteRusticForgetTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-rustic-forget")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-rustic-forget", Type: protoAgentTaskType(task.TypeRusticForget), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_name":"demo","data_name":"db","service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-forget", Type: protoAgentTaskType(task.TypeRusticForget), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_name":"demo","data_name":"db","service_dir":"backup"}`}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
-	if err := executeRusticForgetTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic forget task: %v", err)
 	}
 
@@ -1132,12 +1105,9 @@ func TestExecuteRusticPruneTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-rustic-prune")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-rustic-prune", Type: protoAgentTaskType(task.TypeRusticPrune), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-prune", Type: protoAgentTaskType(task.TypeRusticPrune), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
-	if err := executeRusticPruneTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic prune task: %v", err)
 	}
 
@@ -1221,12 +1191,9 @@ func TestExecuteRusticInitTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	logUploader := newTaskLogUploader(reportClient, "task-rustic-init")
-	defer func() { _ = logUploader.Close() }()
-
-	pulledTask := &agentv1.AgentTask{TaskId: "task-rustic-init", Type: protoAgentTaskType(task.TypeRusticInit), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-init", Type: protoAgentTaskType(task.TypeRusticInit), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
-	if err := executeRusticInitTask(context.Background(), bundleClient, reportClient, cfg, pulledTask, logUploader); err != nil {
+	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic init task: %v", err)
 	}
 
@@ -1273,9 +1240,9 @@ func TestExecutePulledTaskWithTimeoutMarksTimedOutTaskFailed(t *testing.T) {
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.AgentTask{TaskId: "task-timeout", ExecutionId: "execution-timeout", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-timeout", ExecutionId: "execution-timeout", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
 	statePath := taskExecutionStatePath(t.TempDir())
-	runtime := &taskExecutionRuntime{path: statePath, state: persistedTaskExecution{TaskID: pulledTask.GetTaskId(), ExecutionID: pulledTask.GetExecutionId(), Acknowledged: true}}
+	runtime := &taskExecutionRuntime{path: statePath, state: persistedTaskExecution{TaskID: pulledTask.GetAttemptId(), ExecutionID: pulledTask.GetExecutionId(), Acknowledged: true}}
 	if err := persistTaskExecution(statePath, runtime.state); err != nil {
 		t.Fatal(err)
 	}
@@ -1319,7 +1286,7 @@ func TestExecutePulledTaskWithTimeoutDoesNotFailForLogTransportErrors(t *testing
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.AgentTask{TaskId: "task-error", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-error", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
 	err := executePulledTaskWithTimeout(context.Background(), nil, reportClient, &config.AgentConfig{}, pulledTask, time.Hour)
 	if err != nil {
 		t.Fatalf("expected log transport error to be non-fatal, got %v", err)
@@ -1357,7 +1324,7 @@ func TestReportTaskCompletionWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
 	}
 }
 
-func TestReportTaskStepStateWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
+func TestReportStepWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
 	t.Parallel()
 
 	reportServer := &agentExecutionTestReportServer{blockTaskStepState: true}
@@ -1376,7 +1343,7 @@ func TestReportTaskStepStateWithTimeoutReturnsDeadlineExceeded(t *testing.T) {
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	err := reportTaskStepStateWithTimeout(context.Background(), reportClient, &agentv1.ReportTaskStepStateRequest{TaskId: "task-timeout", StepName: protoAgentTaskStepName(task.StepPrune), Status: protoAgentTaskStatus(task.StatusRunning)}, 50*time.Millisecond)
+	err := reportTaskStepStateWithTimeout(context.Background(), reportClient, &agentv1.ReportStepRequest{AttemptId: "task-timeout", StepName: protoAgentTaskStepName(task.StepPrune), Status: protoAgentTaskStatus(task.StatusRunning)}, 50*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected task step timeout, got %v", err)
 	}
@@ -1409,7 +1376,7 @@ func (server *agentExecutionTestReportServer) Heartbeat(context.Context, *agentv
 	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *agentExecutionTestReportServer) ReportTaskState(ctx context.Context, req *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
+func (server *agentExecutionTestReportServer) ReportExecution(ctx context.Context, req *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
 	if server.blockTaskState {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -1419,10 +1386,10 @@ func (server *agentExecutionTestReportServer) ReportTaskState(ctx context.Contex
 	server.taskStatus = agentTaskStatusText(req.GetStatus())
 	server.taskExecutionID = req.GetExecutionId()
 	server.taskErrorSummary = req.GetErrorSummary()
-	return &agentv1.ReportTaskStateResponse{}, nil
+	return &agentv1.ReportExecutionResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) ReportTaskStepState(ctx context.Context, req *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
+func (server *agentExecutionTestReportServer) ReportStep(ctx context.Context, req *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
 	if server.blockTaskStepState {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -1433,7 +1400,7 @@ func (server *agentExecutionTestReportServer) ReportTaskStepState(ctx context.Co
 		server.stepStatuses = make(map[task.StepName]string)
 	}
 	server.stepStatuses[agentTaskStepNameToTask(req.GetStepName())] = agentTaskStatusText(req.GetStatus())
-	return &agentv1.ReportTaskStepStateResponse{}, nil
+	return &agentv1.ReportStepResponse{}, nil
 }
 
 func (server *agentExecutionTestReportServer) UploadTaskLogs(ctx context.Context, stream agentv1connect.AgentReportServiceUploadTaskLogsServerStream) error {
@@ -1457,11 +1424,11 @@ func (server *agentExecutionTestReportServer) UploadTaskLogs(ctx context.Context
 			<-ctx.Done()
 			return ctx.Err()
 		}
-		ackTaskID := message.GetTaskId()
+		ackTaskID := message.GetAttemptId()
 		if wrongLogAckTaskID {
 			ackTaskID = "other-task"
 		}
-		if err := stream.Send(&agentv1.UploadTaskLogsResponse{TaskId: ackTaskID, LastConfirmedSeq: confirmedSeq}); err != nil {
+		if err := stream.Send(&agentv1.UploadTaskLogsResponse{AttemptId: ackTaskID, LastConfirmedSeq: confirmedSeq}); err != nil {
 			return err
 		}
 	}

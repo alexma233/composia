@@ -25,7 +25,7 @@ type bundleResult struct {
 }
 
 func downloadServiceBundle(ctx context.Context, client agentv1connect.BundleServiceClient, cfg *config.AgentConfig, taskID, serviceDir string, beforeInstall func() error) (*bundleResult, error) {
-	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: taskID, ServiceDir: serviceDir, ExecutionId: taskExecutionID(ctx)})
+	stream, err := client.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: taskID, ServiceDir: serviceDir, ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("get service bundle: %w", err)
 	}

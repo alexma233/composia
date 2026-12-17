@@ -22,14 +22,14 @@ func TestClaimNextPendingTaskReturnsOldestPendingTask(t *testing.T) {
 	older := time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)
 	newer := older.Add(5 * time.Minute)
 
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-a", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: older}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-a", Type: task.TypeDNSUpdate, Source: task.SourceCLI, CreatedAt: older}); err != nil {
 		t.Fatalf("create older task: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-b", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: newer}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-b", Type: task.TypeDNSUpdate, Source: task.SourceCLI, CreatedAt: newer}); err != nil {
 		t.Fatalf("create newer task: %v", err)
 	}
 
-	claimed, err := db.ClaimNextPendingTask(ctx, newer.Add(1*time.Minute))
+	claimed, err := db.ClaimNextPendingTaskOfType(ctx, task.TypeDNSUpdate, newer.Add(1*time.Minute))
 	if err != nil {
 		t.Fatalf("claim next pending task: %v", err)
 	}
@@ -38,6 +38,44 @@ func TestClaimNextPendingTaskReturnsOldestPendingTask(t *testing.T) {
 	}
 	if claimed.Status != task.StatusRunning {
 		t.Fatalf("expected claimed task to be running, got %q", claimed.Status)
+	}
+}
+
+func TestTaskClaimRouting(t *testing.T) {
+	t.Parallel()
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	now := time.Now().UTC()
+	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range task.ControllerTypes() {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: string(kind), NodeID: "main", Type: kind, Source: task.SourceCLI}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kind := range task.ControllerTypes() {
+		local, err := db.ClaimNextPendingTaskOfType(ctx, kind, now)
+		if err != nil || local.TaskID != string(kind) || local.ExecutionID != "" || local.Status != task.StatusRunning {
+			t.Fatalf("bad controller execution: %+v %v", local, err)
+		}
+	}
+	if _, err := db.DelegateStep(ctx, task.Attempt{TaskID: "preflight", NodeID: "main", Type: task.TypeMigrate, ParentTaskID: string(task.TypeMigrate), ParentStep: task.StepInit, Source: task.SourceCLI}); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
+	if err != nil || claim.TaskID != "preflight" || claim.OperationID != string(task.TypeMigrate) || claim.ParentStep != task.StepInit || claim.ExecutionState != task.ExecutionOffered || claim.ExecutionID == "" {
+		t.Fatalf("bad delegated execution: %+v %v", claim, err)
+	}
+	if _, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute)); !errors.Is(err, ErrNoPendingTask) {
+		t.Fatalf("agent claimed controller work: %v", err)
+	}
+	if err := db.CompleteTask(ctx, claim.ParentTaskID, task.StatusFailed, now, "interrupted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AcknowledgeTaskExecution(ctx, claim.TaskID, claim.ExecutionID, now, now.Add(time.Minute)); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("accepted an abandoned offer: %v", err)
 	}
 }
 
@@ -52,10 +90,10 @@ func TestClaimNextPendingTaskForNodeAllowsDifferentNodesToRun(t *testing.T) {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
 	createdAt := time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-main", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-main", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create main task: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-node-2", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "node-2", CreatedAt: createdAt.Add(1 * time.Minute)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-node-2", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "node-2", CreatedAt: createdAt.Add(1 * time.Minute)}); err != nil {
 		t.Fatalf("create node-2 task: %v", err)
 	}
 
@@ -85,7 +123,7 @@ func TestNodeClaimsSameSecondContainerTasksInAdmissionOrder(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	for _, id := range []string{"z-first", "a-second"} {
-		if _, err := db.CreateTask(ctx, task.Record{TaskID: id, NodeID: "main", Type: task.TypeDockerRestart, Source: task.SourceWeb, CreatedAt: now}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: id, NodeID: "main", Type: task.TypeDockerRestart, Source: task.SourceWeb, CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,10 +144,10 @@ func TestClaimNextPendingTaskForNodeClaimsDifferentNodesConcurrently(t *testing.
 		t.Fatalf("sync configured nodes: %v", err)
 	}
 	createdAt := time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-main", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-main", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create main task: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-node-2", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "node-2", CreatedAt: createdAt.Add(1 * time.Minute)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-node-2", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "node-2", CreatedAt: createdAt.Add(1 * time.Minute)}); err != nil {
 		t.Fatalf("create node-2 task: %v", err)
 	}
 
@@ -153,10 +191,10 @@ func TestClaimNextPendingTaskOfTypeAllowsControllerTaskWhileNodeTaskRuns(t *test
 
 	ctx := context.Background()
 	createdAt := time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-node", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusRunning, CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-node", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusRunning, CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create running node task: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-dns", Type: task.TypeDNSUpdate, Source: task.SourceSystem, CreatedAt: createdAt.Add(time.Minute)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-dns", Type: task.TypeDNSUpdate, Source: task.SourceSystem, CreatedAt: createdAt.Add(time.Minute)}); err != nil {
 		t.Fatalf("create controller task: %v", err)
 	}
 
@@ -175,7 +213,7 @@ func TestClaimNextPendingTaskReturnsErrNoPendingTask(t *testing.T) {
 	db := openTestDB(t)
 	defer func() { _ = db.Close() }()
 
-	_, err := db.ClaimNextPendingTask(context.Background(), time.Now().UTC())
+	_, err := db.ClaimNextPendingTaskOfType(context.Background(), task.TypeDNSUpdate, time.Now().UTC())
 	if !errors.Is(err, ErrNoPendingTask) {
 		t.Fatalf("expected ErrNoPendingTask, got %v", err)
 	}
@@ -207,7 +245,7 @@ func TestCreateTaskIfNoActiveServiceInstanceTaskIsAtomic(t *testing.T) {
 		go func(taskID string) {
 			defer wg.Done()
 			<-start
-			record, err := db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{TaskID: taskID, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"})
+			record, err := db.StartOperation(ctx, task.Operation{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha"}, task.Attempt{TaskID: taskID, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"}, TaskAdmissionConstraints{})
 			results <- createResult{taskID: record.TaskID, err: err}
 		}(taskID)
 	}
@@ -263,14 +301,14 @@ func TestCreateTasksIfNoActiveServiceInstanceTasksIsAllOrNothing(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-existing", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "edge"}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-existing", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "edge"}); err != nil {
 		t.Fatalf("create existing task: %v", err)
 	}
 
-	_, err := db.CreateTasksIfNoActiveServiceInstanceTasks(ctx, []task.Record{
+	_, err := db.AdmitOperation(ctx, task.Operation{Type: task.TypeDeploy, ServiceName: "alpha", Source: task.SourceCLI}, []task.Attempt{
 		{TaskID: "task-main", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"},
 		{TaskID: "task-edge", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "edge"},
-	})
+	}, TaskAdmissionConstraints{})
 	if err == nil {
 		t.Fatalf("expected active service instance conflict")
 	}
@@ -314,7 +352,7 @@ func TestCreateTaskIfNoActiveServiceTaskIsAtomic(t *testing.T) {
 		go func(taskID string) {
 			defer wg.Done()
 			<-start
-			record, err := db.CreateTaskIfNoActiveServiceTask(ctx, task.Record{TaskID: taskID, Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "alpha"})
+			record, err := db.StartOperation(ctx, task.Operation{Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "alpha"}, task.Attempt{TaskID: taskID, Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "alpha"}, TaskAdmissionConstraints{})
 			results <- createResult{taskID: record.TaskID, err: err}
 		}(taskID)
 	}
@@ -362,11 +400,11 @@ func TestCreateTaskRejectsDuplicateActiveServiceInstanceTaskViaUniqueIndex(t *te
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-existing", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-existing", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"}); err != nil {
 		t.Fatalf("create existing task: %v", err)
 	}
 
-	_, err := db.CreateTask(ctx, task.Record{TaskID: "task-conflict", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"})
+	_, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-conflict", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"})
 	if err == nil {
 		t.Fatal("expected duplicate active service instance task error")
 	}
@@ -390,13 +428,13 @@ func TestCreateTaskRejectsMissingServiceInstancePair(t *testing.T) {
 		t.Fatalf("sync declared services without instances: %v", err)
 	}
 
-	_, err := db.CreateTask(ctx, task.Record{TaskID: "task-invalid", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"})
+	_, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-invalid", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main"})
 	if err == nil {
 		t.Fatal("expected missing service instance error")
 	}
 }
 
-func TestListTasksAppliesFiltersAndCursor(t *testing.T) {
+func TestListOperationsAppliesFiltersAndCursor(t *testing.T) {
 	t.Parallel()
 
 	db := openTestDB(t)
@@ -406,37 +444,37 @@ func TestListTasksAppliesFiltersAndCursor(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main", "node-2"}, "bravo": {"node-2"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-1: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusFailed, ServiceName: "alpha", CreatedAt: time.Date(2026, 4, 4, 12, 5, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusFailed, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 12, 5, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-2: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-3", Type: task.TypeRestart, Source: task.SourceCLI, Status: task.StatusFailed, ServiceName: "bravo", CreatedAt: time.Date(2026, 4, 4, 12, 10, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-3", Type: task.TypeRestart, Source: task.SourceCLI, Status: task.StatusFailed, ServiceName: "bravo", NodeID: "node-2", CreatedAt: time.Date(2026, 4, 4, 12, 10, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-3: %v", err)
 	}
 
-	tasks, totalCount, err := db.ListTasks(ctx, []string{string(task.StatusFailed)}, nil, nil, nil, nil, nil, nil, nil, 1, 1)
+	tasks, totalCount, err := db.ListOperations(ctx, []string{string(task.StatusFailed)}, nil, nil, nil, nil, nil, nil, nil, 1, 1)
 	if err != nil {
 		t.Fatalf("list failed tasks: %v", err)
 	}
-	if len(tasks) != 1 || tasks[0].TaskID != "task-3" {
+	if len(tasks) != 1 || tasks[0].OperationID != "task-3" {
 		t.Fatalf("unexpected failed task page: %+v", tasks)
 	}
 	if totalCount != 2 {
 		t.Fatalf("expected total count 2, got %d", totalCount)
 	}
 
-	tasks, _, err = db.ListTasks(ctx, nil, []string{"alpha"}, nil, nil, nil, nil, nil, nil, 1, 10)
+	tasks, _, err = db.ListOperations(ctx, nil, []string{"alpha"}, nil, nil, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list alpha tasks: %v", err)
 	}
-	if len(tasks) != 2 || tasks[0].TaskID != "task-2" || tasks[1].TaskID != "task-1" {
+	if len(tasks) != 2 || tasks[0].OperationID != "task-2" || tasks[1].OperationID != "task-1" {
 		t.Fatalf("unexpected alpha task page: %+v", tasks)
 	}
 }
 
-func TestListTasksAppliesNodeAndTypeFilters(t *testing.T) {
+func TestListOperationsAppliesNodeAndTypeFilters(t *testing.T) {
 	t.Parallel()
 
 	db := openTestDB(t)
@@ -449,21 +487,21 @@ func TestListTasksAppliesNodeAndTypeFilters(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main", "node-2"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 13, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-1: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", NodeID: "node-2", CreatedAt: time.Date(2026, 4, 4, 13, 5, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "alpha", NodeID: "node-2", CreatedAt: time.Date(2026, 4, 4, 13, 5, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-2: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-3", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "bravo", NodeID: "node-2", CreatedAt: time.Date(2026, 4, 4, 13, 10, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-3", Type: task.TypeDeploy, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "bravo", NodeID: "node-2", CreatedAt: time.Date(2026, 4, 4, 13, 10, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-3: %v", err)
 	}
 
-	tasks, _, err := db.ListTasks(ctx, nil, nil, []string{"node-2"}, []string{string(task.TypeDeploy)}, nil, nil, nil, nil, 1, 10)
+	tasks, _, err := db.ListOperations(ctx, nil, nil, []string{"node-2"}, []string{string(task.TypeDeploy)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list filtered tasks: %v", err)
 	}
-	if len(tasks) != 1 || tasks[0].TaskID != "task-3" {
+	if len(tasks) != 1 || tasks[0].OperationID != "task-3" {
 		t.Fatalf("unexpected filtered task list: %+v", tasks)
 	}
 }
@@ -478,7 +516,7 @@ func TestCompleteTaskUpdatesLastTaskWithoutOverwritingRuntimeStatus(t *testing.T
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create deploy task: %v", err)
 	}
 	if err := db.UpdateServiceInstanceRuntimeStatus(ctx, "demo", "main", ServiceRuntimeStopped, time.Date(2026, 4, 4, 12, 1, 0, 0, time.UTC)); err != nil {
@@ -519,7 +557,7 @@ func TestUpdateTaskParamsJSONReturnsErrTaskNotFound(t *testing.T) {
 	}
 }
 
-func TestTransitionTaskStatus(t *testing.T) {
+func TestResolveMigrationConfirmation(t *testing.T) {
 	t.Parallel()
 
 	db := openTestDB(t)
@@ -527,10 +565,10 @@ func TestTransitionTaskStatus(t *testing.T) {
 
 	ctx := context.Background()
 	createdAt := time.Date(2026, 5, 31, 4, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-transition", Type: task.TypeMigrate, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-transition", Type: task.TypeMigrate, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if err := db.TransitionTaskStatus(ctx, "task-transition", task.StatusAwaitingConfirmation, task.StatusPending, "retry"); err != nil {
+	if err := db.ResolveMigrationConfirmation(ctx, "task-transition", task.StatusPending, createdAt, "retry"); err != nil {
 		t.Fatalf("transition task status: %v", err)
 	}
 	detail, err := db.GetTask(ctx, "task-transition")
@@ -540,8 +578,8 @@ func TestTransitionTaskStatus(t *testing.T) {
 	if detail.Record.Status != task.StatusPending || detail.Record.ErrorSummary != "retry" {
 		t.Fatalf("unexpected transitioned task: %+v", detail.Record)
 	}
-	if err := db.TransitionTaskStatus(ctx, "task-transition", task.StatusAwaitingConfirmation, task.StatusPending, ""); !errors.Is(err, ErrTaskNotFound) {
-		t.Fatalf("expected ErrTaskNotFound for stale from status, got %v", err)
+	if err := db.ResolveMigrationConfirmation(ctx, "task-transition", task.StatusPending, createdAt, ""); !errors.Is(err, ErrTaskExecutionConflict) {
+		t.Fatalf("expected conflict for stale confirmation, got %v", err)
 	}
 }
 
@@ -555,16 +593,16 @@ func TestTaskStepsUpsertListAndGetTask(t *testing.T) {
 	createdAt := time.Date(2026, 5, 31, 4, 0, 0, 0, time.UTC)
 	startedAt := createdAt.Add(time.Minute)
 	finishedAt := startedAt.Add(time.Minute)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-steps", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-steps", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: "task-steps", StepName: task.StepRender, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: "task-steps", StepName: task.StepRender, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {
 		t.Fatalf("upsert running step: %v", err)
 	}
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: "task-steps", StepName: task.StepRender, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: "task-steps", StepName: task.StepRender, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
 		t.Fatalf("upsert succeeded step: %v", err)
 	}
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: "task-steps", StepName: task.StepComposeUp, Status: task.StatusPending}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: "task-steps", StepName: task.StepComposeUp, Status: task.StatusPending}); err != nil {
 		t.Fatalf("upsert pending step: %v", err)
 	}
 
@@ -605,7 +643,7 @@ func TestHasMatchingTaskInWindow(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-window", Type: task.TypeBackup, Source: task.SourceSchedule, ServiceName: "app", NodeID: "main", ParamsJSON: `{"data_names":["data"]}`, CreatedAt: windowStart.Add(30 * time.Second)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-window", Type: task.TypeBackup, Source: task.SourceSchedule, ServiceName: "app", NodeID: "main", ParamsJSON: `{"data_names":["data"]}`, CreatedAt: windowStart.Add(30 * time.Second)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 
@@ -635,7 +673,7 @@ func TestTaskNodeID(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-node", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: time.Date(2026, 5, 31, 4, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-node", Type: task.TypeDeploy, Source: task.SourceCLI, NodeID: "main", CreatedAt: time.Date(2026, 5, 31, 4, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 	nodeID, err := db.TaskNodeID(ctx, "task-node")

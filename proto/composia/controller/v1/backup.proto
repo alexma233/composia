@@ -18,14 +18,14 @@ service BackupQueryService {
 // BackupCommandService starts backup-related actions.
 service BackupCommandService {
   // RestoreBackup starts an async restore task from one backup record.
-  rpc RestoreBackup(RestoreBackupRequest) returns (TaskActionResponse);
+  rpc RestoreBackup(RestoreBackupRequest) returns (OperationActionResponse);
 }
 
 // BackupSummary describes one backup record in list results.
 message BackupSummary {
   string backup_id = 1;
-  // task_id links the backup record to the originating task.
-  string task_id = 2;
+  // attempt_id links the backup record to the originating attempt.
+  string attempt_id = 2;
   string service_name = 3;
   string data_name = 4;
   // status is the latest backup status string.
@@ -77,8 +77,8 @@ message GetBackupRequest {
 // GetBackupResponse describes one backup record in detail.
 message GetBackupResponse {
   string backup_id = 1;
-  // task_id links the backup record to the originating task.
-  string task_id = 2;
+  // attempt_id links the backup record to the originating attempt.
+  string attempt_id = 2;
   string service_name = 3;
   string data_name = 4;
   // status is the latest backup status string.

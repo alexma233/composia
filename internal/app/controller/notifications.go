@@ -10,13 +10,13 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Record) appnotify.Event {
+func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Operation) appnotify.Event {
 	return appnotify.Event{
 		Type:       eventType,
 		OccurredAt: derefTaskTime(record.FinishedAt, record.StartedAt),
 		Source:     record.Source,
 		Task: &appnotify.TaskEvent{
-			TaskID:       record.TaskID,
+			TaskID:       record.OperationID,
 			TaskType:     record.Type,
 			Status:       record.Status,
 			ServiceName:  record.ServiceName,
@@ -29,32 +29,25 @@ func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Rec
 	}
 }
 
-func (server *agentReportServer) outcomeNotification(ctx context.Context, record task.Record) (appnotify.Event, error) {
-	latest := []task.Record{record}
-	var succeeded uint32
-	if record.OperationID != "" {
-		attempts, err := server.db.OperationAttempts(ctx, record.OperationID, record.Round)
-		if err != nil {
-			return appnotify.Event{}, err
-		}
-		if len(attempts) == 0 {
-			return appnotify.Event{}, store.ErrTaskNotFound
-		}
-		op := summarizeOperation(attempts)
-		op.record.Source, op.record.TriggeredBy = record.Source, record.TriggeredBy
-		record, latest, succeeded = op.record, op.latest, op.succeeded
-	} else if record.Status == task.StatusSucceeded {
-		succeeded = 1
+func (server *agentReportServer) outcomeNotification(ctx context.Context, record task.Attempt) (appnotify.Event, error) {
+	attempts, err := server.db.OperationAttempts(ctx, record.OperationID, record.Round)
+	if err != nil {
+		return appnotify.Event{}, err
 	}
-	eventType, ok := taskEventTypeForStatus(record.Status)
+	if len(attempts) == 0 {
+		return appnotify.Event{}, store.ErrTaskNotFound
+	}
+	op := task.Summarize(attempts)
+	op.Source, op.TriggeredBy = record.Source, record.TriggeredBy
+	eventType, ok := taskEventTypeForStatus(op.Status)
 	if !ok {
 		return appnotify.Event{}, store.ErrTaskExecutionConflict
 	}
-	event := taskRecordNotificationEvent(eventType, record)
-	event.Task.Round, event.Task.TotalCount, event.Task.SucceededCount = record.Round, len(latest), succeeded
+	event := taskRecordNotificationEvent(eventType, op)
+	event.Task.Round, event.Task.TotalCount, event.Task.SucceededCount = op.Round, len(op.Latest), op.Succeeded
 	if record.Type == task.TypeBackup {
-		event.AlternateType, _ = backupEventTypeForStatus(string(record.Status))
-		for _, target := range latest {
+		event.AlternateType, _ = backupEventTypeForStatus(string(op.Status))
+		for _, target := range op.Latest {
 			backups, err := server.db.ListBackupsForTask(ctx, target.TaskID)
 			if err != nil {
 				return appnotify.Event{}, err
@@ -88,7 +81,7 @@ func dispatchImageUpdateAvailableNotification(notifier *appnotify.Notifier, sour
 	})
 }
 
-func imageUpdateAppliedNotificationEvent(sourceRecord, updateRecord task.Record, imageNames []string) appnotify.Event {
+func imageUpdateAppliedNotificationEvent(sourceRecord, updateRecord task.Attempt, imageNames []string) appnotify.Event {
 	return appnotify.Event{
 		Type:       corenotify.EventImageUpdateApplied,
 		OccurredAt: updateRecord.CreatedAt,

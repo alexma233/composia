@@ -23,9 +23,9 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func singleQueuedServiceActionTask(t *testing.T, response *controllerv1.RunServiceActionResponse) *controllerv1.TaskActionResponse {
+func singleQueuedServiceActionTask(t *testing.T, response *controllerv1.RunServiceActionResponse) *controllerv1.OperationActionResponse {
 	t.Helper()
-	tasks := response.GetTasks()
+	tasks := response.GetAttempts()
 	if len(tasks) != 1 {
 		t.Fatalf("expected exactly one queued service task, got %d", len(tasks))
 	}
@@ -226,7 +226,7 @@ func TestServiceQueryServiceGetServiceReturnsMinimalSummary(t *testing.T) {
 	if err := syncDeclaredServicesForTests(ctx, db, "alpha"); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-alpha", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", CreatedAt: time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-alpha", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", CreatedAt: time.Date(2026, 4, 4, 10, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 	if err := db.CompleteTask(ctx, "task-alpha", task.StatusSucceeded, time.Date(2026, 4, 4, 10, 5, 0, 0, time.UTC), ""); err != nil {
@@ -368,7 +368,7 @@ func TestServiceCommandServiceDeployCreatesPendingTask(t *testing.T) {
 		t.Fatalf("deploy service: %v", err)
 	}
 	queuedTask := singleQueuedServiceActionTask(t, response)
-	if queuedTask.GetTaskId() == "" {
+	if queuedTask.GetAttemptId() == "" {
 		t.Fatalf("expected task ID in deploy response")
 	}
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
@@ -378,7 +378,7 @@ func TestServiceCommandServiceDeployCreatesPendingTask(t *testing.T) {
 		t.Fatalf("expected repo revision in deploy response")
 	}
 
-	detail, err := db.GetTask(ctx, queuedTask.GetTaskId())
+	detail, err := db.GetTask(ctx, queuedTask.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -434,7 +434,7 @@ func TestServiceCommandServiceImageCheckCreatesPendingTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check service images: %v", err)
 	}
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetAttemptId())
 	if err != nil {
 		t.Fatalf("get image check task: %v", err)
 	}
@@ -515,7 +515,7 @@ func TestServiceCommandServiceDeployIgnoresUnrelatedInvalidDraft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deploy service with unrelated invalid draft: %v", err)
 	}
-	if singleQueuedServiceActionTask(t, response).GetTaskId() == "" {
+	if singleQueuedServiceActionTask(t, response).GetAttemptId() == "" {
 		t.Fatalf("expected task ID in deploy response")
 	}
 }
@@ -575,17 +575,17 @@ func TestServiceCommandServiceDeployReturnsAllQueuedTasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deploy service: %v", err)
 	}
-	if len(response.GetTasks()) != 2 {
-		t.Fatalf("expected 2 queued deploy tasks, got %d", len(response.GetTasks()))
+	if len(response.GetAttempts()) != 2 {
+		t.Fatalf("expected 2 queued deploy tasks, got %d", len(response.GetAttempts()))
 	}
-	seenNodes := make(map[string]struct{}, len(response.GetTasks()))
-	for _, queuedTask := range response.GetTasks() {
-		if queuedTask.GetTaskId() == "" || queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING || queuedTask.GetRepoRevision() == "" {
+	seenNodes := make(map[string]struct{}, len(response.GetAttempts()))
+	for _, queuedTask := range response.GetAttempts() {
+		if queuedTask.GetAttemptId() == "" || queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING || queuedTask.GetRepoRevision() == "" {
 			t.Fatalf("unexpected queued task: %+v", queuedTask)
 		}
-		detail, err := db.GetTask(ctx, queuedTask.GetTaskId())
+		detail, err := db.GetTask(ctx, queuedTask.GetAttemptId())
 		if err != nil {
-			t.Fatalf("get queued task %q: %v", queuedTask.GetTaskId(), err)
+			t.Fatalf("get queued task %q: %v", queuedTask.GetAttemptId(), err)
 		}
 		seenNodes[detail.Record.NodeID] = struct{}{}
 	}
@@ -664,7 +664,7 @@ func TestServiceCommandServiceDeployUsesWebSourceHeader(t *testing.T) {
 		t.Fatalf("deploy service: %v", err)
 	}
 
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetAttemptId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -743,7 +743,7 @@ func TestServiceCommandServiceDeployUsesOthersSourceHeader(t *testing.T) {
 		t.Fatalf("deploy service: %v", err)
 	}
 
-	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetTaskId())
+	detail, err := db.GetTask(ctx, singleQueuedServiceActionTask(t, response).GetAttemptId())
 	if err != nil {
 		t.Fatalf("get created task: %v", err)
 	}
@@ -811,7 +811,7 @@ func TestServiceCommandServiceCaddySyncCreatesPendingTask(t *testing.T) {
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending caddy sync task, got %q", queuedTask.GetStatus())
 	}
-	detail, err := db.GetTask(ctx, queuedTask.GetTaskId())
+	detail, err := db.GetTask(ctx, queuedTask.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get caddy sync task: %v", err)
 	}
@@ -953,7 +953,7 @@ func TestServiceCommandServiceStopAndRestartCreatePendingTasks(t *testing.T) {
 	if stopTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending stop task, got %q", stopTask.GetStatus())
 	}
-	if err := db.CompleteTask(ctx, stopTask.GetTaskId(), task.StatusSucceeded, time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC), ""); err != nil {
+	if err := db.CompleteTask(ctx, stopTask.GetAttemptId(), task.StatusSucceeded, time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC), ""); err != nil {
 		t.Fatalf("complete stop task: %v", err)
 	}
 
@@ -1261,7 +1261,7 @@ func TestServiceCommandServiceUpdateDNSCreatesPendingTaskWithoutOnlineNode(t *te
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending dns update task, got %q", queuedTask.GetStatus())
 	}
-	detail, err := db.GetTask(ctx, queuedTask.GetTaskId())
+	detail, err := db.GetTask(ctx, queuedTask.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get dns update task: %v", err)
 	}
@@ -1352,7 +1352,7 @@ func TestServiceCommandServiceBackupCreatesPendingTaskWithDefaultDataNames(t *te
 	if queuedTask.GetStatus() != controllerv1.TaskStatus_TASK_STATUS_PENDING {
 		t.Fatalf("expected pending backup task, got %q", queuedTask.GetStatus())
 	}
-	detail, err := db.GetTask(ctx, queuedTask.GetTaskId())
+	detail, err := db.GetTask(ctx, queuedTask.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get backup task: %v", err)
 	}
@@ -1462,10 +1462,10 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 	if err != nil {
 		t.Fatalf("migrate service: %v", err)
 	}
-	if response.GetTaskId() == "" {
+	if response.GetAttemptId() == "" {
 		t.Fatalf("expected migrate task ID")
 	}
-	detail, err := db.GetTask(ctx, response.GetTaskId())
+	detail, err := db.GetTask(ctx, response.GetAttemptId())
 	if err != nil {
 		t.Fatalf("get migrate task: %v", err)
 	}
@@ -1629,7 +1629,7 @@ func TestRunServiceUpdateRejectsAllDetectedForTargetSubset(t *testing.T) {
 	t.Parallel()
 	server := &serviceCommandServer{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, nil, true, nil, "", "", "", task.SourceCLI, "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, nil, true, nil, "", "", "", task.SourceCLI, "", "", "")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected all-detected subset rejection, got %v", err)
 	}
@@ -1639,7 +1639,7 @@ func TestRunServiceUpdateRejectsDetectedSelectionForTargetSubset(t *testing.T) {
 	t.Parallel()
 	server := &serviceCommandServer{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false, nil, "", "", "", task.SourceCLI, "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false, nil, "", "", "", task.SourceCLI, "", "", "")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected detected subset rejection, got %v", err)
 	}

@@ -5,19 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
-	"github.com/google/uuid"
 )
 
-func (executor *controllerTaskExecutor) migrationChild(ctx context.Context, parent task.Record, p serviceTaskParams, node string, kind task.Type, step task.StepName) (task.Record, error) {
+func (executor *controllerTaskExecutor) startMigrationChild(ctx context.Context, parent task.Attempt, p serviceTaskParams, node string, kind task.Type, step task.StepName) error {
 	if err := validateTaskTargetNode(ctx, executor.db, executor.cfg, node, task.TypeDeploy); err != nil {
-		return task.Record{}, err
+		return err
 	}
 	sourceRevision, sourceFingerprint := p.AppliedRevision, p.AppliedFingerprint
 	revision := parent.RepoRevision
@@ -43,40 +41,37 @@ func (executor *controllerTaskExecutor) migrationChild(ctx context.Context, pare
 	if kind != task.TypeRestore && kind != task.TypeBackup && !preflight {
 		p.RusticRevision, p.RusticFingerprint, p.RusticDir = "", "", ""
 	}
-	encoded, err := json.Marshal(p)
+	return executor.delegate(ctx, parent, step, node, kind, revision, p)
+}
+
+func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record task.Attempt) error {
+	steps, err := executor.db.ListTaskSteps(ctx, record.TaskID)
 	if err != nil {
-		return task.Record{}, err
+		return err
 	}
-	id := uuid.NewString()
-	child, err := executor.db.CreateTaskIfNoActiveServiceInstanceTask(ctx, task.Record{TaskID: id, ParentTaskID: parent.TaskID, ServiceName: parent.ServiceName, NodeID: node, Type: kind, Source: parent.Source, RepoRevision: revision, ParamsJSON: string(encoded), LogPath: filepath.Join(executor.cfg.LogDir, "tasks", id+".log")})
+	// A committed topology no longer matches the pre-migration revision. Only the terminal write remains.
+	if hasTaskStepStatus(steps, task.StepFinalize, task.StatusSucceeded) {
+		return nil
+	}
+	children, err := executor.db.ListTaskChildren(ctx, record.TaskID)
 	if err != nil {
-		return task.Record{}, err
+		return err
 	}
-	notifyTaskQueue(executor.taskQueue)
-	if err := waitTask(ctx, executor.db, executor.taskResults, id, 6*time.Hour, time.Second); err != nil {
-		return task.Record{}, fmt.Errorf("%s on %s: %w", kind, node, err)
+	for _, child := range children {
+		if errors.Is(childResult(child, 6*time.Hour), task.ErrWaiting) {
+			return task.ErrWaiting
+		}
 	}
-	detail, err := executor.db.GetTask(ctx, child.TaskID)
-	return detail.Record, err
-}
-
-func (executor *controllerTaskExecutor) executeMigrateTask(ctx context.Context, record task.Record) error {
-	return executor.runMigration(ctx, record, false)
-}
-
-func (executor *controllerTaskExecutor) executeMigrateRollbackTask(ctx context.Context, record task.Record) error {
-	return executor.runMigration(ctx, record, true)
-}
-
-func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record task.Record, resume bool) error {
+	execution := executor.execution(ctx, record, steps)
+	resume := record.Type == task.TypeMigrateRollback
 	p, err := taskParams(record.ParamsJSON)
 	if err != nil || p.Migration == nil || p.AppliedRevision == "" || p.Fingerprint == "" || p.SourceNodeID == "" || p.TargetNodeID == "" || resume && record.AttemptOfTaskID == "" {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, errors.New("migration has no verified plan; inspect both nodes manually"))
+		return errors.New("migration has no verified plan; inspect both nodes manually")
 	}
 	m := p.Migration
 	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, p.ServiceDir, executor.availableNodeIDs)
 	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+		return err
 	}
 	retry := record.Round > 1
 	if !resume {
@@ -86,12 +81,12 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 	if retry {
 		attempts, err := executor.db.OperationAttempts(ctx, record.OperationID, record.Round-1)
 		if err != nil {
-			return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+			return err
 		}
 		for _, attempt := range attempts {
 			steps, err := executor.db.ListTaskSteps(ctx, attempt.TaskID)
 			if err != nil {
-				return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+				return err
 			}
 			for _, s := range steps {
 				if s.Status == task.StatusSucceeded {
@@ -100,19 +95,26 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 			}
 		}
 		if ok, err := executor.db.VerifiedMigrationTarget(ctx, record.OperationID); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepFinalize, err)
-		} else if !ok {
-			return executor.failControllerTask(ctx, record, task.StepFinalize, errors.New("migration retry requires a verified deployment"))
-		}
-	}
-	save := func() error {
-		raw, err := json.Marshal(p)
-		if err != nil {
 			return err
+		} else if !ok {
+			return errors.New("migration retry requires a verified deployment")
 		}
-		return executor.db.UpdateTaskParamsJSON(ctx, record.TaskID, string(raw))
 	}
-	saveChild := func(child task.Record, step task.StepName) error {
+	var checkpoint string
+	saveStep := execution.Save
+	execution.Save = func(step task.Step, cause error) error {
+		if step.Status == task.StatusSucceeded && checkpoint != "" {
+			raw := checkpoint
+			checkpoint = ""
+			if err := executor.db.SaveMigrationCheckpoint(ctx, step, raw); err != nil {
+				return err
+			}
+			logControllerTaskStepSucceeded(record, step.StepName, *step.StartedAt, *step.FinishedAt)
+			return nil
+		}
+		return saveStep(step, cause)
+	}
+	saveChild := func(child task.Attempt, step task.StepName) error {
 		cp, err := taskParams(child.ParamsJSON)
 		if err != nil {
 			return err
@@ -149,50 +151,60 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 		default:
 			return nil
 		}
-		return save()
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		checkpoint = string(raw)
+		return nil
 	}
-	run := func(step task.StepName, fn func() error) error {
+	run := func(advance func(task.StepName, func() error) error, step task.StepName, fn func() error) error {
 		if completed[step] && step != task.StepRender && step != task.StepCloudflareTunnelSync {
 			return nil
 		}
-		err := executor.runControllerStep(ctx, record, step, func() error {
-			if _, _, err := migrationRevision(ctx, executor.cfg, p, retry); err != nil {
-				return err
-			}
-			return fn()
-		})
-		if err != nil {
-			if _, lookup := executor.db.GetTaskChild(ctx, record.TaskID, task.TypeDeploy); lookup == nil || retry || resume {
-				source, _ := executor.db.GetServiceInstanceSnapshot(ctx, record.ServiceName, p.SourceNodeID)
-				target, _ := executor.db.GetServiceInstanceSnapshot(ctx, record.ServiceName, p.TargetNodeID)
-				err = fmt.Errorf("%w; source=%s (%s), target=%s (%s): startup or writes possible, preserve both sides and inspect runtime and ingress manually", err, p.SourceNodeID, source.RuntimeStatus, p.TargetNodeID, target.RuntimeStatus)
-			}
-			return executor.failControllerTask(ctx, record, step, err)
+		err := advance(step, fn)
+		if err == nil || errors.Is(err, task.ErrWaiting) {
+			return err
 		}
-		return nil
+		if _, lookup := executor.db.GetTaskChild(ctx, record.TaskID, task.TypeDeploy); lookup == nil || retry || resume {
+			source, _ := executor.db.GetServiceInstanceSnapshot(ctx, record.ServiceName, p.SourceNodeID)
+			target, _ := executor.db.GetServiceInstanceSnapshot(ctx, record.ServiceName, p.TargetNodeID)
+			err = fmt.Errorf("%w; source=%s (%s), target=%s (%s): startup or writes possible, preserve both sides and inspect runtime and ingress manually", err, p.SourceNodeID, source.RuntimeStatus, p.TargetNodeID, target.RuntimeStatus)
+		}
+		return err
 	}
 	child := func(node string, kind task.Type, step task.StepName) error {
-		return run(step, func() error {
-			c, err := executor.migrationChild(ctx, record, p, node, kind, step)
-			if err != nil {
+		return run(execution.Delegate, step, func() error {
+			// An external edit blocks the next action, not evidence from a completed one.
+			for _, c := range children {
+				if c.ParentStep != step {
+					continue
+				}
+				if c.NodeID != node || c.Type != kind {
+					return errors.New("delegated target differs from the migration plan")
+				}
+				if err := childResult(c, 6*time.Hour); err != nil {
+					return fmt.Errorf("%s on %s: %w", kind, node, err)
+				}
+				return saveChild(c, step)
+			}
+			if step == task.StepInit || step == task.StepComposeDown {
+				if err := executor.validateMigration(ctx, record, p, service); err != nil {
+					return err
+				}
+			} else if _, _, err := migrationRevision(ctx, executor.cfg, p, retry); err != nil {
 				return err
 			}
-			return saveChild(c, step)
+			return executor.startMigrationChild(ctx, record, p, node, kind, step)
 		})
 	}
 	source, target := p.SourceNodeID, p.TargetNodeID
 	if !retry && !resume {
-		if err := executor.validateMigration(ctx, record, p, service); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepInit, err)
-		}
 		if err := child(source, task.TypeMigrate, task.StepInit); err != nil {
 			return err
 		}
 		if err := child(target, task.TypeMigrate, task.StepRender); err != nil {
 			return err
-		}
-		if err := executor.validateMigration(ctx, record, p, service); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepComposeDown, err)
 		}
 		if err := child(source, task.TypeStop, task.StepComposeDown); err != nil {
 			return err
@@ -220,15 +232,15 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 	}
 	if !resume {
 		if err := verifyMigrationPublication(ctx, executor.db, executor.cfg, record, p, retry); err != nil {
-			return executor.failControllerTask(ctx, record, task.StepFinalize, err)
+			return err
 		}
 	}
 	if repo.CaddyManaged(service) {
-		publish := target
+		publishNode := target
 		if resume {
-			publish = source
+			publishNode = source
 		}
-		if err := child(publish, task.TypeCaddySync, task.StepCaddySync); err != nil {
+		if err := child(publishNode, task.TypeCaddySync, task.StepCaddySync); err != nil {
 			return err
 		}
 		if !resume {
@@ -237,17 +249,26 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 			}
 		}
 	}
-	if service.Meta.Network != nil && service.Meta.Network.DNS != nil && len(service.Meta.Network.DNS.Entries()) > 0 {
-		if err := run(task.StepDNSUpdate, func() error { return executor.syncServiceDNSForService(ctx, service, record.LogPath) }); err != nil {
-			return err
+	publish := func(step task.StepName, work func(string) error) error {
+		// A local write may have taken effect even if the terminal transaction rolled back.
+		if hasTaskStepStatus(steps, step, task.StatusRunning) {
+			return fmt.Errorf("migration %s outcome is uncertain; verify the external state before retrying", step)
 		}
-	}
-	if repo.CloudflareTunnelManaged(service) {
-		if err := run(task.StepCloudflareTunnelSync, func() error {
+		return run(execution.Step, step, func() error {
 			revision, _, err := migrationRevision(ctx, executor.cfg, p, retry)
 			if err != nil {
 				return err
 			}
+			return work(revision)
+		})
+	}
+	if service.Meta.Network != nil && service.Meta.Network.DNS != nil && len(service.Meta.Network.DNS.Entries()) > 0 {
+		if err := publish(task.StepDNSUpdate, func(string) error { return executor.syncServiceDNSForService(ctx, service, record.LogPath) }); err != nil {
+			return err
+		}
+	}
+	if repo.CloudflareTunnelManaged(service) {
+		if err := publish(task.StepCloudflareTunnelSync, func(revision string) error {
 			current := record
 			current.RepoRevision = revision
 			return executor.syncTaskCloudflareTunnels(ctx, current, "", service.TargetNodes)
@@ -256,23 +277,16 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 		}
 	}
 	if !resume {
-		if err := run(task.StepPersistRepo, func() error { return executor.persistMigratedTargetNodes(ctx, record, p) }); err != nil {
+		if err := publish(task.StepPersistRepo, func(string) error { return executor.persistMigratedTargetNodes(ctx, record, p) }); err != nil {
 			return err
 		}
 	}
-	if err := executor.runControllerStep(ctx, record, task.StepFinalize, func() error {
+	return execution.Step(task.StepFinalize, func() error {
 		return appendTaskLogRaw(record.LogPath, "migration workflow completed; source data retained\n")
-	}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepFinalize, err)
-	}
-	if err := executor.db.CompleteTask(ctx, record.TaskID, task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
-		return err
-	}
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	return nil
+	})
 }
 
-func (executor *controllerTaskExecutor) validateMigration(ctx context.Context, record task.Record, p serviceTaskParams, service repo.Service) error {
+func (executor *controllerTaskExecutor) validateMigration(ctx context.Context, record task.Attempt, p serviceTaskParams, service repo.Service) error {
 	if _, err := migrationItems(service); err != nil {
 		return err
 	}

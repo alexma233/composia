@@ -23,12 +23,12 @@ type agentTaskServer struct {
 	retryInterval time.Duration
 }
 
-func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.PullNextTaskRequest) (*agentv1.PullNextTaskResponse, error) {
+func (server *agentTaskServer) PullNextExecution(ctx context.Context, req *agentv1.PullNextExecutionRequest) (*agentv1.PullNextExecutionResponse, error) {
 	if req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
 	}
 	if req.GetExecutionProtocol() != task.ExecutionProtocol {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "upgrade the agent to support task execution protocol 4")
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "upgrade the agent to support task execution protocol 5")
 	}
 	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || authenticatedNodeID != req.GetNodeId() {
@@ -50,20 +50,21 @@ func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.Pu
 			if err := validateServiceTaskVersion(ctx, server.db, record, params); err != nil {
 				var failErr error
 				if plan := params.Restore; record.Type == task.TypeRestore && plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
-					failErr = server.db.TransitionTaskStatus(ctx, record.TaskID, task.StatusRunning, task.StatusAwaitingConfirmation, err.Error())
+					failErr = server.db.DeferRestore(ctx, record, err.Error())
 				} else {
 					failErr = server.db.CompleteTask(ctx, record.TaskID, task.StatusFailed, now, err.Error())
 				}
 				if failErr != nil {
 					return nil, rpcError(connect.CodeInternal, failErr)
 				}
+				server.taskQueue.Notify()
 				continue
 			}
 			logControllerAssignedTask(record)
-			response := &agentv1.PullNextTaskResponse{
-				HasTask: true,
-				Task: &agentv1.AgentTask{
-					TaskId:         record.TaskID,
+			response := &agentv1.PullNextExecutionResponse{
+				Offer: &agentv1.ExecutionOffer{
+					OperationId: record.OperationID, Round: record.Round, ParentAttemptId: record.ParentTaskID, ParentStep: protoAgentStep(record.ParentStep),
+					AttemptId:      record.TaskID,
 					Type:           protoAgentTaskType(record.Type),
 					ServiceName:    record.ServiceName,
 					NodeId:         record.NodeID,
@@ -83,7 +84,7 @@ func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.Pu
 
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
-			return &agentv1.PullNextTaskResponse{HasTask: false}, nil
+			return &agentv1.PullNextExecutionResponse{}, nil
 		}
 		waitFor := minDuration(remaining, server.longPollRetryInterval())
 		timer := time.NewTimer(waitFor)
@@ -98,49 +99,51 @@ func (server *agentTaskServer) PullNextTask(ctx context.Context, req *agentv1.Pu
 	}
 }
 
-func (server *agentTaskServer) AcknowledgeTask(ctx context.Context, req *agentv1.AcknowledgeTaskRequest) (*agentv1.AcknowledgeTaskResponse, error) {
-	nodeID, err := validateTaskExecutionRequest(ctx, req.GetTaskId(), req.GetExecutionId())
+func (server *agentTaskServer) AcknowledgeExecution(ctx context.Context, req *agentv1.AcknowledgeExecutionRequest) (*agentv1.AcknowledgeExecutionResponse, error) {
+	_, err := validateTaskExecutionRequest(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
-	if err != nil {
-		return nil, rpcError(connect.CodeNotFound, err)
-	}
-	if detail.Record.NodeID != nodeID {
-		return nil, connect.NewError(connect.CodePermissionDenied, "task does not belong to authenticated node")
+	if err := ensureTaskNodeMatch(ctx, server.db, req.GetAttemptId()); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	expiresAt := now.Add(taskExecutionLease)
-	if err := server.db.AcknowledgeTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId(), now, expiresAt); err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+	if err := server.db.AcknowledgeTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId(), now, expiresAt); err != nil {
+		return nil, executionError(err)
 	}
-	return &agentv1.AcknowledgeTaskResponse{LeaseExpiresAt: timestamppb.New(expiresAt)}, nil
+	return &agentv1.AcknowledgeExecutionResponse{LeaseExpiresAt: timestamppb.New(expiresAt)}, nil
 }
 
-func (server *agentTaskServer) RenewTaskLease(ctx context.Context, req *agentv1.RenewTaskLeaseRequest) (*agentv1.RenewTaskLeaseResponse, error) {
-	nodeID, err := validateTaskExecutionRequest(ctx, req.GetTaskId(), req.GetExecutionId())
+func (server *agentTaskServer) RenewExecutionLease(ctx context.Context, req *agentv1.RenewExecutionLeaseRequest) (*agentv1.RenewExecutionLeaseResponse, error) {
+	_, err := validateTaskExecutionRequest(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
-	if err != nil {
-		return nil, rpcError(connect.CodeNotFound, err)
-	}
-	if detail.Record.NodeID != nodeID {
-		return nil, connect.NewError(connect.CodePermissionDenied, "task does not belong to authenticated node")
+	if err := ensureTaskNodeMatch(ctx, server.db, req.GetAttemptId()); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	expiresAt := now.Add(taskExecutionLease)
-	if err := server.db.RenewTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId(), now, expiresAt); err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+	if err := server.db.RenewTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId(), now, expiresAt); err != nil {
+		return nil, executionError(err)
 	}
-	return &agentv1.RenewTaskLeaseResponse{LeaseExpiresAt: timestamppb.New(expiresAt)}, nil
+	return &agentv1.RenewExecutionLeaseResponse{LeaseExpiresAt: timestamppb.New(expiresAt)}, nil
+}
+
+func executionError(err error) error {
+	if errors.Is(err, store.ErrTaskExecutionMismatch) {
+		return rpcError(connect.CodeFailedPrecondition, err)
+	}
+	if errors.Is(err, store.ErrTaskNotFound) {
+		return rpcError(connect.CodeNotFound, err)
+	}
+	return rpcError(connect.CodeInternal, err)
 }
 
 func validateTaskExecutionRequest(ctx context.Context, taskID, executionID string) (string, error) {
 	if taskID == "" || executionID == "" {
-		return "", connect.NewError(connect.CodeInvalidArgument, "task_id and execution_id are required")
+		return "", connect.NewError(connect.CodeInvalidArgument, "attempt_id and execution_id are required")
 	}
 	nodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || nodeID == "" {

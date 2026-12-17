@@ -15,7 +15,7 @@ func TestServiceDetailIncludesRecentConsistencyWithoutContainers(t *testing.T) {
 		{ServiceName: "demo", NodeId: "main", Version: &controllerv1.ServiceVersion{Status: "pending_deploy", AppliedRevision: "installed"}, Consistency: &agentv1.ServiceConsistencyCheck{
 			Files:     &agentv1.ServiceConsistencyOutcome{Status: "consistent"},
 			Compose:   &agentv1.ServiceConsistencyOutcome{Status: "drifted", Reasons: []string{"config differs"}},
-			CheckedAt: "2026-09-22T12:00:00Z", RepoRevision: "revision", TaskId: "task-id",
+			CheckedAt: "2026-09-22T12:00:00Z", RepoRevision: "revision", AttemptId: "task-id",
 		}},
 		{ServiceName: "demo", NodeId: "unchecked"},
 	}}
@@ -34,7 +34,7 @@ func TestServiceDetailIncludesRecentConsistencyWithoutContainers(t *testing.T) {
 	if err := application.printMessage(service); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"applied_revision"`, `"pending_deploy"`, `"consistency"`, `"files"`, `"compose"`, `"checked_at"`, `"repo_revision"`, `"task_id"`, `"config differs"`} {
+	for _, want := range []string{`"applied_revision"`, `"pending_deploy"`, `"consistency"`, `"files"`, `"compose"`, `"checked_at"`, `"repo_revision"`, `"attempt_id"`, `"config differs"`} {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("missing JSON field %q in %s", want, output.String())
 		}

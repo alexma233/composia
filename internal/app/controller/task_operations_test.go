@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,51 +39,51 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	action := &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}
 	created, err := commands.RunServiceAction(ctx, action)
-	if err != nil || len(created.GetTasks()) != 3 {
+	if err != nil || len(created.GetAttempts()) != 3 {
 		t.Fatalf("admission: %v", err)
 	}
-	id := created.Tasks[0].OperationId
+	id := created.Attempts[0].OperationId
 	if id == "" {
 		t.Fatal("missing operation id")
 	}
-	for i, r := range created.Tasks {
-		if r.OperationId != id || r.TaskId == id {
+	for i, r := range created.Attempts {
+		if r.OperationId != id || r.AttemptId == id {
 			t.Fatal("expected distinct executions under one operation")
 		}
 		status, reason := task.StatusSucceeded, ""
 		if i == 1 {
 			status, reason = task.StatusFailed, "pull failed"
 		}
-		if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: r.TaskId, StepName: task.StepPull, Status: status}); err != nil {
+		if err := db.UpsertTaskStep(ctx, task.Step{TaskID: r.AttemptId, StepName: task.StepPull, Status: status}); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.CompleteTask(ctx, r.TaskId, status, now, reason); err != nil {
+		if err := db.CompleteTask(ctx, r.AttemptId, status, now, reason); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// An unrelated, newer history item must not hide a failure on page one.
-	if _, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: task.TypePrune, Status: task.StatusSucceeded, Source: task.SourceCLI, CreatedAt: now.Add(time.Minute)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: task.TypePrune, Status: task.StatusSucceeded, Source: task.SourceCLI, CreatedAt: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
 	list := func(want uint32) {
 		t.Helper()
-		page, err := api.ListTasks(ctx, &controllerv1.ListTasksRequest{ServiceName: []string{"app"}, PageSize: 1, ActionableOnly: true})
-		if err != nil || page.TotalCount != want || (want > 0 && page.Tasks[0].TaskId != id) {
+		page, err := api.ListOperations(ctx, &controllerv1.ListOperationsRequest{ServiceName: []string{"app"}, PageSize: 1, ActionableOnly: true})
+		if err != nil || page.TotalCount != want || (want > 0 && page.Operations[0].OperationId != id) {
 			t.Fatalf("actionable count: %v, %v", page, err)
 		}
 	}
 	list(1)
-	page, err := api.ListTasks(ctx, &controllerv1.ListTasksRequest{NodeId: []string{"west"}})
-	if err != nil || page.TotalCount != 1 || page.Tasks[0].SucceededCount != 2 || page.Tasks[0].TotalCount != 3 || !page.Tasks[0].Retry.GetEnabled() {
+	page, err := api.ListOperations(ctx, &controllerv1.ListOperationsRequest{NodeId: []string{"west"}})
+	if err != nil || page.TotalCount != 1 || page.Operations[0].SucceededCount != 2 || page.Operations[0].TotalCount != 3 || !page.Operations[0].Retry.GetEnabled() {
 		t.Fatalf("filtered operation: %v %v", page, err)
 	}
 	reject := func(target string) {
 		t.Helper()
-		if _, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: target}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: target}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("expected blocked retry, got %v", err)
 		}
 	}
-	reject(created.Tasks[1].TaskId)
+	reject(created.Attempts[1].AttemptId)
 	edit := func(content string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(cfg.RepoDir, "app", "README.md"), []byte(content), 0o600); err != nil {
@@ -95,28 +96,39 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 	reject(id)
 	edit("original")
 	list(1)
-	retry, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: id})
-	if err != nil || retry.TaskId != id || retry.Status != protoTaskStatus(task.StatusRunning) {
+	failedPage, failedCount, err := db.ListOperations(ctx, []string{"failed"}, nil, nil, nil, nil, nil, nil, nil, 1, 10)
+	if err != nil || failedCount != 1 {
+		t.Fatalf("failed snapshot: %v %v", failedPage, err)
+	}
+	retry, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: id})
+	if err != nil || retry.OperationId != id || retry.Status != protoTaskStatus(task.StatusRunning) {
 		t.Fatalf("retry: %v %v", retry, err)
 	}
+	if _, err := api.operationPage(ctx, failedPage, failedCount, true); !errors.Is(err, store.ErrRetrySuperseded) {
+		t.Fatalf("dropped operation instead of reapplying filters: %v", err)
+	}
+	list(1)
+	if filtered, err := api.ListOperations(ctx, &controllerv1.ListOperationsRequest{ActionableOnly: true, Status: []controllerv1.TaskStatus{protoTaskStatus(task.StatusFailed)}}); err != nil || filtered.TotalCount != 0 || len(filtered.Operations) != 0 {
+		t.Fatalf("retry did not respect status filter: %v %v", filtered, err)
+	}
 	reject(id)
-	detail := func() *controllerv1.GetTaskResponse {
+	detail := func() *controllerv1.Operation {
 		t.Helper()
-		d, err := api.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: id})
+		d, err := api.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: id})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d
 	}
 	d := detail()
-	if d.Status != protoTaskStatus(task.StatusRunning) || d.Round != 2 || d.SucceededCount != 2 || len(d.Nodes) != 3 || len(d.Nodes[1].Attempts) != 2 || len(d.Nodes[1].Attempts[0].Steps) != 1 {
+	if d.Status != protoTaskStatus(task.StatusRunning) || d.Round != 2 || d.SucceededCount != 2 || len(d.Attempts) != 4 || d.Attempts[1].Latest || !d.Attempts[3].Latest || len(d.Attempts[1].Steps) != 1 {
 		t.Fatalf("retry detail: %v", d)
 	}
-	next := d.Nodes[1].Attempts[1]
-	if next.RepoRevision != revision || next.AttemptOfTaskId != created.Tasks[1].TaskId {
+	next := d.Attempts[3]
+	if next.RepoRevision != revision || next.PreviousAttemptId != created.Attempts[1].AttemptId {
 		t.Fatal("retry did not pin the failed execution")
 	}
-	if err := db.CompleteTask(ctx, next.TaskId, task.StatusSucceeded, now, ""); err != nil {
+	if err := db.CompleteTask(ctx, next.AttemptId, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
 	}
 	d = detail()
@@ -163,19 +175,19 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CompleteTask(ctx, single.Tasks[0].TaskId, task.StatusFailed, now, "failed"); err != nil {
+	if err := db.CompleteTask(ctx, single.Attempts[0].AttemptId, task.StatusFailed, now, "failed"); err != nil {
 		t.Fatal(err)
 	}
-	singleID := single.Tasks[0].OperationId
-	singleDetail, err := api.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: singleID})
-	if err != nil || len(singleDetail.Nodes) != 0 || len(singleDetail.Attempts) != 1 || !singleDetail.Retry.GetEnabled() {
+	singleID := single.Attempts[0].OperationId
+	singleDetail, err := api.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: singleID})
+	if err != nil || len(singleDetail.Attempts) != 1 || !singleDetail.Retry.GetEnabled() {
 		t.Fatalf("unexpected single-target detail: %v %v", singleDetail, err)
 	}
 	newer, err := commands.RunServiceAction(ctx, action)
-	if err != nil || newer.Tasks[0].OperationId == singleID {
+	if err != nil || newer.Attempts[0].OperationId == singleID {
 		t.Fatalf("new action: %v", err)
 	}
-	if err := db.CompleteTask(ctx, newer.Tasks[0].TaskId, task.StatusSucceeded, now, ""); err != nil {
+	if err := db.CompleteTask(ctx, newer.Attempts[0].AttemptId, task.StatusSucceeded, now, ""); err != nil {
 		t.Fatal(err)
 	}
 	reject(singleID)
@@ -203,7 +215,7 @@ func TestStopSupersedesFailedStartup(t *testing.T) {
 		if err := db.CompleteTask(ctx, stop.TaskID, task.StatusSucceeded, time.Now(), ""); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := api.RunTaskAgain(ctx, &controllerv1.RunTaskAgainRequest{TaskId: failed.OperationID}); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "superseded") {
+		if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: failed.OperationID}); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "superseded") {
 			t.Fatalf("expected stop to supersede %s: %v", kind, err)
 		}
 	}

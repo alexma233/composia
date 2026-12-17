@@ -427,34 +427,138 @@ func (TaskConfirmationDecision) EnumDescriptor() ([]byte, []int) {
 	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{4}
 }
 
-// TaskActionResponse reports the async task created by a command RPC.
-type TaskActionResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// status is the initial status of the created task.
-	Status TaskStatus `protobuf:"varint,2,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
-	// repo_revision is the repo revision associated with the created task.
-	RepoRevision string `protobuf:"bytes,3,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
-	// Shared by every execution of one service action, including retries.
-	OperationId   string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+type AttemptPhase int32
+
+const (
+	AttemptPhase_ATTEMPT_PHASE_UNSPECIFIED AttemptPhase = 0
+	AttemptPhase_ATTEMPT_PHASE_PREPARING   AttemptPhase = 1
+	AttemptPhase_ATTEMPT_PHASE_PUBLISHING  AttemptPhase = 2
+)
+
+// Enum value maps for AttemptPhase.
+var (
+	AttemptPhase_name = map[int32]string{
+		0: "ATTEMPT_PHASE_UNSPECIFIED",
+		1: "ATTEMPT_PHASE_PREPARING",
+		2: "ATTEMPT_PHASE_PUBLISHING",
+	}
+	AttemptPhase_value = map[string]int32{
+		"ATTEMPT_PHASE_UNSPECIFIED": 0,
+		"ATTEMPT_PHASE_PREPARING":   1,
+		"ATTEMPT_PHASE_PUBLISHING":  2,
+	}
+)
+
+func (x AttemptPhase) Enum() *AttemptPhase {
+	p := new(AttemptPhase)
+	*p = x
+	return p
+}
+
+func (x AttemptPhase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AttemptPhase) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_composia_controller_v1_task_proto_enumTypes[5].Descriptor()
+}
+
+func (AttemptPhase) Type() protoreflect.EnumType {
+	return &file_proto_composia_controller_v1_task_proto_enumTypes[5]
+}
+
+func (x AttemptPhase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AttemptPhase.Descriptor instead.
+func (AttemptPhase) EnumDescriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{5}
+}
+
+type ExecutionState int32
+
+const (
+	ExecutionState_EXECUTION_STATE_UNSPECIFIED ExecutionState = 0
+	ExecutionState_EXECUTION_STATE_OFFERED     ExecutionState = 1
+	ExecutionState_EXECUTION_STATE_ACCEPTED    ExecutionState = 2
+	ExecutionState_EXECUTION_STATE_LEASE_LOST  ExecutionState = 3
+	ExecutionState_EXECUTION_STATE_EXPIRED     ExecutionState = 4
+	ExecutionState_EXECUTION_STATE_COMPLETED   ExecutionState = 5
+)
+
+// Enum value maps for ExecutionState.
+var (
+	ExecutionState_name = map[int32]string{
+		0: "EXECUTION_STATE_UNSPECIFIED",
+		1: "EXECUTION_STATE_OFFERED",
+		2: "EXECUTION_STATE_ACCEPTED",
+		3: "EXECUTION_STATE_LEASE_LOST",
+		4: "EXECUTION_STATE_EXPIRED",
+		5: "EXECUTION_STATE_COMPLETED",
+	}
+	ExecutionState_value = map[string]int32{
+		"EXECUTION_STATE_UNSPECIFIED": 0,
+		"EXECUTION_STATE_OFFERED":     1,
+		"EXECUTION_STATE_ACCEPTED":    2,
+		"EXECUTION_STATE_LEASE_LOST":  3,
+		"EXECUTION_STATE_EXPIRED":     4,
+		"EXECUTION_STATE_COMPLETED":   5,
+	}
+)
+
+func (x ExecutionState) Enum() *ExecutionState {
+	p := new(ExecutionState)
+	*p = x
+	return p
+}
+
+func (x ExecutionState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExecutionState) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_composia_controller_v1_task_proto_enumTypes[6].Descriptor()
+}
+
+func (ExecutionState) Type() protoreflect.EnumType {
+	return &file_proto_composia_controller_v1_task_proto_enumTypes[6]
+}
+
+func (x ExecutionState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExecutionState.Descriptor instead.
+func (ExecutionState) EnumDescriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{6}
+}
+
+// Commands return a stable operation ID and, for a single target, its attempt.
+type OperationActionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	Status        TaskStatus             `protobuf:"varint,2,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
+	RepoRevision  string                 `protobuf:"bytes,3,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
+	OperationId   string                 `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TaskActionResponse) Reset() {
-	*x = TaskActionResponse{}
+func (x *OperationActionResponse) Reset() {
+	*x = OperationActionResponse{}
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TaskActionResponse) String() string {
+func (x *OperationActionResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TaskActionResponse) ProtoMessage() {}
+func (*OperationActionResponse) ProtoMessage() {}
 
-func (x *TaskActionResponse) ProtoReflect() protoreflect.Message {
+func (x *OperationActionResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -466,41 +570,41 @@ func (x *TaskActionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TaskActionResponse.ProtoReflect.Descriptor instead.
-func (*TaskActionResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use OperationActionResponse.ProtoReflect.Descriptor instead.
+func (*OperationActionResponse) Descriptor() ([]byte, []int) {
 	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *TaskActionResponse) GetTaskId() string {
+func (x *OperationActionResponse) GetAttemptId() string {
 	if x != nil {
-		return x.TaskId
+		return x.AttemptId
 	}
 	return ""
 }
 
-func (x *TaskActionResponse) GetStatus() TaskStatus {
+func (x *OperationActionResponse) GetStatus() TaskStatus {
 	if x != nil {
 		return x.Status
 	}
 	return TaskStatus_TASK_STATUS_UNSPECIFIED
 }
 
-func (x *TaskActionResponse) GetRepoRevision() string {
+func (x *OperationActionResponse) GetRepoRevision() string {
 	if x != nil {
 		return x.RepoRevision
 	}
 	return ""
 }
 
-func (x *TaskActionResponse) GetOperationId() string {
+func (x *OperationActionResponse) GetOperationId() string {
 	if x != nil {
 		return x.OperationId
 	}
 	return ""
 }
 
-// ListTasksRequest filters task results by included and excluded values.
-type ListTasksRequest struct {
+// ListOperationsRequest filters task results by included and excluded values.
+type ListOperationsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// status includes only tasks matching one of these statuses.
 	Status []TaskStatus `protobuf:"varint,1,rep,packed,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
@@ -528,20 +632,20 @@ type ListTasksRequest struct {
 	sizeCache      protoimpl.SizeCache
 }
 
-func (x *ListTasksRequest) Reset() {
-	*x = ListTasksRequest{}
+func (x *ListOperationsRequest) Reset() {
+	*x = ListOperationsRequest{}
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListTasksRequest) String() string {
+func (x *ListOperationsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListTasksRequest) ProtoMessage() {}
+func (*ListOperationsRequest) ProtoMessage() {}
 
-func (x *ListTasksRequest) ProtoReflect() protoreflect.Message {
+func (x *ListOperationsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -553,100 +657,95 @@ func (x *ListTasksRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListTasksRequest.ProtoReflect.Descriptor instead.
-func (*ListTasksRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListOperationsRequest.ProtoReflect.Descriptor instead.
+func (*ListOperationsRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *ListTasksRequest) GetStatus() []TaskStatus {
+func (x *ListOperationsRequest) GetStatus() []TaskStatus {
 	if x != nil {
 		return x.Status
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetServiceName() []string {
+func (x *ListOperationsRequest) GetServiceName() []string {
 	if x != nil {
 		return x.ServiceName
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetPageSize() uint32 {
+func (x *ListOperationsRequest) GetPageSize() uint32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListTasksRequest) GetPage() uint32 {
+func (x *ListOperationsRequest) GetPage() uint32 {
 	if x != nil {
 		return x.Page
 	}
 	return 0
 }
 
-func (x *ListTasksRequest) GetNodeId() []string {
+func (x *ListOperationsRequest) GetNodeId() []string {
 	if x != nil {
 		return x.NodeId
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetType() []TaskType {
+func (x *ListOperationsRequest) GetType() []TaskType {
 	if x != nil {
 		return x.Type
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetExcludeStatus() []TaskStatus {
+func (x *ListOperationsRequest) GetExcludeStatus() []TaskStatus {
 	if x != nil {
 		return x.ExcludeStatus
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetExcludeServiceName() []string {
+func (x *ListOperationsRequest) GetExcludeServiceName() []string {
 	if x != nil {
 		return x.ExcludeServiceName
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetExcludeNodeId() []string {
+func (x *ListOperationsRequest) GetExcludeNodeId() []string {
 	if x != nil {
 		return x.ExcludeNodeId
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetExcludeType() []TaskType {
+func (x *ListOperationsRequest) GetExcludeType() []TaskType {
 	if x != nil {
 		return x.ExcludeType
 	}
 	return nil
 }
 
-func (x *ListTasksRequest) GetActionableOnly() bool {
+func (x *ListOperationsRequest) GetActionableOnly() bool {
 	if x != nil {
 		return x.ActionableOnly
 	}
 	return false
 }
 
-// TaskSummary describes one operation, aggregating the latest attempt per node.
-type TaskSummary struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// type identifies the controller task kind.
-	Type TaskType `protobuf:"varint,2,opt,name=type,proto3,enum=composia.controller.v1.TaskType" json:"type,omitempty"`
-	// status is the latest task status.
-	Status      TaskStatus `protobuf:"varint,3,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
-	ServiceName string     `protobuf:"bytes,4,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
-	NodeId      string     `protobuf:"bytes,5,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// created_at is the task creation timestamp.
+type OperationSummary struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	OperationId          string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Type                 TaskType               `protobuf:"varint,2,opt,name=type,proto3,enum=composia.controller.v1.TaskType" json:"type,omitempty"`
+	Status               TaskStatus             `protobuf:"varint,3,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
+	ServiceName          string                 `protobuf:"bytes,4,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	NodeId               string                 `protobuf:"bytes,5,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	CreatedAt            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	TotalCount           uint32                 `protobuf:"varint,7,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
 	SucceededCount       uint32                 `protobuf:"varint,8,opt,name=succeeded_count,json=succeededCount,proto3" json:"succeeded_count,omitempty"`
@@ -659,20 +758,20 @@ type TaskSummary struct {
 	sizeCache            protoimpl.SizeCache
 }
 
-func (x *TaskSummary) Reset() {
-	*x = TaskSummary{}
+func (x *OperationSummary) Reset() {
+	*x = OperationSummary{}
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TaskSummary) String() string {
+func (x *OperationSummary) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TaskSummary) ProtoMessage() {}
+func (*OperationSummary) ProtoMessage() {}
 
-func (x *TaskSummary) ProtoReflect() protoreflect.Message {
+func (x *OperationSummary) ProtoReflect() protoreflect.Message {
 	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -684,564 +783,778 @@ func (x *TaskSummary) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TaskSummary.ProtoReflect.Descriptor instead.
-func (*TaskSummary) Descriptor() ([]byte, []int) {
+// Deprecated: Use OperationSummary.ProtoReflect.Descriptor instead.
+func (*OperationSummary) Descriptor() ([]byte, []int) {
 	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *TaskSummary) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
-func (x *TaskSummary) GetType() TaskType {
-	if x != nil {
-		return x.Type
-	}
-	return TaskType_TASK_TYPE_UNSPECIFIED
-}
-
-func (x *TaskSummary) GetStatus() TaskStatus {
-	if x != nil {
-		return x.Status
-	}
-	return TaskStatus_TASK_STATUS_UNSPECIFIED
-}
-
-func (x *TaskSummary) GetServiceName() string {
-	if x != nil {
-		return x.ServiceName
-	}
-	return ""
-}
-
-func (x *TaskSummary) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *TaskSummary) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-func (x *TaskSummary) GetTotalCount() uint32 {
-	if x != nil {
-		return x.TotalCount
-	}
-	return 0
-}
-
-func (x *TaskSummary) GetSucceededCount() uint32 {
-	if x != nil {
-		return x.SucceededCount
-	}
-	return 0
-}
-
-func (x *TaskSummary) GetFailedCount() uint32 {
-	if x != nil {
-		return x.FailedCount
-	}
-	return 0
-}
-
-func (x *TaskSummary) GetRound() uint32 {
-	if x != nil {
-		return x.Round
-	}
-	return 0
-}
-
-func (x *TaskSummary) GetRetry() *Capability {
-	if x != nil {
-		return x.Retry
-	}
-	return nil
-}
-
-func (x *TaskSummary) GetResumeSource() *Capability {
-	if x != nil {
-		return x.ResumeSource
-	}
-	return nil
-}
-
-func (x *TaskSummary) GetAcknowledgeMigration() *Capability {
-	if x != nil {
-		return x.AcknowledgeMigration
-	}
-	return nil
-}
-
-// ListTasksResponse returns one page of task summaries.
-type ListTasksResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tasks         []*TaskSummary         `protobuf:"bytes,1,rep,name=tasks,proto3" json:"tasks,omitempty"`
-	TotalCount    uint32                 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ListTasksResponse) Reset() {
-	*x = ListTasksResponse{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ListTasksResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ListTasksResponse) ProtoMessage() {}
-
-func (x *ListTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ListTasksResponse.ProtoReflect.Descriptor instead.
-func (*ListTasksResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *ListTasksResponse) GetTasks() []*TaskSummary {
-	if x != nil {
-		return x.Tasks
-	}
-	return nil
-}
-
-func (x *ListTasksResponse) GetTotalCount() uint32 {
-	if x != nil {
-		return x.TotalCount
-	}
-	return 0
-}
-
-// GetTaskRequest identifies one task by ID.
-type GetTaskRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetTaskRequest) Reset() {
-	*x = GetTaskRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetTaskRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetTaskRequest) ProtoMessage() {}
-
-func (x *GetTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetTaskRequest.ProtoReflect.Descriptor instead.
-func (*GetTaskRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *GetTaskRequest) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
-// TaskStepSummary describes one recorded step within a task.
-type TaskStepSummary struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	StepName TaskStepName           `protobuf:"varint,1,opt,name=step_name,json=stepName,proto3,enum=composia.controller.v1.TaskStepName" json:"step_name,omitempty"`
-	// status is the latest step status.
-	Status TaskStatus `protobuf:"varint,2,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
-	// started_at is unset when the step has not started.
-	StartedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	// finished_at is unset until the step finishes.
-	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	// steps contains the operation's own steps when this step delegates to another executor.
-	Steps []*TaskStepSummary `protobuf:"bytes,5,rep,name=steps,proto3" json:"steps,omitempty"`
-	// Execution backing a delegated step, also usable with TailTaskLogs.
-	TaskId        string `protobuf:"bytes,6,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *TaskStepSummary) Reset() {
-	*x = TaskStepSummary{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *TaskStepSummary) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*TaskStepSummary) ProtoMessage() {}
-
-func (x *TaskStepSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use TaskStepSummary.ProtoReflect.Descriptor instead.
-func (*TaskStepSummary) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *TaskStepSummary) GetStepName() TaskStepName {
-	if x != nil {
-		return x.StepName
-	}
-	return TaskStepName_TASK_STEP_NAME_UNSPECIFIED
-}
-
-func (x *TaskStepSummary) GetStatus() TaskStatus {
-	if x != nil {
-		return x.Status
-	}
-	return TaskStatus_TASK_STATUS_UNSPECIFIED
-}
-
-func (x *TaskStepSummary) GetStartedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.StartedAt
-	}
-	return nil
-}
-
-func (x *TaskStepSummary) GetFinishedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.FinishedAt
-	}
-	return nil
-}
-
-func (x *TaskStepSummary) GetSteps() []*TaskStepSummary {
-	if x != nil {
-		return x.Steps
-	}
-	return nil
-}
-
-func (x *TaskStepSummary) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
-// GetTaskResponse describes one task, including step state and log metadata.
-type GetTaskResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	// type identifies the controller task kind.
-	Type TaskType `protobuf:"varint,2,opt,name=type,proto3,enum=composia.controller.v1.TaskType" json:"type,omitempty"`
-	// source identifies what triggered the task.
-	Source      TaskSource `protobuf:"varint,3,opt,name=source,proto3,enum=composia.controller.v1.TaskSource" json:"source,omitempty"`
-	ServiceName string     `protobuf:"bytes,4,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
-	NodeId      string     `protobuf:"bytes,5,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// status is the latest task status.
-	Status TaskStatus `protobuf:"varint,6,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
-	// created_at is the task creation timestamp.
-	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// started_at is unset until task execution begins.
-	StartedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	// finished_at is unset until task execution reaches a terminal state.
-	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
-	// repo_revision is the repo revision used when the task started.
-	RepoRevision string `protobuf:"bytes,10,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
-	ErrorSummary string `protobuf:"bytes,11,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
-	// steps lists recorded step state snapshots in execution order.
-	Steps []*TaskStepSummary `protobuf:"bytes,13,rep,name=steps,proto3" json:"steps,omitempty"`
-	// triggered_by identifies the actor that created the task.
-	TriggeredBy string `protobuf:"bytes,14,opt,name=triggered_by,json=triggeredBy,proto3" json:"triggered_by,omitempty"`
-	// result_revision is the repo revision produced by the task, when applicable.
-	ResultRevision string `protobuf:"bytes,15,opt,name=result_revision,json=resultRevision,proto3" json:"result_revision,omitempty"`
-	// attempt_of_task_id links this task to the prior task it retried.
-	AttemptOfTaskId string `protobuf:"bytes,16,opt,name=attempt_of_task_id,json=attemptOfTaskId,proto3" json:"attempt_of_task_id,omitempty"`
-	// execution_state exposes offered, accepted, lease_lost, or completed for agent tasks.
-	ExecutionState string                 `protobuf:"bytes,17,opt,name=execution_state,json=executionState,proto3" json:"execution_state,omitempty"`
-	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
-	OperationId    string                 `protobuf:"bytes,19,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	Round          uint32                 `protobuf:"varint,20,opt,name=round,proto3" json:"round,omitempty"`
-	TotalCount     uint32                 `protobuf:"varint,21,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	SucceededCount uint32                 `protobuf:"varint,22,opt,name=succeeded_count,json=succeededCount,proto3" json:"succeeded_count,omitempty"`
-	FailedCount    uint32                 `protobuf:"varint,23,opt,name=failed_count,json=failedCount,proto3" json:"failed_count,omitempty"`
-	Retry          *Capability            `protobuf:"bytes,24,opt,name=retry,proto3" json:"retry,omitempty"`
-	// Only populated for a single-target operation; oldest attempt first.
-	Attempts []*GetTaskResponse `protobuf:"bytes,25,rep,name=attempts,proto3" json:"attempts,omitempty"`
-	// Only populated for a multi-target operation.
-	Nodes []*TaskNode `protobuf:"bytes,26,rep,name=nodes,proto3" json:"nodes,omitempty"`
-	// Revision at admission, before an update could commit image changes.
-	OriginalRevision string          `protobuf:"bytes,27,opt,name=original_revision,json=originalRevision,proto3" json:"original_revision,omitempty"`
-	Restore          *RestoreState   `protobuf:"bytes,28,opt,name=restore,proto3" json:"restore,omitempty"`
-	Migration        *MigrationState `protobuf:"bytes,29,opt,name=migration,proto3" json:"migration,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *GetTaskResponse) Reset() {
-	*x = GetTaskResponse{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetTaskResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetTaskResponse) ProtoMessage() {}
-
-func (x *GetTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetTaskResponse.ProtoReflect.Descriptor instead.
-func (*GetTaskResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *GetTaskResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetType() TaskType {
-	if x != nil {
-		return x.Type
-	}
-	return TaskType_TASK_TYPE_UNSPECIFIED
-}
-
-func (x *GetTaskResponse) GetSource() TaskSource {
-	if x != nil {
-		return x.Source
-	}
-	return TaskSource_TASK_SOURCE_UNSPECIFIED
-}
-
-func (x *GetTaskResponse) GetServiceName() string {
-	if x != nil {
-		return x.ServiceName
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetStatus() TaskStatus {
-	if x != nil {
-		return x.Status
-	}
-	return TaskStatus_TASK_STATUS_UNSPECIFIED
-}
-
-func (x *GetTaskResponse) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-func (x *GetTaskResponse) GetStartedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.StartedAt
-	}
-	return nil
-}
-
-func (x *GetTaskResponse) GetFinishedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.FinishedAt
-	}
-	return nil
-}
-
-func (x *GetTaskResponse) GetRepoRevision() string {
-	if x != nil {
-		return x.RepoRevision
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetErrorSummary() string {
-	if x != nil {
-		return x.ErrorSummary
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetSteps() []*TaskStepSummary {
-	if x != nil {
-		return x.Steps
-	}
-	return nil
-}
-
-func (x *GetTaskResponse) GetTriggeredBy() string {
-	if x != nil {
-		return x.TriggeredBy
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetResultRevision() string {
-	if x != nil {
-		return x.ResultRevision
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetAttemptOfTaskId() string {
-	if x != nil {
-		return x.AttemptOfTaskId
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetExecutionState() string {
-	if x != nil {
-		return x.ExecutionState
-	}
-	return ""
-}
-
-func (x *GetTaskResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.LeaseExpiresAt
-	}
-	return nil
-}
-
-func (x *GetTaskResponse) GetOperationId() string {
+func (x *OperationSummary) GetOperationId() string {
 	if x != nil {
 		return x.OperationId
 	}
 	return ""
 }
 
-func (x *GetTaskResponse) GetRound() uint32 {
+func (x *OperationSummary) GetType() TaskType {
 	if x != nil {
-		return x.Round
+		return x.Type
 	}
-	return 0
+	return TaskType_TASK_TYPE_UNSPECIFIED
 }
 
-func (x *GetTaskResponse) GetTotalCount() uint32 {
+func (x *OperationSummary) GetStatus() TaskStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TaskStatus_TASK_STATUS_UNSPECIFIED
+}
+
+func (x *OperationSummary) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
+func (x *OperationSummary) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *OperationSummary) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *OperationSummary) GetTotalCount() uint32 {
 	if x != nil {
 		return x.TotalCount
 	}
 	return 0
 }
 
-func (x *GetTaskResponse) GetSucceededCount() uint32 {
+func (x *OperationSummary) GetSucceededCount() uint32 {
 	if x != nil {
 		return x.SucceededCount
 	}
 	return 0
 }
 
-func (x *GetTaskResponse) GetFailedCount() uint32 {
+func (x *OperationSummary) GetFailedCount() uint32 {
 	if x != nil {
 		return x.FailedCount
 	}
 	return 0
 }
 
-func (x *GetTaskResponse) GetRetry() *Capability {
+func (x *OperationSummary) GetRound() uint32 {
+	if x != nil {
+		return x.Round
+	}
+	return 0
+}
+
+func (x *OperationSummary) GetRetry() *Capability {
 	if x != nil {
 		return x.Retry
 	}
 	return nil
 }
 
-func (x *GetTaskResponse) GetAttempts() []*GetTaskResponse {
+func (x *OperationSummary) GetResumeSource() *Capability {
 	if x != nil {
-		return x.Attempts
+		return x.ResumeSource
 	}
 	return nil
 }
 
-func (x *GetTaskResponse) GetNodes() []*TaskNode {
+func (x *OperationSummary) GetAcknowledgeMigration() *Capability {
 	if x != nil {
-		return x.Nodes
+		return x.AcknowledgeMigration
 	}
 	return nil
 }
 
-func (x *GetTaskResponse) GetOriginalRevision() string {
+type ListOperationsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Operations    []*OperationSummary    `protobuf:"bytes,1,rep,name=operations,proto3" json:"operations,omitempty"`
+	TotalCount    uint32                 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListOperationsResponse) Reset() {
+	*x = ListOperationsResponse{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListOperationsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListOperationsResponse) ProtoMessage() {}
+
+func (x *ListOperationsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListOperationsResponse.ProtoReflect.Descriptor instead.
+func (*ListOperationsResponse) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ListOperationsResponse) GetOperations() []*OperationSummary {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *ListOperationsResponse) GetTotalCount() uint32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+type GetOperationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An operation ID or an attempt ID from a historical link.
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOperationRequest) Reset() {
+	*x = GetOperationRequest{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOperationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOperationRequest) ProtoMessage() {}
+
+func (x *GetOperationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOperationRequest.ProtoReflect.Descriptor instead.
+func (*GetOperationRequest) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetOperationRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// Each target contributes only its most recent attempt to the outcome.
+type Operation struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	OperationId      string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Type             TaskType               `protobuf:"varint,2,opt,name=type,proto3,enum=composia.controller.v1.TaskType" json:"type,omitempty"`
+	Source           TaskSource             `protobuf:"varint,3,opt,name=source,proto3,enum=composia.controller.v1.TaskSource" json:"source,omitempty"`
+	ServiceName      string                 `protobuf:"bytes,4,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	NodeId           string                 `protobuf:"bytes,5,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Status           TaskStatus             `protobuf:"varint,6,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
+	CreatedAt        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	StartedAt        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	RepoRevision     string                 `protobuf:"bytes,10,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
+	ErrorSummary     string                 `protobuf:"bytes,11,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
+	TriggeredBy      string                 `protobuf:"bytes,12,opt,name=triggered_by,json=triggeredBy,proto3" json:"triggered_by,omitempty"`
+	OriginalRevision string                 `protobuf:"bytes,13,opt,name=original_revision,json=originalRevision,proto3" json:"original_revision,omitempty"`
+	Round            uint32                 `protobuf:"varint,14,opt,name=round,proto3" json:"round,omitempty"`
+	TotalCount       uint32                 `protobuf:"varint,15,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
+	SucceededCount   uint32                 `protobuf:"varint,16,opt,name=succeeded_count,json=succeededCount,proto3" json:"succeeded_count,omitempty"`
+	FailedCount      uint32                 `protobuf:"varint,17,opt,name=failed_count,json=failedCount,proto3" json:"failed_count,omitempty"`
+	Retry            *Capability            `protobuf:"bytes,18,opt,name=retry,proto3" json:"retry,omitempty"`
+	// Ordered by round and admission, including superseded attempts.
+	Attempts      []*Attempt      `protobuf:"bytes,19,rep,name=attempts,proto3" json:"attempts,omitempty"`
+	Restore       *RestoreState   `protobuf:"bytes,20,opt,name=restore,proto3" json:"restore,omitempty"`
+	Migration     *MigrationState `protobuf:"bytes,21,opt,name=migration,proto3" json:"migration,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Operation) Reset() {
+	*x = Operation{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Operation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Operation) ProtoMessage() {}
+
+func (x *Operation) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Operation.ProtoReflect.Descriptor instead.
+func (*Operation) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Operation) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *Operation) GetType() TaskType {
+	if x != nil {
+		return x.Type
+	}
+	return TaskType_TASK_TYPE_UNSPECIFIED
+}
+
+func (x *Operation) GetSource() TaskSource {
+	if x != nil {
+		return x.Source
+	}
+	return TaskSource_TASK_SOURCE_UNSPECIFIED
+}
+
+func (x *Operation) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
+func (x *Operation) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *Operation) GetStatus() TaskStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TaskStatus_TASK_STATUS_UNSPECIFIED
+}
+
+func (x *Operation) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *Operation) GetRepoRevision() string {
+	if x != nil {
+		return x.RepoRevision
+	}
+	return ""
+}
+
+func (x *Operation) GetErrorSummary() string {
+	if x != nil {
+		return x.ErrorSummary
+	}
+	return ""
+}
+
+func (x *Operation) GetTriggeredBy() string {
+	if x != nil {
+		return x.TriggeredBy
+	}
+	return ""
+}
+
+func (x *Operation) GetOriginalRevision() string {
 	if x != nil {
 		return x.OriginalRevision
 	}
 	return ""
 }
 
-func (x *GetTaskResponse) GetRestore() *RestoreState {
+func (x *Operation) GetRound() uint32 {
+	if x != nil {
+		return x.Round
+	}
+	return 0
+}
+
+func (x *Operation) GetTotalCount() uint32 {
+	if x != nil {
+		return x.TotalCount
+	}
+	return 0
+}
+
+func (x *Operation) GetSucceededCount() uint32 {
+	if x != nil {
+		return x.SucceededCount
+	}
+	return 0
+}
+
+func (x *Operation) GetFailedCount() uint32 {
+	if x != nil {
+		return x.FailedCount
+	}
+	return 0
+}
+
+func (x *Operation) GetRetry() *Capability {
+	if x != nil {
+		return x.Retry
+	}
+	return nil
+}
+
+func (x *Operation) GetAttempts() []*Attempt {
+	if x != nil {
+		return x.Attempts
+	}
+	return nil
+}
+
+func (x *Operation) GetRestore() *RestoreState {
 	if x != nil {
 		return x.Restore
 	}
 	return nil
 }
 
-func (x *GetTaskResponse) GetMigration() *MigrationState {
+func (x *Operation) GetMigration() *MigrationState {
 	if x != nil {
 		return x.Migration
 	}
 	return nil
+}
+
+type Attempt struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId         string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	PreviousAttemptId string                 `protobuf:"bytes,2,opt,name=previous_attempt_id,json=previousAttemptId,proto3" json:"previous_attempt_id,omitempty"`
+	NodeId            string                 `protobuf:"bytes,3,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Round             uint32                 `protobuf:"varint,4,opt,name=round,proto3" json:"round,omitempty"`
+	Status            TaskStatus             `protobuf:"varint,5,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
+	Phase             AttemptPhase           `protobuf:"varint,6,opt,name=phase,proto3,enum=composia.controller.v1.AttemptPhase" json:"phase,omitempty"`
+	CreatedAt         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	StartedAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	RepoRevision      string                 `protobuf:"bytes,10,opt,name=repo_revision,json=repoRevision,proto3" json:"repo_revision,omitempty"`
+	ResultRevision    string                 `protobuf:"bytes,11,opt,name=result_revision,json=resultRevision,proto3" json:"result_revision,omitempty"`
+	OriginalRevision  string                 `protobuf:"bytes,12,opt,name=original_revision,json=originalRevision,proto3" json:"original_revision,omitempty"`
+	ErrorSummary      string                 `protobuf:"bytes,13,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
+	Steps             []*Step                `protobuf:"bytes,14,rep,name=steps,proto3" json:"steps,omitempty"`
+	Executions        []*Execution           `protobuf:"bytes,15,rep,name=executions,proto3" json:"executions,omitempty"`
+	Latest            bool                   `protobuf:"varint,16,opt,name=latest,proto3" json:"latest,omitempty"`
+	Type              TaskType               `protobuf:"varint,17,opt,name=type,proto3,enum=composia.controller.v1.TaskType" json:"type,omitempty"`
+	Source            TaskSource             `protobuf:"varint,18,opt,name=source,proto3,enum=composia.controller.v1.TaskSource" json:"source,omitempty"`
+	TriggeredBy       string                 `protobuf:"bytes,19,opt,name=triggered_by,json=triggeredBy,proto3" json:"triggered_by,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *Attempt) Reset() {
+	*x = Attempt{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Attempt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Attempt) ProtoMessage() {}
+
+func (x *Attempt) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Attempt.ProtoReflect.Descriptor instead.
+func (*Attempt) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Attempt) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *Attempt) GetPreviousAttemptId() string {
+	if x != nil {
+		return x.PreviousAttemptId
+	}
+	return ""
+}
+
+func (x *Attempt) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *Attempt) GetRound() uint32 {
+	if x != nil {
+		return x.Round
+	}
+	return 0
+}
+
+func (x *Attempt) GetStatus() TaskStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TaskStatus_TASK_STATUS_UNSPECIFIED
+}
+
+func (x *Attempt) GetPhase() AttemptPhase {
+	if x != nil {
+		return x.Phase
+	}
+	return AttemptPhase_ATTEMPT_PHASE_UNSPECIFIED
+}
+
+func (x *Attempt) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Attempt) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *Attempt) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *Attempt) GetRepoRevision() string {
+	if x != nil {
+		return x.RepoRevision
+	}
+	return ""
+}
+
+func (x *Attempt) GetResultRevision() string {
+	if x != nil {
+		return x.ResultRevision
+	}
+	return ""
+}
+
+func (x *Attempt) GetOriginalRevision() string {
+	if x != nil {
+		return x.OriginalRevision
+	}
+	return ""
+}
+
+func (x *Attempt) GetErrorSummary() string {
+	if x != nil {
+		return x.ErrorSummary
+	}
+	return ""
+}
+
+func (x *Attempt) GetSteps() []*Step {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+func (x *Attempt) GetExecutions() []*Execution {
+	if x != nil {
+		return x.Executions
+	}
+	return nil
+}
+
+func (x *Attempt) GetLatest() bool {
+	if x != nil {
+		return x.Latest
+	}
+	return false
+}
+
+func (x *Attempt) GetType() TaskType {
+	if x != nil {
+		return x.Type
+	}
+	return TaskType_TASK_TYPE_UNSPECIFIED
+}
+
+func (x *Attempt) GetSource() TaskSource {
+	if x != nil {
+		return x.Source
+	}
+	return TaskSource_TASK_SOURCE_UNSPECIFIED
+}
+
+func (x *Attempt) GetTriggeredBy() string {
+	if x != nil {
+		return x.TriggeredBy
+	}
+	return ""
+}
+
+type Step struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	StepName   TaskStepName           `protobuf:"varint,1,opt,name=step_name,json=stepName,proto3,enum=composia.controller.v1.TaskStepName" json:"step_name,omitempty"`
+	Status     TaskStatus             `protobuf:"varint,2,opt,name=status,proto3,enum=composia.controller.v1.TaskStatus" json:"status,omitempty"`
+	StartedAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// A delegated attempt belongs to this step, never to the operation totals.
+	Delegated *Attempt `protobuf:"bytes,5,opt,name=delegated,proto3" json:"delegated,omitempty"`
+	// Empty for local controller steps and history without a known grant.
+	ExecutionId   string `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Step) Reset() {
+	*x = Step{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Step) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Step) ProtoMessage() {}
+
+func (x *Step) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Step.ProtoReflect.Descriptor instead.
+func (*Step) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Step) GetStepName() TaskStepName {
+	if x != nil {
+		return x.StepName
+	}
+	return TaskStepName_TASK_STEP_NAME_UNSPECIFIED
+}
+
+func (x *Step) GetStatus() TaskStatus {
+	if x != nil {
+		return x.Status
+	}
+	return TaskStatus_TASK_STATUS_UNSPECIFIED
+}
+
+func (x *Step) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *Step) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *Step) GetDelegated() *Attempt {
+	if x != nil {
+		return x.Delegated
+	}
+	return nil
+}
+
+func (x *Step) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+// A lease is never reused, including after manual restore confirmation.
+type Execution struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ExecutionId    string                 `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	State          ExecutionState         `protobuf:"varint,2,opt,name=state,proto3,enum=composia.controller.v1.ExecutionState" json:"state,omitempty"`
+	OfferedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=offered_at,json=offeredAt,proto3" json:"offered_at,omitempty"`
+	AcceptedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=accepted_at,json=acceptedAt,proto3" json:"accepted_at,omitempty"`
+	HeartbeatAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=heartbeat_at,json=heartbeatAt,proto3" json:"heartbeat_at,omitempty"`
+	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	CompletedAt    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	Result         TaskStatus             `protobuf:"varint,8,opt,name=result,proto3,enum=composia.controller.v1.TaskStatus" json:"result,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Execution) Reset() {
+	*x = Execution{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Execution) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Execution) ProtoMessage() {}
+
+func (x *Execution) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Execution.ProtoReflect.Descriptor instead.
+func (*Execution) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Execution) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+func (x *Execution) GetState() ExecutionState {
+	if x != nil {
+		return x.State
+	}
+	return ExecutionState_EXECUTION_STATE_UNSPECIFIED
+}
+
+func (x *Execution) GetOfferedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OfferedAt
+	}
+	return nil
+}
+
+func (x *Execution) GetAcceptedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AcceptedAt
+	}
+	return nil
+}
+
+func (x *Execution) GetHeartbeatAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HeartbeatAt
+	}
+	return nil
+}
+
+func (x *Execution) GetLeaseExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LeaseExpiresAt
+	}
+	return nil
+}
+
+func (x *Execution) GetCompletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return nil
+}
+
+func (x *Execution) GetResult() TaskStatus {
+	if x != nil {
+		return x.Result
+	}
+	return TaskStatus_TASK_STATUS_UNSPECIFIED
 }
 
 type MigrationState struct {
@@ -1263,7 +1576,7 @@ type MigrationState struct {
 
 func (x *MigrationState) Reset() {
 	*x = MigrationState{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[7]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1275,7 +1588,7 @@ func (x *MigrationState) String() string {
 func (*MigrationState) ProtoMessage() {}
 
 func (x *MigrationState) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[7]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1288,7 +1601,7 @@ func (x *MigrationState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationState.ProtoReflect.Descriptor instead.
 func (*MigrationState) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{7}
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *MigrationState) GetSourceNodeId() string {
@@ -1384,7 +1697,7 @@ type RestoreState struct {
 
 func (x *RestoreState) Reset() {
 	*x = RestoreState{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[8]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1396,7 +1709,7 @@ func (x *RestoreState) String() string {
 func (*RestoreState) ProtoMessage() {}
 
 func (x *RestoreState) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[8]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1409,7 +1722,7 @@ func (x *RestoreState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreState.ProtoReflect.Descriptor instead.
 func (*RestoreState) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{8}
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RestoreState) GetMode() string {
@@ -1468,29 +1781,30 @@ func (x *RestoreState) GetWasRunning() bool {
 	return false
 }
 
-type TaskNode struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Attempts      []*GetTaskResponse     `protobuf:"bytes,2,rep,name=attempts,proto3" json:"attempts,omitempty"`
+type FailLostExecutionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Reconciliation applies to this grant only, never to a later delivery.
+	ExecutionId   string `protobuf:"bytes,1,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	ErrorSummary  string `protobuf:"bytes,2,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TaskNode) Reset() {
-	*x = TaskNode{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[9]
+func (x *FailLostExecutionRequest) Reset() {
+	*x = FailLostExecutionRequest{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TaskNode) String() string {
+func (x *FailLostExecutionRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TaskNode) ProtoMessage() {}
+func (*FailLostExecutionRequest) ProtoMessage() {}
 
-func (x *TaskNode) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[9]
+func (x *FailLostExecutionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1501,100 +1815,48 @@ func (x *TaskNode) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TaskNode.ProtoReflect.Descriptor instead.
-func (*TaskNode) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{9}
+// Deprecated: Use FailLostExecutionRequest.ProtoReflect.Descriptor instead.
+func (*FailLostExecutionRequest) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *TaskNode) GetNodeId() string {
+func (x *FailLostExecutionRequest) GetExecutionId() string {
 	if x != nil {
-		return x.NodeId
+		return x.ExecutionId
 	}
 	return ""
 }
 
-func (x *TaskNode) GetAttempts() []*GetTaskResponse {
-	if x != nil {
-		return x.Attempts
-	}
-	return nil
-}
-
-type FailLostTaskExecutionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	ErrorSummary  string                 `protobuf:"bytes,2,opt,name=error_summary,json=errorSummary,proto3" json:"error_summary,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FailLostTaskExecutionRequest) Reset() {
-	*x = FailLostTaskExecutionRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FailLostTaskExecutionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FailLostTaskExecutionRequest) ProtoMessage() {}
-
-func (x *FailLostTaskExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FailLostTaskExecutionRequest.ProtoReflect.Descriptor instead.
-func (*FailLostTaskExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *FailLostTaskExecutionRequest) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
-func (x *FailLostTaskExecutionRequest) GetErrorSummary() string {
+func (x *FailLostExecutionRequest) GetErrorSummary() string {
 	if x != nil {
 		return x.ErrorSummary
 	}
 	return ""
 }
 
-// TailTaskLogsRequest identifies the task log stream to follow.
-type TailTaskLogsRequest struct {
+// TailOperationLogsRequest identifies the task log stream to follow.
+type TailOperationLogsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TailTaskLogsRequest) Reset() {
-	*x = TailTaskLogsRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[11]
+func (x *TailOperationLogsRequest) Reset() {
+	*x = TailOperationLogsRequest{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TailTaskLogsRequest) String() string {
+func (x *TailOperationLogsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TailTaskLogsRequest) ProtoMessage() {}
+func (*TailOperationLogsRequest) ProtoMessage() {}
 
-func (x *TailTaskLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[11]
+func (x *TailOperationLogsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,41 +1867,41 @@ func (x *TailTaskLogsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TailTaskLogsRequest.ProtoReflect.Descriptor instead.
-func (*TailTaskLogsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{11}
+// Deprecated: Use TailOperationLogsRequest.ProtoReflect.Descriptor instead.
+func (*TailOperationLogsRequest) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *TailTaskLogsRequest) GetTaskId() string {
+func (x *TailOperationLogsRequest) GetId() string {
 	if x != nil {
-		return x.TaskId
+		return x.Id
 	}
 	return ""
 }
 
-// TailTaskLogsResponse carries one incremental log chunk.
-type TailTaskLogsResponse struct {
+// TailOperationLogsResponse carries one incremental log chunk.
+type TailOperationLogsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Content       string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TailTaskLogsResponse) Reset() {
-	*x = TailTaskLogsResponse{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[12]
+func (x *TailOperationLogsResponse) Reset() {
+	*x = TailOperationLogsResponse{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TailTaskLogsResponse) String() string {
+func (x *TailOperationLogsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TailTaskLogsResponse) ProtoMessage() {}
+func (*TailOperationLogsResponse) ProtoMessage() {}
 
-func (x *TailTaskLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[12]
+func (x *TailOperationLogsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1650,41 +1912,41 @@ func (x *TailTaskLogsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TailTaskLogsResponse.ProtoReflect.Descriptor instead.
-func (*TailTaskLogsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{12}
+// Deprecated: Use TailOperationLogsResponse.ProtoReflect.Descriptor instead.
+func (*TailOperationLogsResponse) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *TailTaskLogsResponse) GetContent() string {
+func (x *TailOperationLogsResponse) GetContent() string {
 	if x != nil {
 		return x.Content
 	}
 	return ""
 }
 
-// RunTaskAgainRequest identifies the operation to retry.
-type RunTaskAgainRequest struct {
+// RetryOperationRequest identifies the operation to retry.
+type RetryOperationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RunTaskAgainRequest) Reset() {
-	*x = RunTaskAgainRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[13]
+func (x *RetryOperationRequest) Reset() {
+	*x = RetryOperationRequest{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RunTaskAgainRequest) String() string {
+func (x *RetryOperationRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RunTaskAgainRequest) ProtoMessage() {}
+func (*RetryOperationRequest) ProtoMessage() {}
 
-func (x *RunTaskAgainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[13]
+func (x *RetryOperationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1695,22 +1957,22 @@ func (x *RunTaskAgainRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RunTaskAgainRequest.ProtoReflect.Descriptor instead.
-func (*RunTaskAgainRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{13}
+// Deprecated: Use RetryOperationRequest.ProtoReflect.Descriptor instead.
+func (*RetryOperationRequest) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *RunTaskAgainRequest) GetTaskId() string {
+func (x *RetryOperationRequest) GetOperationId() string {
 	if x != nil {
-		return x.TaskId
+		return x.OperationId
 	}
 	return ""
 }
 
-// ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
-type ResolveTaskConfirmationRequest struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	TaskId string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+// ResolveOperationConfirmationRequest resolves a task in awaiting_confirmation state.
+type ResolveOperationConfirmationRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	OperationId string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	// decision resolves the confirmation gate.
 	Decision      TaskConfirmationDecision `protobuf:"varint,2,opt,name=decision,proto3,enum=composia.controller.v1.TaskConfirmationDecision" json:"decision,omitempty"`
 	Comment       string                   `protobuf:"bytes,3,opt,name=comment,proto3" json:"comment,omitempty"`
@@ -1718,21 +1980,21 @@ type ResolveTaskConfirmationRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ResolveTaskConfirmationRequest) Reset() {
-	*x = ResolveTaskConfirmationRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[14]
+func (x *ResolveOperationConfirmationRequest) Reset() {
+	*x = ResolveOperationConfirmationRequest{}
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ResolveTaskConfirmationRequest) String() string {
+func (x *ResolveOperationConfirmationRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ResolveTaskConfirmationRequest) ProtoMessage() {}
+func (*ResolveOperationConfirmationRequest) ProtoMessage() {}
 
-func (x *ResolveTaskConfirmationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[14]
+func (x *ResolveOperationConfirmationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1743,26 +2005,26 @@ func (x *ResolveTaskConfirmationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ResolveTaskConfirmationRequest.ProtoReflect.Descriptor instead.
-func (*ResolveTaskConfirmationRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{14}
+// Deprecated: Use ResolveOperationConfirmationRequest.ProtoReflect.Descriptor instead.
+func (*ResolveOperationConfirmationRequest) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{15}
 }
 
-func (x *ResolveTaskConfirmationRequest) GetTaskId() string {
+func (x *ResolveOperationConfirmationRequest) GetOperationId() string {
 	if x != nil {
-		return x.TaskId
+		return x.OperationId
 	}
 	return ""
 }
 
-func (x *ResolveTaskConfirmationRequest) GetDecision() TaskConfirmationDecision {
+func (x *ResolveOperationConfirmationRequest) GetDecision() TaskConfirmationDecision {
 	if x != nil {
 		return x.Decision
 	}
 	return TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_UNSPECIFIED
 }
 
-func (x *ResolveTaskConfirmationRequest) GetComment() string {
+func (x *ResolveOperationConfirmationRequest) GetComment() string {
 	if x != nil {
 		return x.Comment
 	}
@@ -1772,8 +2034,8 @@ func (x *ResolveTaskConfirmationRequest) GetComment() string {
 // CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
 type CreateMigrationRollbackRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// task_id identifies the original migrate task.
-	TaskId string `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	// Select the failed migration operation.
+	OperationId string `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	// Legacy action; must be false.
 	RollbackDns bool `protobuf:"varint,2,opt,name=rollback_dns,json=rollbackDns,proto3" json:"rollback_dns,omitempty"`
 	// Explicit confirmation to resume the unchanged source, then restore ingress.
@@ -1788,7 +2050,7 @@ type CreateMigrationRollbackRequest struct {
 
 func (x *CreateMigrationRollbackRequest) Reset() {
 	*x = CreateMigrationRollbackRequest{}
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1800,7 +2062,7 @@ func (x *CreateMigrationRollbackRequest) String() string {
 func (*CreateMigrationRollbackRequest) ProtoMessage() {}
 
 func (x *CreateMigrationRollbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_task_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1813,12 +2075,12 @@ func (x *CreateMigrationRollbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateMigrationRollbackRequest.ProtoReflect.Descriptor instead.
 func (*CreateMigrationRollbackRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{15}
+	return file_proto_composia_controller_v1_task_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *CreateMigrationRollbackRequest) GetTaskId() string {
+func (x *CreateMigrationRollbackRequest) GetOperationId() string {
 	if x != nil {
-		return x.TaskId
+		return x.OperationId
 	}
 	return ""
 }
@@ -1855,13 +2117,14 @@ var File_proto_composia_controller_v1_task_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"\n" +
-	"'proto/composia/controller/v1/task.proto\x12\x16composia.controller.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a)proto/composia/controller/v1/system.proto\"\xb1\x01\n" +
-	"\x12TaskActionResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12:\n" +
+	"'proto/composia/controller/v1/task.proto\x12\x16composia.controller.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a)proto/composia/controller/v1/system.proto\"\xbc\x01\n" +
+	"\x17OperationActionResponse\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12:\n" +
 	"\x06status\x18\x02 \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x12#\n" +
 	"\rrepo_revision\x18\x03 \x01(\tR\frepoRevision\x12!\n" +
-	"\foperation_id\x18\x04 \x01(\tR\voperationId\"\x84\x04\n" +
-	"\x10ListTasksRequest\x12:\n" +
+	"\foperation_id\x18\x04 \x01(\tR\voperationId\"\x89\x04\n" +
+	"\x15ListOperationsRequest\x12:\n" +
 	"\x06status\x18\x01 \x03(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x12!\n" +
 	"\fservice_name\x18\x02 \x03(\tR\vserviceName\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x12\n" +
@@ -1873,9 +2136,9 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"\x0fexclude_node_id\x18\t \x03(\tR\rexcludeNodeId\x12C\n" +
 	"\fexclude_type\x18\n" +
 	" \x03(\x0e2 .composia.controller.v1.TaskTypeR\vexcludeType\x12'\n" +
-	"\x0factionable_only\x18\v \x01(\bR\x0eactionableOnly\"\xee\x04\n" +
-	"\vTaskSummary\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x124\n" +
+	"\x0factionable_only\x18\v \x01(\bR\x0eactionableOnly\"\xfd\x04\n" +
+	"\x10OperationSummary\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x124\n" +
 	"\x04type\x18\x02 \x01(\x0e2 .composia.controller.v1.TaskTypeR\x04type\x12:\n" +
 	"\x06status\x18\x03 \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x12!\n" +
 	"\fservice_name\x18\x04 \x01(\tR\vserviceName\x12\x17\n" +
@@ -1890,25 +2153,17 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	" \x01(\rR\x05round\x128\n" +
 	"\x05retry\x18\v \x01(\v2\".composia.controller.v1.CapabilityR\x05retry\x12G\n" +
 	"\rresume_source\x18\f \x01(\v2\".composia.controller.v1.CapabilityR\fresumeSource\x12W\n" +
-	"\x15acknowledge_migration\x18\r \x01(\v2\".composia.controller.v1.CapabilityR\x14acknowledgeMigration\"o\n" +
-	"\x11ListTasksResponse\x129\n" +
-	"\x05tasks\x18\x01 \x03(\v2#.composia.controller.v1.TaskSummaryR\x05tasks\x12\x1f\n" +
+	"\x15acknowledge_migration\x18\r \x01(\v2\".composia.controller.v1.CapabilityR\x14acknowledgeMigration\"\x83\x01\n" +
+	"\x16ListOperationsResponse\x12H\n" +
+	"\n" +
+	"operations\x18\x01 \x03(\v2(.composia.controller.v1.OperationSummaryR\n" +
+	"operations\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\rR\n" +
-	"totalCount\")\n" +
-	"\x0eGetTaskRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"\xe0\x02\n" +
-	"\x0fTaskStepSummary\x12A\n" +
-	"\tstep_name\x18\x01 \x01(\x0e2$.composia.controller.v1.TaskStepNameR\bstepName\x12:\n" +
-	"\x06status\x18\x02 \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x129\n" +
-	"\n" +
-	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
-	"\vfinished_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"finishedAt\x12=\n" +
-	"\x05steps\x18\x05 \x03(\v2'.composia.controller.v1.TaskStepSummaryR\x05steps\x12\x17\n" +
-	"\atask_id\x18\x06 \x01(\tR\x06taskId\"\xce\n" +
-	"\n" +
-	"\x0fGetTaskResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x124\n" +
+	"totalCount\"%\n" +
+	"\x13GetOperationRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xe5\a\n" +
+	"\tOperation\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x124\n" +
 	"\x04type\x18\x02 \x01(\x0e2 .composia.controller.v1.TaskTypeR\x04type\x12:\n" +
 	"\x06source\x18\x03 \x01(\x0e2\".composia.controller.v1.TaskSourceR\x06source\x12!\n" +
 	"\fservice_name\x18\x04 \x01(\tR\vserviceName\x12\x17\n" +
@@ -1922,25 +2177,65 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"finishedAt\x12#\n" +
 	"\rrepo_revision\x18\n" +
 	" \x01(\tR\frepoRevision\x12#\n" +
-	"\rerror_summary\x18\v \x01(\tR\ferrorSummary\x12=\n" +
-	"\x05steps\x18\r \x03(\v2'.composia.controller.v1.TaskStepSummaryR\x05steps\x12!\n" +
-	"\ftriggered_by\x18\x0e \x01(\tR\vtriggeredBy\x12'\n" +
-	"\x0fresult_revision\x18\x0f \x01(\tR\x0eresultRevision\x12+\n" +
-	"\x12attempt_of_task_id\x18\x10 \x01(\tR\x0fattemptOfTaskId\x12'\n" +
-	"\x0fexecution_state\x18\x11 \x01(\tR\x0eexecutionState\x12D\n" +
-	"\x10lease_expires_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12!\n" +
-	"\foperation_id\x18\x13 \x01(\tR\voperationId\x12\x14\n" +
-	"\x05round\x18\x14 \x01(\rR\x05round\x12\x1f\n" +
-	"\vtotal_count\x18\x15 \x01(\rR\n" +
+	"\rerror_summary\x18\v \x01(\tR\ferrorSummary\x12!\n" +
+	"\ftriggered_by\x18\f \x01(\tR\vtriggeredBy\x12+\n" +
+	"\x11original_revision\x18\r \x01(\tR\x10originalRevision\x12\x14\n" +
+	"\x05round\x18\x0e \x01(\rR\x05round\x12\x1f\n" +
+	"\vtotal_count\x18\x0f \x01(\rR\n" +
 	"totalCount\x12'\n" +
-	"\x0fsucceeded_count\x18\x16 \x01(\rR\x0esucceededCount\x12!\n" +
-	"\ffailed_count\x18\x17 \x01(\rR\vfailedCount\x128\n" +
-	"\x05retry\x18\x18 \x01(\v2\".composia.controller.v1.CapabilityR\x05retry\x12C\n" +
-	"\battempts\x18\x19 \x03(\v2'.composia.controller.v1.GetTaskResponseR\battempts\x126\n" +
-	"\x05nodes\x18\x1a \x03(\v2 .composia.controller.v1.TaskNodeR\x05nodes\x12+\n" +
-	"\x11original_revision\x18\x1b \x01(\tR\x10originalRevision\x12>\n" +
-	"\arestore\x18\x1c \x01(\v2$.composia.controller.v1.RestoreStateR\arestore\x12D\n" +
-	"\tmigration\x18\x1d \x01(\v2&.composia.controller.v1.MigrationStateR\tmigrationJ\x04\b\f\x10\r\"\x9c\x04\n" +
+	"\x0fsucceeded_count\x18\x10 \x01(\rR\x0esucceededCount\x12!\n" +
+	"\ffailed_count\x18\x11 \x01(\rR\vfailedCount\x128\n" +
+	"\x05retry\x18\x12 \x01(\v2\".composia.controller.v1.CapabilityR\x05retry\x12;\n" +
+	"\battempts\x18\x13 \x03(\v2\x1f.composia.controller.v1.AttemptR\battempts\x12>\n" +
+	"\arestore\x18\x14 \x01(\v2$.composia.controller.v1.RestoreStateR\arestore\x12D\n" +
+	"\tmigration\x18\x15 \x01(\v2&.composia.controller.v1.MigrationStateR\tmigration\"\xf6\x06\n" +
+	"\aAttempt\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12.\n" +
+	"\x13previous_attempt_id\x18\x02 \x01(\tR\x11previousAttemptId\x12\x17\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\x12\x14\n" +
+	"\x05round\x18\x04 \x01(\rR\x05round\x12:\n" +
+	"\x06status\x18\x05 \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x12:\n" +
+	"\x05phase\x18\x06 \x01(\x0e2$.composia.controller.v1.AttemptPhaseR\x05phase\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\x12#\n" +
+	"\rrepo_revision\x18\n" +
+	" \x01(\tR\frepoRevision\x12'\n" +
+	"\x0fresult_revision\x18\v \x01(\tR\x0eresultRevision\x12+\n" +
+	"\x11original_revision\x18\f \x01(\tR\x10originalRevision\x12#\n" +
+	"\rerror_summary\x18\r \x01(\tR\ferrorSummary\x122\n" +
+	"\x05steps\x18\x0e \x03(\v2\x1c.composia.controller.v1.StepR\x05steps\x12A\n" +
+	"\n" +
+	"executions\x18\x0f \x03(\v2!.composia.controller.v1.ExecutionR\n" +
+	"executions\x12\x16\n" +
+	"\x06latest\x18\x10 \x01(\bR\x06latest\x124\n" +
+	"\x04type\x18\x11 \x01(\x0e2 .composia.controller.v1.TaskTypeR\x04type\x12:\n" +
+	"\x06source\x18\x12 \x01(\x0e2\".composia.controller.v1.TaskSourceR\x06source\x12!\n" +
+	"\ftriggered_by\x18\x13 \x01(\tR\vtriggeredBy\"\xdf\x02\n" +
+	"\x04Step\x12A\n" +
+	"\tstep_name\x18\x01 \x01(\x0e2$.composia.controller.v1.TaskStepNameR\bstepName\x12:\n" +
+	"\x06status\x18\x02 \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06status\x129\n" +
+	"\n" +
+	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\x12=\n" +
+	"\tdelegated\x18\x05 \x01(\v2\x1f.composia.controller.v1.AttemptR\tdelegated\x12!\n" +
+	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\"\xe4\x03\n" +
+	"\tExecution\x12!\n" +
+	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12<\n" +
+	"\x05state\x18\x02 \x01(\x0e2&.composia.controller.v1.ExecutionStateR\x05state\x129\n" +
+	"\n" +
+	"offered_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tofferedAt\x12;\n" +
+	"\vaccepted_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"acceptedAt\x12=\n" +
+	"\fheartbeat_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vheartbeatAt\x12D\n" +
+	"\x10lease_expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12=\n" +
+	"\fcompleted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x12:\n" +
+	"\x06result\x18\b \x01(\x0e2\".composia.controller.v1.TaskStatusR\x06result\"\x9c\x04\n" +
 	"\x0eMigrationState\x12$\n" +
 	"\x0esource_node_id\x18\x01 \x01(\tR\fsourceNodeId\x12$\n" +
 	"\x0etarget_node_id\x18\x02 \x01(\tR\ftargetNodeId\x12,\n" +
@@ -1968,25 +2263,22 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"wasRunning\x1a:\n" +
 	"\fTargetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"h\n" +
-	"\bTaskNode\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12C\n" +
-	"\battempts\x18\x02 \x03(\v2'.composia.controller.v1.GetTaskResponseR\battempts\"\\\n" +
-	"\x1cFailLostTaskExecutionRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12#\n" +
-	"\rerror_summary\x18\x02 \x01(\tR\ferrorSummary\".\n" +
-	"\x13TailTaskLogsRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"0\n" +
-	"\x14TailTaskLogsResponse\x12\x18\n" +
-	"\acontent\x18\x01 \x01(\tR\acontent\".\n" +
-	"\x13RunTaskAgainRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"\xa1\x01\n" +
-	"\x1eResolveTaskConfirmationRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12L\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"b\n" +
+	"\x18FailLostExecutionRequest\x12!\n" +
+	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12#\n" +
+	"\rerror_summary\x18\x02 \x01(\tR\ferrorSummary\"*\n" +
+	"\x18TailOperationLogsRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"5\n" +
+	"\x19TailOperationLogsResponse\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\tR\acontent\":\n" +
+	"\x15RetryOperationRequest\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xb0\x01\n" +
+	"#ResolveOperationConfirmationRequest\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12L\n" +
 	"\bdecision\x18\x02 \x01(\x0e20.composia.controller.v1.TaskConfirmationDecisionR\bdecision\x12\x18\n" +
-	"\acomment\x18\x03 \x01(\tR\acomment\"\xc9\x01\n" +
-	"\x1eCreateMigrationRollbackRequest\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12!\n" +
+	"\acomment\x18\x03 \x01(\tR\acomment\"\xd3\x01\n" +
+	"\x1eCreateMigrationRollbackRequest\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12!\n" +
 	"\frollback_dns\x18\x02 \x01(\bR\vrollbackDns\x12#\n" +
 	"\rdeploy_source\x18\x03 \x01(\bR\fdeploySource\x12\x1f\n" +
 	"\vstop_target\x18\x04 \x01(\bR\n" +
@@ -2066,15 +2358,26 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"\"TASK_CONFIRMATION_DECISION_APPROVE\x10\x01\x12%\n" +
 	"!TASK_CONFIRMATION_DECISION_REJECT\x10\x02\x12'\n" +
 	"#TASK_CONFIRMATION_DECISION_ROLLBACK\x10\x03\x12?\n" +
-	";TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED\x10\x042\x9a\x06\n" +
-	"\vTaskService\x12`\n" +
-	"\tListTasks\x12(.composia.controller.v1.ListTasksRequest\x1a).composia.controller.v1.ListTasksResponse\x12Z\n" +
-	"\aGetTask\x12&.composia.controller.v1.GetTaskRequest\x1a'.composia.controller.v1.GetTaskResponse\x12k\n" +
-	"\fTailTaskLogs\x12+.composia.controller.v1.TailTaskLogsRequest\x1a,.composia.controller.v1.TailTaskLogsResponse0\x01\x12g\n" +
-	"\fRunTaskAgain\x12+.composia.controller.v1.RunTaskAgainRequest\x1a*.composia.controller.v1.TaskActionResponse\x12y\n" +
-	"\x15FailLostTaskExecution\x124.composia.controller.v1.FailLostTaskExecutionRequest\x1a*.composia.controller.v1.TaskActionResponse\x12}\n" +
-	"\x17ResolveTaskConfirmation\x126.composia.controller.v1.ResolveTaskConfirmationRequest\x1a*.composia.controller.v1.TaskActionResponse\x12}\n" +
-	"\x17CreateMigrationRollback\x126.composia.controller.v1.CreateMigrationRollbackRequest\x1a*.composia.controller.v1.TaskActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
+	";TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED\x10\x04*h\n" +
+	"\fAttemptPhase\x12\x1d\n" +
+	"\x19ATTEMPT_PHASE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17ATTEMPT_PHASE_PREPARING\x10\x01\x12\x1c\n" +
+	"\x18ATTEMPT_PHASE_PUBLISHING\x10\x02*\xc8\x01\n" +
+	"\x0eExecutionState\x12\x1f\n" +
+	"\x1bEXECUTION_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17EXECUTION_STATE_OFFERED\x10\x01\x12\x1c\n" +
+	"\x18EXECUTION_STATE_ACCEPTED\x10\x02\x12\x1e\n" +
+	"\x1aEXECUTION_STATE_LEASE_LOST\x10\x03\x12\x1b\n" +
+	"\x17EXECUTION_STATE_EXPIRED\x10\x04\x12\x1d\n" +
+	"\x19EXECUTION_STATE_COMPLETED\x10\x052\xdd\x06\n" +
+	"\x10OperationService\x12o\n" +
+	"\x0eListOperations\x12-.composia.controller.v1.ListOperationsRequest\x1a..composia.controller.v1.ListOperationsResponse\x12^\n" +
+	"\fGetOperation\x12+.composia.controller.v1.GetOperationRequest\x1a!.composia.controller.v1.Operation\x12z\n" +
+	"\x11TailOperationLogs\x120.composia.controller.v1.TailOperationLogsRequest\x1a1.composia.controller.v1.TailOperationLogsResponse0\x01\x12p\n" +
+	"\x0eRetryOperation\x12-.composia.controller.v1.RetryOperationRequest\x1a/.composia.controller.v1.OperationActionResponse\x12v\n" +
+	"\x11FailLostExecution\x120.composia.controller.v1.FailLostExecutionRequest\x1a/.composia.controller.v1.OperationActionResponse\x12\x8c\x01\n" +
+	"\x1cResolveOperationConfirmation\x12;.composia.controller.v1.ResolveOperationConfirmationRequest\x1a/.composia.controller.v1.OperationActionResponse\x12\x82\x01\n" +
+	"\x17CreateMigrationRollback\x126.composia.controller.v1.CreateMigrationRollbackRequest\x1a/.composia.controller.v1.OperationActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
 
 var (
 	file_proto_composia_controller_v1_task_proto_rawDescOnce sync.Once
@@ -2088,89 +2391,104 @@ func file_proto_composia_controller_v1_task_proto_rawDescGZIP() []byte {
 	return file_proto_composia_controller_v1_task_proto_rawDescData
 }
 
-var file_proto_composia_controller_v1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_proto_composia_controller_v1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_proto_composia_controller_v1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_proto_composia_controller_v1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_proto_composia_controller_v1_task_proto_goTypes = []any{
-	(TaskType)(0),                          // 0: composia.controller.v1.TaskType
-	(TaskStatus)(0),                        // 1: composia.controller.v1.TaskStatus
-	(TaskSource)(0),                        // 2: composia.controller.v1.TaskSource
-	(TaskStepName)(0),                      // 3: composia.controller.v1.TaskStepName
-	(TaskConfirmationDecision)(0),          // 4: composia.controller.v1.TaskConfirmationDecision
-	(*TaskActionResponse)(nil),             // 5: composia.controller.v1.TaskActionResponse
-	(*ListTasksRequest)(nil),               // 6: composia.controller.v1.ListTasksRequest
-	(*TaskSummary)(nil),                    // 7: composia.controller.v1.TaskSummary
-	(*ListTasksResponse)(nil),              // 8: composia.controller.v1.ListTasksResponse
-	(*GetTaskRequest)(nil),                 // 9: composia.controller.v1.GetTaskRequest
-	(*TaskStepSummary)(nil),                // 10: composia.controller.v1.TaskStepSummary
-	(*GetTaskResponse)(nil),                // 11: composia.controller.v1.GetTaskResponse
-	(*MigrationState)(nil),                 // 12: composia.controller.v1.MigrationState
-	(*RestoreState)(nil),                   // 13: composia.controller.v1.RestoreState
-	(*TaskNode)(nil),                       // 14: composia.controller.v1.TaskNode
-	(*FailLostTaskExecutionRequest)(nil),   // 15: composia.controller.v1.FailLostTaskExecutionRequest
-	(*TailTaskLogsRequest)(nil),            // 16: composia.controller.v1.TailTaskLogsRequest
-	(*TailTaskLogsResponse)(nil),           // 17: composia.controller.v1.TailTaskLogsResponse
-	(*RunTaskAgainRequest)(nil),            // 18: composia.controller.v1.RunTaskAgainRequest
-	(*ResolveTaskConfirmationRequest)(nil), // 19: composia.controller.v1.ResolveTaskConfirmationRequest
-	(*CreateMigrationRollbackRequest)(nil), // 20: composia.controller.v1.CreateMigrationRollbackRequest
-	nil,                                    // 21: composia.controller.v1.RestoreState.TargetsEntry
-	(*timestamppb.Timestamp)(nil),          // 22: google.protobuf.Timestamp
-	(*Capability)(nil),                     // 23: composia.controller.v1.Capability
+	(TaskType)(0),                               // 0: composia.controller.v1.TaskType
+	(TaskStatus)(0),                             // 1: composia.controller.v1.TaskStatus
+	(TaskSource)(0),                             // 2: composia.controller.v1.TaskSource
+	(TaskStepName)(0),                           // 3: composia.controller.v1.TaskStepName
+	(TaskConfirmationDecision)(0),               // 4: composia.controller.v1.TaskConfirmationDecision
+	(AttemptPhase)(0),                           // 5: composia.controller.v1.AttemptPhase
+	(ExecutionState)(0),                         // 6: composia.controller.v1.ExecutionState
+	(*OperationActionResponse)(nil),             // 7: composia.controller.v1.OperationActionResponse
+	(*ListOperationsRequest)(nil),               // 8: composia.controller.v1.ListOperationsRequest
+	(*OperationSummary)(nil),                    // 9: composia.controller.v1.OperationSummary
+	(*ListOperationsResponse)(nil),              // 10: composia.controller.v1.ListOperationsResponse
+	(*GetOperationRequest)(nil),                 // 11: composia.controller.v1.GetOperationRequest
+	(*Operation)(nil),                           // 12: composia.controller.v1.Operation
+	(*Attempt)(nil),                             // 13: composia.controller.v1.Attempt
+	(*Step)(nil),                                // 14: composia.controller.v1.Step
+	(*Execution)(nil),                           // 15: composia.controller.v1.Execution
+	(*MigrationState)(nil),                      // 16: composia.controller.v1.MigrationState
+	(*RestoreState)(nil),                        // 17: composia.controller.v1.RestoreState
+	(*FailLostExecutionRequest)(nil),            // 18: composia.controller.v1.FailLostExecutionRequest
+	(*TailOperationLogsRequest)(nil),            // 19: composia.controller.v1.TailOperationLogsRequest
+	(*TailOperationLogsResponse)(nil),           // 20: composia.controller.v1.TailOperationLogsResponse
+	(*RetryOperationRequest)(nil),               // 21: composia.controller.v1.RetryOperationRequest
+	(*ResolveOperationConfirmationRequest)(nil), // 22: composia.controller.v1.ResolveOperationConfirmationRequest
+	(*CreateMigrationRollbackRequest)(nil),      // 23: composia.controller.v1.CreateMigrationRollbackRequest
+	nil,                                         // 24: composia.controller.v1.RestoreState.TargetsEntry
+	(*timestamppb.Timestamp)(nil),               // 25: google.protobuf.Timestamp
+	(*Capability)(nil),                          // 26: composia.controller.v1.Capability
 }
 var file_proto_composia_controller_v1_task_proto_depIdxs = []int32{
-	1,  // 0: composia.controller.v1.TaskActionResponse.status:type_name -> composia.controller.v1.TaskStatus
-	1,  // 1: composia.controller.v1.ListTasksRequest.status:type_name -> composia.controller.v1.TaskStatus
-	0,  // 2: composia.controller.v1.ListTasksRequest.type:type_name -> composia.controller.v1.TaskType
-	1,  // 3: composia.controller.v1.ListTasksRequest.exclude_status:type_name -> composia.controller.v1.TaskStatus
-	0,  // 4: composia.controller.v1.ListTasksRequest.exclude_type:type_name -> composia.controller.v1.TaskType
-	0,  // 5: composia.controller.v1.TaskSummary.type:type_name -> composia.controller.v1.TaskType
-	1,  // 6: composia.controller.v1.TaskSummary.status:type_name -> composia.controller.v1.TaskStatus
-	22, // 7: composia.controller.v1.TaskSummary.created_at:type_name -> google.protobuf.Timestamp
-	23, // 8: composia.controller.v1.TaskSummary.retry:type_name -> composia.controller.v1.Capability
-	23, // 9: composia.controller.v1.TaskSummary.resume_source:type_name -> composia.controller.v1.Capability
-	23, // 10: composia.controller.v1.TaskSummary.acknowledge_migration:type_name -> composia.controller.v1.Capability
-	7,  // 11: composia.controller.v1.ListTasksResponse.tasks:type_name -> composia.controller.v1.TaskSummary
-	3,  // 12: composia.controller.v1.TaskStepSummary.step_name:type_name -> composia.controller.v1.TaskStepName
-	1,  // 13: composia.controller.v1.TaskStepSummary.status:type_name -> composia.controller.v1.TaskStatus
-	22, // 14: composia.controller.v1.TaskStepSummary.started_at:type_name -> google.protobuf.Timestamp
-	22, // 15: composia.controller.v1.TaskStepSummary.finished_at:type_name -> google.protobuf.Timestamp
-	10, // 16: composia.controller.v1.TaskStepSummary.steps:type_name -> composia.controller.v1.TaskStepSummary
-	0,  // 17: composia.controller.v1.GetTaskResponse.type:type_name -> composia.controller.v1.TaskType
-	2,  // 18: composia.controller.v1.GetTaskResponse.source:type_name -> composia.controller.v1.TaskSource
-	1,  // 19: composia.controller.v1.GetTaskResponse.status:type_name -> composia.controller.v1.TaskStatus
-	22, // 20: composia.controller.v1.GetTaskResponse.created_at:type_name -> google.protobuf.Timestamp
-	22, // 21: composia.controller.v1.GetTaskResponse.started_at:type_name -> google.protobuf.Timestamp
-	22, // 22: composia.controller.v1.GetTaskResponse.finished_at:type_name -> google.protobuf.Timestamp
-	10, // 23: composia.controller.v1.GetTaskResponse.steps:type_name -> composia.controller.v1.TaskStepSummary
-	22, // 24: composia.controller.v1.GetTaskResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	23, // 25: composia.controller.v1.GetTaskResponse.retry:type_name -> composia.controller.v1.Capability
-	11, // 26: composia.controller.v1.GetTaskResponse.attempts:type_name -> composia.controller.v1.GetTaskResponse
-	14, // 27: composia.controller.v1.GetTaskResponse.nodes:type_name -> composia.controller.v1.TaskNode
-	13, // 28: composia.controller.v1.GetTaskResponse.restore:type_name -> composia.controller.v1.RestoreState
-	12, // 29: composia.controller.v1.GetTaskResponse.migration:type_name -> composia.controller.v1.MigrationState
-	23, // 30: composia.controller.v1.MigrationState.resume_source:type_name -> composia.controller.v1.Capability
-	23, // 31: composia.controller.v1.MigrationState.acknowledge_migration:type_name -> composia.controller.v1.Capability
-	21, // 32: composia.controller.v1.RestoreState.targets:type_name -> composia.controller.v1.RestoreState.TargetsEntry
-	11, // 33: composia.controller.v1.TaskNode.attempts:type_name -> composia.controller.v1.GetTaskResponse
-	4,  // 34: composia.controller.v1.ResolveTaskConfirmationRequest.decision:type_name -> composia.controller.v1.TaskConfirmationDecision
-	6,  // 35: composia.controller.v1.TaskService.ListTasks:input_type -> composia.controller.v1.ListTasksRequest
-	9,  // 36: composia.controller.v1.TaskService.GetTask:input_type -> composia.controller.v1.GetTaskRequest
-	16, // 37: composia.controller.v1.TaskService.TailTaskLogs:input_type -> composia.controller.v1.TailTaskLogsRequest
-	18, // 38: composia.controller.v1.TaskService.RunTaskAgain:input_type -> composia.controller.v1.RunTaskAgainRequest
-	15, // 39: composia.controller.v1.TaskService.FailLostTaskExecution:input_type -> composia.controller.v1.FailLostTaskExecutionRequest
-	19, // 40: composia.controller.v1.TaskService.ResolveTaskConfirmation:input_type -> composia.controller.v1.ResolveTaskConfirmationRequest
-	20, // 41: composia.controller.v1.TaskService.CreateMigrationRollback:input_type -> composia.controller.v1.CreateMigrationRollbackRequest
-	8,  // 42: composia.controller.v1.TaskService.ListTasks:output_type -> composia.controller.v1.ListTasksResponse
-	11, // 43: composia.controller.v1.TaskService.GetTask:output_type -> composia.controller.v1.GetTaskResponse
-	17, // 44: composia.controller.v1.TaskService.TailTaskLogs:output_type -> composia.controller.v1.TailTaskLogsResponse
-	5,  // 45: composia.controller.v1.TaskService.RunTaskAgain:output_type -> composia.controller.v1.TaskActionResponse
-	5,  // 46: composia.controller.v1.TaskService.FailLostTaskExecution:output_type -> composia.controller.v1.TaskActionResponse
-	5,  // 47: composia.controller.v1.TaskService.ResolveTaskConfirmation:output_type -> composia.controller.v1.TaskActionResponse
-	5,  // 48: composia.controller.v1.TaskService.CreateMigrationRollback:output_type -> composia.controller.v1.TaskActionResponse
-	42, // [42:49] is the sub-list for method output_type
-	35, // [35:42] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	1,  // 0: composia.controller.v1.OperationActionResponse.status:type_name -> composia.controller.v1.TaskStatus
+	1,  // 1: composia.controller.v1.ListOperationsRequest.status:type_name -> composia.controller.v1.TaskStatus
+	0,  // 2: composia.controller.v1.ListOperationsRequest.type:type_name -> composia.controller.v1.TaskType
+	1,  // 3: composia.controller.v1.ListOperationsRequest.exclude_status:type_name -> composia.controller.v1.TaskStatus
+	0,  // 4: composia.controller.v1.ListOperationsRequest.exclude_type:type_name -> composia.controller.v1.TaskType
+	0,  // 5: composia.controller.v1.OperationSummary.type:type_name -> composia.controller.v1.TaskType
+	1,  // 6: composia.controller.v1.OperationSummary.status:type_name -> composia.controller.v1.TaskStatus
+	25, // 7: composia.controller.v1.OperationSummary.created_at:type_name -> google.protobuf.Timestamp
+	26, // 8: composia.controller.v1.OperationSummary.retry:type_name -> composia.controller.v1.Capability
+	26, // 9: composia.controller.v1.OperationSummary.resume_source:type_name -> composia.controller.v1.Capability
+	26, // 10: composia.controller.v1.OperationSummary.acknowledge_migration:type_name -> composia.controller.v1.Capability
+	9,  // 11: composia.controller.v1.ListOperationsResponse.operations:type_name -> composia.controller.v1.OperationSummary
+	0,  // 12: composia.controller.v1.Operation.type:type_name -> composia.controller.v1.TaskType
+	2,  // 13: composia.controller.v1.Operation.source:type_name -> composia.controller.v1.TaskSource
+	1,  // 14: composia.controller.v1.Operation.status:type_name -> composia.controller.v1.TaskStatus
+	25, // 15: composia.controller.v1.Operation.created_at:type_name -> google.protobuf.Timestamp
+	25, // 16: composia.controller.v1.Operation.started_at:type_name -> google.protobuf.Timestamp
+	25, // 17: composia.controller.v1.Operation.finished_at:type_name -> google.protobuf.Timestamp
+	26, // 18: composia.controller.v1.Operation.retry:type_name -> composia.controller.v1.Capability
+	13, // 19: composia.controller.v1.Operation.attempts:type_name -> composia.controller.v1.Attempt
+	17, // 20: composia.controller.v1.Operation.restore:type_name -> composia.controller.v1.RestoreState
+	16, // 21: composia.controller.v1.Operation.migration:type_name -> composia.controller.v1.MigrationState
+	1,  // 22: composia.controller.v1.Attempt.status:type_name -> composia.controller.v1.TaskStatus
+	5,  // 23: composia.controller.v1.Attempt.phase:type_name -> composia.controller.v1.AttemptPhase
+	25, // 24: composia.controller.v1.Attempt.created_at:type_name -> google.protobuf.Timestamp
+	25, // 25: composia.controller.v1.Attempt.started_at:type_name -> google.protobuf.Timestamp
+	25, // 26: composia.controller.v1.Attempt.finished_at:type_name -> google.protobuf.Timestamp
+	14, // 27: composia.controller.v1.Attempt.steps:type_name -> composia.controller.v1.Step
+	15, // 28: composia.controller.v1.Attempt.executions:type_name -> composia.controller.v1.Execution
+	0,  // 29: composia.controller.v1.Attempt.type:type_name -> composia.controller.v1.TaskType
+	2,  // 30: composia.controller.v1.Attempt.source:type_name -> composia.controller.v1.TaskSource
+	3,  // 31: composia.controller.v1.Step.step_name:type_name -> composia.controller.v1.TaskStepName
+	1,  // 32: composia.controller.v1.Step.status:type_name -> composia.controller.v1.TaskStatus
+	25, // 33: composia.controller.v1.Step.started_at:type_name -> google.protobuf.Timestamp
+	25, // 34: composia.controller.v1.Step.finished_at:type_name -> google.protobuf.Timestamp
+	13, // 35: composia.controller.v1.Step.delegated:type_name -> composia.controller.v1.Attempt
+	6,  // 36: composia.controller.v1.Execution.state:type_name -> composia.controller.v1.ExecutionState
+	25, // 37: composia.controller.v1.Execution.offered_at:type_name -> google.protobuf.Timestamp
+	25, // 38: composia.controller.v1.Execution.accepted_at:type_name -> google.protobuf.Timestamp
+	25, // 39: composia.controller.v1.Execution.heartbeat_at:type_name -> google.protobuf.Timestamp
+	25, // 40: composia.controller.v1.Execution.lease_expires_at:type_name -> google.protobuf.Timestamp
+	25, // 41: composia.controller.v1.Execution.completed_at:type_name -> google.protobuf.Timestamp
+	1,  // 42: composia.controller.v1.Execution.result:type_name -> composia.controller.v1.TaskStatus
+	26, // 43: composia.controller.v1.MigrationState.resume_source:type_name -> composia.controller.v1.Capability
+	26, // 44: composia.controller.v1.MigrationState.acknowledge_migration:type_name -> composia.controller.v1.Capability
+	24, // 45: composia.controller.v1.RestoreState.targets:type_name -> composia.controller.v1.RestoreState.TargetsEntry
+	4,  // 46: composia.controller.v1.ResolveOperationConfirmationRequest.decision:type_name -> composia.controller.v1.TaskConfirmationDecision
+	8,  // 47: composia.controller.v1.OperationService.ListOperations:input_type -> composia.controller.v1.ListOperationsRequest
+	11, // 48: composia.controller.v1.OperationService.GetOperation:input_type -> composia.controller.v1.GetOperationRequest
+	19, // 49: composia.controller.v1.OperationService.TailOperationLogs:input_type -> composia.controller.v1.TailOperationLogsRequest
+	21, // 50: composia.controller.v1.OperationService.RetryOperation:input_type -> composia.controller.v1.RetryOperationRequest
+	18, // 51: composia.controller.v1.OperationService.FailLostExecution:input_type -> composia.controller.v1.FailLostExecutionRequest
+	22, // 52: composia.controller.v1.OperationService.ResolveOperationConfirmation:input_type -> composia.controller.v1.ResolveOperationConfirmationRequest
+	23, // 53: composia.controller.v1.OperationService.CreateMigrationRollback:input_type -> composia.controller.v1.CreateMigrationRollbackRequest
+	10, // 54: composia.controller.v1.OperationService.ListOperations:output_type -> composia.controller.v1.ListOperationsResponse
+	12, // 55: composia.controller.v1.OperationService.GetOperation:output_type -> composia.controller.v1.Operation
+	20, // 56: composia.controller.v1.OperationService.TailOperationLogs:output_type -> composia.controller.v1.TailOperationLogsResponse
+	7,  // 57: composia.controller.v1.OperationService.RetryOperation:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 58: composia.controller.v1.OperationService.FailLostExecution:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 59: composia.controller.v1.OperationService.ResolveOperationConfirmation:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 60: composia.controller.v1.OperationService.CreateMigrationRollback:output_type -> composia.controller.v1.OperationActionResponse
+	54, // [54:61] is the sub-list for method output_type
+	47, // [47:54] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_controller_v1_task_proto_init() }
@@ -2184,8 +2502,8 @@ func file_proto_composia_controller_v1_task_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_controller_v1_task_proto_rawDesc), len(file_proto_composia_controller_v1_task_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   17,
+			NumEnums:      7,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

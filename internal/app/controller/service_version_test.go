@@ -99,6 +99,17 @@ func TestAppliedServiceVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(versionPending, v1)
+	event, err := db.NextTaskOutboxEvent(ctx, now)
+	if err != nil || event.EventType != store.ServicePublicationEvent {
+		t.Fatalf("missing publication after agent completion: %+v, %v", event, err)
+	}
+	reports := &agentReportServer{db: db, executor: &controllerTaskExecutor{db: db, cfg: cfg}}
+	if err := reports.processTaskOutboxEvent(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CompleteTaskOutboxEvent(ctx, event.EventID, now); err != nil {
+		t.Fatal(err)
+	}
 	for _, kind := range []task.Type{task.TypeRestart, task.TypeImageCheck} {
 		record, err := server.createServiceTaskWithOptions(ctx, "app", []string{"main"}, kind, nil, serviceTaskCreateOptions{})
 		if err != nil || record.RepoRevision != v1 {

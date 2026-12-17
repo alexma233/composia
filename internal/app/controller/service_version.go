@@ -227,7 +227,7 @@ func pinAppliedRustic(ctx context.Context, db *store.DB, cfg *config.ControllerC
 	return nil
 }
 
-func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.Record, params serviceTaskParams) error {
+func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.Attempt, params serviceTaskParams) error {
 	if record.ParentTaskID != "" {
 		parent, err := db.GetTask(ctx, record.ParentTaskID)
 		if err != nil {

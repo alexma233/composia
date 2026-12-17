@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
@@ -18,7 +19,7 @@ func (db *DB) BeginServiceInstall(ctx context.Context, taskID, executionID, node
 	result, err := db.sql.ExecContext(ctx, `UPDATE service_instances
  SET application_unknown=1, applied_revision='', applied_fingerprint='', applied_service_dir='', applied_rustic=0, consistency_json=NULL, mutation_execution_id=?
  WHERE node_id=? AND service_name=(SELECT service_name FROM tasks WHERE task_id=? AND execution_id=? AND node_id=?
- AND type IN ('deploy','update') AND status='running' AND execution_state='accepted'
+ AND type IN ('deploy','update') AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted')
  AND repo_revision != '' AND params_json->>'fingerprint' != '')`, executionID, nodeID, taskID, executionID, nodeID)
 	if err != nil {
 		return err
@@ -27,6 +28,45 @@ func (db *DB) BeginServiceInstall(ctx context.Context, taskID, executionID, node
 		return errors.Join(ErrTaskExecutionMismatch, err)
 	}
 	return nil
+}
+
+func (db *DB) ReportExecutionRuntime(ctx context.Context, attemptID, executionID, service, node, status string, at time.Time) error {
+	if attemptID == "" || executionID == "" {
+		return ErrTaskExecutionMismatch
+	}
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	a, err := scanTaskRecord(tx.QueryRowContext(ctx, selectTaskRecords+"WHERE task_id=?", attemptID))
+	if err != nil {
+		return err
+	}
+	if a.NodeID != node || a.ServiceName != service || a.ExecutionID != executionID || a.Status != task.StatusRunning || !a.CanReport() {
+		return ErrTaskExecutionMismatch
+	}
+	// An install reports running before publishing, even when there is no Compose step.
+	if status == ServiceRuntimeRunning && a.ParentTaskID == "" && (a.Type == task.TypeDeploy || a.Type == task.TypeUpdate) {
+		if err := confirmServiceInstall(ctx, tx, attemptID, executionID); err != nil {
+			return err
+		}
+		// A repeated receipt can find the fence already cleared, but must still prove the same pin.
+		var confirmed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM service_instances
+			WHERE service_name=? AND node_id=? AND application_unknown=0 AND mutation_execution_id IS NULL
+			AND applied_revision=? AND applied_fingerprint=?->>'fingerprint' AND applied_service_dir=?->>'service_dir')`,
+			service, node, a.RepoRevision, a.ParamsJSON, a.ParamsJSON).Scan(&confirmed); err != nil {
+			return err
+		}
+		if !confirmed {
+			return ErrTaskExecutionMismatch
+		}
+	}
+	if err := updateServiceRuntime(ctx, tx, service, node, status, at); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Only the execution that invalidated trust can restore it, before publication starts.
@@ -57,7 +97,7 @@ func (db *DB) AppliedRusticInstance(ctx context.Context, nodeID string) (Service
 }
 
 // Recheck the snapshot under the admission lock in case another execution just completed.
-func checkAppliedVersion(ctx context.Context, db sqlTaskExecer, record task.Record) error {
+func checkAppliedVersion(ctx context.Context, db sqlTaskExecer, record task.Attempt) error {
 	if record.Type == task.TypeUpdate && record.DedupeKey != "" {
 		var current bool
 		if err := db.QueryRowContext(ctx, `SELECT COALESCE((SELECT params_json->>'image_check_batch_id'

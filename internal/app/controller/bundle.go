@@ -27,30 +27,30 @@ type bundleServer struct {
 	cfg *config.ControllerConfig
 }
 
-func (server *bundleServer) serviceTask(ctx context.Context, taskID, executionID string) (task.Record, serviceTaskParams, error) {
+func (server *bundleServer) serviceTask(ctx context.Context, taskID, executionID string) (task.Attempt, serviceTaskParams, error) {
 	var params serviceTaskParams
 	if taskID == "" {
-		return task.Record{}, params, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+		return task.Attempt{}, params, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
 	if err := ensureTaskNodeMatch(ctx, server.db, taskID); err != nil {
-		return task.Record{}, params, err
+		return task.Attempt{}, params, err
 	}
 	nodeID, _ := rpcutil.BearerSubject(ctx)
 	record, err := server.db.ValidateTaskExecution(ctx, taskID, executionID, nodeID)
 	if err != nil {
-		return task.Record{}, params, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, params, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	if err := json.Unmarshal([]byte(record.ParamsJSON), &params); err != nil {
-		return task.Record{}, params, rpcError(connect.CodeInternal, fmt.Errorf("decode service task params: %w", err))
+		return task.Attempt{}, params, rpcError(connect.CodeInternal, fmt.Errorf("decode service task params: %w", err))
 	}
 	if err := validateServiceTaskVersion(ctx, server.db, record, params); err != nil {
-		return task.Record{}, params, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, params, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	return record, params, nil
 }
 
 func (server *bundleServer) GetServiceManifest(ctx context.Context, req *agentv1.GetServiceManifestRequest) (*agentv1.GetServiceManifestResponse, error) {
-	record, params, err := server.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
+	record, params, err := server.serviceTask(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (server *bundleServer) GetServiceManifest(ctx context.Context, req *agentv1
 }
 
 func (server *bundleServer) GetServiceBundle(ctx context.Context, req *agentv1.GetServiceBundleRequest, stream agentv1connect.BundleServiceGetServiceBundleServerStream) error {
-	record, params, err := server.serviceTask(ctx, req.GetTaskId(), req.GetExecutionId())
+	record, params, err := server.serviceTask(ctx, req.GetAttemptId(), req.GetExecutionId())
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func (server *bundleServer) GetServiceBundle(ctx context.Context, req *agentv1.G
 	}
 }
 
-func authorizedBundleServiceDir(record task.Record, params serviceTaskParams, requested string) (string, error) {
+func authorizedBundleServiceDir(record task.Attempt, params serviceTaskParams, requested string) (string, error) {
 	serviceDir, err := cleanBundleServiceDir(params.ServiceDir)
 	if err != nil && requested == "" {
 		return "", connect.NewError(connect.CodeFailedPrecondition, "task is missing a valid service_dir")

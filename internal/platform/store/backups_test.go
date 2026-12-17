@@ -23,13 +23,13 @@ func TestListBackupsAppliesFiltersAndCursor(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{storeTestMainNodeID, "edge"}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-1: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "bravo", NodeID: "edge", CreatedAt: time.Date(2026, 4, 4, 12, 5, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-2", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "bravo", NodeID: "edge", CreatedAt: time.Date(2026, 4, 4, 12, 5, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-2: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-3", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "edge", CreatedAt: time.Date(2026, 4, 4, 12, 10, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-3", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "edge", CreatedAt: time.Date(2026, 4, 4, 12, 10, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task-3: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: "backup-1", TaskID: "task-1", ServiceName: "alpha", DataName: "config", Status: "succeeded", StartedAt: "2026-04-04T12:00:00Z", FinishedAt: "2026-04-04T12:01:00Z"}); err != nil {
@@ -83,7 +83,7 @@ func TestGetBackupReturnsDetail(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{storeTestMainNodeID}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: "backup-1", TaskID: "task-1", ServiceName: "alpha", DataName: "config", Status: "succeeded", StartedAt: "2026-04-04T12:00:00Z", FinishedAt: "2026-04-04T12:01:00Z", ArtifactRef: "snapshot-1"}); err != nil {
@@ -112,7 +112,7 @@ func TestBackupNodeIDIsResolvedFromSourceTaskOnWrite(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{storeTestMainNodeID}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: "backup-1", TaskID: "task-1", ServiceName: "alpha", DataName: "config", Status: "succeeded", StartedAt: "2026-04-04T12:00:00Z", ArtifactRef: "snapshot-1"}); err != nil {
@@ -141,7 +141,7 @@ func TestListBackupsForTask(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{storeTestMainNodeID}); err != nil {
 		t.Fatalf("sync configured nodes: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-backups", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backups", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: storeTestMainNodeID, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 	for _, backup := range []BackupDetail{
@@ -173,7 +173,7 @@ func TestBackupProvenanceUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	for id, params := range map[string]string{"legacy": `{"service_dir":"app"}`, "pinned": `{"applied_revision":"rev","applied_fingerprint":"fp","service_dir":"app","fingerprint":"fp"}`} {
-		if _, err := db.CreateTask(ctx, task.Record{TaskID: id, Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "app", NodeID: "main", RepoRevision: "rev", ParamsJSON: `{}`}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: id, Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "app", NodeID: "main", RepoRevision: "rev", ParamsJSON: `{}`}); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.UpdateTaskParamsJSON(ctx, id, params); err != nil {
@@ -183,6 +183,7 @@ func TestBackupProvenanceUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	restoreV19ExecutionColumns(t, db)
 	if _, err := db.sql.ExecContext(ctx, `ALTER TABLE backups DROP COLUMN source_revision; ALTER TABLE backups DROP COLUMN source_fingerprint; ALTER TABLE backups DROP COLUMN source_dir; PRAGMA user_version=17`); err != nil {
 		t.Fatal(err)
 	}

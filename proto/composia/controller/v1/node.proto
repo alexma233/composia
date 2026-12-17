@@ -3,6 +3,7 @@ syntax = "proto3";
 package composia.controller.v1;
 
 import "proto/composia/controller/v1/system.proto";
+import "proto/composia/controller/v1/task.proto";
 
 option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1";
 
@@ -19,17 +20,17 @@ service NodeQueryService {
 // NodeMaintenanceService triggers async maintenance work on one node.
 service NodeMaintenanceService {
   // SyncNodeCaddyFiles starts a task to sync Caddy files on one node.
-  rpc SyncNodeCaddyFiles(SyncNodeCaddyFilesRequest) returns (SyncNodeCaddyFilesResponse);
+  rpc SyncNodeCaddyFiles(SyncNodeCaddyFilesRequest) returns (OperationActionResponse);
   // ReloadNodeCaddy starts a task to reload Caddy on one node.
-  rpc ReloadNodeCaddy(ReloadNodeCaddyRequest) returns (ReloadNodeCaddyResponse);
+  rpc ReloadNodeCaddy(ReloadNodeCaddyRequest) returns (OperationActionResponse);
   // PruneNodeDocker starts a task to prune Docker resources on one node.
-  rpc PruneNodeDocker(PruneNodeDockerRequest) returns (PruneNodeDockerResponse);
+  rpc PruneNodeDocker(PruneNodeDockerRequest) returns (OperationActionResponse);
   // InitNodeRustic starts a task to initialize the Rustic repository on one node.
-  rpc InitNodeRustic(InitNodeRusticRequest) returns (InitNodeRusticResponse);
+  rpc InitNodeRustic(InitNodeRusticRequest) returns (OperationActionResponse);
   // ForgetNodeRustic starts a task to forget Rustic snapshots for one node.
-  rpc ForgetNodeRustic(ForgetNodeRusticRequest) returns (ForgetNodeRusticResponse);
+  rpc ForgetNodeRustic(ForgetNodeRusticRequest) returns (OperationActionResponse);
   // PruneNodeRustic starts a task to prune Rustic data on one node.
-  rpc PruneNodeRustic(PruneNodeRusticRequest) returns (PruneNodeRusticResponse);
+  rpc PruneNodeRustic(PruneNodeRusticRequest) returns (OperationActionResponse);
 }
 
 // DockerQueryService exposes read-only Docker resource queries for one node.
@@ -139,20 +140,10 @@ message SyncNodeCaddyFilesRequest {
   bool full_rebuild = 3;
 }
 
-// SyncNodeCaddyFilesResponse returns the created maintenance task ID.
-message SyncNodeCaddyFilesResponse {
-  string task_id = 1;
-}
-
 // ReloadNodeCaddyRequest identifies the node whose Caddy instance should be reloaded.
 message ReloadNodeCaddyRequest {
   // node_id is the stable node identifier.
   string node_id = 1;
-}
-
-// ReloadNodeCaddyResponse returns the created maintenance task ID.
-message ReloadNodeCaddyResponse {
-  string task_id = 1;
 }
 
 // PruneNodeDockerRequest prunes one Docker resource class on a node.
@@ -163,20 +154,10 @@ message PruneNodeDockerRequest {
   string target = 2;
 }
 
-// PruneNodeDockerResponse returns the created maintenance task ID.
-message PruneNodeDockerResponse {
-  string task_id = 1;
-}
-
 // InitNodeRusticRequest initializes the Rustic repository on one node.
 message InitNodeRusticRequest {
   // node_id is the stable node identifier.
   string node_id = 1;
-}
-
-// InitNodeRusticResponse returns the created maintenance task ID.
-message InitNodeRusticResponse {
-  string task_id = 1;
 }
 
 // ForgetNodeRusticRequest forgets backup snapshots for one node and dataset.
@@ -189,11 +170,6 @@ message ForgetNodeRusticRequest {
   string data_name = 3;
 }
 
-// ForgetNodeRusticResponse returns the created maintenance task ID.
-message ForgetNodeRusticResponse {
-  string task_id = 1;
-}
-
 // PruneNodeRusticRequest prunes backup data for one node and dataset.
 message PruneNodeRusticRequest {
   // node_id is the stable node identifier.
@@ -202,11 +178,6 @@ message PruneNodeRusticRequest {
   string service_name = 2;
   // data_name narrows the operation to one service data entry.
   string data_name = 3;
-}
-
-// PruneNodeRusticResponse returns the created maintenance task ID.
-message PruneNodeRusticResponse {
-  string task_id = 1;
 }
 
 // ListNodeContainersRequest identifies the node whose containers should be listed.

@@ -69,43 +69,11 @@ type desiredCloudflareTunnelService struct {
 	Config    repo.CloudflareTunnelConfig
 }
 
-func (executor *controllerTaskExecutor) executeCloudflareTunnelSyncTask(ctx context.Context, record task.Record) error {
-	if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("starting controller cloudflare_tunnel_sync task for service=%s repo_revision=%s\n", record.ServiceName, record.RepoRevision)); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-	startedAt := time.Now().UTC()
-	logControllerTaskStepStarted(record, task.StepCloudflareTunnelSync)
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: task.StepCloudflareTunnelSync, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-	if err := executor.syncTaskCloudflareTunnels(ctx, record, params.ExcludedServiceDir, nil); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-
-	finishedAt := time.Now().UTC()
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: task.StepCloudflareTunnelSync, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-	logControllerTaskStepSucceeded(record, task.StepCloudflareTunnelSync, startedAt, finishedAt)
-	if err := appendTaskLogRaw(record.LogPath, "cloudflare_tunnel_sync task finished successfully\n"); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepCloudflareTunnelSync, err)
-	}
-	if err := executor.db.CompleteTask(ctx, record.TaskID, task.StatusSucceeded, finishedAt, ""); err != nil {
-		return err
-	}
-	record.Status = task.StatusSucceeded
-	record.FinishedAt = &finishedAt
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	logControllerTaskFinished(record, finishedAt)
-	return nil
+func (executor *controllerTaskExecutor) syncTunnel(ctx context.Context, record task.Attempt, params serviceTaskParams) error {
+	return executor.syncTaskCloudflareTunnels(ctx, record, params.ExcludedServiceDir, nil)
 }
 
-func (executor *controllerTaskExecutor) syncTaskCloudflareTunnels(ctx context.Context, record task.Record, excludedServiceDir string, targetNodes []string) error {
+func (executor *controllerTaskExecutor) syncTaskCloudflareTunnels(ctx context.Context, record task.Attempt, excludedServiceDir string, targetNodes []string) error {
 	executor.networkMu.Lock()
 	defer executor.networkMu.Unlock()
 

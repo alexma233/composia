@@ -18,7 +18,6 @@ type waitOptions struct {
 	follow   *bool
 	timeout  *time.Duration
 	interval *time.Duration
-	showNode bool
 }
 
 func addWaitFlags(fs *flag.FlagSet) waitOptions {
@@ -33,14 +32,14 @@ func (options waitOptions) shouldWait() bool {
 	return (options.wait != nil && *options.wait) || (options.follow != nil && *options.follow)
 }
 
-func (application *app) printTaskActionWithWait(response *controllerv1.TaskActionResponse, options waitOptions) error {
+func (application *app) printTaskActionWithWait(response *controllerv1.OperationActionResponse, options waitOptions) error {
 	if err := application.printTaskAction(response); err != nil {
 		return err
 	}
 	if !options.shouldWait() {
 		return nil
 	}
-	return application.waitTask(cmp.Or(response.GetOperationId(), response.GetTaskId()), options)
+	return application.waitTask(cmp.Or(response.GetOperationId(), response.GetAttemptId()), options)
 }
 
 func (application *app) printServiceActionWithWait(response *controllerv1.RunServiceActionResponse, options waitOptions) error {
@@ -50,35 +49,16 @@ func (application *app) printServiceActionWithWait(response *controllerv1.RunSer
 	if !options.shouldWait() {
 		return nil
 	}
-	tasks := response.GetTasks()
+	tasks := response.GetAttempts()
 	if len(tasks) == 0 {
 		return errors.New("at least one task is required")
 	}
-	if operationID := tasks[0].GetOperationId(); operationID != "" {
-		return application.waitTask(operationID, options)
-	}
-	if len(tasks) > 1 {
-		options.follow = nil
-		options.showNode = true
-		if options.timeout != nil && *options.timeout > 0 {
-			batch := *application
-			ctx, cancel := context.WithTimeout(application.ctx, *options.timeout)
-			defer cancel()
-			batch.ctx = ctx
-			application = &batch
-			options.timeout = nil
-		}
-	}
-	var result error
-	for _, queuedTask := range tasks {
-		result = errors.Join(result, application.waitTask(queuedTask.GetTaskId(), options))
-	}
-	return result
+	return application.waitTask(tasks[0].GetOperationId(), options)
 }
 
 func (application *app) waitTask(taskID string, options waitOptions) error {
 	if taskID == "" {
-		return errors.New("task_id is required")
+		return errors.New("operation ID is required")
 	}
 	ctx := application.ctx
 	if options.timeout != nil && *options.timeout > 0 {
@@ -88,11 +68,15 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 	}
 	// A log stream stays open during manual validation, so poll independently of it.
 	var logs <-chan error
+	var stopLogs context.CancelFunc
+	var activity chan struct{}
 	if options.follow != nil && *options.follow {
 		streamCtx, cancel := context.WithCancel(ctx)
+		stopLogs = cancel
+		activity = make(chan struct{}, 1)
 		done := make(chan error, 1)
 		var stream sync.WaitGroup
-		stream.Go(func() { done <- application.streamTaskLogs(streamCtx, taskID) })
+		stream.Go(func() { done <- application.streamTaskLogs(streamCtx, taskID, activity) })
 		defer stream.Wait()
 		defer cancel()
 		logs = done
@@ -104,7 +88,7 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		response, err := application.client.tasks.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: taskID})
+		response, err := application.client.tasks.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: taskID})
 		if err != nil {
 			return err
 		}
@@ -114,7 +98,7 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 		}
 		if isTerminalStatus(status) {
 			if logs != nil {
-				if err := <-logs; err != nil {
+				if err := drainTaskLogs(logs, activity, stopLogs); err != nil {
 					return err
 				}
 			}
@@ -123,13 +107,10 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 				if response.GetTotalCount() > 0 {
 					fields = append(fields, [2]string{"total", uintText(response.GetTotalCount())}, [2]string{"succeeded", uintText(response.GetSucceededCount())}, [2]string{"failed", uintText(response.GetFailedCount())})
 				}
-				for _, node := range response.GetNodes() {
-					if attempts := node.GetAttempts(); len(attempts) > 0 {
-						fields = append(fields, [2]string{node.GetNodeId(), taskStatusText(attempts[len(attempts)-1].GetStatus())})
+				for _, attempt := range response.Attempts {
+					if attempt.Latest && attempt.NodeId != "" {
+						fields = append(fields, [2]string{attempt.NodeId, taskStatusText(attempt.Status)})
 					}
-				}
-				if options.showNode && response.GetNodeId() != "" {
-					fields = append(fields, [2]string{"node", response.GetNodeId()})
 				}
 				if err := application.writeKV(fields); err != nil {
 					return err
@@ -153,8 +134,28 @@ func (application *app) waitTask(taskID string, options waitOptions) error {
 	}
 }
 
-func (application *app) streamTaskLogs(ctx context.Context, taskID string) error {
-	stream, err := application.client.tasks.TailTaskLogs(ctx, &controllerv1.TailTaskLogsRequest{TaskId: taskID})
+// Keep draining while logs arrive; a quiet stream must not outlive the operation indefinitely.
+func drainTaskLogs(logs <-chan error, activity <-chan struct{}, stop context.CancelFunc) error {
+	idle := time.NewTimer(time.Second)
+	defer idle.Stop()
+	for {
+		select {
+		case err := <-logs:
+			return err
+		case <-activity:
+			idle.Reset(time.Second)
+		case <-idle.C:
+			stop()
+			if err := <-logs; err != nil && !errors.Is(err, context.Canceled) {
+				return err
+			}
+			return nil
+		}
+	}
+}
+
+func (application *app) streamTaskLogs(ctx context.Context, taskID string, activity chan<- struct{}) error {
+	stream, err := application.client.tasks.TailOperationLogs(ctx, &controllerv1.TailOperationLogsRequest{Id: taskID})
 	if err != nil {
 		return err
 	}
@@ -166,6 +167,10 @@ func (application *app) streamTaskLogs(ctx context.Context, taskID string) error
 		}
 		if err != nil {
 			return err
+		}
+		select {
+		case activity <- struct{}{}:
+		default:
 		}
 		if application.isJSONOutput() {
 			if err := application.printMessage(msg); err != nil {

@@ -90,7 +90,7 @@ func TestMetricsCollectorIncludesTaskAndBackupCounts(t *testing.T) {
 		t.Fatalf("sync declared services: %v", err)
 	}
 	logPath := filepath.Join(rootDir, "task.log")
-	created, err := db.CreateTask(ctx, taskRecordForMetrics(logPath))
+	created, err := seedAttempt(ctx, db, taskRecordForMetrics(logPath))
 	if err != nil {
 		t.Fatalf("create task: %v", err)
 	}
@@ -127,8 +127,8 @@ func TestMetricsCollectorIncludesTaskAndBackupCounts(t *testing.T) {
 	}
 }
 
-func taskRecordForMetrics(logPath string) task.Record {
-	return task.Record{
+func taskRecordForMetrics(logPath string) task.Attempt {
+	return task.Attempt{
 		TaskID:      "task-metrics",
 		Type:        task.TypeDeploy,
 		Source:      task.SourceSchedule,

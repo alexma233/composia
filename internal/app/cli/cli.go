@@ -66,7 +66,7 @@ type controllerClient struct {
 	services         controllerv1connect.ServiceQueryServiceClient
 	serviceCommands  controllerv1connect.ServiceCommandServiceClient
 	instances        controllerv1connect.ServiceInstanceServiceClient
-	tasks            controllerv1connect.TaskServiceClient
+	tasks            controllerv1connect.OperationServiceClient
 	backupQueries    controllerv1connect.BackupQueryServiceClient
 	backupCommands   controllerv1connect.BackupCommandServiceClient
 	nodes            controllerv1connect.NodeQueryServiceClient
@@ -202,7 +202,7 @@ var commandUsages = map[string]string{ //nolint:gosec
 	"task wait":             "usage: composia task wait [--follow] [--timeout duration] [--interval duration] <task>\n",
 	"task run-again":        "usage: composia task run-again [--wait] [--follow] [--timeout duration] <task>\n",
 	"task approve":          "usage: composia task approve [--yes] [--comment text] [--wait] [--follow] <task>\n",
-	"task fail-lost":        "usage: composia task fail-lost [--error-summary text] <task>\n",
+	"task fail-lost":        "usage: composia task fail-lost [--error-summary text] <execution>\n",
 	"task rollback":         "usage: composia task rollback [--yes] [--wait] [--follow] <task>\n",
 	"task resume-source":    "usage: composia task resume-source [--yes] [--wait] [--follow] <operation>\n",
 	"task reject":           "usage: composia task reject [--comment text] <task>\n",
@@ -631,7 +631,7 @@ func (application *app) configureClient() error {
 		services:         controllerv1connect.NewServiceQueryServiceClient(client),
 		serviceCommands:  controllerv1connect.NewServiceCommandServiceClient(client),
 		instances:        controllerv1connect.NewServiceInstanceServiceClient(client),
-		tasks:            controllerv1connect.NewTaskServiceClient(client),
+		tasks:            controllerv1connect.NewOperationServiceClient(client),
 		backupQueries:    controllerv1connect.NewBackupQueryServiceClient(client),
 		backupCommands:   controllerv1connect.NewBackupCommandServiceClient(client),
 		nodes:            controllerv1connect.NewNodeQueryServiceClient(client),
@@ -656,12 +656,12 @@ func (application *app) printMessage(message proto.Message) error {
 	return err
 }
 
-func (application *app) printTaskAction(response *controllerv1.TaskActionResponse) error {
+func (application *app) printTaskAction(response *controllerv1.OperationActionResponse) error {
 	if application.isJSONOutput() {
 		return application.printMessage(response)
 	}
 	return application.writeKV([][2]string{
-		{"task_id", response.GetTaskId()},
+		{"attempt_id", response.GetAttemptId()},
 		{"operation_id", response.GetOperationId()},
 		{"status", taskStatusText(response.GetStatus())},
 		{"repo_revision", response.GetRepoRevision()},
@@ -672,7 +672,7 @@ func (application *app) printServiceAction(response *controllerv1.RunServiceActi
 	if application.isJSONOutput() {
 		return application.printMessage(response)
 	}
-	tasks := response.GetTasks()
+	tasks := response.GetAttempts()
 	if len(tasks) == 1 {
 		if err := application.printTaskAction(tasks[0]); err != nil {
 			return err
@@ -683,9 +683,9 @@ func (application *app) printServiceAction(response *controllerv1.RunServiceActi
 		}
 		rows := make([][]string, 0, len(tasks))
 		for _, task := range tasks {
-			rows = append(rows, []string{task.GetTaskId(), taskStatusText(task.GetStatus()), task.GetRepoRevision(), task.GetOperationId()})
+			rows = append(rows, []string{task.GetAttemptId(), taskStatusText(task.GetStatus()), task.GetRepoRevision(), task.GetOperationId()})
 		}
-		if err := application.writeTable([]string{"TASK ID", "STATUS", "REPO REVISION", "OPERATION ID"}, rows); err != nil {
+		if err := application.writeTable([]string{"ATTEMPT ID", "STATUS", "REPO REVISION", "OPERATION ID"}, rows); err != nil {
 			return err
 		}
 	}

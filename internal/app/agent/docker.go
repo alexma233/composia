@@ -15,7 +15,6 @@ import (
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/mount"
@@ -915,27 +914,20 @@ type dockerTaskParams struct {
 	RemoveVolumes bool   `json:"remove_volumes,omitempty"`
 }
 
-func executeDockerTask(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	_ = cfg
-	params, err := parseDockerTaskParams(pulledTask.GetParamsJson(), pulledTask.GetType())
+func (run *agentExecution) docker(ctx context.Context) error {
+	params, err := parseDockerTaskParams(run.job.ParamsJson, run.job.Type)
 	if err != nil {
-		_ = reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusFailed, err.Error())
 		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting docker task: action=%s resource=%s id=%s\n", params.Action, params.Resource, params.ID)); err != nil {
+	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting docker task: action=%s resource=%s id=%s\n", params.Action, params.Resource, params.ID)); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), dockerTaskStepName(params.Action), func() error {
-		return runDockerMutation(ctx, client, pulledTask.TaskId, params)
+	if err := run.Step(dockerTaskStepName(params.Action), func() error {
+		return runDockerMutation(ctx, run.reports, run.TaskID, params)
 	}); err != nil {
-		_ = reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusFailed, err.Error())
 		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, "docker task finished successfully\n"); err != nil {
-		_ = reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusFailed, err.Error())
-		return err
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return uploadTaskLog(ctx, run.logs, "docker task finished successfully\n")
 }
 
 func parseDockerTaskParams(paramsJSON string, taskType agentv1.AgentTaskType) (dockerTaskParams, error) {
@@ -1017,7 +1009,7 @@ func runDockerMutation(ctx context.Context, reports agentv1connect.AgentReportSe
 			return errors.New("cannot verify container identity for startup")
 		}
 		project := container.Config.Labels["com.docker.compose.project"]
-		if err := reportTaskStepStateWithTimeout(ctx, reports, &agentv1.ReportTaskStepStateRequest{TaskId: id, StepName: protoAgentTaskStepName(dockerTaskStepName(params.Action)), Status: protoAgentTaskStatus(task.StatusRunning), DockerProject: &project}, taskReportTimeout); err != nil {
+		if err := reportTaskStepStateWithTimeout(ctx, reports, &agentv1.ReportStepRequest{AttemptId: id, StepName: protoAgentTaskStepName(dockerTaskStepName(params.Action)), Status: protoAgentTaskStatus(task.StatusRunning), DockerProject: &project}, taskReportTimeout); err != nil {
 			return err
 		}
 		params.ID = container.ID

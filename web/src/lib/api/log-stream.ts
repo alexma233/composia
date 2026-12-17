@@ -2,7 +2,7 @@ import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 
 import { DockerCommandService } from "$lib/gen/proto/composia/controller/v1/container_pb";
-import { TaskService } from "$lib/gen/proto/composia/controller/v1/task_pb";
+import { OperationService } from "$lib/gen/proto/composia/controller/v1/task_pb";
 
 const transport = createConnectTransport({
   baseUrl: `${window.location.origin}/api/controller`,
@@ -11,8 +11,8 @@ const transport = createConnectTransport({
 const headers = { "X-Composia-Source": "web" };
 
 export function streamTaskLogs(taskId: string, signal: AbortSignal) {
-  return createClient(TaskService, transport).tailTaskLogs(
-    { taskId },
+  return createClient(OperationService, transport).tailOperationLogs(
+    { id: taskId },
     { headers, signal },
   );
 }

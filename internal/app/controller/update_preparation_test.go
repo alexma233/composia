@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,7 +72,7 @@ func TestUpdateAdmissionPrecedesCommit(t *testing.T) {
 			t.Fatalf("%s changed HEAD", step)
 		}
 	}
-	if _, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 0 {
+	if _, count, err := db.ListOperations(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 0 {
 		t.Fatalf("unexpected tasks: %d, %v", count, err)
 	}
 }
@@ -109,7 +110,7 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			now := time.Now().UTC().Truncate(time.Second)
 			seedAppliedService(t, db, cfg.RepoDir, "rustic")
 			fingerprint := seedAppliedService(t, db, cfg.RepoDir, "app")
-			check, err := db.CreateTask(ctx, task.Record{
+			check, err := seedAttempt(ctx, db, task.Attempt{
 				Type: task.TypeImageCheck, ServiceName: "app", NodeID: "main", Source: task.SourceSchedule,
 				Status: task.StatusSucceeded, CreatedAt: now, FinishedAt: &now, RepoRevision: base,
 				ParamsJSON: `{"service_dir":"app","fingerprint":"` + fingerprint + `","image_check_batch_id":"auto","image_names":["api"]}`,
@@ -130,53 +131,40 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			done := make(chan struct{})
-			server := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier(), taskResults: newTaskResultNotifier(), startUpdatePreparation: func(run func(context.Context)) {
-				go func() {
-					defer close(done)
-					run(ctx)
-				}()
-			}}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier()}
+			server := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: executor.taskQueue, executor: executor}
 			requestCtx, cancelRequest := context.WithCancel(ctx)
 			err = server.processTaskOutboxEvent(requestCtx, event)
 			cancelRequest()
-			if !errors.Is(err, errImageCheckBatchIncomplete) {
-				t.Fatalf("expected outbox retry while preparing: %v", err)
+			if err != nil {
+				t.Fatalf("automatic update admission: %v", err)
 			}
-			defer func() { cancel(); <-done }()
-
-			var backup task.Record
-			for {
-				backup, err = db.ClaimNextPendingTask(ctx, time.Now().UTC())
-				if err == nil {
-					break
-				}
-				if !errors.Is(err, store.ErrNoPendingTask) {
-					t.Fatal(err)
-				}
-				select {
-				case <-done:
-					t.Fatal("update finished without a backup")
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
-				case <-time.After(10 * time.Millisecond):
-				}
+			if err := executor.advanceUpdatePreparations(ctx); err != nil {
+				t.Fatal(err)
+			}
+			backup, err := db.ClaimNextPendingTaskForNode(ctx, "main", time.Now().UTC(), time.Now().Add(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := executor.advanceUpdatePreparations(ctx); err != nil {
+				t.Fatal(err)
 			}
 			parent, err := db.GetTask(ctx, backup.ParentTaskID)
 			if err != nil || backup.Type != task.TypeBackup || parent.Record.Status != task.StatusRunning || parent.Record.Type != task.TypeUpdate {
 				t.Fatalf("expected an update reserved for its linked backup: backup=%+v update=%+v err=%v", backup, parent.Record, err)
 			}
-			if _, err := db.ClaimNextPendingTask(ctx, time.Now().UTC()); !errors.Is(err, store.ErrNoPendingTask) {
+			if _, err := db.ClaimNextPendingTaskForNode(ctx, "main", time.Now().UTC(), time.Now().Add(time.Minute)); !errors.Is(err, store.ErrNoPendingTask) {
 				t.Fatalf("update was offered before backup completed: %v", err)
 			}
-			if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: backup.TaskID, StepName: task.StepBackup, Status: outcome}); err != nil {
+			if err := db.UpsertTaskStep(ctx, task.Step{TaskID: backup.TaskID, StepName: task.StepBackup, Status: outcome}); err != nil {
 				t.Fatal(err)
 			}
 			if err := db.CompleteTask(ctx, backup.TaskID, outcome, time.Now().UTC(), ""); err != nil {
 				t.Fatal(err)
 			}
-			notifyTaskResult(server.taskResults, backup.TaskID)
-			<-done
+			if err := executor.advanceUpdatePreparations(ctx); err != nil {
+				t.Fatal(err)
+			}
 			want := task.StatusPending
 			if outcome == task.StatusFailed {
 				want = task.StatusFailed
@@ -188,14 +176,9 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 				t.Fatalf("update=%+v err=%v repo edit=%t", result.Record, err, applied)
 			}
 			api := &taskServer{db: db}
-			page, err := api.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: parent.Record.TaskID})
-			if err != nil || len(page.GetSteps()) == 0 || len(page.GetSteps()[0].GetSteps()) != 1 || page.GetSteps()[0].GetSteps()[0].GetStatus() != protoTaskStatus(outcome) {
+			page, err := api.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: parent.Record.TaskID})
+			if err != nil || len(page.Attempts[0].GetSteps()) == 0 || len(page.Attempts[0].GetSteps()[0].GetDelegated().GetSteps()) != 1 || page.Attempts[0].GetSteps()[0].GetDelegated().GetSteps()[0].GetStatus() != protoTaskStatus(outcome) {
 				t.Fatalf("backup missing from update details: %+v, %v", page, err)
-			}
-			for range 2 {
-				if err := server.processTaskOutboxEvent(ctx, event); err != nil {
-					t.Fatal(err)
-				}
 			}
 			var notifications int
 			if err := db.SQL().QueryRowContext(ctx, `SELECT count(*) FROM task_outbox WHERE task_id = ? AND event_type = 'image_update_applied'`, check.TaskID).Scan(&notifications); err != nil {
@@ -204,13 +187,18 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			if (applied && notifications != 1) || (!applied && notifications != 0) {
 				t.Fatalf("commit applied=%v, notifications=%d", applied, notifications)
 			}
+			for range 2 {
+				if err := server.processTaskOutboxEvent(ctx, event); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if applied {
 				update, names, err := server.persistedImageUpdateApplied(ctx, check)
 				if err != nil || update.TaskID != parent.Record.TaskID || len(names) != 1 || names[0] != "api" {
 					t.Fatalf("unexpected notification payload: %s, %v, %v", update.TaskID, names, err)
 				}
 			}
-			list, err := api.ListTasks(ctx, nil)
+			list, err := api.ListOperations(ctx, nil)
 			if err != nil || list.GetTotalCount() != 2 {
 				t.Fatalf("backup showed up as a separate task: %+v, %v", list, err)
 			}
@@ -218,15 +206,17 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 	}
 }
 
-func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
-	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
+const updateAppMeta = "name: app\nnodes: [main, edge]\ndata_protect:\n  data:\n    - name: db\n      backup: {strategy: files.copy, include: [./db]}\nbackup:\n  data:\n    - name: db\n      schedule: '0 2 * * *'\n" + updateTestImages
+
+func newUpdateFixture(t *testing.T) (*serviceCommandServer, *controllerTaskExecutor) {
+	t.Helper()
+	ctx := t.Context()
 	db := openControllerTestDB(t)
-	defer func() { _ = db.Close() }()
+	t.Cleanup(func() { _ = db.Close() })
 	cfg := &config.ControllerConfig{RepoDir: t.TempDir(), LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
 	createGitRepoWithContent(t, cfg.RepoDir, map[string]string{
-		"app/composia-meta.yaml":    "name: app\nnodes: [main, edge]\ndata_protect:\n  data:\n    - name: db\n      backup: {strategy: files.copy, include: [./db]}\nbackup:\n  data:\n    - name: db\n      schedule: '0 2 * * *'\n",
+		"app/composia-meta.yaml":    updateAppMeta,
+		"app/.env":                  "API_VERSION=1.0.0\n",
 		"rustic/composia-meta.yaml": "name: rustic\nnodes: [main, edge]\ninfra:\n  rustic: {compose_service: rustic}\n",
 	})
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
@@ -243,24 +233,212 @@ func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
 	}
 	seedAppliedService(t, db, cfg.RepoDir, "app")
 	seedAppliedService(t, db, cfg.RepoDir, "rustic")
-	done := make(chan struct{})
-	commands := &serviceCommandServer{cfg: cfg, db: db, availableNodeIDs: configuredNodeIDs(cfg), taskResults: newTaskResultNotifier(), startUpdatePreparation: func(run func(context.Context)) { go func() { defer close(done); run(ctx) }() }}
+	commands := &serviceCommandServer{cfg: cfg, db: db, availableNodeIDs: configuredNodeIDs(cfg)}
+	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: commands.availableNodeIDs}
+	return commands, executor
+}
+
+func TestUpdateWorkflowSharedEdit(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{"success", "failure", "restart", "timeout", "timeout while waiting", "late success"} {
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			commands, executor := newUpdateFixture(t)
+			db := commands.db
+			base := mustCurrentRevision(t, commands.cfg.RepoDir)
+			result, err := commands.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{
+				ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE, BackupBeforeUpdate: boolPtr(true),
+				BaseRevision: base, CommitMessage: "upgrade both", ImageUpdates: []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.1.0"}},
+			})
+			if err != nil || len(result.GetAttempts()) != 2 || result.GetRepoWrite() != nil {
+				t.Fatalf("admit update: %v, %v", result, err)
+			}
+			advance := func() {
+				t.Helper()
+				if err := executor.advanceUpdatePreparations(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			advance()
+			advance()
+			first := acceptNodeTask(t, ctx, db, "main")
+			if first.Type != task.TypeBackup || first.ParentTaskID != result.Attempts[0].AttemptId {
+				t.Fatalf("expected linked backup: %+v", first)
+			}
+			second, err := db.GetTaskChild(ctx, result.Attempts[1].AttemptId, task.TypeBackup)
+			if err != nil || second.Status != task.StatusPending {
+				t.Fatalf("second backup: %+v, %v", second, err)
+			}
+			expire := func(id string) {
+				t.Helper()
+				if _, err := db.SQL().ExecContext(ctx, "UPDATE tasks SET created_at=? WHERE task_id=?", time.Now().Add(-11*time.Minute).UTC().Format(time.RFC3339), id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if outcome == "timeout while waiting" || outcome == "late success" {
+				expire(first.TaskID)
+				if outcome == "timeout while waiting" {
+					second = acceptNodeTask(t, ctx, db, "edge")
+					advance()
+					parent, err := db.GetTask(ctx, first.ParentTaskID)
+					if err != nil || parent.Record.Status != task.StatusFailed {
+						t.Fatalf("lost timeout while waiting for a peer: %+v, %v", parent.Record, err)
+					}
+				}
+			}
+			if err := db.CompleteTaskExecution(ctx, first.TaskID, first.ExecutionID, task.StatusSucceeded, time.Now(), ""); err != nil {
+				t.Fatal(err)
+			}
+			advance()
+			if got := mustCurrentRevision(t, commands.cfg.RepoDir); got != base {
+				t.Fatal("edited Git before the last backup")
+			}
+			if _, err := db.ClaimNextPendingTaskForNode(ctx, "main", time.Now(), time.Now().Add(time.Minute)); !errors.Is(err, store.ErrNoPendingTask) {
+				t.Fatalf("update offered too early: %v", err)
+			}
+			switch outcome {
+			case "timeout while waiting":
+				if err := db.CompleteTaskExecution(ctx, second.TaskID, second.ExecutionID, task.StatusSucceeded, time.Now(), ""); err != nil {
+					t.Fatal(err)
+				}
+			case "late success":
+				// The unclaimed peer must be canceled even if the worker missed the exact deadline.
+			case "restart":
+				if err := db.RecoverControllerAttempts(ctx, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			case "timeout":
+				expire(second.TaskID)
+			default:
+				second = acceptNodeTask(t, ctx, db, "edge")
+				status := task.StatusSucceeded
+				if outcome == "failure" {
+					status = task.StatusFailed
+				}
+				if err := db.CompleteTaskExecution(ctx, second.TaskID, second.ExecutionID, status, time.Now(), ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			advance()
+			advance()
+			head := mustCurrentRevision(t, commands.cfg.RepoDir)
+			if (head != base) != (outcome == "success") {
+				t.Fatalf("unexpected Git change: %s -> %s", base, head)
+			}
+			for _, queued := range result.Attempts {
+				detail, err := db.GetTask(ctx, queued.AttemptId)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := detail.Record
+				if outcome == "success" {
+					if r.Status != task.StatusPending || r.ResultRevision != head || r.RepoRevision != head || mustTaskParams(t, r.ParamsJSON).Preparation != nil || !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
+						t.Fatalf("missing shared commit or leaked plan: %+v", detail)
+					}
+				} else if r.Status != task.StatusFailed {
+					t.Fatalf("unsafe update: %+v", r)
+				}
+			}
+			if outcome == "restart" || outcome == "timeout" || outcome == "late success" {
+				if child, err := db.GetTask(ctx, second.TaskID); err != nil || child.Record.Status != task.StatusCancelled {
+					t.Fatalf("unstarted backup was not cancelled: %+v, %v", child, err)
+				}
+			}
+		})
+	}
+}
+
+func TestDigestLookupDoesNotBlockMigration(t *testing.T) {
+	commands, executor := newUpdateFixture(t)
+	commands.repoMu, commands.taskQueue = &sync.Mutex{}, newTaskQueueNotifier()
+	executor.repoMu, executor.taskQueue = commands.repoMu, commands.taskQueue
+	db, cfg := commands.db, commands.cfg
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta := strings.Replace(updateAppMeta, "digest_pin: false", "digest_pin: true", 1)
+	must(os.WriteFile(filepath.Join(cfg.RepoDir, "app", "composia-meta.yaml"), []byte(meta), 0o600))
+	must(os.Mkdir(filepath.Join(cfg.RepoDir, "site"), 0o700))
+	must(os.WriteFile(filepath.Join(cfg.RepoDir, "site", "composia-meta.yaml"), []byte("name: site\nnodes: [main]\n"), 0o600))
+	runGit(t, cfg.RepoDir, "add", ".")
+	runGit(t, cfg.RepoDir, "commit", "-m", "enable digest pinning and add site")
+	must(refreshDeclaredServices(ctx, db, cfg, commands.availableNodeIDs))
+	seedAppliedService(t, db, cfg.RepoDir, "site")
+	seedAppliedService(t, db, cfg.RepoDir, "app")
+
+	bin := t.TempDir()
+	started := filepath.Join(bin, "started")
+	must(os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\n: > \"$LOOKUP_STARTED\"\nexec sleep 60\n"), 0o700)) //nolint:gosec // The fake Docker CLI must be executable.
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LOOKUP_STARTED", started)
+	_, err := commands.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{
+		ServiceName: "app", NodeIds: []string{"edge"}, Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE,
+		BackupBeforeUpdate: boolPtr(true), BaseRevision: mustCurrentRevision(t, cfg.RepoDir), CommitMessage: "upgrade",
+		ImageUpdates: []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.1.0"}},
+	})
+	must(err)
+	must(executor.advanceUpdatePreparations(ctx))
+	child := acceptNodeTask(t, ctx, db, "edge")
+	must(db.CompleteTaskExecution(ctx, child.TaskID, child.ExecutionID, task.StatusSucceeded, time.Now(), ""))
+
+	var worker sync.WaitGroup
+	worker.Go(func() { runControllerTasks(ctx, executor) })
+	defer func() { cancel(); worker.Wait() }()
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("digest lookup did not start")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if !executor.repoMu.TryLock() {
+		t.Fatal("digest lookup holds the repository lock")
+	}
+	executor.repoMu.Unlock()
+	wake := executor.taskQueue.Subscribe()
+	defer executor.taskQueue.Unsubscribe(wake)
+	migration, err := commands.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "site", SourceNodeId: "main", TargetNodeId: "edge"})
+	must(err)
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("migration stalled behind an unrelated digest lookup")
+		case <-wake:
+			children, err := db.ListTaskChildren(ctx, migration.AttemptId)
+			must(err)
+			if len(children) == 1 && children[0].Type == task.TypeMigrate {
+				return
+			}
+		}
+	}
+}
+
+func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	commands, executor := newUpdateFixture(t)
+	cfg, db := commands.cfg, commands.db
+	now := time.Now().UTC()
 	result, err := commands.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE, BackupBeforeUpdate: boolPtr(true)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cancel(); <-done }()
-	for _, update := range result.Tasks {
-		var child task.Record
-		for {
-			child, err = db.GetTaskChild(ctx, update.TaskId, task.TypeBackup)
-			if err == nil {
-				break
-			}
-			if !errors.Is(err, store.ErrTaskNotFound) {
-				t.Fatal(err)
-			}
-			time.Sleep(time.Millisecond)
+	if err := executor.advanceUpdatePreparations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, update := range result.Attempts {
+		child, err := db.GetTaskChild(ctx, update.AttemptId, task.TypeBackup)
+		if err != nil {
+			t.Fatal(err)
 		}
 		status, reason := task.StatusSucceeded, ""
 		if child.NodeID == "edge" {
@@ -269,10 +447,17 @@ func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
 		if err := db.CompleteTask(ctx, child.TaskID, status, now, reason); err != nil {
 			t.Fatal(err)
 		}
-		notifyTaskResult(commands.taskResults, child.TaskID)
+		if err := executor.advanceUpdatePreparations(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if child.NodeID == "main" {
+			main, err := db.GetTask(ctx, update.AttemptId)
+			if err != nil || main.Record.Status != task.StatusPending {
+				t.Fatalf("unrelated backup blocked main: %+v, %v", main.Record, err)
+			}
+		}
 	}
-	<-done
-	attempts, err := db.OperationAttempts(ctx, result.Tasks[0].OperationId, 0)
+	attempts, err := db.OperationAttempts(ctx, result.Attempts[0].OperationId, 0)
 	if err != nil || len(attempts) != 2 || attempts[0].Status != task.StatusPending || attempts[1].Status != task.StatusFailed || !strings.Contains(attempts[1].ErrorSummary, "backup unavailable") {
 		t.Fatalf("independent preparation failed: %v", err)
 	}
@@ -286,8 +471,8 @@ func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
 	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), nil, time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	scheduled, count, err := db.ListTasks(ctx, nil, nil, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)
-	if err != nil || count != 1 || scheduled[0].TotalCount != 2 {
+	scheduled, count, err := db.ListOperations(ctx, nil, nil, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)
+	if err != nil || count != 1 || scheduled[0].Total != 2 {
 		t.Fatalf("scheduled backup split across operations: %+v, %v", scheduled, err)
 	}
 }

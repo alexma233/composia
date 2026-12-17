@@ -5,218 +5,218 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
-	"path/filepath"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
-	"github.com/google/uuid"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-type updateRepoEdit func(context.Context, []string) (*repoWriteResult, error)
+// Only the controller needs this plan. Remove it before offering the update to an agent.
+type updatePlan struct {
+	BackupData    []string             `json:"backup_data,omitempty"`
+	Images        []plannedImageUpdate `json:"images,omitempty"`
+	CommitMessage string               `json:"commit_message,omitempty"`
+	TargetCount   int                  `json:"target_count,omitempty"`
+}
 
-func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, override *bool, apply updateRepoEdit) ([]task.Record, *repoWriteResult, error) {
+func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, backup bool, override *bool) ([]task.Attempt, *repoWriteResult, error) {
 	targets, err := resolveTargetNodeIDs(service, nodeIDs)
 	if err != nil {
 		return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	// A controller default may cover services without backups; an explicit request must never silently skip one.
-	if override == nil && len(repo.EnabledBackupDataNames(service)) == 0 {
-		options.PrepareBackup = false
+	plan := options.Preparation
+	if plan != nil {
+		plan.TargetCount = len(targets)
 	}
-	var backupData []string
-	if options.PrepareBackup {
-		backupData, err = resolveUpdateBackupDataNames(service)
+	// A controller default may cover services without backups; an explicit request must never silently skip one.
+	if backup && (override != nil || len(repo.EnabledBackupDataNames(service)) > 0) {
+		if plan == nil {
+			plan = &updatePlan{}
+		}
+		plan.BackupData, err = resolveUpdateBackupDataNames(service)
 		if err != nil {
 			return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	options.PrepareRepoEdit = apply != nil
+	options.Preparation = plan
 	updates, err := server.createServiceTasksWithOptions(ctx, service.Name, targets, task.TypeUpdate, nil, options)
-	if err != nil || (!options.PrepareBackup && apply == nil) {
+	if err != nil || plan == nil || len(plan.BackupData) > 0 {
 		return updates, nil, err
 	}
-	return server.startPreparedUpdates(ctx, updates, backupData, apply)
-}
-
-func (server *serviceCommandServer) startPreparedUpdates(ctx context.Context, updates []task.Record, backupData []string, apply updateRepoEdit) ([]task.Record, *repoWriteResult, error) {
-	if len(backupData) > 0 && server.startUpdatePreparation != nil {
-		pending := append([]task.Record(nil), updates...)
-		server.startUpdatePreparation(func(ctx context.Context) {
-			if _, err := server.runUpdatePreparation(ctx, pending, backupData, apply); err != nil {
-				log.Printf("persist update preparation result: %v", err)
-			}
-		})
-		return updates, nil, nil
-	}
-	result, err := server.runUpdatePreparation(ctx, updates, backupData, apply)
-	return updates, result, err
-}
-
-func (server *serviceCommandServer) runUpdatePreparation(ctx context.Context, updates []task.Record, backupData []string, apply updateRepoEdit) (*repoWriteResult, error) {
-	// Only a shared Git edit requires every target's backup to finish first.
-	if len(updates) > 1 && apply == nil {
-		var group sync.WaitGroup
-		errs := make([]error, len(updates))
-		for i := range updates {
-			group.Go(func() { _, errs[i] = server.runUpdatePreparation(ctx, updates[i:i+1], backupData, nil) })
-		}
-		group.Wait()
-		return nil, errors.Join(errs...)
-	}
-	result, err := server.finishUpdatePreparation(ctx, updates, backupData, apply)
+	// Synchronous image edits still return the committed revision to the caller.
+	executor := controllerTaskExecutor{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
+	write, err := executor.releaseUpdates(ctx, updates)
 	if err != nil {
-		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		var persistErr error
-		for i := range updates {
-			update := &updates[i]
-			_ = appendTaskLogRaw(update.LogPath, fmt.Sprintf("update preparation failed: %v\n", err))
-			finishedAt := time.Now().UTC()
-			if failErr := server.db.CompleteTask(finishCtx, update.TaskID, task.StatusFailed, finishedAt, err.Error()); failErr != nil {
-				persistErr = errors.Join(persistErr, failErr)
-				continue
-			}
-			update.Status, update.FinishedAt, update.ErrorSummary = task.StatusFailed, &finishedAt, err.Error()
-			notifyTaskResult(server.taskResults, update.TaskID)
+		failErr := executor.failUpdates(ctx, updates, err)
+		if write == nil {
+			return nil, nil, errors.Join(err, failErr)
 		}
-		if len(backupData) == 0 && result == nil {
-			return nil, errors.Join(err, persistErr)
-		}
-		return result, persistErr
+		return updates, write, failErr
 	}
-	return result, nil
+	return updates, write, nil
 }
 
-func (server *serviceCommandServer) runUpdateBackups(ctx context.Context, updates []task.Record, backupData []string) error {
-	backups := make([]task.Record, 0, len(updates))
+func (executor *controllerTaskExecutor) advanceUpdates(ctx context.Context, updates []task.Attempt) error {
+	// A single Git edit needs all its backups. Otherwise one busy node must not hold back its peers.
+	first, err := taskParams(updates[0].ParamsJSON)
+	if err != nil {
+		return executor.failUpdates(ctx, updates, err)
+	}
+	if first.UpdateRepoEdit {
+		if first.Preparation == nil || first.Preparation.TargetCount != len(updates) {
+			return executor.failUpdates(ctx, updates, errors.New("incomplete shared update plan"))
+		}
+		return executor.advanceUpdateGroup(ctx, updates)
+	}
+	var result error
+	for i := range updates {
+		result = errors.Join(result, executor.advanceUpdateGroup(ctx, updates[i:i+1]))
+	}
+	return result
+}
+
+func (executor *controllerTaskExecutor) advanceUpdateGroup(ctx context.Context, updates []task.Attempt) error {
+	var failures error
+	waiting := false
 	for _, update := range updates {
-		if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepBackup, false); err != nil {
+		err := executor.updateBackup(ctx, update)
+		if errors.Is(err, task.ErrWaiting) {
+			waiting = true
+		} else if err != nil {
+			failures = errors.Join(failures, fmt.Errorf("backup on %s: %w", update.NodeID, err))
+		}
+	}
+	if failures == nil && !waiting {
+		_, failures = executor.releaseUpdates(ctx, updates)
+	}
+	if failures != nil {
+		return executor.failUpdates(ctx, updates, failures)
+	}
+	return nil
+}
+
+func (executor *controllerTaskExecutor) updateBackup(ctx context.Context, update task.Attempt) error {
+	steps, err := executor.db.ListTaskSteps(ctx, update.TaskID)
+	if err != nil {
+		return err
+	}
+	run := executor.execution(ctx, update, steps)
+	return run.Delegate(task.StepBackup, func() error {
+		child, err := executor.db.GetTaskChild(ctx, update.TaskID, task.TypeBackup)
+		if err == nil {
+			const timeout = 10 * time.Minute
+			// The worker may first see a completed backup after its deadline.
+			if child.Status == task.StatusSucceeded && child.FinishedAt != nil && child.FinishedAt.Sub(child.CreatedAt) >= timeout {
+				return fmt.Errorf("backup %s completed after the update deadline", child.TaskID)
+			}
+			return childResult(child, timeout)
+		}
+		if !errors.Is(err, store.ErrTaskNotFound) {
 			return err
 		}
 		params, err := taskParams(update.ParamsJSON)
 		if err != nil {
 			return err
 		}
-		pinned := serviceTaskParams{DataNames: backupData}
-		instance, err := requireCurrentVersion(ctx, server.db, update.ServiceName, update.NodeID, desiredVersion{params.ServiceDir, params.Fingerprint})
+		if params.Preparation == nil || len(params.Preparation.BackupData) == 0 {
+			return errors.New("update has no backup plan")
+		}
+		instance, err := requireCurrentVersion(ctx, executor.db, update.ServiceName, update.NodeID, desiredVersion{params.ServiceDir, params.Fingerprint})
 		if err != nil {
 			return err
 		}
-		pinned.ServiceDir, pinned.Fingerprint = instance.AppliedServiceDir, instance.AppliedFingerprint
-		pinned.AppliedRevision, pinned.AppliedFingerprint = instance.AppliedRevision, instance.AppliedFingerprint
-		pinned.RusticRevision, pinned.RusticFingerprint, pinned.RusticDir = params.RusticRevision, params.RusticFingerprint, params.RusticDir
-		encoded, err := json.Marshal(pinned)
-		if err != nil {
-			return err
+		pinned := serviceTaskParams{
+			DataNames:  params.Preparation.BackupData,
+			ServiceDir: instance.AppliedServiceDir, Fingerprint: instance.AppliedFingerprint,
+			AppliedRevision: instance.AppliedRevision, AppliedFingerprint: instance.AppliedFingerprint,
+			RusticRevision: params.RusticRevision, RusticFingerprint: params.RusticFingerprint, RusticDir: params.RusticDir,
 		}
-		id := uuid.NewString()
-		backup, err := server.db.CreateTask(ctx, task.Record{
-			TaskID: id, Type: task.TypeBackup, Source: update.Source, TriggeredBy: update.TriggeredBy,
-			ParentTaskID: update.TaskID, ServiceName: update.ServiceName, NodeID: update.NodeID,
-			ParamsJSON: string(encoded), RepoRevision: instance.AppliedRevision, LogPath: filepath.Join(server.cfg.LogDir, "tasks", id+".log"),
-		})
-		if err != nil {
-			return err
-		}
-		backups = append(backups, backup)
-	}
-	notifyTaskQueue(server.taskQueue)
-	backupCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	var backupErr error
-	for _, backup := range backups {
-		if err := server.waitTask(backupCtx, backup.TaskID, 10*time.Minute); err != nil {
-			backupErr = errors.Join(backupErr, fmt.Errorf("backup on %s: %w", backup.NodeID, err))
-			continue
-		}
-		if err := server.setUpdatePreparationStep(ctx, backup.ParentTaskID, task.StepBackup, true); err != nil {
-			return err
-		}
-	}
-	return backupErr
+		return executor.delegate(ctx, update, task.StepBackup, update.NodeID, task.TypeBackup, instance.AppliedRevision, pinned)
+	})
 }
 
-func (server *serviceCommandServer) finishUpdatePreparation(ctx context.Context, updates []task.Record, backupData []string, applySelections updateRepoEdit) (*repoWriteResult, error) {
-	if len(backupData) > 0 {
-		if err := server.runUpdateBackups(ctx, updates, backupData); err != nil {
+func (executor *controllerTaskExecutor) releaseUpdates(ctx context.Context, updates []task.Attempt) (*repoWriteResult, error) {
+	first := updates[0]
+	revision := first.RepoRevision
+	var resultRevision string
+	var result *repoWriteResult
+	params := make([]serviceTaskParams, len(updates))
+	owners := make([]string, len(updates))
+	for i, update := range updates {
+		p, err := taskParams(update.ParamsJSON)
+		if err != nil {
 			return nil, err
 		}
+		if p.Preparation == nil || p.UpdateRepoEdit != (len(p.Preparation.Images) > 0) || update.RepoRevision != revision {
+			return nil, errors.New("inconsistent update plan")
+		}
+		params[i], owners[i] = p, update.TaskID
 	}
-	var result *repoWriteResult
-	revision := updates[0].RepoRevision
-	var resultRevision string
-	if applySelections != nil {
-		for _, update := range updates {
-			if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepPersistRepo, false); err != nil {
-				return result, err
-			}
-		}
-		owners := make([]string, len(updates))
-		for i, update := range updates {
-			owners[i] = update.TaskID
-		}
-		var err error
-		result, err = applySelections(ctx, owners)
+	if params[0].UpdateRepoEdit {
+		plan := params[0].Preparation
+		service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, revision, params[0].ServiceDir, executor.availableNodeIDs)
 		if err != nil {
-			return result, err
+			return nil, err
 		}
-		if result != nil && result.CommitID != "" {
-			resultRevision = result.CommitID
-			revision = resultRevision
-		} else {
-			result = nil
+		if service.Name != first.ServiceName || plan.TargetCount != len(updates) {
+			return nil, errors.New("update targets changed")
 		}
-		for _, update := range updates {
-			if result != nil {
-				if err := appendTaskLogRaw(update.LogPath, fmt.Sprintf("repo update commit=%s sync_status=%s push_error=%q\n", result.CommitID, result.SyncStatus, result.PushError)); err != nil {
+		if err := executor.db.BeginUpdateEdit(ctx, updates, time.Now().UTC()); err != nil {
+			return nil, err
+		}
+		write, err := executor.applyPlannedServiceImageUpdates(ctx, service, plan.Images, revision, plan.CommitMessage, params[0].ImageCheckBatchID != "", owners...)
+		if err != nil {
+			return nil, err
+		}
+		if write != nil && write.CommitID != "" {
+			result = write
+			revision, resultRevision = write.CommitID, write.CommitID
+			for _, update := range updates {
+				if err := appendTaskLogRaw(update.LogPath, fmt.Sprintf("repo update commit=%s sync_status=%s push_error=%q\n", write.CommitID, write.SyncStatus, write.PushError)); err != nil {
 					return result, err
 				}
 			}
-			if err := server.setUpdatePreparationStep(ctx, update.TaskID, task.StepPersistRepo, true); err != nil {
-				return result, err
-			}
 		}
 	}
-	if revision != updates[0].RepoRevision {
-		for i := range updates {
-			params, err := taskParams(updates[i].ParamsJSON)
+	for i, p := range params {
+		p.Preparation = nil
+		if revision != first.RepoRevision {
+			fingerprint, err := serviceFingerprint(ctx, executor.cfg, revision, p.ServiceDir)
 			if err != nil {
 				return result, err
 			}
-			params.Fingerprint, err = serviceFingerprint(ctx, server.cfg, revision, params.ServiceDir)
-			if err != nil {
-				return result, err
-			}
-			encoded, err := json.Marshal(params)
-			if err != nil {
-				return result, err
-			}
-			updates[i].ParamsJSON = string(encoded)
+			p.Fingerprint = fingerprint
 		}
+		encoded, err := json.Marshal(p)
+		if err != nil {
+			return result, err
+		}
+		updates[i].ParamsJSON = string(encoded)
 	}
-	if err := server.db.QueuePreparedUpdates(ctx, updates, revision, resultRevision); err != nil {
+	if err := executor.db.QueuePreparedUpdates(ctx, updates, revision, resultRevision, params[0].UpdateRepoEdit); err != nil {
 		return result, err
 	}
 	for i := range updates {
-		updates[i].Status, updates[i].ExecutionState, updates[i].RepoRevision = task.StatusPending, "", revision
+		updates[i].Status, updates[i].Phase, updates[i].RepoRevision = task.StatusPending, "", revision
 	}
-	notifyTaskQueue(server.taskQueue)
+	executor.taskQueue.Notify()
 	return result, nil
 }
 
-func (server *serviceCommandServer) setUpdatePreparationStep(ctx context.Context, id string, name task.StepName, done bool) error {
-	now := time.Now().UTC()
-	step := task.StepRecord{TaskID: id, StepName: name, Status: task.StatusRunning, StartedAt: &now}
-	if done {
-		steps, err := server.db.ListTaskSteps(ctx, id)
-		if err != nil {
-			return err
-		}
-		step.Status, step.StartedAt, step.FinishedAt = task.StatusSucceeded, findTaskStepStartedAt(steps, name), &now
+func (executor *controllerTaskExecutor) failUpdates(ctx context.Context, updates []task.Attempt, cause error) error {
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	at := time.Now().UTC()
+	if err := executor.db.FailPreparedUpdates(finishCtx, updates, at, cause.Error()); err != nil {
+		return err
 	}
-	return server.db.UpsertTaskStep(ctx, step)
+	for i, update := range updates {
+		_ = appendTaskLogRaw(update.LogPath, fmt.Sprintf("update preparation failed: %v\n", cause))
+		logControllerTaskFailed(update, at, cause)
+		updates[i].Status, updates[i].ErrorSummary = task.StatusFailed, cause.Error()
+	}
+	executor.taskQueue.Notify()
+	return nil
 }

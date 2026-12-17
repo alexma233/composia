@@ -87,22 +87,22 @@ test("filter actions stay reachable on a short screen", async ({ page }) => {
 
 test("paging uses applied filters, not a dismissed draft", async ({ page }) => {
   const tasks = Array.from({ length: 21 }, (_, i) => ({
-    taskId: `task-${i}`,
+    operationId: `task-${i}`,
     type: "deploy",
     status: "succeeded",
   }));
-  await page.route("**/ListTasks", (route) => {
+  await page.route("**/ListOperations", (route) => {
     const { page, pageSize, actionableOnly, exclude_type } = route.request().postDataJSON();
     if (actionableOnly) {
       expect(exclude_type).toEqual(["TASK_TYPE_BACKUP"]);
-      return route.fulfill({ json: { tasks: [{
-        taskId: "old-operation", type: "deploy", status: "failed", retry: { enabled: true },
+      return route.fulfill({ json: { operations: [{
+        operationId: "old-operation", type: "deploy", status: "failed", retry: { enabled: true },
         totalCount: 3, failedCount: 1, succeededCount: 2,
       }] } });
     }
     return route.fulfill({
       json: {
-        tasks: tasks.slice((page - 1) * pageSize, page * pageSize),
+        operations: tasks.slice((page - 1) * pageSize, page * pageSize),
         totalCount: tasks.length,
       },
     });

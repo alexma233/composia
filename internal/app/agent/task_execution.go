@@ -135,10 +135,10 @@ func loadTaskExecution(path string) (persistedTaskExecution, error) {
 	return state, nil
 }
 
-func acknowledgeTaskExecution(ctx context.Context, client agentv1connect.AgentTaskServiceClient, taskID, executionID string) error {
+func acknowledgeTaskExecution(ctx context.Context, client agentv1connect.AgentExecutionServiceClient, taskID, executionID string) error {
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	_, err := client.AcknowledgeTask(callCtx, &agentv1.AcknowledgeTaskRequest{TaskId: taskID, ExecutionId: executionID})
+	_, err := client.AcknowledgeExecution(callCtx, &agentv1.AcknowledgeExecutionRequest{AttemptId: taskID, ExecutionId: executionID})
 	if err != nil {
 		return fmt.Errorf("acknowledge task execution: %w", err)
 	}
@@ -150,28 +150,42 @@ func isRejectedTaskExecution(err error) bool {
 	return code == connect.CodeFailedPrecondition || code == connect.CodeNotFound
 }
 
-func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClient agentv1connect.AgentTaskServiceClient, reportClient agentv1connect.AgentReportServiceClient) error {
+func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClient agentv1connect.AgentExecutionServiceClient, reportClient agentv1connect.AgentReportServiceClient) error {
 	path := taskExecutionStatePath(cfg.StateDir)
 	state, err := loadTaskExecution(path)
 	if err != nil || state.TaskID == "" {
 		return err
 	}
 	if state.Completion == nil && !state.Acknowledged {
-		if err := acknowledgeTaskExecution(ctx, taskClient, state.TaskID, state.ExecutionID); err != nil {
+		err := acknowledgeTaskExecution(ctx, taskClient, state.TaskID, state.ExecutionID)
+		if isRejectedTaskExecution(err) {
+			// The original ACK may have committed before its response was lost. Only renew that grant.
+			err = renewExecution(ctx, taskClient, state.TaskID, state.ExecutionID)
 			if isRejectedTaskExecution(err) {
 				return removeTaskExecutionState(path)
 			}
+		}
+		if err != nil {
 			return err
-		} else {
-			state.Acknowledged = true
-			if err := persistTaskExecution(path, state); err != nil {
-				return err
-			}
+		}
+		state.Acknowledged = true
+		if err := persistTaskExecution(path, state); err != nil {
+			return err
 		}
 	}
 	runtime := &taskExecutionRuntime{path: path, state: state}
 	for len(runtime.state.BackupResults) > 0 {
 		if err := sendPersistedBackupResult(ctx, reportClient, runtime.state.TaskID, runtime.state.ExecutionID, runtime.state.BackupResults[0]); err != nil {
+			if isRejectedTaskExecution(err) {
+				// Rejecting a result is not necessarily revocation. Preserve the journal on transient errors.
+				leaseErr := renewExecution(ctx, taskClient, state.TaskID, state.ExecutionID)
+				if isRejectedTaskExecution(leaseErr) {
+					return archiveConflict(path, state.TaskID)
+				}
+				if leaseErr != nil {
+					return leaseErr
+				}
+			}
 			return err
 		}
 		if err := runtime.removeFirstBackupResult(); err != nil {
@@ -183,9 +197,7 @@ func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClie
 		summary := "agent restarted during an accepted task execution; outcome may be partial"
 		if state.Restore != nil {
 			// A restart can outlive the lease. Reestablish the same execution fence before touching data.
-			callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
-			_, err := taskClient.RenewTaskLease(callCtx, &agentv1.RenewTaskLeaseRequest{TaskId: state.TaskID, ExecutionId: state.ExecutionID})
-			cancel()
+			err := renewExecution(ctx, taskClient, state.TaskID, state.ExecutionID)
 			if err != nil && !isRejectedTaskExecution(err) {
 				return err
 			}
@@ -207,37 +219,33 @@ func recoverTaskExecution(ctx context.Context, cfg *config.AgentConfig, taskClie
 			return err
 		}
 	}
-	request := &agentv1.ReportTaskStateRequest{TaskId: state.TaskID, ExecutionId: state.ExecutionID, Status: protoAgentTaskStatus(state.Completion.Status), ErrorSummary: state.Completion.ErrorSummary, FinishedAt: timestamppb.New(state.Completion.FinishedAt)}
+	request := &agentv1.ReportExecutionRequest{AttemptId: state.TaskID, ExecutionId: state.ExecutionID, Status: protoAgentTaskStatus(state.Completion.Status), ErrorSummary: state.Completion.ErrorSummary, FinishedAt: timestamppb.New(state.Completion.FinishedAt)}
 	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
-	if _, err := reportClient.ReportTaskState(callCtx, request); err != nil {
+	if _, err := reportClient.ReportExecution(callCtx, request); err != nil {
 		if isRejectedTaskExecution(err) {
-			archivePath, archiveErr := archiveTaskExecutionState(path)
-			if archiveErr != nil {
-				return fmt.Errorf("archive conflicting task completion: %w", archiveErr)
-			}
-			log.Printf("task completion conflicted with controller state and was archived: task_id=%s archive=%s", state.TaskID, archivePath)
-			return nil
+			return archiveConflict(path, state.TaskID)
 		}
 		return fmt.Errorf("recover task completion: %w", err)
 	}
 	return removeTaskExecutionState(path)
 }
 
-func archiveTaskExecutionState(path string) (string, error) {
+func archiveConflict(path, taskID string) error {
 	archivePath := filepath.Join(filepath.Dir(path), fmt.Sprintf("task-execution-conflict-%d.json", time.Now().UTC().UnixNano()))
 	if err := os.Rename(path, archivePath); err != nil {
-		return "", err
+		return err
 	}
 	dir, err := os.Open(filepath.Dir(path)) //nolint:gosec
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer func() { _ = dir.Close() }()
 	if err := dir.Sync(); err != nil {
-		return "", err
+		return err
 	}
-	return archivePath, nil
+	log.Printf("execution conflicted with controller state and was archived: task_id=%s archive=%s", taskID, archivePath)
+	return nil
 }
 
 func removeTaskExecutionState(path string) error {
@@ -248,7 +256,14 @@ func removeTaskExecutionState(path string) error {
 	return err
 }
 
-func renewTaskLease(ctx context.Context, client agentv1connect.AgentTaskServiceClient, taskID, executionID string) {
+func renewExecution(ctx context.Context, client agentv1connect.AgentExecutionServiceClient, taskID, executionID string) error {
+	callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
+	defer cancel()
+	_, err := client.RenewExecutionLease(callCtx, &agentv1.RenewExecutionLeaseRequest{AttemptId: taskID, ExecutionId: executionID})
+	return err
+}
+
+func renewTaskLease(ctx context.Context, client agentv1connect.AgentExecutionServiceClient, taskID, executionID string) {
 	ticker := time.NewTicker(taskLeaseRenewInterval)
 	defer ticker.Stop()
 	for {
@@ -256,9 +271,7 @@ func renewTaskLease(ctx context.Context, client agentv1connect.AgentTaskServiceC
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			callCtx, cancel := context.WithTimeout(ctx, taskReportTimeout)
-			_, err := client.RenewTaskLease(callCtx, &agentv1.RenewTaskLeaseRequest{TaskId: taskID, ExecutionId: executionID})
-			cancel()
+			err := renewExecution(ctx, client, taskID, executionID)
 			if err != nil && ctx.Err() == nil {
 				log.Printf("renew task lease failed: task_id=%s error=%v", taskID, err)
 			}

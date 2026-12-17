@@ -1,8 +1,11 @@
 package task
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
-const ExecutionProtocol = 4
+const ExecutionProtocol = 5
 
 type Type string
 
@@ -55,43 +58,45 @@ const (
 	SourceAutoDeploy Source = "auto_deploy"
 )
 
-type ExecutionState string
+type Phase string
 
 const (
-	ExecutionPreparing ExecutionState = "preparing"
-	ExecutionOffered   ExecutionState = "offered"
-	ExecutionAccepted  ExecutionState = "accepted"
-	ExecutionLeaseLost ExecutionState = "lease_lost"
-	ExecutionCompleted ExecutionState = "completed"
+	PhasePreparing  Phase = "preparing"
+	PhasePublishing Phase = "publishing"
 )
 
-type Record struct {
-	TaskID               string
-	OperationID          string
-	Round                uint32
-	Type                 Type
-	Source               Source
-	TriggeredBy          string
-	ServiceName          string
-	NodeID               string
-	Status               Status
-	ParamsJSON           string
-	LogPath              string
-	OriginalRevision     string
-	RepoRevision         string
-	ResultRevision       string
-	AttemptOfTaskID      string
-	ParentTaskID         string
-	CreatedAt            time.Time
-	StartedAt            *time.Time
-	FinishedAt           *time.Time
-	ErrorSummary         string
-	ExecutionID          string
-	ExecutionState       ExecutionState
-	LeaseExpiresAt       *time.Time
-	ExecutionAcceptedAt  *time.Time
-	ExecutionHeartbeatAt *time.Time
-	DedupeKey            string
+type Attempt struct {
+	Execution
+	Steps              []Step
+	Executions         []Execution
+	Phase              Phase
+	BackupBeforeUpdate bool
+	ParentStep         StepName
+	TaskID             string
+	OperationID        string
+	Round              uint32
+	Type               Type
+	Source             Source
+	TriggeredBy        string
+	ServiceName        string
+	NodeID             string
+	Status             Status
+	ParamsJSON         string
+	LogPath            string
+	OriginalRevision   string
+	RepoRevision       string
+	ResultRevision     string
+	AttemptOfTaskID    string
+	ParentTaskID       string
+	CreatedAt          time.Time
+	StartedAt          *time.Time
+	FinishedAt         *time.Time
+	ErrorSummary       string
+	DedupeKey          string
+}
+
+func (a Attempt) PublishesService() bool {
+	return a.ParentTaskID == "" && a.Type.PublishesService()
 }
 
 type StepName string
@@ -120,21 +125,27 @@ const (
 	StepDockerRemove         StepName = "docker_remove"
 )
 
-type StepRecord struct {
-	TaskID     string
-	StepName   StepName
-	Status     Status
-	StartedAt  *time.Time
-	FinishedAt *time.Time
+type Step struct {
+	Delegated   *Attempt
+	ExecutionID string
+	TaskID      string
+	StepName    StepName
+	Status      Status
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
+}
+
+// ControllerTypes is in claim order. A delegated migration preflight runs on the agent.
+func ControllerTypes() []Type {
+	return []Type{TypeDNSUpdate, TypeCloudflareTunnelSync, TypeMigrate, TypeMigrateRollback}
 }
 
 func IsControllerOwnedType(taskType Type) bool {
-	switch taskType {
-	case TypeDNSUpdate, TypeCloudflareTunnelSync, TypeMigrate, TypeMigrateRollback:
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(ControllerTypes(), taskType)
+}
+
+func (kind Type) PublishesService() bool {
+	return kind == TypeDeploy || kind == TypeUpdate || kind == TypeStop
 }
 
 func RequiresOnlineNode(taskType Type) bool {

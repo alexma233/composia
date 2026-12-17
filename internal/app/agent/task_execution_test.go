@@ -95,11 +95,11 @@ func TestRecoverTaskExecutionDiscardsExpiredUnacknowledgedOffer(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	rpcServer := connect.NewServer()
-	agentv1connect.RegisterAgentTaskServiceHandler(rpcServer, &rejectedAcknowledgementServer{})
+	agentv1connect.RegisterAgentExecutionServiceHandler(rpcServer, &rejectedAcknowledgementServer{})
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	server := httptest.NewServer(mux)
 	defer server.Close()
-	taskClient := agentv1connect.NewAgentTaskServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
+	taskClient := agentv1connect.NewAgentExecutionServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 	if err := recoverTaskExecution(context.Background(), &config.AgentConfig{StateDir: stateDir}, taskClient, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +113,17 @@ type conflictingCompletionServer struct {
 }
 
 type rejectedAcknowledgementServer struct {
-	agentv1connect.UnimplementedAgentTaskServiceHandler
+	agentv1connect.UnimplementedAgentExecutionServiceHandler
 }
 
-func (*rejectedAcknowledgementServer) AcknowledgeTask(context.Context, *agentv1.AcknowledgeTaskRequest) (*agentv1.AcknowledgeTaskResponse, error) {
+func (*rejectedAcknowledgementServer) AcknowledgeExecution(context.Context, *agentv1.AcknowledgeExecutionRequest) (*agentv1.AcknowledgeExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeFailedPrecondition, "offer expired")
 }
 
-func (*conflictingCompletionServer) ReportTaskState(context.Context, *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
+func (*conflictingCompletionServer) ReportExecution(context.Context, *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeFailedPrecondition, "conflict")
+}
+
+func (*rejectedAcknowledgementServer) RenewExecutionLease(context.Context, *agentv1.RenewExecutionLeaseRequest) (*agentv1.RenewExecutionLeaseResponse, error) {
+	return nil, connect.NewError(connect.CodeFailedPrecondition, "grant expired")
 }

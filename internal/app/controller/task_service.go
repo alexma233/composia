@@ -23,13 +23,11 @@ import (
 )
 
 type taskServer struct {
-	db                     *store.DB
-	cfg                    *config.ControllerConfig
-	availableNodeIDs       map[string]struct{}
-	taskQueue              *taskQueueNotifier
-	taskResults            *taskResultNotifier
-	repoMu                 *sync.Mutex
-	startUpdatePreparation func(func(context.Context))
+	db               *store.DB
+	cfg              *config.ControllerConfig
+	availableNodeIDs map[string]struct{}
+	taskQueue        *taskQueueNotifier
+	repoMu           *sync.Mutex
 }
 
 const (
@@ -37,9 +35,9 @@ const (
 	confirmationDecisionReject  = "reject"
 )
 
-func (server *taskServer) ListTasks(ctx context.Context, req *controllerv1.ListTasksRequest) (*controllerv1.ListTasksResponse, error) {
+func (server *taskServer) ListOperations(ctx context.Context, req *controllerv1.ListOperationsRequest) (*controllerv1.ListOperationsResponse, error) {
 	if req == nil {
-		req = &controllerv1.ListTasksRequest{}
+		req = &controllerv1.ListOperationsRequest{}
 	}
 
 	page, limit := req.GetPage(), req.GetPageSize()
@@ -48,197 +46,132 @@ func (server *taskServer) ListTasks(ctx context.Context, req *controllerv1.ListT
 		page, limit = 1, ^uint32(0)
 		exclude = append(exclude, string(task.StatusSucceeded), string(task.StatusCancelled))
 	}
-	tasks, totalCount, err := server.db.ListTasks(ctx, taskStatusesFromProto(req.GetStatus()), req.GetServiceName(), req.GetNodeId(), taskTypesFromProto(req.GetType()), exclude, req.GetExcludeServiceName(), req.GetExcludeNodeId(), taskTypesFromProto(req.GetExcludeType()), page, limit)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
+	for {
+		tasks, totalCount, err := server.db.ListOperations(ctx, taskStatusesFromProto(req.GetStatus()), req.GetServiceName(), req.GetNodeId(), taskTypesFromProto(req.GetType()), exclude, req.GetExcludeServiceName(), req.GetExcludeNodeId(), taskTypesFromProto(req.GetExcludeType()), page, limit)
+		if err != nil {
+			return nil, rpcError(connect.CodeInternal, err)
+		}
 
-	response := &controllerv1.ListTasksResponse{
-		Tasks:      make([]*controllerv1.TaskSummary, 0, len(tasks)),
+		response, err := server.operationPage(ctx, tasks, totalCount, req.GetActionableOnly())
+		if !errors.Is(err, store.ErrRetrySuperseded) {
+			return response, err
+		}
+		// Reapply the original filters rather than dropping an operation that is now running.
+	}
+}
+
+func (server *taskServer) operationPage(ctx context.Context, tasks []task.Operation, totalCount uint32, actionable bool) (*controllerv1.ListOperationsResponse, error) {
+	response := &controllerv1.ListOperationsResponse{
+		Operations: make([]*controllerv1.OperationSummary, 0, len(tasks)),
 		TotalCount: totalCount,
 	}
+	omitted := make(map[string]uint32)
 	for _, record := range tasks {
-		summary := taskSummaryMessage(record)
-		if task.Status(record.Status) == task.StatusFailed {
-			attempts, err := server.db.OperationAttempts(ctx, record.TaskID, 0)
-			if err != nil {
-				return nil, rpcError(connect.CodeInternal, err)
+		summary := operationSummaryMessage(record)
+		if record.Status == task.StatusFailed {
+			summary.Retry = server.retryCapability(ctx, record)
+			if record.Type == task.TypeMigrate {
+				migration := server.migrationState(ctx, record.Latest[0])
+				summary.ResumeSource = migration.GetResumeSource()
+				summary.AcknowledgeMigration = migration.GetAcknowledgeMigration()
 			}
-			if len(attempts) > 0 {
-				summary.Retry = server.retryCapability(ctx, summarizeOperation(attempts))
-				if task.Type(record.Type) == task.TypeMigrate {
-					migration := server.migrationState(ctx, attempts[len(attempts)-1])
-					summary.ResumeSource = migration.GetResumeSource()
-					summary.AcknowledgeMigration = migration.GetAcknowledgeMigration()
-				}
-			}
-			if req.GetActionableOnly() && !summary.GetRetry().GetEnabled() && !summary.GetResumeSource().GetEnabled() && !summary.GetAcknowledgeMigration().GetEnabled() {
+			if actionable && !summary.GetRetry().GetEnabled() && !summary.GetResumeSource().GetEnabled() && !summary.GetAcknowledgeMigration().GetEnabled() {
+				omitted[record.OperationID] = record.Round
+				response.TotalCount--
 				continue
 			}
 		}
-		response.Tasks = append(response.Tasks, summary)
+		response.Operations = append(response.Operations, summary)
 	}
 
-	if req.GetActionableOnly() {
-		response.TotalCount = uint32(len(response.Tasks))
+	changed, err := server.db.OperationRoundsChanged(ctx, omitted)
+	if err != nil {
+		return nil, rpcError(connect.CodeInternal, err)
+	}
+	if changed {
+		return nil, store.ErrRetrySuperseded
 	}
 	return response, nil
 }
 
-func taskSummaryMessage(record store.TaskSummary) *controllerv1.TaskSummary {
-	createdAt, _ := time.Parse(time.RFC3339, record.CreatedAt)
-	return &controllerv1.TaskSummary{
-		TaskId:         record.TaskID,
-		Type:           protoTaskType(task.Type(record.Type)),
-		Status:         protoTaskStatus(task.Status(record.Status)),
+func operationSummaryMessage(record task.Operation) *controllerv1.OperationSummary {
+	return &controllerv1.OperationSummary{
+		OperationId:    record.OperationID,
+		Type:           protoTaskType(record.Type),
+		Status:         protoTaskStatus(record.Status),
 		ServiceName:    record.ServiceName,
 		NodeId:         record.NodeID,
-		CreatedAt:      protoTaskTime(createdAt),
-		TotalCount:     record.TotalCount,
-		SucceededCount: record.SucceededCount,
-		FailedCount:    record.FailedCount,
+		CreatedAt:      protoTaskTime(record.CreatedAt),
+		TotalCount:     record.Total,
+		SucceededCount: record.Succeeded,
+		FailedCount:    record.Failed,
 		Round:          record.Round,
 	}
 }
 
-func (server *taskServer) GetTask(ctx context.Context, req *controllerv1.GetTaskRequest) (*controllerv1.GetTaskResponse, error) {
-	if req == nil || req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+func (server *taskServer) GetOperation(ctx context.Context, req *controllerv1.GetOperationRequest) (*controllerv1.Operation, error) {
+	if req.GetId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "id is required")
 	}
-
-	attempts, err := server.db.OperationAttempts(ctx, req.GetTaskId(), 0)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	if len(attempts) > 0 {
-		return server.operationDetail(ctx, attempts)
-	}
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
-	if err != nil {
-		if errors.Is(err, store.ErrTaskNotFound) {
-			return nil, rpcError(connect.CodeNotFound, err)
-		}
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-
-	return server.executionDetail(ctx, detail)
-}
-
-func taskRecordMessage(record task.Record) *controllerv1.GetTaskResponse {
-	return &controllerv1.GetTaskResponse{
-		OperationId:      record.OperationID,
-		Round:            record.Round,
-		OriginalRevision: record.OriginalRevision,
-		TaskId:           record.TaskID,
-		Type:             protoTaskType(record.Type),
-		Source:           protoTaskSource(record.Source),
-		ServiceName:      record.ServiceName,
-		NodeId:           record.NodeID,
-		Status:           protoTaskStatus(record.Status),
-		CreatedAt:        protoTaskTime(record.CreatedAt),
-		StartedAt:        protoNullableTaskTime(record.StartedAt),
-		FinishedAt:       protoNullableTaskTime(record.FinishedAt),
-		RepoRevision:     record.RepoRevision,
-		ErrorSummary:     record.ErrorSummary,
-		TriggeredBy:      record.TriggeredBy,
-		ResultRevision:   record.ResultRevision,
-		AttemptOfTaskId:  record.AttemptOfTaskID,
-		ExecutionState:   string(record.ExecutionState),
-		LeaseExpiresAt:   protoNullableTaskTime(record.LeaseExpiresAt),
-	}
-}
-
-func (server *taskServer) executionDetail(ctx context.Context, detail store.TaskDetail) (*controllerv1.GetTaskResponse, error) {
-	response := taskRecordMessage(detail.Record)
-	if detail.Record.Type == task.TypeMigrate && detail.Record.ParentTaskID == "" {
-		response.Migration = server.migrationState(ctx, detail.Record)
-	}
-	if detail.Record.Type == task.TypeRestore {
-		params, err := taskParams(detail.Record.ParamsJSON)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if plan := params.Restore; plan != nil {
-			response.Restore = &controllerv1.RestoreState{Mode: plan.Mode, Action: plan.Action, Phase: plan.Progress.Phase, Targets: plan.Progress.Targets, BackupIds: plan.BackupIDs, SourceRevision: plan.SourceRevision, PreviousRevision: plan.PreviousRevision, WasRunning: plan.Progress.WasRunning}
-		}
-	}
-	children, err := server.db.ListTaskChildren(ctx, detail.Record.TaskID)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	childIDs := map[task.StepName]string{}
-	childSteps := make(map[task.StepName][]*controllerv1.TaskStepSummary, len(children))
-	for _, child := range children {
-		steps, err := server.db.ListTaskSteps(ctx, child.TaskID)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		name := workflowStepForChild(child.Type)
-		if params, err := taskParams(child.ParamsJSON); err == nil && params.Migration != nil {
-			name = task.StepName(params.Migration.Step)
-		}
-		childIDs[name] = child.TaskID
-		for _, step := range steps {
-			childSteps[name] = append(childSteps[name], taskStepSummaryMessage(step))
-		}
-	}
-	for _, step := range detail.Steps {
-		summary := taskStepSummaryMessage(step)
-		summary.TaskId = childIDs[step.StepName]
-		summary.Steps = childSteps[step.StepName]
-		response.Steps = append(response.Steps, summary)
-	}
-
-	return response, nil
-}
-
-func taskStepSummaryMessage(step task.StepRecord) *controllerv1.TaskStepSummary {
-	return &controllerv1.TaskStepSummary{StepName: protoTaskStepName(step.StepName), Status: protoTaskStatus(step.Status), StartedAt: protoNullableTaskTime(step.StartedAt), FinishedAt: protoNullableTaskTime(step.FinishedAt)}
-}
-
-func workflowStepForChild(kind task.Type) task.StepName {
-	switch kind {
-	case task.TypeDeploy:
-		return task.StepComposeUp
-	case task.TypeStop:
-		return task.StepComposeDown
-	default:
-		return task.StepName(kind)
-	}
-}
-
-func (server *taskServer) FailLostTaskExecution(ctx context.Context, req *controllerv1.FailLostTaskExecutionRequest) (*controllerv1.TaskActionResponse, error) {
-	if req == nil || req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
-	}
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
-	if err != nil {
+	op, err := server.db.GetOperation(ctx, req.Id)
+	if errors.Is(err, store.ErrTaskNotFound) {
 		return nil, rpcError(connect.CodeNotFound, err)
 	}
-	if detail.Record.Status != task.StatusRunning || detail.Record.ExecutionState != task.ExecutionLeaseLost {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "task execution lease is not lost")
+	if err != nil {
+		return nil, rpcError(connect.CodeInternal, err)
+	}
+	return server.operationDetail(ctx, op)
+}
+
+func attemptDetail(r task.Attempt) *controllerv1.Attempt {
+	entry := &controllerv1.Attempt{
+		AttemptId: r.TaskID, PreviousAttemptId: r.AttemptOfTaskID, Round: r.Round, NodeId: r.NodeID,
+		Type: protoTaskType(r.Type), Source: protoTaskSource(r.Source), TriggeredBy: r.TriggeredBy,
+		Status: protoTaskStatus(r.Status), Phase: protoAttemptPhase(r.Phase),
+		CreatedAt: protoTaskTime(r.CreatedAt), StartedAt: protoNullableTaskTime(r.StartedAt), FinishedAt: protoNullableTaskTime(r.FinishedAt),
+		OriginalRevision: r.OriginalRevision, RepoRevision: r.RepoRevision, ResultRevision: r.ResultRevision, ErrorSummary: r.ErrorSummary,
+	}
+	for _, e := range r.Executions {
+		entry.Executions = append(entry.Executions, &controllerv1.Execution{
+			ExecutionId: e.ExecutionID, State: protoExecutionState(e.ExecutionState), Result: protoTaskStatus(e.Result),
+			OfferedAt: protoNullableTaskTime(e.OfferedAt), AcceptedAt: protoNullableTaskTime(e.ExecutionAcceptedAt),
+			HeartbeatAt: protoNullableTaskTime(e.ExecutionHeartbeatAt), LeaseExpiresAt: protoNullableTaskTime(e.LeaseExpiresAt),
+			CompletedAt: protoNullableTaskTime(e.CompletedAt),
+		})
+	}
+	for _, step := range r.Steps {
+		entryStep := &controllerv1.Step{ExecutionId: step.ExecutionID, StepName: protoTaskStepName(step.StepName), Status: protoTaskStatus(step.Status), StartedAt: protoNullableTaskTime(step.StartedAt), FinishedAt: protoNullableTaskTime(step.FinishedAt)}
+		if step.Delegated != nil {
+			entryStep.Delegated = attemptDetail(*step.Delegated)
+		}
+		entry.Steps = append(entry.Steps, entryStep)
+	}
+	return entry
+}
+
+func (server *taskServer) FailLostExecution(ctx context.Context, req *controllerv1.FailLostExecutionRequest) (*controllerv1.OperationActionResponse, error) {
+	if req.GetExecutionId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "execution_id is required")
 	}
 	summary := strings.TrimSpace(req.GetErrorSummary())
 	if summary == "" {
 		summary = "task execution lease was lost; outcome requires reconciliation"
 	}
 	finishedAt := time.Now().UTC()
-	if err := server.db.FailLostTaskExecution(ctx, detail.Record.TaskID, finishedAt, summary); err != nil {
+	record, err := server.db.FailLostExecution(ctx, req.ExecutionId, finishedAt, summary)
+	if err != nil {
 		if errors.Is(err, store.ErrTaskExecutionMismatch) {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	detail.Record.Status = task.StatusFailed
-	detail.Record.ErrorSummary = summary
-	detail.Record.FinishedAt = &finishedAt
-	notifyTaskResult(server.taskResults, detail.Record.TaskID)
-	return taskActionResponse(detail.Record), nil
+	server.taskQueue.Notify()
+	return taskActionResponse(record), nil
 }
 
-func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.TailTaskLogsRequest, stream controllerv1connect.TaskServiceTailTaskLogsServerStream) error {
-	if req == nil || req.GetTaskId() == "" {
-		return connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+func (server *taskServer) TailOperationLogs(ctx context.Context, req *controllerv1.TailOperationLogsRequest, stream controllerv1connect.OperationServiceTailOperationLogsServerStream) error {
+	if req == nil || req.GetId() == "" {
+		return connect.NewError(connect.CodeInvalidArgument, "id is required")
 	}
 
 	var lastTaskID string
@@ -247,13 +180,13 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 	defer ticker.Stop()
 
 	for {
-		attempts, err := server.db.OperationAttempts(ctx, req.GetTaskId(), 0)
+		attempts, err := server.db.OperationAttempts(ctx, req.GetId(), 0)
 		if err != nil {
 			return rpcError(connect.CodeInternal, err)
 		}
-		operation := len(attempts) > 0
-		if !operation {
-			detail, err := server.db.GetTask(ctx, req.GetTaskId())
+		operation := len(attempts) > 1 || (len(attempts) == 1 && attempts[0].TaskID != req.Id)
+		if len(attempts) == 0 {
+			detail, err := server.db.GetTask(ctx, req.GetId())
 			if errors.Is(err, store.ErrTaskNotFound) {
 				return rpcError(connect.CodeNotFound, err)
 			}
@@ -263,10 +196,13 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 			if detail.Record.LogPath == "" {
 				return connect.NewError(connect.CodeFailedPrecondition, "task does not have a log file")
 			}
-			attempts = []task.Record{detail.Record}
+			attempts = []task.Attempt{detail.Record}
 		}
-		var records []task.Record
+		// A parent may finish while an accepted child still owes a report. Only direct followers wait for it.
+		active := false
+		var records []task.Attempt
 		for _, attempt := range attempts {
+			active = active || !attempt.Status.Terminal()
 			children, err := server.db.ListTaskChildren(ctx, attempt.TaskID)
 			if err != nil {
 				return rpcError(connect.CodeInternal, err)
@@ -274,9 +210,7 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 			records = append(records, attempt)
 			records = append(records, children...)
 		}
-		active, sent := false, false
 		for _, record := range records {
-			active = active || !isTerminalTaskStatus(record.Status)
 			offset := offsets[record.TaskID]
 			content, nextOffset, err := readNewLogContent(record.LogPath, offset)
 			if errors.Is(err, os.ErrNotExist) {
@@ -291,13 +225,12 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 					content = fmt.Sprintf("\n--- %s on %s (task %s) ---\n", record.Type, record.NodeID, record.TaskID) + content
 				}
 				lastTaskID = record.TaskID
-				if err := stream.Send(&controllerv1.TailTaskLogsResponse{Content: content}); err != nil {
+				if err := stream.Send(&controllerv1.TailOperationLogsResponse{Content: content}); err != nil {
 					return err
 				}
-				sent = true
 			}
 		}
-		if !sent && !active {
+		if !active {
 			return nil
 		}
 		select {
@@ -308,64 +241,68 @@ func (server *taskServer) TailTaskLogs(ctx context.Context, req *controllerv1.Ta
 	}
 }
 
-func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *controllerv1.ResolveTaskConfirmationRequest) (*controllerv1.TaskActionResponse, error) {
-	if req == nil || req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+func (server *taskServer) ResolveOperationConfirmation(ctx context.Context, req *controllerv1.ResolveOperationConfirmationRequest) (*controllerv1.OperationActionResponse, error) {
+	if req == nil || req.GetOperationId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "operation_id is required")
 	}
 	if req.Decision == controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED {
-		return server.acknowledgeMigration(ctx, req.TaskId)
+		return server.acknowledgeMigration(ctx, req.OperationId)
 	}
 	decision := taskConfirmationDecisionFromProto(req.GetDecision())
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
+	op, err := server.db.CurrentOperation(ctx, req.OperationId)
 	if err != nil {
 		if errors.Is(err, store.ErrTaskNotFound) {
 			return nil, rpcError(connect.CodeNotFound, err)
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if detail.Record.Type == task.TypeRestore {
+	if len(op.Latest) != 1 || (op.OperationID != req.OperationId && op.Latest[0].TaskID != req.OperationId) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "confirmation requires a single current target")
+	}
+	record := op.Latest[0]
+	if record.Type == task.TypeRestore {
 		action := backup.ActionConfirm
 		if req.Decision == controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK {
 			action = backup.ActionRollback
 		} else if decision != confirmationDecisionApprove {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "restore decision must be approve or rollback")
 		}
-		params, err := taskParams(detail.Record.ParamsJSON)
+		params, err := taskParams(record.ParamsJSON)
 		if err != nil {
 			return nil, rpcError(connect.CodeInternal, err)
 		}
-		if detail.Record.Status != task.StatusAwaitingConfirmation {
-			if params.Restore != nil && params.Restore.Action == action && (detail.Record.Status == task.StatusPending || detail.Record.Status == task.StatusRunning || detail.Record.Status == task.StatusSucceeded) {
-				return taskActionResponse(detail.Record), nil
+		if record.Status != task.StatusAwaitingConfirmation {
+			if params.Restore != nil && params.Restore.Action == action && (record.Status == task.StatusPending || record.Status == task.StatusRunning || record.Status == task.StatusSucceeded) {
+				return taskActionResponse(record), nil
 			}
 			return nil, connect.NewError(connect.CodeFailedPrecondition, "restore is not awaiting confirmation")
 		}
 		if server.cfg == nil {
 			return nil, connect.NewError(connect.CodeInternal, "controller config is required")
 		}
-		if err := validateTaskTargetNode(ctx, server.db, server.cfg, detail.Record.NodeID, task.TypeRestore); err != nil {
+		if err := validateTaskTargetNode(ctx, server.db, server.cfg, record.NodeID, task.TypeRestore); err != nil {
 			return nil, err
 		}
-		if err := validateServiceTaskVersion(ctx, server.db, detail.Record, params); err != nil {
+		if err := validateServiceTaskVersion(ctx, server.db, record, params); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		actor, _ := rpcutil.BearerSubject(ctx)
-		if err := server.db.ResolveRestore(ctx, detail.Record, action, actor); err != nil {
+		if err := server.db.ResolveRestore(ctx, record, action, actor); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		detail.Record.Status = task.StatusPending
-		notifyTaskQueue(server.taskQueue)
-		return taskActionResponse(detail.Record), nil
+		record.Status = task.StatusPending
+		server.taskQueue.Notify()
+		return taskActionResponse(record), nil
 	}
 	if decision != confirmationDecisionApprove && decision != confirmationDecisionReject {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "decision must be approve or reject")
 	}
 
-	if detail.Record.Type != task.TypeMigrate {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q does not support confirmation resolution", detail.Record.Type)
+	if record.Type != task.TypeMigrate {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task type %q does not support confirmation resolution", record.Type)
 	}
-	if detail.Record.Status != task.StatusAwaitingConfirmation {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task %q is not awaiting confirmation", detail.Record.TaskID)
+	if record.Status != task.StatusAwaitingConfirmation {
+		return nil, connect.Errorf(connect.CodeFailedPrecondition, "task %q is not awaiting confirmation", record.TaskID)
 	}
 
 	comment := strings.TrimSpace(req.GetComment())
@@ -378,46 +315,29 @@ func (server *taskServer) ResolveTaskConfirmation(ctx context.Context, req *cont
 		resolvedLine += fmt.Sprintf(" comment=%q", comment)
 	}
 	resolvedLine += "\n"
-	if err := appendTaskLogRaw(detail.Record.LogPath, resolvedLine); err != nil {
+	if err := appendTaskLogRaw(record.LogPath, resolvedLine); err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
 
 	finishedAt := time.Now().UTC()
-	stepStatus := task.StatusSucceeded
-	errorSummary := ""
+	record.Status = task.StatusPending
 	if decision == confirmationDecisionReject {
-		stepStatus = task.StatusCancelled
-		errorSummary = "manual verification rejected"
+		record.Status = task.StatusCancelled
+		record.ErrorSummary = "manual verification rejected"
 		if comment != "" {
-			errorSummary = "manual verification rejected: " + comment
+			record.ErrorSummary += ": " + comment
 		}
 	}
-	if err := server.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: detail.Record.TaskID, StepName: task.StepAwaitingConfirmation, Status: stepStatus, StartedAt: findTaskStepStartedAt(detail.Steps, task.StepAwaitingConfirmation), FinishedAt: &finishedAt}); err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+	if err := server.db.ResolveMigrationConfirmation(ctx, record.TaskID, record.Status, finishedAt, record.ErrorSummary); err != nil {
+		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-
-	if decision == confirmationDecisionApprove {
-		if err := server.db.TransitionTaskStatus(ctx, detail.Record.TaskID, task.StatusAwaitingConfirmation, task.StatusPending, ""); err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		detail.Record.Status = task.StatusPending
-		notifyTaskQueue(server.taskQueue)
-		return taskActionResponse(detail.Record), nil
-	}
-
-	if err := server.db.CompleteTask(ctx, detail.Record.TaskID, task.StatusCancelled, finishedAt, errorSummary); err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	detail.Record.Status = task.StatusCancelled
-	detail.Record.FinishedAt = &finishedAt
-	detail.Record.ErrorSummary = errorSummary
-	notifyTaskResult(server.taskResults, detail.Record.TaskID)
-	return taskActionResponse(detail.Record), nil
+	server.taskQueue.Notify()
+	return taskActionResponse(record), nil
 }
 
-func taskActionResponse(record task.Record) *controllerv1.TaskActionResponse {
-	return &controllerv1.TaskActionResponse{
-		TaskId:       record.TaskID,
+func taskActionResponse(record task.Attempt) *controllerv1.OperationActionResponse {
+	return &controllerv1.OperationActionResponse{
+		AttemptId:    record.TaskID,
 		OperationId:  record.OperationID,
 		Status:       protoTaskStatus(record.Status),
 		RepoRevision: record.RepoRevision,
@@ -446,15 +366,6 @@ func readNewLogContent(logPath string, offset int64) (string, int64, error) {
 		return "", offset, fmt.Errorf("read task log %q: %w", logPath, err)
 	}
 	return string(content), offset + int64(len(content)), nil
-}
-
-func isTerminalTaskStatus(status task.Status) bool {
-	switch status {
-	case task.StatusSucceeded, task.StatusFailed, task.StatusCancelled:
-		return true
-	default:
-		return false
-	}
 }
 
 func requestTaskSource(ctx context.Context) task.Source {

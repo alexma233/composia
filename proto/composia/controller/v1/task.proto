@@ -7,32 +7,22 @@ import "proto/composia/controller/v1/system.proto";
 
 option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1";
 
-// TaskService exposes task queries, log streaming, retry operations, and confirmation resolution.
-service TaskService {
-  // ListTasks returns task summaries using include and exclude filters.
-  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
-  // GetTask returns the full detail for one task.
-  rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
-  // TailTaskLogs streams incremental log content for one task.
-  rpc TailTaskLogs(TailTaskLogsRequest) returns (stream TailTaskLogsResponse);
-  // RunTaskAgain retries the failed targets of an operation.
-  rpc RunTaskAgain(RunTaskAgainRequest) returns (TaskActionResponse);
-  // FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
-  rpc FailLostTaskExecution(FailLostTaskExecutionRequest) returns (TaskActionResponse);
-  // ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
-  rpc ResolveTaskConfirmation(ResolveTaskConfirmationRequest) returns (TaskActionResponse);
-  // CreateMigrationRollback explicitly requests a safe source resume after migration failure.
-  rpc CreateMigrationRollback(CreateMigrationRollbackRequest) returns (TaskActionResponse);
+// OperationService exposes one history per intent, not per delivery.
+service OperationService {
+  rpc ListOperations(ListOperationsRequest) returns (ListOperationsResponse);
+  rpc GetOperation(GetOperationRequest) returns (Operation);
+  rpc TailOperationLogs(TailOperationLogsRequest) returns (stream TailOperationLogsResponse);
+  rpc RetryOperation(RetryOperationRequest) returns (OperationActionResponse);
+  rpc FailLostExecution(FailLostExecutionRequest) returns (OperationActionResponse);
+  rpc ResolveOperationConfirmation(ResolveOperationConfirmationRequest) returns (OperationActionResponse);
+  rpc CreateMigrationRollback(CreateMigrationRollbackRequest) returns (OperationActionResponse);
 }
 
-// TaskActionResponse reports the async task created by a command RPC.
-message TaskActionResponse {
-  string task_id = 1;
-  // status is the initial status of the created task.
+// Commands return a stable operation ID and, for a single target, its attempt.
+message OperationActionResponse {
+  string attempt_id = 1;
   TaskStatus status = 2;
-  // repo_revision is the repo revision associated with the created task.
   string repo_revision = 3;
-  // Shared by every execution of one service action, including retries.
   string operation_id = 4;
 }
 
@@ -126,8 +116,8 @@ enum TaskConfirmationDecision {
   TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED = 4;
 }
 
-// ListTasksRequest filters task results by included and excluded values.
-message ListTasksRequest {
+// ListOperationsRequest filters task results by included and excluded values.
+message ListOperationsRequest {
   // status includes only tasks matching one of these statuses.
   repeated TaskStatus status = 1;
   // service_name includes only tasks for these services.
@@ -152,17 +142,12 @@ message ListTasksRequest {
   bool actionable_only = 11;
 }
 
-// TaskSummary describes one operation, aggregating the latest attempt per node.
-message TaskSummary {
-  // Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain.
-  string task_id = 1;
-  // type identifies the controller task kind.
+message OperationSummary {
+  string operation_id = 1;
   TaskType type = 2;
-  // status is the latest task status.
   TaskStatus status = 3;
   string service_name = 4;
   string node_id = 5;
-  // created_at is the task creation timestamp.
   google.protobuf.Timestamp created_at = 6;
   uint32 total_count = 7;
   uint32 succeeded_count = 8;
@@ -173,78 +158,100 @@ message TaskSummary {
   Capability acknowledge_migration = 13;
 }
 
-// ListTasksResponse returns one page of task summaries.
-message ListTasksResponse {
-  repeated TaskSummary tasks = 1;
+message ListOperationsResponse {
+  repeated OperationSummary operations = 1;
   uint32 total_count = 2;
 }
 
-// GetTaskRequest identifies one task by ID.
-message GetTaskRequest {
-  string task_id = 1;
+message GetOperationRequest {
+  // An operation ID or an attempt ID from a historical link.
+  string id = 1;
 }
 
-// TaskStepSummary describes one recorded step within a task.
-message TaskStepSummary {
-  TaskStepName step_name = 1;
-  // status is the latest step status.
-  TaskStatus status = 2;
-  // started_at is unset when the step has not started.
-  google.protobuf.Timestamp started_at = 3;
-  // finished_at is unset until the step finishes.
-  google.protobuf.Timestamp finished_at = 4;
-  // steps contains the operation's own steps when this step delegates to another executor.
-  repeated TaskStepSummary steps = 5;
-  // Execution backing a delegated step, also usable with TailTaskLogs.
-  string task_id = 6;
-}
-
-// GetTaskResponse describes one task, including step state and log metadata.
-message GetTaskResponse {
-  string task_id = 1;
-  // type identifies the controller task kind.
+// Each target contributes only its most recent attempt to the outcome.
+message Operation {
+  string operation_id = 1;
   TaskType type = 2;
-  // source identifies what triggered the task.
   TaskSource source = 3;
   string service_name = 4;
   string node_id = 5;
-  // status is the latest task status.
   TaskStatus status = 6;
-  // created_at is the task creation timestamp.
   google.protobuf.Timestamp created_at = 7;
-  // started_at is unset until task execution begins.
   google.protobuf.Timestamp started_at = 8;
-  // finished_at is unset until task execution reaches a terminal state.
   google.protobuf.Timestamp finished_at = 9;
-  // repo_revision is the repo revision used when the task started.
   string repo_revision = 10;
   string error_summary = 11;
-  reserved 12;
-  // steps lists recorded step state snapshots in execution order.
-  repeated TaskStepSummary steps = 13;
-  // triggered_by identifies the actor that created the task.
-  string triggered_by = 14;
-  // result_revision is the repo revision produced by the task, when applicable.
-  string result_revision = 15;
-  // attempt_of_task_id links this task to the prior task it retried.
-  string attempt_of_task_id = 16;
-  // execution_state exposes offered, accepted, lease_lost, or completed for agent tasks.
-  string execution_state = 17;
-  google.protobuf.Timestamp lease_expires_at = 18;
-  string operation_id = 19;
-  uint32 round = 20;
-  uint32 total_count = 21;
-  uint32 succeeded_count = 22;
-  uint32 failed_count = 23;
-  Capability retry = 24;
-  // Only populated for a single-target operation; oldest attempt first.
-  repeated GetTaskResponse attempts = 25;
-  // Only populated for a multi-target operation.
-  repeated TaskNode nodes = 26;
-  // Revision at admission, before an update could commit image changes.
-  string original_revision = 27;
-  RestoreState restore = 28;
-  MigrationState migration = 29;
+  string triggered_by = 12;
+  string original_revision = 13;
+  uint32 round = 14;
+  uint32 total_count = 15;
+  uint32 succeeded_count = 16;
+  uint32 failed_count = 17;
+  Capability retry = 18;
+  // Ordered by round and admission, including superseded attempts.
+  repeated Attempt attempts = 19;
+  RestoreState restore = 20;
+  MigrationState migration = 21;
+}
+
+enum AttemptPhase {
+  ATTEMPT_PHASE_UNSPECIFIED = 0;
+  ATTEMPT_PHASE_PREPARING = 1;
+  ATTEMPT_PHASE_PUBLISHING = 2;
+}
+
+message Attempt {
+  string attempt_id = 1;
+  string previous_attempt_id = 2;
+  string node_id = 3;
+  uint32 round = 4;
+  TaskStatus status = 5;
+  AttemptPhase phase = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp finished_at = 9;
+  string repo_revision = 10;
+  string result_revision = 11;
+  string original_revision = 12;
+  string error_summary = 13;
+  repeated Step steps = 14;
+  repeated Execution executions = 15;
+  bool latest = 16;
+  TaskType type = 17;
+  TaskSource source = 18;
+  string triggered_by = 19;
+}
+
+message Step {
+  TaskStepName step_name = 1;
+  TaskStatus status = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp finished_at = 4;
+  // A delegated attempt belongs to this step, never to the operation totals.
+  Attempt delegated = 5;
+  // Empty for local controller steps and history without a known grant.
+  string execution_id = 6;
+}
+
+enum ExecutionState {
+  EXECUTION_STATE_UNSPECIFIED = 0;
+  EXECUTION_STATE_OFFERED = 1;
+  EXECUTION_STATE_ACCEPTED = 2;
+  EXECUTION_STATE_LEASE_LOST = 3;
+  EXECUTION_STATE_EXPIRED = 4;
+  EXECUTION_STATE_COMPLETED = 5;
+}
+
+// A lease is never reused, including after manual restore confirmation.
+message Execution {
+  string execution_id = 1;
+  ExecutionState state = 2;
+  google.protobuf.Timestamp offered_at = 3;
+  google.protobuf.Timestamp accepted_at = 4;
+  google.protobuf.Timestamp heartbeat_at = 5;
+  google.protobuf.Timestamp lease_expires_at = 6;
+  google.protobuf.Timestamp completed_at = 7;
+  TaskStatus result = 8;
 }
 
 message MigrationState {
@@ -272,34 +279,30 @@ message RestoreState {
   bool was_running = 8;
 }
 
-message TaskNode {
-  string node_id = 1;
-  repeated GetTaskResponse attempts = 2;
-}
-
-message FailLostTaskExecutionRequest {
-  string task_id = 1;
+message FailLostExecutionRequest {
+  // Reconciliation applies to this grant only, never to a later delivery.
+  string execution_id = 1;
   string error_summary = 2;
 }
 
-// TailTaskLogsRequest identifies the task log stream to follow.
-message TailTaskLogsRequest {
-  string task_id = 1;
+// TailOperationLogsRequest identifies the task log stream to follow.
+message TailOperationLogsRequest {
+  string id = 1;
 }
 
-// TailTaskLogsResponse carries one incremental log chunk.
-message TailTaskLogsResponse {
+// TailOperationLogsResponse carries one incremental log chunk.
+message TailOperationLogsResponse {
   string content = 1;
 }
 
-// RunTaskAgainRequest identifies the operation to retry.
-message RunTaskAgainRequest {
-  string task_id = 1;
+// RetryOperationRequest identifies the operation to retry.
+message RetryOperationRequest {
+  string operation_id = 1;
 }
 
-// ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
-message ResolveTaskConfirmationRequest {
-  string task_id = 1;
+// ResolveOperationConfirmationRequest resolves a task in awaiting_confirmation state.
+message ResolveOperationConfirmationRequest {
+  string operation_id = 1;
   // decision resolves the confirmation gate.
   TaskConfirmationDecision decision = 2;
   string comment = 3;
@@ -307,8 +310,8 @@ message ResolveTaskConfirmationRequest {
 
 // CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
 message CreateMigrationRollbackRequest {
-  // task_id identifies the original migrate task.
-  string task_id = 1;
+  // Select the failed migration operation.
+  string operation_id = 1;
   // Legacy action; must be false.
   bool rollback_dns = 2;
   // Explicit confirmation to resume the unchanged source, then restore ingress.

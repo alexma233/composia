@@ -14,54 +14,48 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file proto/composia/controller/v1/task.proto.
  */
 export const file_proto_composia_controller_v1_task: GenFile = /*@__PURE__*/
-  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3Rhc2sucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEihgEKElRhc2tBY3Rpb25SZXNwb25zZRIPCgd0YXNrX2lkGAEgASgJEjIKBnN0YXR1cxgCIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIVCg1yZXBvX3JldmlzaW9uGAMgASgJEhQKDG9wZXJhdGlvbl9pZBgEIAEoCSKCAwoQTGlzdFRhc2tzUmVxdWVzdBIyCgZzdGF0dXMYASADKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSFAoMc2VydmljZV9uYW1lGAIgAygJEhEKCXBhZ2Vfc2l6ZRgDIAEoDRIMCgRwYWdlGAQgASgNEg8KB25vZGVfaWQYBSADKAkSLgoEdHlwZRgGIAMoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSOgoOZXhjbHVkZV9zdGF0dXMYByADKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSHAoUZXhjbHVkZV9zZXJ2aWNlX25hbWUYCCADKAkSFwoPZXhjbHVkZV9ub2RlX2lkGAkgAygJEjYKDGV4Y2x1ZGVfdHlwZRgKIAMoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSFwoPYWN0aW9uYWJsZV9vbmx5GAsgASgIIt0DCgtUYXNrU3VtbWFyeRIPCgd0YXNrX2lkGAEgASgJEi4KBHR5cGUYAiABKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjIKBnN0YXR1cxgDIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIUCgxzZXJ2aWNlX25hbWUYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgt0b3RhbF9jb3VudBgHIAEoDRIXCg9zdWNjZWVkZWRfY291bnQYCCABKA0SFAoMZmFpbGVkX2NvdW50GAkgASgNEg0KBXJvdW5kGAogASgNEjEKBXJldHJ5GAsgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjkKDXJlc3VtZV9zb3VyY2UYDCABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSQQoVYWNrbm93bGVkZ2VfbWlncmF0aW9uGA0gASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5IlwKEUxpc3RUYXNrc1Jlc3BvbnNlEjIKBXRhc2tzGAEgAygLMiMuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3VtbWFyeRITCgt0b3RhbF9jb3VudBgCIAEoDSIhCg5HZXRUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIqgCCg9UYXNrU3RlcFN1bW1hcnkSNwoJc3RlcF9uYW1lGAEgASgOMiQuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RlcE5hbWUSMgoGc3RhdHVzGAIgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI2CgVzdGVwcxgFIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0ZXBTdW1tYXJ5Eg8KB3Rhc2tfaWQYBiABKAkijQgKD0dldFRhc2tSZXNwb25zZRIPCgd0YXNrX2lkGAEgASgJEi4KBHR5cGUYAiABKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjIKBnNvdXJjZRgDIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1NvdXJjZRIUCgxzZXJ2aWNlX25hbWUYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIyCgZzdGF0dXMYBiABKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDXJlcG9fcmV2aXNpb24YCiABKAkSFQoNZXJyb3Jfc3VtbWFyeRgLIAEoCRI2CgVzdGVwcxgNIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0ZXBTdW1tYXJ5EhQKDHRyaWdnZXJlZF9ieRgOIAEoCRIXCg9yZXN1bHRfcmV2aXNpb24YDyABKAkSGgoSYXR0ZW1wdF9vZl90YXNrX2lkGBAgASgJEhcKD2V4ZWN1dGlvbl9zdGF0ZRgRIAEoCRI0ChBsZWFzZV9leHBpcmVzX2F0GBIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxvcGVyYXRpb25faWQYEyABKAkSDQoFcm91bmQYFCABKA0SEwoLdG90YWxfY291bnQYFSABKA0SFwoPc3VjY2VlZGVkX2NvdW50GBYgASgNEhQKDGZhaWxlZF9jb3VudBgXIAEoDRIxCgVyZXRyeRgYIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRI5CghhdHRlbXB0cxgZIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlEi8KBW5vZGVzGBogAygLMiAuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrTm9kZRIZChFvcmlnaW5hbF9yZXZpc2lvbhgbIAEoCRI1CgdyZXN0b3JlGBwgASgLMiQuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXN0b3JlU3RhdGUSOQoJbWlncmF0aW9uGB0gASgLMiYuY29tcG9zaWEuY29udHJvbGxlci52MS5NaWdyYXRpb25TdGF0ZUoECAwQDSLuAgoOTWlncmF0aW9uU3RhdGUSFgoOc291cmNlX25vZGVfaWQYASABKAkSFgoOdGFyZ2V0X25vZGVfaWQYAiABKAkSGgoSc291cmNlX3dhc19ydW5uaW5nGAMgASgIEh4KFnRhcmdldF9tYXlfaGF2ZV93cml0ZXMYBCABKAgSOQoNcmVzdW1lX3NvdXJjZRgFIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRITCgtjb25maWdfb25seRgGIAEoCBIWCg5zb3VyY2VfcnVudGltZRgHIAEoCRIWCg50YXJnZXRfcnVudGltZRgIIAEoCRIWCg5zb3VyY2VfZ3VhcmRlZBgJIAEoCBJBChVhY2tub3dsZWRnZV9taWdyYXRpb24YCiABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSFQoNcmVjb25jaWxlZF9ieRgLIAEoCSKMAgoMUmVzdG9yZVN0YXRlEgwKBG1vZGUYASABKAkSDgoGYWN0aW9uGAIgASgJEg0KBXBoYXNlGAMgASgJEkIKB3RhcmdldHMYBCADKAsyMS5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlc3RvcmVTdGF0ZS5UYXJnZXRzRW50cnkSEgoKYmFja3VwX2lkcxgFIAMoCRIXCg9zb3VyY2VfcmV2aXNpb24YBiABKAkSGQoRcHJldmlvdXNfcmV2aXNpb24YByABKAkSEwoLd2FzX3J1bm5pbmcYCCABKAgaLgoMVGFyZ2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiVgoIVGFza05vZGUSDwoHbm9kZV9pZBgBIAEoCRI5CghhdHRlbXB0cxgCIAMoCzInLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlIkYKHEZhaWxMb3N0VGFza0V4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GAIgASgJIiYKE1RhaWxUYXNrTG9nc1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCSInChRUYWlsVGFza0xvZ3NSZXNwb25zZRIPCgdjb250ZW50GAEgASgJIiYKE1J1blRhc2tBZ2FpblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCSKGAQoeUmVzb2x2ZVRhc2tDb25maXJtYXRpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSQgoIZGVjaXNpb24YAiABKA4yMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tDb25maXJtYXRpb25EZWNpc2lvbhIPCgdjb21tZW50GAMgASgJIosBCh5DcmVhdGVNaWdyYXRpb25Sb2xsYmFja1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIUCgxyb2xsYmFja19kbnMYAiABKAgSFQoNZGVwbG95X3NvdXJjZRgDIAEoCBITCgtzdG9wX3RhcmdldBgEIAEoCBIWCg5jbGVhbnVwX3RhcmdldBgFIAEoCCrhBQoIVGFza1R5cGUSGQoVVEFTS19UWVBFX1VOU1BFQ0lGSUVEEAASFAoQVEFTS19UWVBFX0RFUExPWRABEhIKDlRBU0tfVFlQRV9TVE9QEAISFQoRVEFTS19UWVBFX1JFU1RBUlQQAxIUChBUQVNLX1RZUEVfVVBEQVRFEAQSFAoQVEFTS19UWVBFX0JBQ0tVUBAFEhUKEVRBU0tfVFlQRV9SRVNUT1JFEAYSFQoRVEFTS19UWVBFX01JR1JBVEUQBxIYChRUQVNLX1RZUEVfRE5TX1VQREFURRAIEhgKFFRBU0tfVFlQRV9DQUREWV9TWU5DEAkSGgoWVEFTS19UWVBFX0NBRERZX1JFTE9BRBAKEhkKFVRBU0tfVFlQRV9JTUFHRV9DSEVDSxALEhMKD1RBU0tfVFlQRV9QUlVORRAMEhkKFVRBU0tfVFlQRV9SVVNUSUNfSU5JVBANEhsKF1RBU0tfVFlQRV9SVVNUSUNfRk9SR0VUEA4SGgoWVEFTS19UWVBFX1JVU1RJQ19QUlVORRAPEhoKFlRBU0tfVFlQRV9ET0NLRVJfU1RBUlQQEBIZChVUQVNLX1RZUEVfRE9DS0VSX1NUT1AQERIcChhUQVNLX1RZUEVfRE9DS0VSX1JFU1RBUlQQEhIeChpUQVNLX1RZUEVfTUlHUkFURV9ST0xMQkFDSxAUEiUKIVRBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX0NPTlRBSU5FUhAVEiMKH1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX05FVFdPUksQFhIiCh5UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9WT0xVTUUQFxIhCh1UQVNLX1RZUEVfRE9DS0VSX1JFTU9WRV9JTUFHRRAYEiQKIFRBU0tfVFlQRV9DTE9VREZMQVJFX1RVTk5FTF9TWU5DEBkiBAgTEBMqF1RBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFKtABCgpUYXNrU3RhdHVzEhsKF1RBU0tfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTVEFTS19TVEFUVVNfUEVORElORxABEhcKE1RBU0tfU1RBVFVTX1JVTk5JTkcQAhIlCiFUQVNLX1NUQVRVU19BV0FJVElOR19DT05GSVJNQVRJT04QAxIZChVUQVNLX1NUQVRVU19TVUNDRUVERUQQBBIWChJUQVNLX1NUQVRVU19GQUlMRUQQBRIZChVUQVNLX1NUQVRVU19DQU5DRUxMRUQQBiq6AQoKVGFza1NvdXJjZRIbChdUQVNLX1NPVVJDRV9VTlNQRUNJRklFRBAAEhMKD1RBU0tfU09VUkNFX1dFQhABEhMKD1RBU0tfU09VUkNFX0NMSRACEhYKElRBU0tfU09VUkNFX09USEVSUxADEhgKFFRBU0tfU09VUkNFX1NDSEVEVUxFEAQSFgoSVEFTS19TT1VSQ0VfU1lTVEVNEAUSGwoXVEFTS19TT1VSQ0VfQVVUT19ERVBMT1kQBirBBQoMVGFza1N0ZXBOYW1lEh4KGlRBU0tfU1RFUF9OQU1FX1VOU1BFQ0lGSUVEEAASGQoVVEFTS19TVEVQX05BTUVfUkVOREVSEAESFwoTVEFTS19TVEVQX05BTUVfUFVMTBACEhkKFVRBU0tfU1RFUF9OQU1FX0JBQ0tVUBADEh8KG1RBU0tfU1RFUF9OQU1FX0NPTVBPU0VfRE9XThAEEh0KGVRBU0tfU1RFUF9OQU1FX0NPTVBPU0VfVVAQBRIbChdUQVNLX1NURVBfTkFNRV9UUkFOU0ZFUhAGEhoKFlRBU0tfU1RFUF9OQU1FX1JFU1RPUkUQBxIdChlUQVNLX1NURVBfTkFNRV9ETlNfVVBEQVRFEAgSHQoZVEFTS19TVEVQX05BTUVfQ0FERFlfU1lOQxAJEh8KG1RBU0tfU1RFUF9OQU1FX0NBRERZX1JFTE9BRBAKEh4KGlRBU0tfU1RFUF9OQU1FX0lNQUdFX0NIRUNLEAsSFwoTVEFTS19TVEVQX05BTUVfSU5JVBAMEhgKFFRBU0tfU1RFUF9OQU1FX1BSVU5FEA0SKAokVEFTS19TVEVQX05BTUVfQVdBSVRJTkdfQ09ORklSTUFUSU9OEA4SHwobVEFTS19TVEVQX05BTUVfUEVSU0lTVF9SRVBPEA8SGwoXVEFTS19TVEVQX05BTUVfRklOQUxJWkUQEBIfChtUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RBUlQQERIeChpUQVNLX1NURVBfTkFNRV9ET0NLRVJfU1RPUBASEiEKHVRBU0tfU1RFUF9OQU1FX0RPQ0tFUl9SRVNUQVJUEBMSIAocVEFTS19TVEVQX05BTUVfRE9DS0VSX1JFTU9WRRAUEikKJVRBU0tfU1RFUF9OQU1FX0NMT1VERkxBUkVfVFVOTkVMX1NZTkMQFSr/AQoYVGFza0NvbmZpcm1hdGlvbkRlY2lzaW9uEioKJlRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1VOU1BFQ0lGSUVEEAASJgoiVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fQVBQUk9WRRABEiUKIVRBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1JFSkVDVBACEicKI1RBU0tfQ09ORklSTUFUSU9OX0RFQ0lTSU9OX1JPTExCQUNLEAMSPwo7VEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fQUNLTk9XTEVER0VfTUlHUkFUSU9OX1JFQ09OQ0lMRUQQBDKaBgoLVGFza1NlcnZpY2USYAoJTGlzdFRhc2tzEiguY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0VGFza3NSZXF1ZXN0GikuY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0VGFza3NSZXNwb25zZRJaCgdHZXRUYXNrEiYuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRUYXNrUmVxdWVzdBonLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuR2V0VGFza1Jlc3BvbnNlEmsKDFRhaWxUYXNrTG9ncxIrLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFpbFRhc2tMb2dzUmVxdWVzdBosLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFpbFRhc2tMb2dzUmVzcG9uc2UwARJnCgxSdW5UYXNrQWdhaW4SKy5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJ1blRhc2tBZ2FpblJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRJ5ChVGYWlsTG9zdFRhc2tFeGVjdXRpb24SNC5jb21wb3NpYS5jb250cm9sbGVyLnYxLkZhaWxMb3N0VGFza0V4ZWN1dGlvblJlcXVlc3QaKi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tBY3Rpb25SZXNwb25zZRJ9ChdSZXNvbHZlVGFza0NvbmZpcm1hdGlvbhI2LmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVzb2x2ZVRhc2tDb25maXJtYXRpb25SZXF1ZXN0GiouY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrQWN0aW9uUmVzcG9uc2USfQoXQ3JlYXRlTWlncmF0aW9uUm9sbGJhY2sSNi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNyZWF0ZU1pZ3JhdGlvblJvbGxiYWNrUmVxdWVzdBoqLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza0FjdGlvblJlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_proto_composia_controller_v1_system]);
+  fileDesc("Cidwcm90by9jb21wb3NpYS9jb250cm9sbGVyL3YxL3Rhc2sucHJvdG8SFmNvbXBvc2lhLmNvbnRyb2xsZXIudjEijgEKF09wZXJhdGlvbkFjdGlvblJlc3BvbnNlEhIKCmF0dGVtcHRfaWQYASABKAkSMgoGc3RhdHVzGAIgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhUKDXJlcG9fcmV2aXNpb24YAyABKAkSFAoMb3BlcmF0aW9uX2lkGAQgASgJIocDChVMaXN0T3BlcmF0aW9uc1JlcXVlc3QSMgoGc3RhdHVzGAEgAygOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhQKDHNlcnZpY2VfbmFtZRgCIAMoCRIRCglwYWdlX3NpemUYAyABKA0SDAoEcGFnZRgEIAEoDRIPCgdub2RlX2lkGAUgAygJEi4KBHR5cGUYBiADKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEjoKDmV4Y2x1ZGVfc3RhdHVzGAcgAygOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhwKFGV4Y2x1ZGVfc2VydmljZV9uYW1lGAggAygJEhcKD2V4Y2x1ZGVfbm9kZV9pZBgJIAMoCRI2CgxleGNsdWRlX3R5cGUYCiADKA4yIC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tUeXBlEhcKD2FjdGlvbmFibGVfb25seRgLIAEoCCLnAwoQT3BlcmF0aW9uU3VtbWFyeRIUCgxvcGVyYXRpb25faWQYASABKAkSLgoEdHlwZRgCIAEoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSMgoGc3RhdHVzGAMgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzEhQKDHNlcnZpY2VfbmFtZRgEIAEoCRIPCgdub2RlX2lkGAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3RvdGFsX2NvdW50GAcgASgNEhcKD3N1Y2NlZWRlZF9jb3VudBgIIAEoDRIUCgxmYWlsZWRfY291bnQYCSABKA0SDQoFcm91bmQYCiABKA0SMQoFcmV0cnkYCyABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkSOQoNcmVzdW1lX3NvdXJjZRgMIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRJBChVhY2tub3dsZWRnZV9taWdyYXRpb24YDSABKAsyIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkNhcGFiaWxpdHkiawoWTGlzdE9wZXJhdGlvbnNSZXNwb25zZRI8CgpvcGVyYXRpb25zGAEgAygLMiguY29tcG9zaWEuY29udHJvbGxlci52MS5PcGVyYXRpb25TdW1tYXJ5EhMKC3RvdGFsX2NvdW50GAIgASgNIiEKE0dldE9wZXJhdGlvblJlcXVlc3QSCgoCaWQYASABKAki+wUKCU9wZXJhdGlvbhIUCgxvcGVyYXRpb25faWQYASABKAkSLgoEdHlwZRgCIAEoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSMgoGc291cmNlGAMgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU291cmNlEhQKDHNlcnZpY2VfbmFtZRgEIAEoCRIPCgdub2RlX2lkGAUgASgJEjIKBnN0YXR1cxgGIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcmVwb19yZXZpc2lvbhgKIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GAsgASgJEhQKDHRyaWdnZXJlZF9ieRgMIAEoCRIZChFvcmlnaW5hbF9yZXZpc2lvbhgNIAEoCRINCgVyb3VuZBgOIAEoDRITCgt0b3RhbF9jb3VudBgPIAEoDRIXCg9zdWNjZWVkZWRfY291bnQYECABKA0SFAoMZmFpbGVkX2NvdW50GBEgASgNEjEKBXJldHJ5GBIgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EjEKCGF0dGVtcHRzGBMgAygLMh8uY29tcG9zaWEuY29udHJvbGxlci52MS5BdHRlbXB0EjUKB3Jlc3RvcmUYFCABKAsyJC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlJlc3RvcmVTdGF0ZRI5CgltaWdyYXRpb24YFSABKAsyJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLk1pZ3JhdGlvblN0YXRlIqQFCgdBdHRlbXB0EhIKCmF0dGVtcHRfaWQYASABKAkSGwoTcHJldmlvdXNfYXR0ZW1wdF9pZBgCIAEoCRIPCgdub2RlX2lkGAMgASgJEg0KBXJvdW5kGAQgASgNEjIKBnN0YXR1cxgFIAEoDjIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1N0YXR1cxIzCgVwaGFzZRgGIAEoDjIkLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQXR0ZW1wdFBoYXNlEi4KCmNyZWF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnN0YXJ0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1yZXBvX3JldmlzaW9uGAogASgJEhcKD3Jlc3VsdF9yZXZpc2lvbhgLIAEoCRIZChFvcmlnaW5hbF9yZXZpc2lvbhgMIAEoCRIVCg1lcnJvcl9zdW1tYXJ5GA0gASgJEisKBXN0ZXBzGA4gAygLMhwuY29tcG9zaWEuY29udHJvbGxlci52MS5TdGVwEjUKCmV4ZWN1dGlvbnMYDyADKAsyIS5jb21wb3NpYS5jb250cm9sbGVyLnYxLkV4ZWN1dGlvbhIOCgZsYXRlc3QYECABKAgSLgoEdHlwZRgRIAEoDjIgLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFza1R5cGUSMgoGc291cmNlGBIgASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU291cmNlEhQKDHRyaWdnZXJlZF9ieRgTIAEoCSKeAgoEU3RlcBI3CglzdGVwX25hbWUYASABKA4yJC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGVwTmFtZRIyCgZzdGF0dXMYAiABKA4yIi5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tTdGF0dXMSLgoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKCWRlbGVnYXRlZBgFIAEoCzIfLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQXR0ZW1wdBIUCgxleGVjdXRpb25faWQYBiABKAkihwMKCUV4ZWN1dGlvbhIUCgxleGVjdXRpb25faWQYASABKAkSNQoFc3RhdGUYAiABKA4yJi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkV4ZWN1dGlvblN0YXRlEi4KCm9mZmVyZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2FjY2VwdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxoZWFydGJlYXRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEGxlYXNlX2V4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGNvbXBsZXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMgoGcmVzdWx0GAggASgOMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5UYXNrU3RhdHVzIu4CCg5NaWdyYXRpb25TdGF0ZRIWCg5zb3VyY2Vfbm9kZV9pZBgBIAEoCRIWCg50YXJnZXRfbm9kZV9pZBgCIAEoCRIaChJzb3VyY2Vfd2FzX3J1bm5pbmcYAyABKAgSHgoWdGFyZ2V0X21heV9oYXZlX3dyaXRlcxgEIAEoCBI5Cg1yZXN1bWVfc291cmNlGAUgASgLMiIuY29tcG9zaWEuY29udHJvbGxlci52MS5DYXBhYmlsaXR5EhMKC2NvbmZpZ19vbmx5GAYgASgIEhYKDnNvdXJjZV9ydW50aW1lGAcgASgJEhYKDnRhcmdldF9ydW50aW1lGAggASgJEhYKDnNvdXJjZV9ndWFyZGVkGAkgASgIEkEKFWFja25vd2xlZGdlX21pZ3JhdGlvbhgKIAEoCzIiLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuQ2FwYWJpbGl0eRIVCg1yZWNvbmNpbGVkX2J5GAsgASgJIowCCgxSZXN0b3JlU3RhdGUSDAoEbW9kZRgBIAEoCRIOCgZhY3Rpb24YAiABKAkSDQoFcGhhc2UYAyABKAkSQgoHdGFyZ2V0cxgEIAMoCzIxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuUmVzdG9yZVN0YXRlLlRhcmdldHNFbnRyeRISCgpiYWNrdXBfaWRzGAUgAygJEhcKD3NvdXJjZV9yZXZpc2lvbhgGIAEoCRIZChFwcmV2aW91c19yZXZpc2lvbhgHIAEoCRITCgt3YXNfcnVubmluZxgIIAEoCBouCgxUYXJnZXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJHChhGYWlsTG9zdEV4ZWN1dGlvblJlcXVlc3QSFAoMZXhlY3V0aW9uX2lkGAEgASgJEhUKDWVycm9yX3N1bW1hcnkYAiABKAkiJgoYVGFpbE9wZXJhdGlvbkxvZ3NSZXF1ZXN0EgoKAmlkGAEgASgJIiwKGVRhaWxPcGVyYXRpb25Mb2dzUmVzcG9uc2USDwoHY29udGVudBgBIAEoCSItChVSZXRyeU9wZXJhdGlvblJlcXVlc3QSFAoMb3BlcmF0aW9uX2lkGAEgASgJIpABCiNSZXNvbHZlT3BlcmF0aW9uQ29uZmlybWF0aW9uUmVxdWVzdBIUCgxvcGVyYXRpb25faWQYASABKAkSQgoIZGVjaXNpb24YAiABKA4yMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhc2tDb25maXJtYXRpb25EZWNpc2lvbhIPCgdjb21tZW50GAMgASgJIpABCh5DcmVhdGVNaWdyYXRpb25Sb2xsYmFja1JlcXVlc3QSFAoMb3BlcmF0aW9uX2lkGAEgASgJEhQKDHJvbGxiYWNrX2RucxgCIAEoCBIVCg1kZXBsb3lfc291cmNlGAMgASgIEhMKC3N0b3BfdGFyZ2V0GAQgASgIEhYKDmNsZWFudXBfdGFyZ2V0GAUgASgIKuEFCghUYXNrVHlwZRIZChVUQVNLX1RZUEVfVU5TUEVDSUZJRUQQABIUChBUQVNLX1RZUEVfREVQTE9ZEAESEgoOVEFTS19UWVBFX1NUT1AQAhIVChFUQVNLX1RZUEVfUkVTVEFSVBADEhQKEFRBU0tfVFlQRV9VUERBVEUQBBIUChBUQVNLX1RZUEVfQkFDS1VQEAUSFQoRVEFTS19UWVBFX1JFU1RPUkUQBhIVChFUQVNLX1RZUEVfTUlHUkFURRAHEhgKFFRBU0tfVFlQRV9ETlNfVVBEQVRFEAgSGAoUVEFTS19UWVBFX0NBRERZX1NZTkMQCRIaChZUQVNLX1RZUEVfQ0FERFlfUkVMT0FEEAoSGQoVVEFTS19UWVBFX0lNQUdFX0NIRUNLEAsSEwoPVEFTS19UWVBFX1BSVU5FEAwSGQoVVEFTS19UWVBFX1JVU1RJQ19JTklUEA0SGwoXVEFTS19UWVBFX1JVU1RJQ19GT1JHRVQQDhIaChZUQVNLX1RZUEVfUlVTVElDX1BSVU5FEA8SGgoWVEFTS19UWVBFX0RPQ0tFUl9TVEFSVBAQEhkKFVRBU0tfVFlQRV9ET0NLRVJfU1RPUBAREhwKGFRBU0tfVFlQRV9ET0NLRVJfUkVTVEFSVBASEh4KGlRBU0tfVFlQRV9NSUdSQVRFX1JPTExCQUNLEBQSJQohVEFTS19UWVBFX0RPQ0tFUl9SRU1PVkVfQ09OVEFJTkVSEBUSIwofVEFTS19UWVBFX0RPQ0tFUl9SRU1PVkVfTkVUV09SSxAWEiIKHlRBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX1ZPTFVNRRAXEiEKHVRBU0tfVFlQRV9ET0NLRVJfUkVNT1ZFX0lNQUdFEBgSJAogVEFTS19UWVBFX0NMT1VERkxBUkVfVFVOTkVMX1NZTkMQGSIECBMQEyoXVEFTS19UWVBFX0RPQ0tFUl9SRU1PVkUq0AEKClRhc2tTdGF0dXMSGwoXVEFTS19TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNUQVNLX1NUQVRVU19QRU5ESU5HEAESFwoTVEFTS19TVEFUVVNfUlVOTklORxACEiUKIVRBU0tfU1RBVFVTX0FXQUlUSU5HX0NPTkZJUk1BVElPThADEhkKFVRBU0tfU1RBVFVTX1NVQ0NFRURFRBAEEhYKElRBU0tfU1RBVFVTX0ZBSUxFRBAFEhkKFVRBU0tfU1RBVFVTX0NBTkNFTExFRBAGKroBCgpUYXNrU291cmNlEhsKF1RBU0tfU09VUkNFX1VOU1BFQ0lGSUVEEAASEwoPVEFTS19TT1VSQ0VfV0VCEAESEwoPVEFTS19TT1VSQ0VfQ0xJEAISFgoSVEFTS19TT1VSQ0VfT1RIRVJTEAMSGAoUVEFTS19TT1VSQ0VfU0NIRURVTEUQBBIWChJUQVNLX1NPVVJDRV9TWVNURU0QBRIbChdUQVNLX1NPVVJDRV9BVVRPX0RFUExPWRAGKsEFCgxUYXNrU3RlcE5hbWUSHgoaVEFTS19TVEVQX05BTUVfVU5TUEVDSUZJRUQQABIZChVUQVNLX1NURVBfTkFNRV9SRU5ERVIQARIXChNUQVNLX1NURVBfTkFNRV9QVUxMEAISGQoVVEFTS19TVEVQX05BTUVfQkFDS1VQEAMSHwobVEFTS19TVEVQX05BTUVfQ09NUE9TRV9ET1dOEAQSHQoZVEFTS19TVEVQX05BTUVfQ09NUE9TRV9VUBAFEhsKF1RBU0tfU1RFUF9OQU1FX1RSQU5TRkVSEAYSGgoWVEFTS19TVEVQX05BTUVfUkVTVE9SRRAHEh0KGVRBU0tfU1RFUF9OQU1FX0ROU19VUERBVEUQCBIdChlUQVNLX1NURVBfTkFNRV9DQUREWV9TWU5DEAkSHwobVEFTS19TVEVQX05BTUVfQ0FERFlfUkVMT0FEEAoSHgoaVEFTS19TVEVQX05BTUVfSU1BR0VfQ0hFQ0sQCxIXChNUQVNLX1NURVBfTkFNRV9JTklUEAwSGAoUVEFTS19TVEVQX05BTUVfUFJVTkUQDRIoCiRUQVNLX1NURVBfTkFNRV9BV0FJVElOR19DT05GSVJNQVRJT04QDhIfChtUQVNLX1NURVBfTkFNRV9QRVJTSVNUX1JFUE8QDxIbChdUQVNLX1NURVBfTkFNRV9GSU5BTElaRRAQEh8KG1RBU0tfU1RFUF9OQU1FX0RPQ0tFUl9TVEFSVBAREh4KGlRBU0tfU1RFUF9OQU1FX0RPQ0tFUl9TVE9QEBISIQodVEFTS19TVEVQX05BTUVfRE9DS0VSX1JFU1RBUlQQExIgChxUQVNLX1NURVBfTkFNRV9ET0NLRVJfUkVNT1ZFEBQSKQolVEFTS19TVEVQX05BTUVfQ0xPVURGTEFSRV9UVU5ORUxfU1lOQxAVKv8BChhUYXNrQ29uZmlybWF0aW9uRGVjaXNpb24SKgomVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fVU5TUEVDSUZJRUQQABImCiJUQVNLX0NPTkZJUk1BVElPTl9ERUNJU0lPTl9BUFBST1ZFEAESJQohVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fUkVKRUNUEAISJwojVEFTS19DT05GSVJNQVRJT05fREVDSVNJT05fUk9MTEJBQ0sQAxI/CjtUQVNLX0NPTkZJUk1BVElPTl9ERUNJU0lPTl9BQ0tOT1dMRURHRV9NSUdSQVRJT05fUkVDT05DSUxFRBAEKmgKDEF0dGVtcHRQaGFzZRIdChlBVFRFTVBUX1BIQVNFX1VOU1BFQ0lGSUVEEAASGwoXQVRURU1QVF9QSEFTRV9QUkVQQVJJTkcQARIcChhBVFRFTVBUX1BIQVNFX1BVQkxJU0hJTkcQAirIAQoORXhlY3V0aW9uU3RhdGUSHwobRVhFQ1VUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXRVhFQ1VUSU9OX1NUQVRFX09GRkVSRUQQARIcChhFWEVDVVRJT05fU1RBVEVfQUNDRVBURUQQAhIeChpFWEVDVVRJT05fU1RBVEVfTEVBU0VfTE9TVBADEhsKF0VYRUNVVElPTl9TVEFURV9FWFBJUkVEEAQSHQoZRVhFQ1VUSU9OX1NUQVRFX0NPTVBMRVRFRBAFMt0GChBPcGVyYXRpb25TZXJ2aWNlEm8KDkxpc3RPcGVyYXRpb25zEi0uY29tcG9zaWEuY29udHJvbGxlci52MS5MaXN0T3BlcmF0aW9uc1JlcXVlc3QaLi5jb21wb3NpYS5jb250cm9sbGVyLnYxLkxpc3RPcGVyYXRpb25zUmVzcG9uc2USXgoMR2V0T3BlcmF0aW9uEisuY29tcG9zaWEuY29udHJvbGxlci52MS5HZXRPcGVyYXRpb25SZXF1ZXN0GiEuY29tcG9zaWEuY29udHJvbGxlci52MS5PcGVyYXRpb24SegoRVGFpbE9wZXJhdGlvbkxvZ3MSMC5jb21wb3NpYS5jb250cm9sbGVyLnYxLlRhaWxPcGVyYXRpb25Mb2dzUmVxdWVzdBoxLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuVGFpbE9wZXJhdGlvbkxvZ3NSZXNwb25zZTABEnAKDlJldHJ5T3BlcmF0aW9uEi0uY29tcG9zaWEuY29udHJvbGxlci52MS5SZXRyeU9wZXJhdGlvblJlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk9wZXJhdGlvbkFjdGlvblJlc3BvbnNlEnYKEUZhaWxMb3N0RXhlY3V0aW9uEjAuY29tcG9zaWEuY29udHJvbGxlci52MS5GYWlsTG9zdEV4ZWN1dGlvblJlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk9wZXJhdGlvbkFjdGlvblJlc3BvbnNlEowBChxSZXNvbHZlT3BlcmF0aW9uQ29uZmlybWF0aW9uEjsuY29tcG9zaWEuY29udHJvbGxlci52MS5SZXNvbHZlT3BlcmF0aW9uQ29uZmlybWF0aW9uUmVxdWVzdBovLmNvbXBvc2lhLmNvbnRyb2xsZXIudjEuT3BlcmF0aW9uQWN0aW9uUmVzcG9uc2USggEKF0NyZWF0ZU1pZ3JhdGlvblJvbGxiYWNrEjYuY29tcG9zaWEuY29udHJvbGxlci52MS5DcmVhdGVNaWdyYXRpb25Sb2xsYmFja1JlcXVlc3QaLy5jb21wb3NpYS5jb250cm9sbGVyLnYxLk9wZXJhdGlvbkFjdGlvblJlc3BvbnNlQlhaVmZvcmdlam8uYWxleG1hLnRvcC9hbGV4bWEyMzMvY29tcG9zaWEvZ2VuL2dvL3Byb3RvL2NvbXBvc2lhL2NvbnRyb2xsZXIvdjE7Y29udHJvbGxlcnYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_proto_composia_controller_v1_system]);
 
 /**
- * TaskActionResponse reports the async task created by a command RPC.
+ * Commands return a stable operation ID and, for a single target, its attempt.
  *
- * @generated from message composia.controller.v1.TaskActionResponse
+ * @generated from message composia.controller.v1.OperationActionResponse
  */
-export type TaskActionResponse = Message<"composia.controller.v1.TaskActionResponse"> & {
+export type OperationActionResponse = Message<"composia.controller.v1.OperationActionResponse"> & {
   /**
-   * @generated from field: string task_id = 1;
+   * @generated from field: string attempt_id = 1;
    */
-  taskId: string;
+  attemptId: string;
 
   /**
-   * status is the initial status of the created task.
-   *
    * @generated from field: composia.controller.v1.TaskStatus status = 2;
    */
   status: TaskStatus;
 
   /**
-   * repo_revision is the repo revision associated with the created task.
-   *
    * @generated from field: string repo_revision = 3;
    */
   repoRevision: string;
 
   /**
-   * Shared by every execution of one service action, including retries.
-   *
    * @generated from field: string operation_id = 4;
    */
   operationId: string;
 };
 
 /**
- * Describes the message composia.controller.v1.TaskActionResponse.
- * Use `create(TaskActionResponseSchema)` to create a new message.
+ * Describes the message composia.controller.v1.OperationActionResponse.
+ * Use `create(OperationActionResponseSchema)` to create a new message.
  */
-export const TaskActionResponseSchema: GenMessage<TaskActionResponse> = /*@__PURE__*/
+export const OperationActionResponseSchema: GenMessage<OperationActionResponse> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 0);
 
 /**
- * ListTasksRequest filters task results by included and excluded values.
+ * ListOperationsRequest filters task results by included and excluded values.
  *
- * @generated from message composia.controller.v1.ListTasksRequest
+ * @generated from message composia.controller.v1.ListOperationsRequest
  */
-export type ListTasksRequest = Message<"composia.controller.v1.ListTasksRequest"> & {
+export type ListOperationsRequest = Message<"composia.controller.v1.ListOperationsRequest"> & {
   /**
    * status includes only tasks matching one of these statuses.
    *
@@ -141,35 +135,27 @@ export type ListTasksRequest = Message<"composia.controller.v1.ListTasksRequest"
 };
 
 /**
- * Describes the message composia.controller.v1.ListTasksRequest.
- * Use `create(ListTasksRequestSchema)` to create a new message.
+ * Describes the message composia.controller.v1.ListOperationsRequest.
+ * Use `create(ListOperationsRequestSchema)` to create a new message.
  */
-export const ListTasksRequestSchema: GenMessage<ListTasksRequest> = /*@__PURE__*/
+export const ListOperationsRequestSchema: GenMessage<ListOperationsRequest> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 1);
 
 /**
- * TaskSummary describes one operation, aggregating the latest attempt per node.
- *
- * @generated from message composia.controller.v1.TaskSummary
+ * @generated from message composia.controller.v1.OperationSummary
  */
-export type TaskSummary = Message<"composia.controller.v1.TaskSummary"> & {
+export type OperationSummary = Message<"composia.controller.v1.OperationSummary"> & {
   /**
-   * Pass this operation ID to GetTask, TailTaskLogs, or RunTaskAgain.
-   *
-   * @generated from field: string task_id = 1;
+   * @generated from field: string operation_id = 1;
    */
-  taskId: string;
+  operationId: string;
 
   /**
-   * type identifies the controller task kind.
-   *
    * @generated from field: composia.controller.v1.TaskType type = 2;
    */
   type: TaskType;
 
   /**
-   * status is the latest task status.
-   *
    * @generated from field: composia.controller.v1.TaskStatus status = 3;
    */
   status: TaskStatus;
@@ -185,8 +171,6 @@ export type TaskSummary = Message<"composia.controller.v1.TaskSummary"> & {
   nodeId: string;
 
   /**
-   * created_at is the task creation timestamp.
-   *
    * @generated from field: google.protobuf.Timestamp created_at = 6;
    */
   createdAt?: Timestamp | undefined;
@@ -228,22 +212,20 @@ export type TaskSummary = Message<"composia.controller.v1.TaskSummary"> & {
 };
 
 /**
- * Describes the message composia.controller.v1.TaskSummary.
- * Use `create(TaskSummarySchema)` to create a new message.
+ * Describes the message composia.controller.v1.OperationSummary.
+ * Use `create(OperationSummarySchema)` to create a new message.
  */
-export const TaskSummarySchema: GenMessage<TaskSummary> = /*@__PURE__*/
+export const OperationSummarySchema: GenMessage<OperationSummary> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 2);
 
 /**
- * ListTasksResponse returns one page of task summaries.
- *
- * @generated from message composia.controller.v1.ListTasksResponse
+ * @generated from message composia.controller.v1.ListOperationsResponse
  */
-export type ListTasksResponse = Message<"composia.controller.v1.ListTasksResponse"> & {
+export type ListOperationsResponse = Message<"composia.controller.v1.ListOperationsResponse"> & {
   /**
-   * @generated from field: repeated composia.controller.v1.TaskSummary tasks = 1;
+   * @generated from field: repeated composia.controller.v1.OperationSummary operations = 1;
    */
-  tasks: TaskSummary[];
+  operations: OperationSummary[];
 
   /**
    * @generated from field: uint32 total_count = 2;
@@ -252,106 +234,48 @@ export type ListTasksResponse = Message<"composia.controller.v1.ListTasksRespons
 };
 
 /**
- * Describes the message composia.controller.v1.ListTasksResponse.
- * Use `create(ListTasksResponseSchema)` to create a new message.
+ * Describes the message composia.controller.v1.ListOperationsResponse.
+ * Use `create(ListOperationsResponseSchema)` to create a new message.
  */
-export const ListTasksResponseSchema: GenMessage<ListTasksResponse> = /*@__PURE__*/
+export const ListOperationsResponseSchema: GenMessage<ListOperationsResponse> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 3);
 
 /**
- * GetTaskRequest identifies one task by ID.
- *
- * @generated from message composia.controller.v1.GetTaskRequest
+ * @generated from message composia.controller.v1.GetOperationRequest
  */
-export type GetTaskRequest = Message<"composia.controller.v1.GetTaskRequest"> & {
+export type GetOperationRequest = Message<"composia.controller.v1.GetOperationRequest"> & {
   /**
-   * @generated from field: string task_id = 1;
+   * An operation ID or an attempt ID from a historical link.
+   *
+   * @generated from field: string id = 1;
    */
-  taskId: string;
+  id: string;
 };
 
 /**
- * Describes the message composia.controller.v1.GetTaskRequest.
- * Use `create(GetTaskRequestSchema)` to create a new message.
+ * Describes the message composia.controller.v1.GetOperationRequest.
+ * Use `create(GetOperationRequestSchema)` to create a new message.
  */
-export const GetTaskRequestSchema: GenMessage<GetTaskRequest> = /*@__PURE__*/
+export const GetOperationRequestSchema: GenMessage<GetOperationRequest> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 4);
 
 /**
- * TaskStepSummary describes one recorded step within a task.
+ * Each target contributes only its most recent attempt to the outcome.
  *
- * @generated from message composia.controller.v1.TaskStepSummary
+ * @generated from message composia.controller.v1.Operation
  */
-export type TaskStepSummary = Message<"composia.controller.v1.TaskStepSummary"> & {
+export type Operation = Message<"composia.controller.v1.Operation"> & {
   /**
-   * @generated from field: composia.controller.v1.TaskStepName step_name = 1;
+   * @generated from field: string operation_id = 1;
    */
-  stepName: TaskStepName;
+  operationId: string;
 
   /**
-   * status is the latest step status.
-   *
-   * @generated from field: composia.controller.v1.TaskStatus status = 2;
-   */
-  status: TaskStatus;
-
-  /**
-   * started_at is unset when the step has not started.
-   *
-   * @generated from field: google.protobuf.Timestamp started_at = 3;
-   */
-  startedAt?: Timestamp | undefined;
-
-  /**
-   * finished_at is unset until the step finishes.
-   *
-   * @generated from field: google.protobuf.Timestamp finished_at = 4;
-   */
-  finishedAt?: Timestamp | undefined;
-
-  /**
-   * steps contains the operation's own steps when this step delegates to another executor.
-   *
-   * @generated from field: repeated composia.controller.v1.TaskStepSummary steps = 5;
-   */
-  steps: TaskStepSummary[];
-
-  /**
-   * Execution backing a delegated step, also usable with TailTaskLogs.
-   *
-   * @generated from field: string task_id = 6;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.TaskStepSummary.
- * Use `create(TaskStepSummarySchema)` to create a new message.
- */
-export const TaskStepSummarySchema: GenMessage<TaskStepSummary> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 5);
-
-/**
- * GetTaskResponse describes one task, including step state and log metadata.
- *
- * @generated from message composia.controller.v1.GetTaskResponse
- */
-export type GetTaskResponse = Message<"composia.controller.v1.GetTaskResponse"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-
-  /**
-   * type identifies the controller task kind.
-   *
    * @generated from field: composia.controller.v1.TaskType type = 2;
    */
   type: TaskType;
 
   /**
-   * source identifies what triggered the task.
-   *
    * @generated from field: composia.controller.v1.TaskSource source = 3;
    */
   source: TaskSource;
@@ -367,36 +291,26 @@ export type GetTaskResponse = Message<"composia.controller.v1.GetTaskResponse"> 
   nodeId: string;
 
   /**
-   * status is the latest task status.
-   *
    * @generated from field: composia.controller.v1.TaskStatus status = 6;
    */
   status: TaskStatus;
 
   /**
-   * created_at is the task creation timestamp.
-   *
    * @generated from field: google.protobuf.Timestamp created_at = 7;
    */
   createdAt?: Timestamp | undefined;
 
   /**
-   * started_at is unset until task execution begins.
-   *
    * @generated from field: google.protobuf.Timestamp started_at = 8;
    */
   startedAt?: Timestamp | undefined;
 
   /**
-   * finished_at is unset until task execution reaches a terminal state.
-   *
    * @generated from field: google.protobuf.Timestamp finished_at = 9;
    */
   finishedAt?: Timestamp | undefined;
 
   /**
-   * repo_revision is the repo revision used when the task started.
-   *
    * @generated from field: string repo_revision = 10;
    */
   repoRevision: string;
@@ -407,113 +321,271 @@ export type GetTaskResponse = Message<"composia.controller.v1.GetTaskResponse"> 
   errorSummary: string;
 
   /**
-   * steps lists recorded step state snapshots in execution order.
-   *
-   * @generated from field: repeated composia.controller.v1.TaskStepSummary steps = 13;
-   */
-  steps: TaskStepSummary[];
-
-  /**
-   * triggered_by identifies the actor that created the task.
-   *
-   * @generated from field: string triggered_by = 14;
+   * @generated from field: string triggered_by = 12;
    */
   triggeredBy: string;
 
   /**
-   * result_revision is the repo revision produced by the task, when applicable.
-   *
-   * @generated from field: string result_revision = 15;
-   */
-  resultRevision: string;
-
-  /**
-   * attempt_of_task_id links this task to the prior task it retried.
-   *
-   * @generated from field: string attempt_of_task_id = 16;
-   */
-  attemptOfTaskId: string;
-
-  /**
-   * execution_state exposes offered, accepted, lease_lost, or completed for agent tasks.
-   *
-   * @generated from field: string execution_state = 17;
-   */
-  executionState: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp lease_expires_at = 18;
-   */
-  leaseExpiresAt?: Timestamp | undefined;
-
-  /**
-   * @generated from field: string operation_id = 19;
-   */
-  operationId: string;
-
-  /**
-   * @generated from field: uint32 round = 20;
-   */
-  round: number;
-
-  /**
-   * @generated from field: uint32 total_count = 21;
-   */
-  totalCount: number;
-
-  /**
-   * @generated from field: uint32 succeeded_count = 22;
-   */
-  succeededCount: number;
-
-  /**
-   * @generated from field: uint32 failed_count = 23;
-   */
-  failedCount: number;
-
-  /**
-   * @generated from field: composia.controller.v1.Capability retry = 24;
-   */
-  retry?: Capability | undefined;
-
-  /**
-   * Only populated for a single-target operation; oldest attempt first.
-   *
-   * @generated from field: repeated composia.controller.v1.GetTaskResponse attempts = 25;
-   */
-  attempts: GetTaskResponse[];
-
-  /**
-   * Only populated for a multi-target operation.
-   *
-   * @generated from field: repeated composia.controller.v1.TaskNode nodes = 26;
-   */
-  nodes: TaskNode[];
-
-  /**
-   * Revision at admission, before an update could commit image changes.
-   *
-   * @generated from field: string original_revision = 27;
+   * @generated from field: string original_revision = 13;
    */
   originalRevision: string;
 
   /**
-   * @generated from field: composia.controller.v1.RestoreState restore = 28;
+   * @generated from field: uint32 round = 14;
+   */
+  round: number;
+
+  /**
+   * @generated from field: uint32 total_count = 15;
+   */
+  totalCount: number;
+
+  /**
+   * @generated from field: uint32 succeeded_count = 16;
+   */
+  succeededCount: number;
+
+  /**
+   * @generated from field: uint32 failed_count = 17;
+   */
+  failedCount: number;
+
+  /**
+   * @generated from field: composia.controller.v1.Capability retry = 18;
+   */
+  retry?: Capability | undefined;
+
+  /**
+   * Ordered by round and admission, including superseded attempts.
+   *
+   * @generated from field: repeated composia.controller.v1.Attempt attempts = 19;
+   */
+  attempts: Attempt[];
+
+  /**
+   * @generated from field: composia.controller.v1.RestoreState restore = 20;
    */
   restore?: RestoreState | undefined;
 
   /**
-   * @generated from field: composia.controller.v1.MigrationState migration = 29;
+   * @generated from field: composia.controller.v1.MigrationState migration = 21;
    */
   migration?: MigrationState | undefined;
 };
 
 /**
- * Describes the message composia.controller.v1.GetTaskResponse.
- * Use `create(GetTaskResponseSchema)` to create a new message.
+ * Describes the message composia.controller.v1.Operation.
+ * Use `create(OperationSchema)` to create a new message.
  */
-export const GetTaskResponseSchema: GenMessage<GetTaskResponse> = /*@__PURE__*/
+export const OperationSchema: GenMessage<Operation> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 5);
+
+/**
+ * @generated from message composia.controller.v1.Attempt
+ */
+export type Attempt = Message<"composia.controller.v1.Attempt"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: string previous_attempt_id = 2;
+   */
+  previousAttemptId: string;
+
+  /**
+   * @generated from field: string node_id = 3;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: uint32 round = 4;
+   */
+  round: number;
+
+  /**
+   * @generated from field: composia.controller.v1.TaskStatus status = 5;
+   */
+  status: TaskStatus;
+
+  /**
+   * @generated from field: composia.controller.v1.AttemptPhase phase = 6;
+   */
+  phase: AttemptPhase;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 7;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 8;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 9;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string repo_revision = 10;
+   */
+  repoRevision: string;
+
+  /**
+   * @generated from field: string result_revision = 11;
+   */
+  resultRevision: string;
+
+  /**
+   * @generated from field: string original_revision = 12;
+   */
+  originalRevision: string;
+
+  /**
+   * @generated from field: string error_summary = 13;
+   */
+  errorSummary: string;
+
+  /**
+   * @generated from field: repeated composia.controller.v1.Step steps = 14;
+   */
+  steps: Step[];
+
+  /**
+   * @generated from field: repeated composia.controller.v1.Execution executions = 15;
+   */
+  executions: Execution[];
+
+  /**
+   * @generated from field: bool latest = 16;
+   */
+  latest: boolean;
+
+  /**
+   * @generated from field: composia.controller.v1.TaskType type = 17;
+   */
+  type: TaskType;
+
+  /**
+   * @generated from field: composia.controller.v1.TaskSource source = 18;
+   */
+  source: TaskSource;
+
+  /**
+   * @generated from field: string triggered_by = 19;
+   */
+  triggeredBy: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.Attempt.
+ * Use `create(AttemptSchema)` to create a new message.
+ */
+export const AttemptSchema: GenMessage<Attempt> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 6);
+
+/**
+ * @generated from message composia.controller.v1.Step
+ */
+export type Step = Message<"composia.controller.v1.Step"> & {
+  /**
+   * @generated from field: composia.controller.v1.TaskStepName step_name = 1;
+   */
+  stepName: TaskStepName;
+
+  /**
+   * @generated from field: composia.controller.v1.TaskStatus status = 2;
+   */
+  status: TaskStatus;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 3;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 4;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * A delegated attempt belongs to this step, never to the operation totals.
+   *
+   * @generated from field: composia.controller.v1.Attempt delegated = 5;
+   */
+  delegated?: Attempt | undefined;
+
+  /**
+   * Empty for local controller steps and history without a known grant.
+   *
+   * @generated from field: string execution_id = 6;
+   */
+  executionId: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.Step.
+ * Use `create(StepSchema)` to create a new message.
+ */
+export const StepSchema: GenMessage<Step> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 7);
+
+/**
+ * A lease is never reused, including after manual restore confirmation.
+ *
+ * @generated from message composia.controller.v1.Execution
+ */
+export type Execution = Message<"composia.controller.v1.Execution"> & {
+  /**
+   * @generated from field: string execution_id = 1;
+   */
+  executionId: string;
+
+  /**
+   * @generated from field: composia.controller.v1.ExecutionState state = 2;
+   */
+  state: ExecutionState;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp offered_at = 3;
+   */
+  offeredAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp accepted_at = 4;
+   */
+  acceptedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp heartbeat_at = 5;
+   */
+  heartbeatAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp lease_expires_at = 6;
+   */
+  leaseExpiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp completed_at = 7;
+   */
+  completedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: composia.controller.v1.TaskStatus result = 8;
+   */
+  result: TaskStatus;
+};
+
+/**
+ * Describes the message composia.controller.v1.Execution.
+ * Use `create(ExecutionSchema)` to create a new message.
+ */
+export const ExecutionSchema: GenMessage<Execution> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 8);
 
 /**
  * @generated from message composia.controller.v1.MigrationState
@@ -580,7 +652,7 @@ export type MigrationState = Message<"composia.controller.v1.MigrationState"> & 
  * Use `create(MigrationStateSchema)` to create a new message.
  */
 export const MigrationStateSchema: GenMessage<MigrationState> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 7);
+  messageDesc(file_proto_composia_controller_v1_task, 9);
 
 /**
  * @generated from message composia.controller.v1.RestoreState
@@ -632,38 +704,18 @@ export type RestoreState = Message<"composia.controller.v1.RestoreState"> & {
  * Use `create(RestoreStateSchema)` to create a new message.
  */
 export const RestoreStateSchema: GenMessage<RestoreState> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 8);
+  messageDesc(file_proto_composia_controller_v1_task, 10);
 
 /**
- * @generated from message composia.controller.v1.TaskNode
+ * @generated from message composia.controller.v1.FailLostExecutionRequest
  */
-export type TaskNode = Message<"composia.controller.v1.TaskNode"> & {
+export type FailLostExecutionRequest = Message<"composia.controller.v1.FailLostExecutionRequest"> & {
   /**
-   * @generated from field: string node_id = 1;
+   * Reconciliation applies to this grant only, never to a later delivery.
+   *
+   * @generated from field: string execution_id = 1;
    */
-  nodeId: string;
-
-  /**
-   * @generated from field: repeated composia.controller.v1.GetTaskResponse attempts = 2;
-   */
-  attempts: GetTaskResponse[];
-};
-
-/**
- * Describes the message composia.controller.v1.TaskNode.
- * Use `create(TaskNodeSchema)` to create a new message.
- */
-export const TaskNodeSchema: GenMessage<TaskNode> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 9);
-
-/**
- * @generated from message composia.controller.v1.FailLostTaskExecutionRequest
- */
-export type FailLostTaskExecutionRequest = Message<"composia.controller.v1.FailLostTaskExecutionRequest"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
+  executionId: string;
 
   /**
    * @generated from field: string error_summary = 2;
@@ -672,37 +724,37 @@ export type FailLostTaskExecutionRequest = Message<"composia.controller.v1.FailL
 };
 
 /**
- * Describes the message composia.controller.v1.FailLostTaskExecutionRequest.
- * Use `create(FailLostTaskExecutionRequestSchema)` to create a new message.
+ * Describes the message composia.controller.v1.FailLostExecutionRequest.
+ * Use `create(FailLostExecutionRequestSchema)` to create a new message.
  */
-export const FailLostTaskExecutionRequestSchema: GenMessage<FailLostTaskExecutionRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 10);
-
-/**
- * TailTaskLogsRequest identifies the task log stream to follow.
- *
- * @generated from message composia.controller.v1.TailTaskLogsRequest
- */
-export type TailTaskLogsRequest = Message<"composia.controller.v1.TailTaskLogsRequest"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.TailTaskLogsRequest.
- * Use `create(TailTaskLogsRequestSchema)` to create a new message.
- */
-export const TailTaskLogsRequestSchema: GenMessage<TailTaskLogsRequest> = /*@__PURE__*/
+export const FailLostExecutionRequestSchema: GenMessage<FailLostExecutionRequest> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 11);
 
 /**
- * TailTaskLogsResponse carries one incremental log chunk.
+ * TailOperationLogsRequest identifies the task log stream to follow.
  *
- * @generated from message composia.controller.v1.TailTaskLogsResponse
+ * @generated from message composia.controller.v1.TailOperationLogsRequest
  */
-export type TailTaskLogsResponse = Message<"composia.controller.v1.TailTaskLogsResponse"> & {
+export type TailOperationLogsRequest = Message<"composia.controller.v1.TailOperationLogsRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.TailOperationLogsRequest.
+ * Use `create(TailOperationLogsRequestSchema)` to create a new message.
+ */
+export const TailOperationLogsRequestSchema: GenMessage<TailOperationLogsRequest> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 12);
+
+/**
+ * TailOperationLogsResponse carries one incremental log chunk.
+ *
+ * @generated from message composia.controller.v1.TailOperationLogsResponse
+ */
+export type TailOperationLogsResponse = Message<"composia.controller.v1.TailOperationLogsResponse"> & {
   /**
    * @generated from field: string content = 1;
    */
@@ -710,41 +762,41 @@ export type TailTaskLogsResponse = Message<"composia.controller.v1.TailTaskLogsR
 };
 
 /**
- * Describes the message composia.controller.v1.TailTaskLogsResponse.
- * Use `create(TailTaskLogsResponseSchema)` to create a new message.
+ * Describes the message composia.controller.v1.TailOperationLogsResponse.
+ * Use `create(TailOperationLogsResponseSchema)` to create a new message.
  */
-export const TailTaskLogsResponseSchema: GenMessage<TailTaskLogsResponse> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 12);
-
-/**
- * RunTaskAgainRequest identifies the operation to retry.
- *
- * @generated from message composia.controller.v1.RunTaskAgainRequest
- */
-export type RunTaskAgainRequest = Message<"composia.controller.v1.RunTaskAgainRequest"> & {
-  /**
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-};
-
-/**
- * Describes the message composia.controller.v1.RunTaskAgainRequest.
- * Use `create(RunTaskAgainRequestSchema)` to create a new message.
- */
-export const RunTaskAgainRequestSchema: GenMessage<RunTaskAgainRequest> = /*@__PURE__*/
+export const TailOperationLogsResponseSchema: GenMessage<TailOperationLogsResponse> = /*@__PURE__*/
   messageDesc(file_proto_composia_controller_v1_task, 13);
 
 /**
- * ResolveTaskConfirmationRequest resolves a task in awaiting_confirmation state.
+ * RetryOperationRequest identifies the operation to retry.
  *
- * @generated from message composia.controller.v1.ResolveTaskConfirmationRequest
+ * @generated from message composia.controller.v1.RetryOperationRequest
  */
-export type ResolveTaskConfirmationRequest = Message<"composia.controller.v1.ResolveTaskConfirmationRequest"> & {
+export type RetryOperationRequest = Message<"composia.controller.v1.RetryOperationRequest"> & {
   /**
-   * @generated from field: string task_id = 1;
+   * @generated from field: string operation_id = 1;
    */
-  taskId: string;
+  operationId: string;
+};
+
+/**
+ * Describes the message composia.controller.v1.RetryOperationRequest.
+ * Use `create(RetryOperationRequestSchema)` to create a new message.
+ */
+export const RetryOperationRequestSchema: GenMessage<RetryOperationRequest> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 14);
+
+/**
+ * ResolveOperationConfirmationRequest resolves a task in awaiting_confirmation state.
+ *
+ * @generated from message composia.controller.v1.ResolveOperationConfirmationRequest
+ */
+export type ResolveOperationConfirmationRequest = Message<"composia.controller.v1.ResolveOperationConfirmationRequest"> & {
+  /**
+   * @generated from field: string operation_id = 1;
+   */
+  operationId: string;
 
   /**
    * decision resolves the confirmation gate.
@@ -760,11 +812,11 @@ export type ResolveTaskConfirmationRequest = Message<"composia.controller.v1.Res
 };
 
 /**
- * Describes the message composia.controller.v1.ResolveTaskConfirmationRequest.
- * Use `create(ResolveTaskConfirmationRequestSchema)` to create a new message.
+ * Describes the message composia.controller.v1.ResolveOperationConfirmationRequest.
+ * Use `create(ResolveOperationConfirmationRequestSchema)` to create a new message.
  */
-export const ResolveTaskConfirmationRequestSchema: GenMessage<ResolveTaskConfirmationRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 14);
+export const ResolveOperationConfirmationRequestSchema: GenMessage<ResolveOperationConfirmationRequest> = /*@__PURE__*/
+  messageDesc(file_proto_composia_controller_v1_task, 15);
 
 /**
  * CreateMigrationRollbackRequest selects safe recovery actions for one migration task.
@@ -773,11 +825,11 @@ export const ResolveTaskConfirmationRequestSchema: GenMessage<ResolveTaskConfirm
  */
 export type CreateMigrationRollbackRequest = Message<"composia.controller.v1.CreateMigrationRollbackRequest"> & {
   /**
-   * task_id identifies the original migrate task.
+   * Select the failed migration operation.
    *
-   * @generated from field: string task_id = 1;
+   * @generated from field: string operation_id = 1;
    */
-  taskId: string;
+  operationId: string;
 
   /**
    * Legacy action; must be false.
@@ -813,7 +865,7 @@ export type CreateMigrationRollbackRequest = Message<"composia.controller.v1.Cre
  * Use `create(CreateMigrationRollbackRequestSchema)` to create a new message.
  */
 export const CreateMigrationRollbackRequestSchema: GenMessage<CreateMigrationRollbackRequest> = /*@__PURE__*/
-  messageDesc(file_proto_composia_controller_v1_task, 15);
+  messageDesc(file_proto_composia_controller_v1_task, 16);
 
 /**
  * TaskType identifies a controller task kind.
@@ -1215,80 +1267,133 @@ export const TaskConfirmationDecisionSchema: GenEnum<TaskConfirmationDecision> =
   enumDesc(file_proto_composia_controller_v1_task, 4);
 
 /**
- * TaskService exposes task queries, log streaming, retry operations, and confirmation resolution.
- *
- * @generated from service composia.controller.v1.TaskService
+ * @generated from enum composia.controller.v1.AttemptPhase
  */
-export const TaskService: GenService<{
+export enum AttemptPhase {
   /**
-   * ListTasks returns task summaries using include and exclude filters.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.ListTasks
+   * @generated from enum value: ATTEMPT_PHASE_UNSPECIFIED = 0;
    */
-  listTasks: {
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ATTEMPT_PHASE_PREPARING = 1;
+   */
+  PREPARING = 1,
+
+  /**
+   * @generated from enum value: ATTEMPT_PHASE_PUBLISHING = 2;
+   */
+  PUBLISHING = 2,
+}
+
+/**
+ * Describes the enum composia.controller.v1.AttemptPhase.
+ */
+export const AttemptPhaseSchema: GenEnum<AttemptPhase> = /*@__PURE__*/
+  enumDesc(file_proto_composia_controller_v1_task, 5);
+
+/**
+ * @generated from enum composia.controller.v1.ExecutionState
+ */
+export enum ExecutionState {
+  /**
+   * @generated from enum value: EXECUTION_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: EXECUTION_STATE_OFFERED = 1;
+   */
+  OFFERED = 1,
+
+  /**
+   * @generated from enum value: EXECUTION_STATE_ACCEPTED = 2;
+   */
+  ACCEPTED = 2,
+
+  /**
+   * @generated from enum value: EXECUTION_STATE_LEASE_LOST = 3;
+   */
+  LEASE_LOST = 3,
+
+  /**
+   * @generated from enum value: EXECUTION_STATE_EXPIRED = 4;
+   */
+  EXPIRED = 4,
+
+  /**
+   * @generated from enum value: EXECUTION_STATE_COMPLETED = 5;
+   */
+  COMPLETED = 5,
+}
+
+/**
+ * Describes the enum composia.controller.v1.ExecutionState.
+ */
+export const ExecutionStateSchema: GenEnum<ExecutionState> = /*@__PURE__*/
+  enumDesc(file_proto_composia_controller_v1_task, 6);
+
+/**
+ * OperationService exposes one history per intent, not per delivery.
+ *
+ * @generated from service composia.controller.v1.OperationService
+ */
+export const OperationService: GenService<{
+  /**
+   * @generated from rpc composia.controller.v1.OperationService.ListOperations
+   */
+  listOperations: {
     methodKind: "unary";
-    input: typeof ListTasksRequestSchema;
-    output: typeof ListTasksResponseSchema;
+    input: typeof ListOperationsRequestSchema;
+    output: typeof ListOperationsResponseSchema;
   },
   /**
-   * GetTask returns the full detail for one task.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.GetTask
+   * @generated from rpc composia.controller.v1.OperationService.GetOperation
    */
-  getTask: {
+  getOperation: {
     methodKind: "unary";
-    input: typeof GetTaskRequestSchema;
-    output: typeof GetTaskResponseSchema;
+    input: typeof GetOperationRequestSchema;
+    output: typeof OperationSchema;
   },
   /**
-   * TailTaskLogs streams incremental log content for one task.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.TailTaskLogs
+   * @generated from rpc composia.controller.v1.OperationService.TailOperationLogs
    */
-  tailTaskLogs: {
+  tailOperationLogs: {
     methodKind: "server_streaming";
-    input: typeof TailTaskLogsRequestSchema;
-    output: typeof TailTaskLogsResponseSchema;
+    input: typeof TailOperationLogsRequestSchema;
+    output: typeof TailOperationLogsResponseSchema;
   },
   /**
-   * RunTaskAgain retries the failed targets of an operation.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.RunTaskAgain
+   * @generated from rpc composia.controller.v1.OperationService.RetryOperation
    */
-  runTaskAgain: {
+  retryOperation: {
     methodKind: "unary";
-    input: typeof RunTaskAgainRequestSchema;
-    output: typeof TaskActionResponseSchema;
+    input: typeof RetryOperationRequestSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
-   * FailLostTaskExecution resolves a lease-lost task after an operator verifies its outcome.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.FailLostTaskExecution
+   * @generated from rpc composia.controller.v1.OperationService.FailLostExecution
    */
-  failLostTaskExecution: {
+  failLostExecution: {
     methodKind: "unary";
-    input: typeof FailLostTaskExecutionRequestSchema;
-    output: typeof TaskActionResponseSchema;
+    input: typeof FailLostExecutionRequestSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
-   * ResolveTaskConfirmation resumes or rejects a task waiting for manual confirmation.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.ResolveTaskConfirmation
+   * @generated from rpc composia.controller.v1.OperationService.ResolveOperationConfirmation
    */
-  resolveTaskConfirmation: {
+  resolveOperationConfirmation: {
     methodKind: "unary";
-    input: typeof ResolveTaskConfirmationRequestSchema;
-    output: typeof TaskActionResponseSchema;
+    input: typeof ResolveOperationConfirmationRequestSchema;
+    output: typeof OperationActionResponseSchema;
   },
   /**
-   * CreateMigrationRollback explicitly requests a safe source resume after migration failure.
-   *
-   * @generated from rpc composia.controller.v1.TaskService.CreateMigrationRollback
+   * @generated from rpc composia.controller.v1.OperationService.CreateMigrationRollback
    */
   createMigrationRollback: {
     methodKind: "unary";
     input: typeof CreateMigrationRollbackRequestSchema;
-    output: typeof TaskActionResponseSchema;
+    output: typeof OperationActionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_proto_composia_controller_v1_task, 0);

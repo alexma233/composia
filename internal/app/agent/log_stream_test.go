@@ -174,7 +174,7 @@ func (server *logUploadTestServer) UploadTaskLogs(ctx context.Context, stream ag
 			<-ctx.Done()
 			return ctx.Err()
 		}
-		if err := stream.Send(&agentv1.UploadTaskLogsResponse{TaskId: message.GetTaskId(), LastConfirmedSeq: server.confirmedSeq}); err != nil {
+		if err := stream.Send(&agentv1.UploadTaskLogsResponse{AttemptId: message.GetAttemptId(), LastConfirmedSeq: server.confirmedSeq}); err != nil {
 			return err
 		}
 	}
@@ -184,11 +184,11 @@ func (server *logUploadTestServer) Heartbeat(context.Context, *agentv1.Heartbeat
 	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportTaskState(context.Context, *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
+func (server *logUploadTestServer) ReportExecution(context.Context, *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 
-func (server *logUploadTestServer) ReportTaskStepState(context.Context, *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
+func (server *logUploadTestServer) ReportStep(context.Context, *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }
 

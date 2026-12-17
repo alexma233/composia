@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -326,12 +327,13 @@ func seedDBWithOrphanedBackupAtVersion(t *testing.T, version int) string {
 		t.Fatalf("sync declared services: %v", err)
 	}
 	createdAt := time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "valid-task", Type: task.TypeBackup, Source: task.SourceSystem, ServiceName: "alpha", NodeID: storeTestMainNodeID, Status: task.StatusSucceeded, CreatedAt: createdAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "valid-task", Type: task.TypeBackup, Source: task.SourceSystem, ServiceName: "alpha", NodeID: storeTestMainNodeID, Status: task.StatusSucceeded, CreatedAt: createdAt}); err != nil {
 		t.Fatalf("create valid task: %v", err)
 	}
 	if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: "valid-backup", TaskID: "valid-task", ServiceName: "alpha", NodeID: storeTestMainNodeID, DataName: "data", Status: "succeeded", StartedAt: createdAt.Format(time.RFC3339)}); err != nil {
 		t.Fatalf("insert valid backup: %v", err)
 	}
+	restoreV19ExecutionColumns(t, db)
 	if err := db.Close(); err != nil {
 		t.Fatalf("close seed sqlite db: %v", err)
 	}
@@ -510,7 +512,7 @@ func TestPendingDeployClearsOnlyAfterMatchingSuccess(t *testing.T) {
 		{task.TypeRestart, "rev-2", task.StatusSucceeded},
 		{task.TypeUpdate, "rev-2", task.StatusSucceeded},
 	} {
-		record, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: test.kind, Source: task.SourceWeb, RepoRevision: test.revision})
+		record, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: test.kind, Source: task.SourceWeb, RepoRevision: test.revision})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -617,7 +619,7 @@ func TestImageCheckBatchSucceededRequiresEveryTargetNode(t *testing.T) {
 	}
 	params := `{"image_check_batch_id":"batch-1"}`
 	for _, nodeID := range []string{"main", "edge"} {
-		if _, err := db.CreateTask(ctx, task.Record{TaskID: "check-" + nodeID, Type: task.TypeImageCheck, Source: task.SourceSchedule, ServiceName: "app", NodeID: nodeID, ParamsJSON: params}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "check-" + nodeID, Type: task.TypeImageCheck, Source: task.SourceSchedule, ServiceName: "app", NodeID: nodeID, ParamsJSON: params}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -649,7 +651,7 @@ func TestImageCheckBatchUsesLatestTaskPerNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	params := `{"image_check_batch_id":"batch-1"}`
-	if _, err := db.CreateTask(ctx, task.Record{
+	if _, err := seedAttempt(ctx, db, task.Attempt{
 		TaskID: "check-old", Type: task.TypeImageCheck, Source: task.SourceSchedule,
 		ServiceName: "app", NodeID: "main", ParamsJSON: params,
 		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -659,7 +661,7 @@ func TestImageCheckBatchUsesLatestTaskPerNode(t *testing.T) {
 	if err := db.CompleteTask(ctx, "check-old", task.StatusSucceeded, time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{
+	if _, err := seedAttempt(ctx, db, task.Attempt{
 		TaskID: "check-new", Type: task.TypeImageCheck, Source: task.SourceSchedule,
 		ServiceName: "app", NodeID: "main", ParamsJSON: params,
 		CreatedAt: time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC),
@@ -689,7 +691,7 @@ func TestImageCheckRetryCannotAutoApplyAnotherBatch(t *testing.T) {
 	const original = `{"image_check_batch_id":"original"}`
 	check := func(node, params string, round uint32, status task.Status) {
 		t.Helper()
-		if _, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: node, Type: task.TypeImageCheck, Source: task.SourceCLI, ParamsJSON: params, Round: round, Status: status, CreatedAt: now, FinishedAt: &now}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: node, Type: task.TypeImageCheck, Source: task.SourceCLI, ParamsJSON: params, Round: round, Status: status, CreatedAt: now, FinishedAt: &now}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -701,7 +703,7 @@ func TestImageCheckRetryCannotAutoApplyAnotherBatch(t *testing.T) {
 	if err != nil || !batch.Complete || !batch.Superseded {
 		t.Fatalf("stale completed batch: %+v, %v", batch, err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: task.TypeUpdate, Source: task.SourceCLI, ParamsJSON: original, DedupeKey: "auto"}); err != ErrRetrySuperseded {
+	if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: task.TypeUpdate, Source: task.SourceCLI, ParamsJSON: original, DedupeKey: "auto"}); !errors.Is(err, ErrRetrySuperseded) {
 		t.Fatalf("admitted stale auto-update: %v", err)
 	}
 }
@@ -728,6 +730,25 @@ func TestMigrateSetsSQLiteUserVersion(t *testing.T) {
 	}
 }
 
+// Older fixtures seed the current tables before rolling back the schema version.
+func restoreV19ExecutionColumns(t *testing.T, db *DB) {
+	t.Helper()
+	_, err := db.sql.ExecContext(t.Context(), `DROP TABLE operation_actions;
+		DROP TABLE operation_targets;
+		ALTER TABLE task_steps DROP COLUMN execution_id;
+		DROP TABLE task_executions;
+		DROP TABLE operations;
+		ALTER TABLE tasks DROP COLUMN phase;
+		ALTER TABLE tasks DROP COLUMN parent_step;
+		ALTER TABLE tasks ADD COLUMN execution_state TEXT;
+		ALTER TABLE tasks ADD COLUMN lease_expires_at TEXT;
+		ALTER TABLE tasks ADD COLUMN execution_accepted_at TEXT;
+		ALTER TABLE tasks ADD COLUMN execution_heartbeat_at TEXT;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -744,13 +765,14 @@ func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
 		task.TypeBackup:     `{"data_names":["db","uploads"]}`,
 		task.TypeImageCheck: `{"image_names":["api"],"image_check_batch_id":"check"}`,
 	} {
-		if _, err := db.CreateTask(ctx, task.Record{
+		if _, err := seedAttempt(ctx, db, task.Attempt{
 			ServiceName: "app", NodeID: "main", Type: kind, ParamsJSON: params,
 			Source: task.SourceSchedule, CreatedAt: minute, Status: task.StatusSucceeded,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
+	restoreV19ExecutionColumns(t, db)
 	if _, err := db.SQL().ExecContext(ctx, `DROP TABLE scheduled_items; PRAGMA user_version = 14;`); err != nil {
 		t.Fatal(err)
 	}
@@ -766,12 +788,12 @@ func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
 	if err != nil || !instance.ApplicationUnknown || instance.AppliedRevision != "" {
 		t.Fatal("an upgraded service must remain unknown")
 	}
-	history, count, err := db.ListTasks(ctx, nil, []string{"app"}, nil, nil, nil, nil, nil, nil, 1, 10)
+	history, count, err := db.ListOperations(ctx, nil, []string{"app"}, nil, nil, nil, nil, nil, nil, 1, 10)
 	if err != nil || count != 2 {
 		t.Fatalf("missing pre-upgrade tasks: %d, %v", count, err)
 	}
 	for _, summary := range history {
-		attempts, err := db.OperationAttempts(ctx, summary.TaskID, 0)
+		attempts, err := db.OperationAttempts(ctx, summary.OperationID, 0)
 		if err != nil || len(attempts) != 1 || attempts[0].Round != 1 || attempts[0].Status != task.StatusSucceeded {
 			t.Fatalf("legacy attempt not preserved: %v", err)
 		}
@@ -810,15 +832,16 @@ func TestMigrateVersionNineFailsLegacyRunningExecutions(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 7, 12, 5, 0, 0, 0, time.UTC)
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "legacy-running", Type: task.TypeDeploy, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", Status: task.StatusRunning, CreatedAt: now}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "legacy-running", Type: task.TypeDeploy, Source: task.SourceSystem, ServiceName: "alpha", NodeID: "main", Status: task.StatusRunning, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.UpsertTaskStep(ctx, task.StepRecord{TaskID: "legacy-running", StepName: task.StepComposeUp, Status: task.StatusRunning}); err != nil {
+	if err := db.UpsertTaskStep(ctx, task.Step{TaskID: "legacy-running", StepName: task.StepComposeUp, Status: task.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "durable-running", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", Status: task.StatusRunning, CreatedAt: now.Add(time.Minute)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "durable-running", Type: task.TypePrune, Source: task.SourceSystem, NodeID: "main", Status: task.StatusRunning, CreatedAt: now.Add(time.Minute)}); err != nil {
 		t.Fatal(err)
 	}
+	restoreV19ExecutionColumns(t, db)
 	if _, err := db.sql.ExecContext(ctx, `UPDATE tasks SET execution_id = 'execution-1', execution_state = 'accepted', lease_expires_at = '2026-07-12T05:10:00Z' WHERE task_id = 'durable-running'`); err != nil {
 		t.Fatal(err)
 	}
@@ -1045,7 +1068,7 @@ func TestMigrateBackfillsBackupNodeIDAndEnforcesInstanceIntegrity(t *testing.T) 
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"alpha": {"main"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := db.CreateTask(ctx, task.Record{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-1", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusSucceeded, CreatedAt: time.Date(2026, 4, 4, 12, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 

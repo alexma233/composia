@@ -3,68 +3,119 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
-func executePulledTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask) error {
-	logUploader := newTaskLogUploader(client, pulledTask.GetTaskId(), pulledTask.GetExecutionId())
+type agentExecution struct {
+	task.Workflow
+	bundles agentv1connect.BundleServiceClient
+	reports agentv1connect.AgentReportServiceClient
+	cfg     *config.AgentConfig
+	job     *agentv1.ExecutionOffer
+	logs    *taskLogUploader
+	params  controllerTaskParams
+}
+
+var agentWorkflows = map[task.Type]func(*agentExecution, context.Context) error{
+	task.TypeDeploy:                (*agentExecution).install,
+	task.TypeUpdate:                (*agentExecution).install,
+	task.TypeStop:                  (*agentExecution).stop,
+	task.TypeRestart:               (*agentExecution).restart,
+	task.TypeBackup:                (*agentExecution).backup,
+	task.TypeRestore:               (*agentExecution).restore,
+	task.TypeImageCheck:            (*agentExecution).checkImages,
+	task.TypeCaddySync:             (*agentExecution).syncCaddy,
+	task.TypeCaddyReload:           (*agentExecution).reloadCaddy,
+	task.TypePrune:                 (*agentExecution).prune,
+	task.TypeRusticInit:            (*agentExecution).rustic,
+	task.TypeRusticForget:          (*agentExecution).rustic,
+	task.TypeRusticPrune:           (*agentExecution).rustic,
+	task.TypeDockerStart:           (*agentExecution).docker,
+	task.TypeDockerStop:            (*agentExecution).docker,
+	task.TypeDockerRestart:         (*agentExecution).docker,
+	task.TypeDockerRemoveContainer: (*agentExecution).docker,
+	task.TypeDockerRemoveNetwork:   (*agentExecution).docker,
+	task.TypeDockerRemoveVolume:    (*agentExecution).docker,
+	task.TypeDockerRemoveImage:     (*agentExecution).docker,
+}
+
+func executePulledTaskWithTimeout(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, job *agentv1.ExecutionOffer, timeout time.Duration) error {
+	logs := newTaskLogUploader(reports, job.GetAttemptId(), job.GetExecutionId())
 	defer func() {
-		if err := logUploader.Close(); err != nil {
+		if err := logs.Close(); err != nil {
 			log.Printf("close task log uploader: %v", err)
 		}
 	}()
+	return runAgentTask(ctx, bundles, reports, cfg, job, logs, timeout)
+}
 
-	params, err := decodeTaskParams(pulledTask.ParamsJson)
+func runAgentTask(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, job *agentv1.ExecutionOffer, logs *taskLogUploader, timeout time.Duration) error {
+	work := ctx
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		work, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	run := &agentExecution{bundles: bundles, reports: reports, cfg: cfg, job: job, logs: logs}
+	run.TaskID = job.GetAttemptId()
+	run.Save = func(step task.Step, cause error) error {
+		return run.reportStep(work, step, cause)
+	}
+	err := run.dispatch(work)
+	if err == nil {
+		// A lost acknowledgment must replay the stored success, never issue a second, conflicting result.
+		return reportTaskCompletion(ctx, reports, run.TaskID, task.StatusSucceeded, "")
+	}
+	if ctx.Err() != nil {
+		// Only an unfinished restore needs journal recovery. Replaying cleanup can stop a healthy service.
+		if rt := taskExecutionFromContext(ctx); rt != nil && (rt.state.Restore == nil || errors.Is(err, errRestoreRecovered)) {
+			return errors.Join(err, rt.storeCompletion(completion{Status: task.StatusFailed, ErrorSummary: err.Error(), FinishedAt: time.Now().UTC()}))
+		}
+		return err
+	}
+	summary := err.Error()
+	if errors.Is(work.Err(), context.DeadlineExceeded) {
+		summary = fmt.Sprintf("task exceeded execution timeout of %s", timeout)
+		err = fmt.Errorf("%s: %w", summary, err)
+	}
+	if reportErr := reportTaskCompletion(context.WithoutCancel(ctx), reports, run.TaskID, task.StatusFailed, summary); reportErr != nil {
+		return fmt.Errorf("%w (report failed: %w)", err, reportErr)
+	}
+	return err
+}
+
+func (run *agentExecution) dispatch(ctx context.Context) error {
+	params, err := decodeTaskParams(run.job.ParamsJson)
 	if err != nil {
-		return failTask(ctx, client, pulledTask.TaskId, err)
+		return err
 	}
-	if params.Migration != nil && pulledTask.Type != agentv1.AgentTaskType_AGENT_TASK_TYPE_BACKUP && pulledTask.Type != agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTORE {
-		return executeMigrationStep(ctx, bundleClient, client, cfg, pulledTask, params, logUploader)
+	run.params = params
+	kind := task.Type(rpcutil.EnumName(run.job.Type, agentv1.AgentTaskType_name))
+	if params.Migration != nil {
+		switch kind {
+		case task.TypeMigrate, task.TypeStop, task.TypeRestart, task.TypeDeploy, task.TypeCaddySync:
+			return run.migrate(ctx)
+		case task.TypeBackup, task.TypeRestore:
+			// These keep their own data-protection checks while delegated.
+		default:
+			return fmt.Errorf("invalid migration task type %s", kind)
+		}
 	}
-	switch pulledTask.GetType() {
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_DEPLOY:
-		return executeDeployTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_UPDATE:
-		return executeUpdateTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_BACKUP:
-		return executeBackupTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTORE:
-		return executeRestoreTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_STOP:
-		return executeStopTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTART:
-		return executeRestartTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_PRUNE:
-		return executePruneTask(ctx, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_INIT:
-		return executeRusticInitTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_FORGET:
-		return executeRusticForgetTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_PRUNE:
-		return executeRusticPruneTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_CADDY_SYNC:
-		return executeCaddySyncTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_CADDY_RELOAD:
-		return executeCaddyReloadTask(ctx, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_IMAGE_CHECK:
-		return executeImageCheckTask(ctx, bundleClient, client, cfg, pulledTask, logUploader)
-	case agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_START,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_STOP,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_RESTART,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_REMOVE_CONTAINER,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_REMOVE_NETWORK,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_REMOVE_VOLUME,
-		agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_REMOVE_IMAGE:
-		return executeDockerTask(ctx, client, cfg, pulledTask, logUploader)
-	default:
-		return failTask(ctx, client, pulledTask.GetTaskId(), fmt.Errorf("task type %s is not implemented", pulledTask.GetType().String()))
+	workflow := agentWorkflows[kind]
+	if workflow == nil {
+		return fmt.Errorf("task type %s is not implemented", run.job.Type)
 	}
+	return workflow(run, ctx)
 }
 
 type pruneTaskParams struct {
@@ -78,7 +129,7 @@ type rusticMaintenanceTaskParams struct {
 	RepoWide    bool   `json:"repo_wide,omitempty"`
 }
 
-func parsePruneParams(pulledTask *agentv1.AgentTask) pruneTaskParams {
+func parsePruneParams(pulledTask *agentv1.ExecutionOffer) pruneTaskParams {
 	paramsJSON := pulledTask.GetParamsJson()
 	if paramsJSON == "" {
 		return pruneTaskParams{Target: "all"}
@@ -93,7 +144,7 @@ func parsePruneParams(pulledTask *agentv1.AgentTask) pruneTaskParams {
 	return params
 }
 
-func parseRusticMaintenanceParams(pulledTask *agentv1.AgentTask) (rusticMaintenanceTaskParams, error) {
+func parseRusticMaintenanceParams(pulledTask *agentv1.ExecutionOffer) (rusticMaintenanceTaskParams, error) {
 	paramsJSON := pulledTask.GetParamsJson()
 	if paramsJSON == "" {
 		return rusticMaintenanceTaskParams{}, nil

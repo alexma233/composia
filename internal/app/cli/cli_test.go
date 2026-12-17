@@ -24,7 +24,6 @@ type serviceTestClient struct {
 	controllerv1connect.RepoCommandServiceClient
 	controllerv1connect.ServiceCommandServiceClient
 	controllerv1connect.ServiceInstanceServiceClient
-	controllerv1connect.TaskServiceClient
 	created *controllerv1.CreateRepoServiceFolderRequest
 	action  *controllerv1.RunServiceActionRequest
 }
@@ -40,14 +39,7 @@ func (c *serviceTestClient) CreateRepoServiceFolder(_ context.Context, req *cont
 
 func (c *serviceTestClient) RunServiceAction(_ context.Context, req *controllerv1.RunServiceActionRequest) (*controllerv1.RunServiceActionResponse, error) {
 	c.action = req
-	return &controllerv1.RunServiceActionResponse{Tasks: []*controllerv1.TaskActionResponse{{TaskId: "a"}, {TaskId: "b"}}}, nil
-}
-
-func (c *serviceTestClient) GetTask(_ context.Context, req *controllerv1.GetTaskRequest) (*controllerv1.GetTaskResponse, error) {
-	if req.TaskId == "a" {
-		return &controllerv1.GetTaskResponse{NodeId: "main", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}, nil
-	}
-	return &controllerv1.GetTaskResponse{NodeId: "edge", Status: controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED}, nil
+	return &controllerv1.RunServiceActionResponse{Attempts: []*controllerv1.OperationActionResponse{{OperationId: "op", AttemptId: "a"}, {OperationId: "op", AttemptId: "b"}}}, nil
 }
 
 func (c *serviceTestClient) GetServiceInstance(context.Context, *controllerv1.GetServiceInstanceRequest) (*controllerv1.GetServiceInstanceResponse, error) {
@@ -56,8 +48,8 @@ func (c *serviceTestClient) GetServiceInstance(context.Context, *controllerv1.Ge
 	}}}, nil
 }
 
-func (c *serviceTestClient) MigrateService(context.Context, *controllerv1.MigrateServiceRequest) (*controllerv1.TaskActionResponse, error) {
-	return &controllerv1.TaskActionResponse{TaskId: "attempt", OperationId: "migration"}, nil
+func (c *serviceTestClient) MigrateService(context.Context, *controllerv1.MigrateServiceRequest) (*controllerv1.OperationActionResponse, error) {
+	return &controllerv1.OperationActionResponse{AttemptId: "attempt", OperationId: "migration"}, nil
 }
 
 func TestServiceMigrateConfigOnly(t *testing.T) {
@@ -83,7 +75,11 @@ func TestServiceExplicitRecoveryTarget(t *testing.T) {
 func TestServiceCreateAndMultiNodeUp(t *testing.T) {
 	client := &serviceTestClient{}
 	var out bytes.Buffer
-	app := app{ctx: t.Context(), out: &out, client: &controllerClient{repos: client, repoCommands: client, serviceCommands: client, tasks: client}}
+	operations := &taskFixture{detail: &controllerv1.Operation{OperationId: "op", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED, Attempts: []*controllerv1.Attempt{
+		{AttemptId: "a", NodeId: "main", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED, Latest: true},
+		{AttemptId: "b", NodeId: "edge", Status: controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED, Latest: true},
+	}}}
+	app := app{ctx: t.Context(), out: &out, client: &controllerClient{repos: client, repoCommands: client, serviceCommands: client, tasks: operations.client()}}
 	if err := app.runService([]string{"create", "demo"}); err != nil || client.created.GetPath() != "demo" || client.created.GetBaseRevision() != "base" {
 		t.Fatalf("scaffold: %v, %v", client.created, err)
 	}
@@ -188,9 +184,9 @@ type dockerRemoveClient struct {
 	request *controllerv1.RemoveContainerRequest
 }
 
-func (c *dockerRemoveClient) RemoveContainer(_ context.Context, req *controllerv1.RemoveContainerRequest) (*controllerv1.TaskActionResponse, error) {
+func (c *dockerRemoveClient) RemoveContainer(_ context.Context, req *controllerv1.RemoveContainerRequest) (*controllerv1.OperationActionResponse, error) {
 	c.request = req
-	return &controllerv1.TaskActionResponse{TaskId: "remove"}, nil
+	return &controllerv1.OperationActionResponse{AttemptId: "remove"}, nil
 }
 
 func TestDockerResourceCommandsKeepResourceSpecificFlags(t *testing.T) {

@@ -296,7 +296,7 @@ type ServiceCommandServiceClient interface {
 	// RunServiceAction starts an async action for a service and returns all created tasks.
 	RunServiceAction(context.Context, *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error)
 	// MigrateService starts an async service migration between two nodes.
-	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error)
+	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.OperationActionResponse, error)
 }
 
 // NewServiceCommandServiceClient constructs a client for the
@@ -312,7 +312,7 @@ type ServiceCommandServiceHandler interface {
 	// RunServiceAction starts an async action for a service and returns all created tasks.
 	RunServiceAction(context.Context, *v1.RunServiceActionRequest) (*v1.RunServiceActionResponse, error)
 	// MigrateService starts an async service migration between two nodes.
-	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error)
+	MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.OperationActionResponse, error)
 }
 
 // RegisterServiceCommandServiceHandler registers svc as the
@@ -332,7 +332,7 @@ func (UnimplementedServiceCommandServiceHandler) RunServiceAction(context.Contex
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceCommandService.RunServiceAction is not implemented")
 }
 
-func (UnimplementedServiceCommandServiceHandler) MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedServiceCommandServiceHandler) MigrateService(context.Context, *v1.MigrateServiceRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.ServiceCommandService.MigrateService is not implemented")
 }
 
@@ -348,8 +348,8 @@ func (c *serviceCommandServiceClient) RunServiceAction(ctx context.Context, req 
 	return &res, nil
 }
 
-func (c *serviceCommandServiceClient) MigrateService(ctx context.Context, req *v1.MigrateServiceRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *serviceCommandServiceClient) MigrateService(ctx context.Context, req *v1.MigrateServiceRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, serviceCommandServiceMigrateServiceSpec(), req, &res); err != nil {
 		return nil, err
 	}

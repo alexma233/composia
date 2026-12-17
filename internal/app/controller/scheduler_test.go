@@ -64,20 +64,20 @@ func TestRunScheduledTasksPassCreatesBackupTasksFromDefaultOverrideAndNone(t *te
 		t.Fatalf("rerun scheduled pass: %v", err)
 	}
 
-	tasks, totalCount, err := db.ListTasks(ctx, nil, []string{"app"}, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)
+	tasks, totalCount, err := db.ListOperations(ctx, nil, []string{"app"}, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list backup tasks: %v", err)
 	}
 	if totalCount != 1 || len(tasks) != 1 {
 		t.Fatalf("expected 1 scheduled backup task, got total=%d len=%d", totalCount, len(tasks))
 	}
-	attempts, err := db.OperationAttempts(ctx, tasks[0].TaskID, 0)
+	attempts, err := db.OperationAttempts(ctx, tasks[0].OperationID, 0)
 	if err != nil || len(attempts) != 1 {
 		t.Fatalf("expected a single attempt: %v", err)
 	}
 	detail, err := db.GetTask(ctx, attempts[0].TaskID)
 	if err != nil {
-		t.Fatalf("get task %s: %v", tasks[0].TaskID, err)
+		t.Fatalf("get task %s: %v", tasks[0].OperationID, err)
 	}
 	if detail.Record.Source != task.SourceSchedule || detail.Record.RepoRevision != applied {
 		t.Fatalf("expected schedule source, got %+v", detail.Record)
@@ -130,7 +130,7 @@ backup:
 	}
 	seedAppliedService(t, db, cfg.RepoDir, "rustic")
 	seedAppliedService(t, db, cfg.RepoDir, "app")
-	busy, err := db.CreateTask(ctx, task.Record{ServiceName: "app", NodeID: "main", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: start})
+	busy, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: task.TypeDeploy, Source: task.SourceCLI, CreatedAt: start})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ backup:
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeImageCheck} {
 		pass(2)
-		next, err := db.ClaimNextPendingTask(ctx, start.Add(2*time.Minute))
+		next, err := db.ClaimNextPendingTaskForNode(ctx, "main", start.Add(2*time.Minute), start.Add(3*time.Minute))
 		if err != nil || next.Type != kind || next.ServiceName != "app" {
 			t.Fatalf("want %s, got %+v %v", kind, next, err)
 		}
@@ -164,7 +164,7 @@ backup:
 		}
 	}
 	pass(2)
-	if _, count, err := db.ListTasks(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 3 {
+	if _, count, err := db.ListOperations(ctx, nil, nil, nil, nil, nil, nil, nil, nil, 1, 10); err != nil || count != 3 {
 		t.Fatalf("expected busy task and two coalesced jobs, got %d: %v", count, err)
 	}
 }
@@ -314,21 +314,21 @@ func TestRunScheduledTasksPassCreatesRepoWideRusticMaintenanceTasks(t *testing.T
 		t.Fatalf("rerun scheduled pass: %v", err)
 	}
 
-	forgetTasks, forgetCount, err := db.ListTasks(ctx, nil, []string{"rustic"}, nil, []string{string(task.TypeRusticForget)}, nil, nil, nil, nil, 1, 10)
+	forgetTasks, forgetCount, err := db.ListOperations(ctx, nil, []string{"rustic"}, nil, []string{string(task.TypeRusticForget)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list forget tasks: %v", err)
 	}
 	if forgetCount != 1 || len(forgetTasks) != 1 {
 		t.Fatalf("expected 1 scheduled forget task, got total=%d len=%d", forgetCount, len(forgetTasks))
 	}
-	pruneTasks, pruneCount, err := db.ListTasks(ctx, nil, []string{"rustic"}, nil, []string{string(task.TypeRusticPrune)}, nil, nil, nil, nil, 1, 10)
+	pruneTasks, pruneCount, err := db.ListOperations(ctx, nil, []string{"rustic"}, nil, []string{string(task.TypeRusticPrune)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list prune tasks: %v", err)
 	}
 	if pruneCount != 1 || len(pruneTasks) != 1 {
 		t.Fatalf("expected 1 scheduled prune task, got total=%d len=%d", pruneCount, len(pruneTasks))
 	}
-	for _, taskID := range []string{forgetTasks[0].TaskID, pruneTasks[0].TaskID} {
+	for _, taskID := range []string{forgetTasks[0].OperationID, pruneTasks[0].OperationID} {
 		detail, err := db.GetTask(ctx, taskID)
 		if err != nil {
 			t.Fatalf("get maintenance task %s: %v", taskID, err)
@@ -380,14 +380,14 @@ func TestRunScheduledTasksPassCreatesImageCheckForDueImages(t *testing.T) {
 		t.Fatalf("run scheduled pass: %v", err)
 	}
 
-	tasks, totalCount, err := db.ListTasks(ctx, nil, []string{"app"}, nil, []string{string(task.TypeImageCheck)}, nil, nil, nil, nil, 1, 10)
+	tasks, totalCount, err := db.ListOperations(ctx, nil, []string{"app"}, nil, []string{string(task.TypeImageCheck)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list image check tasks: %v", err)
 	}
 	if totalCount != 1 || len(tasks) != 1 {
 		t.Fatalf("expected 1 scheduled image check task, got total=%d len=%d", totalCount, len(tasks))
 	}
-	attempts, err := db.OperationAttempts(ctx, tasks[0].TaskID, 0)
+	attempts, err := db.OperationAttempts(ctx, tasks[0].OperationID, 0)
 	if err != nil || len(attempts) != 1 {
 		t.Fatalf("expected a single attempt: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestRunScheduledTasksPassUsesControllerUpdatesDefaultCheckSchedule(t *testi
 		t.Fatalf("run scheduled pass: %v", err)
 	}
 
-	_, totalCount, err := db.ListTasks(ctx, nil, []string{"app"}, nil, []string{string(task.TypeImageCheck)}, nil, nil, nil, nil, 1, 10)
+	_, totalCount, err := db.ListOperations(ctx, nil, []string{"app"}, nil, []string{string(task.TypeImageCheck)}, nil, nil, nil, nil, 1, 10)
 	if err != nil {
 		t.Fatalf("list image check tasks: %v", err)
 	}

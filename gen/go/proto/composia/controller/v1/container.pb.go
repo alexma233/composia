@@ -893,16 +893,16 @@ const file_proto_composia_controller_v1_container_proto_rawDesc = "" +
 	"\x1cCONTAINER_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONTAINER_ACTION_START\x10\x01\x12\x19\n" +
 	"\x15CONTAINER_ACTION_STOP\x10\x02\x12\x1c\n" +
-	"\x18CONTAINER_ACTION_RESTART\x10\x032\x9f\a\n" +
-	"\x14DockerCommandService\x12s\n" +
-	"\x12RunContainerAction\x121.composia.controller.v1.RunContainerActionRequest\x1a*.composia.controller.v1.TaskActionResponse\x12m\n" +
-	"\x0fRemoveContainer\x12..composia.controller.v1.RemoveContainerRequest\x1a*.composia.controller.v1.TaskActionResponse\x12w\n" +
+	"\x18CONTAINER_ACTION_RESTART\x10\x032\xb8\a\n" +
+	"\x14DockerCommandService\x12x\n" +
+	"\x12RunContainerAction\x121.composia.controller.v1.RunContainerActionRequest\x1a/.composia.controller.v1.OperationActionResponse\x12r\n" +
+	"\x0fRemoveContainer\x12..composia.controller.v1.RemoveContainerRequest\x1a/.composia.controller.v1.OperationActionResponse\x12w\n" +
 	"\x10GetContainerLogs\x12/.composia.controller.v1.GetContainerLogsRequest\x1a0.composia.controller.v1.GetContainerLogsResponse0\x01\x12x\n" +
 	"\x11OpenContainerExec\x120.composia.controller.v1.OpenContainerExecRequest\x1a1.composia.controller.v1.OpenContainerExecResponse\x12u\n" +
-	"\x10RunContainerExec\x12/.composia.controller.v1.RunContainerExecRequest\x1a0.composia.controller.v1.RunContainerExecResponse\x12i\n" +
-	"\rRemoveNetwork\x12,.composia.controller.v1.RemoveNetworkRequest\x1a*.composia.controller.v1.TaskActionResponse\x12g\n" +
-	"\fRemoveVolume\x12+.composia.controller.v1.RemoveVolumeRequest\x1a*.composia.controller.v1.TaskActionResponse\x12e\n" +
-	"\vRemoveImage\x12*.composia.controller.v1.RemoveImageRequest\x1a*.composia.controller.v1.TaskActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
+	"\x10RunContainerExec\x12/.composia.controller.v1.RunContainerExecRequest\x1a0.composia.controller.v1.RunContainerExecResponse\x12n\n" +
+	"\rRemoveNetwork\x12,.composia.controller.v1.RemoveNetworkRequest\x1a/.composia.controller.v1.OperationActionResponse\x12l\n" +
+	"\fRemoveVolume\x12+.composia.controller.v1.RemoveVolumeRequest\x1a/.composia.controller.v1.OperationActionResponse\x12j\n" +
+	"\vRemoveImage\x12*.composia.controller.v1.RemoveImageRequest\x1a/.composia.controller.v1.OperationActionResponseBXZVforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1;controllerv1b\x06proto3"
 
 var (
 	file_proto_composia_controller_v1_container_proto_rawDescOnce sync.Once
@@ -932,7 +932,7 @@ var file_proto_composia_controller_v1_container_proto_goTypes = []any{
 	(*RemoveVolumeRequest)(nil),       // 10: composia.controller.v1.RemoveVolumeRequest
 	(*RemoveImageRequest)(nil),        // 11: composia.controller.v1.RemoveImageRequest
 	(*timestamppb.Timestamp)(nil),     // 12: google.protobuf.Timestamp
-	(*TaskActionResponse)(nil),        // 13: composia.controller.v1.TaskActionResponse
+	(*OperationActionResponse)(nil),   // 13: composia.controller.v1.OperationActionResponse
 }
 var file_proto_composia_controller_v1_container_proto_depIdxs = []int32{
 	0,  // 0: composia.controller.v1.RunContainerActionRequest.action:type_name -> composia.controller.v1.ContainerAction
@@ -946,14 +946,14 @@ var file_proto_composia_controller_v1_container_proto_depIdxs = []int32{
 	9,  // 8: composia.controller.v1.DockerCommandService.RemoveNetwork:input_type -> composia.controller.v1.RemoveNetworkRequest
 	10, // 9: composia.controller.v1.DockerCommandService.RemoveVolume:input_type -> composia.controller.v1.RemoveVolumeRequest
 	11, // 10: composia.controller.v1.DockerCommandService.RemoveImage:input_type -> composia.controller.v1.RemoveImageRequest
-	13, // 11: composia.controller.v1.DockerCommandService.RunContainerAction:output_type -> composia.controller.v1.TaskActionResponse
-	13, // 12: composia.controller.v1.DockerCommandService.RemoveContainer:output_type -> composia.controller.v1.TaskActionResponse
+	13, // 11: composia.controller.v1.DockerCommandService.RunContainerAction:output_type -> composia.controller.v1.OperationActionResponse
+	13, // 12: composia.controller.v1.DockerCommandService.RemoveContainer:output_type -> composia.controller.v1.OperationActionResponse
 	4,  // 13: composia.controller.v1.DockerCommandService.GetContainerLogs:output_type -> composia.controller.v1.GetContainerLogsResponse
 	6,  // 14: composia.controller.v1.DockerCommandService.OpenContainerExec:output_type -> composia.controller.v1.OpenContainerExecResponse
 	8,  // 15: composia.controller.v1.DockerCommandService.RunContainerExec:output_type -> composia.controller.v1.RunContainerExecResponse
-	13, // 16: composia.controller.v1.DockerCommandService.RemoveNetwork:output_type -> composia.controller.v1.TaskActionResponse
-	13, // 17: composia.controller.v1.DockerCommandService.RemoveVolume:output_type -> composia.controller.v1.TaskActionResponse
-	13, // 18: composia.controller.v1.DockerCommandService.RemoveImage:output_type -> composia.controller.v1.TaskActionResponse
+	13, // 16: composia.controller.v1.DockerCommandService.RemoveNetwork:output_type -> composia.controller.v1.OperationActionResponse
+	13, // 17: composia.controller.v1.DockerCommandService.RemoveVolume:output_type -> composia.controller.v1.OperationActionResponse
+	13, // 18: composia.controller.v1.DockerCommandService.RemoveImage:output_type -> composia.controller.v1.OperationActionResponse
 	11, // [11:19] is the sub-list for method output_type
 	3,  // [3:11] is the sub-list for method input_type
 	3,  // [3:3] is the sub-list for extension type_name

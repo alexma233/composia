@@ -8,7 +8,7 @@
   import { goto, invalidate } from '$app/navigation';
 
   import type { PageData } from './$types';
-  import { runServiceAction, type TaskDetail, type TaskStepSummary } from '$lib/api/controller';
+  import { runServiceAction, type TaskAttempt, type TaskDetail, type TaskStepSummary } from '$lib/api/controller';
   import { getMessages } from '$lib/i18n';
   import { logLiveMode } from '$lib/log-accessibility';
 
@@ -25,7 +25,7 @@
   import * as Dialog from '$lib/components/ui/dialog';
   import { startPolling } from '$lib/refresh';
   import { terminalColumns } from '$lib/preferences';
-  import { formatTimestamp, restoreModeLabel, runtimeStatusLabel, taskStatusLabel, taskStatusTone, taskStepNameLabel, taskTypeLabel } from '$lib/presenters';
+  import { enumLabel, formatTimestamp, restoreModeLabel, runtimeStatusLabel, taskStatusLabel, taskStatusTone, taskStepNameLabel, taskTypeLabel } from '$lib/presenters';
   interface Props {
     data: PageData;
   }
@@ -33,7 +33,7 @@
   let { data }: Props = $props();
 
   function hasFailedStep(step: TaskStepSummary): boolean {
-    return step.status === "failed" || step.steps.some(hasFailedStep);
+    return step.status === "failed" || !!step.delegated?.steps.some(hasFailedStep);
   }
 
   let lastTask = $state<TaskDetail | null>(null);
@@ -469,12 +469,12 @@
       {/if}
     </Card>
 
-    {#snippet attempts(nodeId: string, entries: TaskDetail[])}
+    {#snippet attempts(nodeId: string, entries: TaskAttempt[])}
       <section class="space-y-2">
         {#if nodeId}<h3 class="text-sm font-medium">{nodeId}</h3>{/if}
-        {#each entries as entry (entry.taskId)}
-          <a href={`/tasks/${entry.taskId}`} class="list-row flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span class="break-all">{$messages.tasks.round.replace('{round}', String(entry.round))} · {entry.taskId}</span>
+        {#each entries as entry (entry.attemptId)}
+          <a href={`/tasks/${entry.attemptId}`} class="list-row flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="break-all">{$messages.tasks.round.replace('{round}', String(entry.round))} · {entry.attemptId}</span>
             <span class="text-xs text-muted-foreground">{formatTimestamp(entry.createdAt)}</span>
             <Badge variant={taskStatusTone(entry.status)}>{taskStatusLabel(entry.status, $messages)}</Badge>
           </a>
@@ -501,8 +501,8 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm font-medium">
           {stepLabel(step.stepName, topLevel)}
-          {#if step.taskId}
-            · <a class="underline" href={`/tasks/${step.taskId}#task-logs`}>{$messages.common.logs}</a>
+          {#if step.delegated?.attemptId}
+            · <a class="underline" href={`/tasks/${step.delegated?.attemptId}#task-logs`}>{$messages.common.logs}</a>
           {/if}
         </div>
         <Badge variant={taskStatusTone(step.status)}>{taskStatusLabel(step.status, $messages)}</Badge>
@@ -513,6 +513,29 @@
     {/snippet}
 
     {#if !task?.nodes.length}
+      {#if task?.current && (task.current.executions.length || task.current.phase)}
+        <Card>
+          <CardHeader>
+            <CardTitle class="section-title" level="2">{$messages.tasks.executions}</CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-3">
+            {#if task.current.phase}
+              <p class="text-sm">{enumLabel(task.current.phase, $messages.tasks.phases, $messages.status.unknown)}</p>
+            {/if}
+            {#each task.current.executions as execution (execution.executionId)}
+              <div class="inset-card flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span class="break-all font-mono text-xs">{execution.executionId}</span>
+                <Badge variant="outline">{enumLabel(execution.state, $messages.tasks.executionStates, $messages.status.unknown)}</Badge>
+                {#if execution.result}
+                  <Badge variant={taskStatusTone(execution.result)}>{taskStatusLabel(execution.result, $messages)}</Badge>
+                {:else if execution.leaseExpiresAt}
+                  <span class="text-xs text-muted-foreground">{$messages.tasks.leaseDeadline}: {formatTimestamp(execution.leaseExpiresAt)}</span>
+                {/if}
+              </div>
+            {/each}
+          </CardContent>
+        </Card>
+      {/if}
       <Card>
         <CardHeader>
           <CardTitle class="section-title" level="2">{$messages.tasks.taskSteps}</CardTitle>
@@ -522,9 +545,9 @@
             {#each task?.steps ?? [] as step, index}
               <div class="inset-card scroll-mt-24" id={index === failedStepIndex ? "failed-step" : undefined} tabindex="-1">
                 {@render stepLine(step, true)}
-                {#if step.steps.length}
+                {#if step.delegated?.steps.length}
                   <ul class="mt-3 space-y-3 border-l border-border pl-3">
-                    {#each step.steps as child}
+                    {#each step.delegated.steps as child}
                       <li>{@render stepLine(child, false)}</li>
                     {/each}
                   </ul>

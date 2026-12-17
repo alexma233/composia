@@ -41,9 +41,9 @@ type restoreReports struct {
 	runtime []string
 }
 
-func (s *restoreReports) ReportTaskStepState(_ context.Context, req *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
+func (s *restoreReports) ReportStep(_ context.Context, req *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
 	s.phases = append(s.phases, req.RestoreProgress.Phase)
-	return &agentv1.ReportTaskStepStateResponse{}, nil
+	return &agentv1.ReportStepResponse{}, nil
 }
 
 func (s *restoreReports) ReportServiceInstanceStatus(_ context.Context, req *agentv1.ReportServiceInstanceStatusRequest) (*agentv1.ReportServiceInstanceStatusResponse, error) {

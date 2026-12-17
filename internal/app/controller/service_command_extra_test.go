@@ -98,11 +98,11 @@ func TestRunServiceUpdateValidatesRepoWriteBeforeBackup(t *testing.T) {
 				t.Fatal(err)
 			}
 			server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: t.TempDir()}, availableNodeIDs: nodes}
-			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}}, false, nil, test.baseRevision, test.commitMessage, test.baseRevision, task.SourceWeb, "", "")
+			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}}, false, nil, test.baseRevision, test.commitMessage, test.baseRevision, task.SourceWeb, "", "", "")
 			if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), test.missingField) {
 				t.Fatalf("expected missing %s error before backup, got %v", test.missingField, err)
 			}
-			_, count, err := db.ListTasks(context.Background(), nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
+			_, count, err := db.ListOperations(context.Background(), nil, nil, nil, nil, nil, nil, nil, nil, 1, 10)
 			if err != nil || count != 0 {
 				t.Fatalf("invalid update must not create tasks: count=%d err=%v", count, err)
 			}
@@ -165,7 +165,7 @@ func TestApplyPlannedServiceImageUpdatesAcceptsPersistedRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &serviceCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}}
+	server := &controllerTaskExecutor{cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}}
 	result, err := server.applyPlannedServiceImageUpdates(context.Background(), service, []plannedImageUpdate{{ImageName: "api", Tag: "1.3.0", RepoBacked: true}}, revision, "retry image update", true)
 	if err != nil {
 		t.Fatal(err)

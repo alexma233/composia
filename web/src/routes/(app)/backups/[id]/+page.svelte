@@ -176,11 +176,11 @@
               {data.backup.backupId}
             </div>
           </div>
-          {#if !data.backup.errorSummary && data.backup.taskId}
+          {#if !data.backup.errorSummary && data.backup.attemptId}
             <div class="metric-card">
               <div class="metric-label">{$messages.backups.sourceTask}</div>
               <div class="mt-2 text-sm text-foreground">
-                <a href={`/tasks/${encodeURIComponent(data.backup.taskId)}`} class="hover:text-primary">{data.backup.taskId}</a>
+                <a href={`/tasks/${encodeURIComponent(data.backup.attemptId)}`} class="hover:text-primary">{data.backup.attemptId}</a>
               </div>
             </div>
           {/if}
@@ -212,8 +212,8 @@
           <Alert variant="destructive">
             <AlertTitle>{$messages.common.error}</AlertTitle>
             <AlertDescription>
-              {#if data.backup.taskId}
-                <a class="underline" href={`/tasks/${encodeURIComponent(data.backup.taskId)}`}>
+              {#if data.backup.attemptId}
+                <a class="underline" href={`/tasks/${encodeURIComponent(data.backup.attemptId)}`}>
                   {$messages.backups.sourceTask}
                 </a>
               {:else}

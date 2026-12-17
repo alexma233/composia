@@ -8,89 +8,45 @@ import (
 	"regexp"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
-	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func executeRusticPruneTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	serviceRoot, err := prepareLocalServiceTask(ctx, client, cfg, pulledTask, logUploader)
+func (run *agentExecution) rustic(ctx context.Context) error {
+	root, err := run.localRoot(ctx)
 	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting rustic prune task for service=%s compose_service=%s\n", pulledTask.GetServiceName(), rusticMeta.ComposeService)); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepPrune, func() error {
-		return runRusticPrune(ctx, serviceRoot, rusticMeta, func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
-		})
-	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, "rustic prune task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
-}
-
-func executeRusticInitTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	serviceRoot, err := prepareLocalServiceTask(ctx, client, cfg, pulledTask, logUploader)
+	meta, err := loadRusticTaskMeta(root)
 	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting rustic init task for service=%s compose_service=%s\n", pulledTask.GetServiceName(), rusticMeta.ComposeService)); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepInit, func() error {
-		return runRusticInit(ctx, serviceRoot, rusticMeta, func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
-		})
-	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+	upload := func(output string) error { return uploadTaskLog(ctx, run.logs, output) }
+	step, action, extra := task.StepPrune, "prune", ""
+	var work func() error
+	switch run.job.Type {
+	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_PRUNE:
+		work = func() error { return runRusticPrune(ctx, root, meta, upload) }
+	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_INIT:
+		step, action = task.StepInit, "init"
+		work = func() error { return runRusticInit(ctx, root, meta, upload) }
+	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_FORGET:
+		params, err := parseRusticMaintenanceParams(run.job)
+		if err != nil {
+			return err
+		}
+		action, extra = "forget", fmt.Sprintf(" repo_wide=%t", params.RepoWide)
+		work = func() error { return runRusticForget(ctx, root, meta, params, run.job.NodeId, upload) }
+	default:
+		return fmt.Errorf("unsupported rustic task %s", run.job.Type)
 	}
-	if err := uploadTaskLog(ctx, logUploader, "rustic init task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
-}
-
-func executeRusticForgetTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.AgentTask, logUploader *taskLogUploader) error {
-	params, err := parseRusticMaintenanceParams(pulledTask)
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	serviceRoot, err := prepareLocalServiceTask(ctx, client, cfg, pulledTask, logUploader)
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	rusticMeta, err := loadRusticTaskMeta(serviceRoot)
-	if err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting rustic forget task for service=%s compose_service=%s repo_wide=%t\n", pulledTask.GetServiceName(), rusticMeta.ComposeService, params.RepoWide)); err != nil {
+	if err := upload(fmt.Sprintf("starting rustic %s task for service=%s compose_service=%s%s\n", action, run.job.ServiceName, meta.ComposeService, extra)); err != nil {
 		return err
 	}
-	if err := executeTaskStep(ctx, client, logUploader, pulledTask.GetTaskId(), task.StepPrune, func() error {
-		return runRusticForget(ctx, serviceRoot, rusticMeta, params, pulledTask.GetNodeId(), func(output string) error {
-			return uploadTaskLog(ctx, logUploader, output)
-		})
-	}); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
+	if err := run.Step(step, work); err != nil {
+		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, "rustic forget task finished successfully\n"); err != nil {
-		return failTask(ctx, client, pulledTask.GetTaskId(), err)
-	}
-	return reportTaskCompletion(ctx, client, pulledTask.GetTaskId(), task.StatusSucceeded, "")
+	return upload(fmt.Sprintf("rustic %s task finished successfully\n", action))
 }
 
 type rusticTaskMeta struct {

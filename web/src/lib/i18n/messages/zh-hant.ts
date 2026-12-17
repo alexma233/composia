@@ -500,6 +500,12 @@ export const zhHant = {
       repoRevision: "儲存庫版本",
       resultRevision: "結果版本",
     },
+    executions: "執行授權記錄",
+    leaseDeadline: "租約截止時間",
+    phases: { preparing: "正在準備更新", publishing: "正在發佈變更" },
+    executionStates: {
+      offered: "已派發", accepted: "已接受", leaseLost: "租約遺失", expired: "派發已過期", completed: "已完成",
+    },
     taskSteps: "任務步驟",
     taskLogs: "任務日誌",
     accessibleLogLabel: "螢幕閱讀器任務日誌",

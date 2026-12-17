@@ -9,15 +9,15 @@ weight: 10
 ## Table of Contents
 
 - [proto/composia/agent/v1/agent.proto](#proto_composia_agent_v1_agent-proto)
-    - [AcknowledgeTaskRequest](#composia-agent-v1-AcknowledgeTaskRequest)
-    - [AcknowledgeTaskResponse](#composia-agent-v1-AcknowledgeTaskResponse)
-    - [AgentTask](#composia-agent-v1-AgentTask)
+    - [AcknowledgeExecutionRequest](#composia-agent-v1-AcknowledgeExecutionRequest)
+    - [AcknowledgeExecutionResponse](#composia-agent-v1-AcknowledgeExecutionResponse)
     - [ContainerInfo](#composia-agent-v1-ContainerInfo)
     - [ContainerInfo.LabelsEntry](#composia-agent-v1-ContainerInfo-LabelsEntry)
     - [DockerQueryRunContainerExecRequest](#composia-agent-v1-DockerQueryRunContainerExecRequest)
     - [DockerQueryRunContainerExecResponse](#composia-agent-v1-DockerQueryRunContainerExecResponse)
     - [DockerQueryTask](#composia-agent-v1-DockerQueryTask)
     - [DockerStats](#composia-agent-v1-DockerStats)
+    - [ExecutionOffer](#composia-agent-v1-ExecutionOffer)
     - [GetContainerLogsRequest](#composia-agent-v1-GetContainerLogsRequest)
     - [GetContainerLogsResponse](#composia-agent-v1-GetContainerLogsResponse)
     - [GetServiceBundleRequest](#composia-agent-v1-GetServiceBundleRequest)
@@ -56,8 +56,8 @@ weight: 10
     - [OpenExecTunnelResponse](#composia-agent-v1-OpenExecTunnelResponse)
     - [PullNextDockerQueryRequest](#composia-agent-v1-PullNextDockerQueryRequest)
     - [PullNextDockerQueryResponse](#composia-agent-v1-PullNextDockerQueryResponse)
-    - [PullNextTaskRequest](#composia-agent-v1-PullNextTaskRequest)
-    - [PullNextTaskResponse](#composia-agent-v1-PullNextTaskResponse)
+    - [PullNextExecutionRequest](#composia-agent-v1-PullNextExecutionRequest)
+    - [PullNextExecutionResponse](#composia-agent-v1-PullNextExecutionResponse)
     - [RemoveContainerRequest](#composia-agent-v1-RemoveContainerRequest)
     - [RemoveContainerResponse](#composia-agent-v1-RemoveContainerResponse)
     - [RemoveImageRequest](#composia-agent-v1-RemoveImageRequest)
@@ -66,14 +66,16 @@ weight: 10
     - [RemoveNetworkResponse](#composia-agent-v1-RemoveNetworkResponse)
     - [RemoveVolumeRequest](#composia-agent-v1-RemoveVolumeRequest)
     - [RemoveVolumeResponse](#composia-agent-v1-RemoveVolumeResponse)
-    - [RenewTaskLeaseRequest](#composia-agent-v1-RenewTaskLeaseRequest)
-    - [RenewTaskLeaseResponse](#composia-agent-v1-RenewTaskLeaseResponse)
+    - [RenewExecutionLeaseRequest](#composia-agent-v1-RenewExecutionLeaseRequest)
+    - [RenewExecutionLeaseResponse](#composia-agent-v1-RenewExecutionLeaseResponse)
     - [ReportBackupResultRequest](#composia-agent-v1-ReportBackupResultRequest)
     - [ReportBackupResultResponse](#composia-agent-v1-ReportBackupResultResponse)
     - [ReportDockerQueryResultRequest](#composia-agent-v1-ReportDockerQueryResultRequest)
     - [ReportDockerQueryResultResponse](#composia-agent-v1-ReportDockerQueryResultResponse)
     - [ReportDockerStatsRequest](#composia-agent-v1-ReportDockerStatsRequest)
     - [ReportDockerStatsResponse](#composia-agent-v1-ReportDockerStatsResponse)
+    - [ReportExecutionRequest](#composia-agent-v1-ReportExecutionRequest)
+    - [ReportExecutionResponse](#composia-agent-v1-ReportExecutionResponse)
     - [ReportServiceConsistencyCheckRequest](#composia-agent-v1-ReportServiceConsistencyCheckRequest)
     - [ReportServiceConsistencyCheckResponse](#composia-agent-v1-ReportServiceConsistencyCheckResponse)
     - [ReportServiceImageStatesRequest](#composia-agent-v1-ReportServiceImageStatesRequest)
@@ -82,10 +84,8 @@ weight: 10
     - [ReportServiceImageUpdateChecksResponse](#composia-agent-v1-ReportServiceImageUpdateChecksResponse)
     - [ReportServiceInstanceStatusRequest](#composia-agent-v1-ReportServiceInstanceStatusRequest)
     - [ReportServiceInstanceStatusResponse](#composia-agent-v1-ReportServiceInstanceStatusResponse)
-    - [ReportTaskStateRequest](#composia-agent-v1-ReportTaskStateRequest)
-    - [ReportTaskStateResponse](#composia-agent-v1-ReportTaskStateResponse)
-    - [ReportTaskStepStateRequest](#composia-agent-v1-ReportTaskStepStateRequest)
-    - [ReportTaskStepStateResponse](#composia-agent-v1-ReportTaskStepStateResponse)
+    - [ReportStepRequest](#composia-agent-v1-ReportStepRequest)
+    - [ReportStepResponse](#composia-agent-v1-ReportStepResponse)
     - [RestoreProgress](#composia-agent-v1-RestoreProgress)
     - [RestoreProgress.RollbackRefsEntry](#composia-agent-v1-RestoreProgress-RollbackRefsEntry)
     - [RestoreProgress.TargetsEntry](#composia-agent-v1-RestoreProgress-TargetsEntry)
@@ -107,8 +107,8 @@ weight: 10
     - [ContainerAction](#composia-agent-v1-ContainerAction)
     - [DockerQueryErrorCode](#composia-agent-v1-DockerQueryErrorCode)
 
+    - [AgentExecutionService](#composia-agent-v1-AgentExecutionService)
     - [AgentReportService](#composia-agent-v1-AgentReportService)
-    - [AgentTaskService](#composia-agent-v1-AgentTaskService)
     - [BundleService](#composia-agent-v1-BundleService)
     - [DockerService](#composia-agent-v1-DockerService)
 
@@ -123,15 +123,15 @@ weight: 10
 
 
 
-<a name="composia-agent-v1-AcknowledgeTaskRequest"></a>
+<a name="composia-agent-v1-AcknowledgeExecutionRequest"></a>
 
-### AcknowledgeTaskRequest
+### AcknowledgeExecutionRequest
 
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -139,39 +139,15 @@ weight: 10
 
 
 
-<a name="composia-agent-v1-AcknowledgeTaskResponse"></a>
+<a name="composia-agent-v1-AcknowledgeExecutionResponse"></a>
 
-### AcknowledgeTaskResponse
+### AcknowledgeExecutionResponse
 
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | lease_expires_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-
-
-
-
-
-
-<a name="composia-agent-v1-AgentTask"></a>
-
-### AgentTask
-AgentTask describes one executable task assigned to an agent.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID assigned to the agent. |
-| type | [AgentTaskType](#composia-agent-v1-AgentTaskType) |  | type identifies the task kind assigned by the controller. |
-| service_name | [string](#string) |  | service_name is the logical service name. |
-| node_id | [string](#string) |  | node_id is the target node ID for the task. |
-| repo_revision | [string](#string) |  | repo_revision is the desired repo revision for this task. |
-| service_dir | [string](#string) |  | service_dir is the task service directory path within the bundle. |
-| data_names | [string](#string) | repeated | data_names lists selected data entries for backup-like tasks. |
-| params_json | [string](#string) |  | params_json stores task-type-specific JSON parameters. |
-| execution_id | [string](#string) |  | execution_id identifies this specific delivery and rejects stale reports. |
-| lease_expires_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | lease_expires_at is the controller deadline for acknowledging or renewing this execution. |
 
 
 
@@ -310,6 +286,34 @@ DockerStats describes a node-level Docker usage snapshot.
 
 
 
+<a name="composia-agent-v1-ExecutionOffer"></a>
+
+### ExecutionOffer
+ExecutionOffer describes one executable task assigned to an agent.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| attempt_id | [string](#string) |  | attempt_id identifies the target attempt, not this delivery. |
+| type | [AgentTaskType](#composia-agent-v1-AgentTaskType) |  | type identifies the task kind assigned by the controller. |
+| service_name | [string](#string) |  | service_name is the logical service name. |
+| node_id | [string](#string) |  | node_id is the target node ID for the task. |
+| repo_revision | [string](#string) |  | repo_revision is the desired repo revision for this task. |
+| service_dir | [string](#string) |  | service_dir is the task service directory path within the bundle. |
+| data_names | [string](#string) | repeated | data_names lists selected data entries for backup-like tasks. |
+| params_json | [string](#string) |  | params_json stores task-type-specific JSON parameters. |
+| execution_id | [string](#string) |  | execution_id identifies this specific delivery and rejects stale reports. |
+| lease_expires_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | lease_expires_at is the controller deadline for acknowledging or renewing this execution. |
+| operation_id | [string](#string) |  |  |
+| round | [uint32](#uint32) |  |  |
+| parent_attempt_id | [string](#string) |  |  |
+| parent_step | [AgentTaskStepName](#composia-agent-v1-AgentTaskStepName) |  |  |
+
+
+
+
+
+
 <a name="composia-agent-v1-GetContainerLogsRequest"></a>
 
 ### GetContainerLogsRequest
@@ -350,7 +354,7 @@ GetServiceBundleRequest identifies the task whose bundle should be streamed.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID whose bundle should be streamed. |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID whose bundle should be streamed. |
 | service_dir | [string](#string) |  | service_dir overrides the task service directory for multi-service bundle consumers. |
 | execution_id | [string](#string) |  |  |
 | restore_previous | [bool](#bool) |  | Select the target&#39;s pre-restore configuration instead of the task configuration. |
@@ -386,7 +390,7 @@ GetServiceManifestRequest identifies an active service-scoped execution.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 | service_dir | [string](#string) |  | service_dir selects a related service authorized by the task; empty selects its primary service. |
 | restore_previous | [bool](#bool) |  | Select the target&#39;s pre-restore configuration instead of the task configuration. |
@@ -421,7 +425,7 @@ GetServiceManifestResponse is bound to the requesting task&#39;s immutable repo 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -971,32 +975,31 @@ PullNextDockerQueryResponse indicates whether a Docker query was assigned.
 
 
 
-<a name="composia-agent-v1-PullNextTaskRequest"></a>
+<a name="composia-agent-v1-PullNextExecutionRequest"></a>
 
-### PullNextTaskRequest
-PullNextTaskRequest identifies the node that is requesting work.
+### PullNextExecutionRequest
+PullNextExecutionRequest identifies the node that is requesting work.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | node_id | [string](#string) |  | node_id is the stable node identifier. |
-| execution_protocol | [uint32](#uint32) |  | execution_protocol must be 4; legacy agents cannot claim new tasks. |
+| execution_protocol | [uint32](#uint32) |  | execution_protocol must be 5; legacy agents cannot claim new tasks. |
 
 
 
 
 
 
-<a name="composia-agent-v1-PullNextTaskResponse"></a>
+<a name="composia-agent-v1-PullNextExecutionResponse"></a>
 
-### PullNextTaskResponse
-PullNextTaskResponse indicates whether a task was assigned.
+### PullNextExecutionResponse
+PullNextExecutionResponse indicates whether a task was assigned.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| has_task | [bool](#bool) |  | has_task is false when there is currently no task to run. |
-| task | [AgentTask](#composia-agent-v1-AgentTask) |  | task is populated only when has_task is true. |
+| offer | [ExecutionOffer](#composia-agent-v1-ExecutionOffer) |  | Absent when the long poll timed out. |
 
 
 
@@ -1106,15 +1109,15 @@ RemoveVolumeResponse acknowledges one local volume deletion request.
 
 
 
-<a name="composia-agent-v1-RenewTaskLeaseRequest"></a>
+<a name="composia-agent-v1-RenewExecutionLeaseRequest"></a>
 
-### RenewTaskLeaseRequest
+### RenewExecutionLeaseRequest
 
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -1122,9 +1125,9 @@ RemoveVolumeResponse acknowledges one local volume deletion request.
 
 
 
-<a name="composia-agent-v1-RenewTaskLeaseResponse"></a>
+<a name="composia-agent-v1-RenewExecutionLeaseResponse"></a>
 
-### RenewTaskLeaseResponse
+### RenewExecutionLeaseResponse
 
 
 
@@ -1146,7 +1149,7 @@ ReportBackupResultRequest reports the result of one backup execution.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | backup_id | [string](#string) |  | backup_id is the backup record ID being updated. |
-| task_id | [string](#string) |  | task_id is the controller task ID that triggered the backup. |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID that triggered the backup. |
 | service_name | [string](#string) |  | service_name is the logical service name. |
 | data_name | [string](#string) |  | data_name is the service data entry that was backed up. |
 | status | [string](#string) |  | status is the latest backup status string observed by the agent. |
@@ -1235,6 +1238,35 @@ ReportDockerStatsResponse acknowledges a Docker stats update.
 
 
 
+<a name="composia-agent-v1-ReportExecutionRequest"></a>
+
+### ReportExecutionRequest
+ReportExecutionRequest reports the latest task-level state from an agent.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID being updated. |
+| status | [AgentTaskStatus](#composia-agent-v1-AgentTaskStatus) |  | status is the latest task status observed by the agent. |
+| error_summary | [string](#string) |  | error_summary contains the task failure summary when the task fails. |
+| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is set when the task reaches a terminal state. |
+| execution_id | [string](#string) |  | execution_id binds the terminal report to the current task delivery. |
+
+
+
+
+
+
+<a name="composia-agent-v1-ReportExecutionResponse"></a>
+
+### ReportExecutionResponse
+ReportExecutionResponse acknowledges a task state update.
+
+
+
+
+
+
 <a name="composia-agent-v1-ReportServiceConsistencyCheckRequest"></a>
 
 ### ReportServiceConsistencyCheckRequest
@@ -1243,7 +1275,7 @@ ReportServiceConsistencyCheckRequest carries outcomes; provenance is server-deri
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 | files | [ServiceConsistencyOutcome](#composia-agent-v1-ServiceConsistencyOutcome) |  |  |
 | compose | [ServiceConsistencyOutcome](#composia-agent-v1-ServiceConsistencyOutcome) |  |  |
@@ -1276,7 +1308,7 @@ ReportServiceImageStatesRequest reports image digests observed by one agent.
 | node_id | [string](#string) |  |  |
 | images | [ServiceImageState](#composia-agent-v1-ServiceImageState) | repeated |  |
 | reported_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -1306,7 +1338,7 @@ ReportServiceImageUpdateChecksRequest reports candidate image updates observed b
 | node_id | [string](#string) |  |  |
 | checks | [ServiceImageUpdateCheck](#composia-agent-v1-ServiceImageUpdateCheck) | repeated |  |
 | reported_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -1336,7 +1368,7 @@ ReportServiceInstanceStatusRequest reports one service instance runtime snapshot
 | node_id | [string](#string) |  | node_id is the stable node identifier. |
 | runtime_status | [string](#string) |  | runtime_status is the latest instance status string observed by the agent. |
 | reported_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | reported_at is the time when the status snapshot was observed. |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 | execution_id | [string](#string) |  |  |
 
 
@@ -1354,44 +1386,15 @@ ReportServiceInstanceStatusResponse acknowledges a service status update.
 
 
 
-<a name="composia-agent-v1-ReportTaskStateRequest"></a>
+<a name="composia-agent-v1-ReportStepRequest"></a>
 
-### ReportTaskStateRequest
-ReportTaskStateRequest reports the latest task-level state from an agent.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID being updated. |
-| status | [AgentTaskStatus](#composia-agent-v1-AgentTaskStatus) |  | status is the latest task status observed by the agent. |
-| error_summary | [string](#string) |  | error_summary contains the task failure summary when the task fails. |
-| finished_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | finished_at is set when the task reaches a terminal state. |
-| execution_id | [string](#string) |  | execution_id binds the terminal report to the current task delivery. |
-
-
-
-
-
-
-<a name="composia-agent-v1-ReportTaskStateResponse"></a>
-
-### ReportTaskStateResponse
-ReportTaskStateResponse acknowledges a task state update.
-
-
-
-
-
-
-<a name="composia-agent-v1-ReportTaskStepStateRequest"></a>
-
-### ReportTaskStepStateRequest
-ReportTaskStepStateRequest reports the latest task step state from an agent.
+### ReportStepRequest
+ReportStepRequest reports the latest task step state from an agent.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID being updated. |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID being updated. |
 | step_name | [AgentTaskStepName](#composia-agent-v1-AgentTaskStepName) |  | step_name identifies the step being updated. |
 | status | [AgentTaskStatus](#composia-agent-v1-AgentTaskStatus) |  | status is the latest step status observed by the agent. |
 | started_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | started_at is set when the step begins. |
@@ -1407,10 +1410,10 @@ ReportTaskStepStateRequest reports the latest task step state from an agent.
 
 
 
-<a name="composia-agent-v1-ReportTaskStepStateResponse"></a>
+<a name="composia-agent-v1-ReportStepResponse"></a>
 
-### ReportTaskStepStateResponse
-ReportTaskStepStateResponse acknowledges a task step state update.
+### ReportStepResponse
+ReportStepResponse acknowledges a task step state update.
 
 
 
@@ -1507,7 +1510,7 @@ ServiceConsistencyCheck is the most recent check, not a live-state guarantee.
 | compose | [ServiceConsistencyOutcome](#composia-agent-v1-ServiceConsistencyOutcome) |  |  |
 | checked_at | [string](#string) |  |  |
 | repo_revision | [string](#string) |  |  |
-| task_id | [string](#string) |  |  |
+| attempt_id | [string](#string) |  |  |
 
 
 
@@ -1603,7 +1606,7 @@ UploadTaskLogsRequest carries one ordered log chunk for a task.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID receiving the log chunk. |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID receiving the log chunk. |
 | seq | [uint64](#uint64) |  | seq is a monotonically increasing sequence number per task log stream. |
 | sent_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | sent_at is the agent time when this log chunk was sent. |
 | content | [string](#string) |  | content is the incremental log payload. |
@@ -1622,7 +1625,7 @@ UploadTaskLogsResponse acknowledges received task log chunks.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| task_id | [string](#string) |  | task_id is the controller task ID receiving the acknowledgement. |
+| attempt_id | [string](#string) |  | attempt_id is the controller task ID receiving the acknowledgement. |
 | last_confirmed_seq | [uint64](#uint64) |  | last_confirmed_seq is the last sequence the controller accepted. |
 
 
@@ -1792,6 +1795,19 @@ DockerQueryErrorCode identifies the normalized error code for a Docker query.
 
 
 
+<a name="composia-agent-v1-AgentExecutionService"></a>
+
+### AgentExecutionService
+AgentExecutionService lets an agent pull work assigned to its node.
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| PullNextExecution | [PullNextExecutionRequest](#composia-agent-v1-PullNextExecutionRequest) | [PullNextExecutionResponse](#composia-agent-v1-PullNextExecutionResponse) | PullNextExecution returns the next available task for the requesting node. |
+| AcknowledgeExecution | [AcknowledgeExecutionRequest](#composia-agent-v1-AcknowledgeExecutionRequest) | [AcknowledgeExecutionResponse](#composia-agent-v1-AcknowledgeExecutionResponse) | AcknowledgeExecution confirms that the agent durably accepted an offered task. |
+| RenewExecutionLease | [RenewExecutionLeaseRequest](#composia-agent-v1-RenewExecutionLeaseRequest) | [RenewExecutionLeaseResponse](#composia-agent-v1-RenewExecutionLeaseResponse) | RenewExecutionLease extends an accepted task execution lease. |
+| PullNextDockerQuery | [PullNextDockerQueryRequest](#composia-agent-v1-PullNextDockerQueryRequest) | [PullNextDockerQueryResponse](#composia-agent-v1-PullNextDockerQueryResponse) | PullNextDockerQuery returns the next in-memory Docker query for the requesting node. |
+
+
 <a name="composia-agent-v1-AgentReportService"></a>
 
 ### AgentReportService
@@ -1800,8 +1816,8 @@ AgentReportService carries agent-to-controller runtime and task reports.
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
 | Heartbeat | [HeartbeatRequest](#composia-agent-v1-HeartbeatRequest) | [HeartbeatResponse](#composia-agent-v1-HeartbeatResponse) | Heartbeat reports that an agent is alive and includes runtime metadata. |
-| ReportTaskState | [ReportTaskStateRequest](#composia-agent-v1-ReportTaskStateRequest) | [ReportTaskStateResponse](#composia-agent-v1-ReportTaskStateResponse) | ReportTaskState reports the latest state for one task. |
-| ReportTaskStepState | [ReportTaskStepStateRequest](#composia-agent-v1-ReportTaskStepStateRequest) | [ReportTaskStepStateResponse](#composia-agent-v1-ReportTaskStepStateResponse) | ReportTaskStepState reports the latest state for one task step. |
+| ReportExecution | [ReportExecutionRequest](#composia-agent-v1-ReportExecutionRequest) | [ReportExecutionResponse](#composia-agent-v1-ReportExecutionResponse) | ReportExecution reports the latest state for one task. |
+| ReportStep | [ReportStepRequest](#composia-agent-v1-ReportStepRequest) | [ReportStepResponse](#composia-agent-v1-ReportStepResponse) | ReportStep reports the latest state for one task step. |
 | UploadTaskLogs | [UploadTaskLogsRequest](#composia-agent-v1-UploadTaskLogsRequest) stream | [UploadTaskLogsResponse](#composia-agent-v1-UploadTaskLogsResponse) stream | UploadTaskLogs streams log chunks from the agent to the controller. |
 | ReportBackupResult | [ReportBackupResultRequest](#composia-agent-v1-ReportBackupResultRequest) | [ReportBackupResultResponse](#composia-agent-v1-ReportBackupResultResponse) | ReportBackupResult reports the result of one backup operation. |
 | ReportServiceInstanceStatus | [ReportServiceInstanceStatusRequest](#composia-agent-v1-ReportServiceInstanceStatusRequest) | [ReportServiceInstanceStatusResponse](#composia-agent-v1-ReportServiceInstanceStatusResponse) | ReportServiceInstanceStatus reports the current status of one service instance. |
@@ -1812,19 +1828,6 @@ AgentReportService carries agent-to-controller runtime and task reports.
 | ReportDockerQueryResult | [ReportDockerQueryResultRequest](#composia-agent-v1-ReportDockerQueryResultRequest) | [ReportDockerQueryResultResponse](#composia-agent-v1-ReportDockerQueryResultResponse) | ReportDockerQueryResult reports the result of one direct Docker query. |
 | OpenExecTunnel | [OpenExecTunnelRequest](#composia-agent-v1-OpenExecTunnelRequest) stream | [OpenExecTunnelResponse](#composia-agent-v1-OpenExecTunnelResponse) stream | OpenExecTunnel proxies interactive exec traffic between controller and agent. |
 | OpenContainerLogTunnel | [OpenContainerLogTunnelRequest](#composia-agent-v1-OpenContainerLogTunnelRequest) stream | [OpenContainerLogTunnelResponse](#composia-agent-v1-OpenContainerLogTunnelResponse) stream | OpenContainerLogTunnel proxies live container log traffic between controller and agent. |
-
-
-<a name="composia-agent-v1-AgentTaskService"></a>
-
-### AgentTaskService
-AgentTaskService lets an agent pull work assigned to its node.
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| PullNextTask | [PullNextTaskRequest](#composia-agent-v1-PullNextTaskRequest) | [PullNextTaskResponse](#composia-agent-v1-PullNextTaskResponse) | PullNextTask returns the next available task for the requesting node. |
-| AcknowledgeTask | [AcknowledgeTaskRequest](#composia-agent-v1-AcknowledgeTaskRequest) | [AcknowledgeTaskResponse](#composia-agent-v1-AcknowledgeTaskResponse) | AcknowledgeTask confirms that the agent durably accepted an offered task. |
-| RenewTaskLease | [RenewTaskLeaseRequest](#composia-agent-v1-RenewTaskLeaseRequest) | [RenewTaskLeaseResponse](#composia-agent-v1-RenewTaskLeaseResponse) | RenewTaskLease extends an accepted task execution lease. |
-| PullNextDockerQuery | [PullNextDockerQueryRequest](#composia-agent-v1-PullNextDockerQueryRequest) | [PullNextDockerQueryResponse](#composia-agent-v1-PullNextDockerQueryResponse) | PullNextDockerQuery returns the next in-memory Docker query for the requesting node. |
 
 
 <a name="composia-agent-v1-BundleService"></a>

@@ -28,19 +28,17 @@ import (
 var errImageCheckBatchIncomplete = errors.New("image check batch is incomplete")
 
 type agentReportServer struct {
-	db                     *store.DB
-	cfg                    *config.ControllerConfig
-	availableNodeIDs       map[string]struct{}
-	logState               *taskLogAckState
-	taskQueue              *taskQueueNotifier
-	taskResults            *taskResultNotifier
-	dockerQueries          *dockerQueryBroker
-	execManager            *execTunnelManager
-	logManager             *containerLogTunnelManager
-	repoMu                 *sync.Mutex
-	notifier               *appnotify.Notifier
-	executor               *controllerTaskExecutor
-	startUpdatePreparation func(func(context.Context))
+	db               *store.DB
+	cfg              *config.ControllerConfig
+	availableNodeIDs map[string]struct{}
+	logState         *taskLogAckState
+	taskQueue        *taskQueueNotifier
+	dockerQueries    *dockerQueryBroker
+	execManager      *execTunnelManager
+	logManager       *containerLogTunnelManager
+	repoMu           *sync.Mutex
+	notifier         *appnotify.Notifier
+	executor         *controllerTaskExecutor
 }
 
 func (server *agentReportServer) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
@@ -112,45 +110,28 @@ func (server *agentReportServer) ReportDockerStats(ctx context.Context, req *age
 	return &agentv1.ReportDockerStatsResponse{}, nil
 }
 
-func (server *agentReportServer) ReportTaskState(ctx context.Context, req *agentv1.ReportTaskStateRequest) (*agentv1.ReportTaskStateResponse, error) {
-	if req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+func (server *agentReportServer) ReportExecution(ctx context.Context, req *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
+	if req.GetAttemptId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
 	status, ok := taskStatusFromAgentProto(req.GetStatus())
-	if !ok || (status != task.StatusSucceeded && status != task.StatusFailed && status != task.StatusCancelled) {
+	if !ok || !status.Terminal() {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "status must be a terminal task status")
 	}
-	if err := ensureTaskNodeMatch(ctx, server.db, req.GetTaskId()); err != nil {
+	if err := ensureTaskNodeMatch(ctx, server.db, req.GetAttemptId()); err != nil {
 		return nil, err
 	}
 	finishedAt := time.Now().UTC()
-	completeExecution := server.db.CompleteTaskExecution
-	if req.GetExecutionId() != "" {
-		detail, err := server.db.GetTask(ctx, req.GetTaskId())
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if publishesService(detail.Record.Type) {
-			params, err := taskParams(detail.Record.ParamsJSON)
-			if err != nil {
-				return nil, rpcError(connect.CodeInternal, err)
-			}
-			if params.PublishService {
-				completeExecution = server.db.CompleteServiceExecution
-			}
-		}
-	}
-	if err := completeExecution(ctx, req.GetTaskId(), req.GetExecutionId(), status, finishedAt, req.GetErrorSummary()); err != nil {
+	if err := server.db.CompleteTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId(), status, finishedAt, req.GetErrorSummary()); err != nil {
 		if errors.Is(err, store.ErrTaskExecutionMismatch) || errors.Is(err, store.ErrTaskExecutionConflict) {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	logControllerReceivedTaskState(ctx, server.db, req.GetTaskId(), status, req.GetErrorSummary())
-	server.resetTaskLogAck(req.GetTaskId())
-	server.taskResults.Notify(req.GetTaskId())
-	notifyTaskQueue(server.taskQueue)
-	return &agentv1.ReportTaskStateResponse{}, nil
+	logControllerReceivedTaskState(ctx, server.db, req.GetAttemptId(), status, req.GetErrorSummary())
+	server.resetTaskLogAck(req.GetAttemptId())
+	server.taskQueue.Notify()
+	return &agentv1.ReportExecutionResponse{}, nil
 }
 
 func (server *agentReportServer) ensureCurrentTaskExecution(ctx context.Context, taskID, executionID string) error {
@@ -159,97 +140,12 @@ func (server *agentReportServer) ensureCurrentTaskExecution(ctx context.Context,
 		return connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	if _, err := server.db.ValidateTaskExecution(ctx, taskID, executionID, nodeID); err != nil {
-		return rpcError(connect.CodeFailedPrecondition, err)
+		return executionError(err)
 	}
 	return nil
 }
 
-func (server *agentReportServer) queuePostTaskFollowups(ctx context.Context, record task.Record) error {
-	if record.ParentTaskID != "" || record.Status != task.StatusSucceeded {
-		return nil
-	}
-	if publishesService(record.Type) {
-		params, err := taskParams(record.ParamsJSON)
-		if err != nil || params.PublishService {
-			return err
-		}
-	}
-	switch record.Type {
-	case task.TypeDeploy:
-		if err := server.queueDNSUpdateForTask(ctx, record); err != nil {
-			return err
-		}
-		if err := server.queueCaddyReloadForTask(ctx, record); err != nil {
-			return err
-		}
-		if err := server.queueCloudflareTunnelSyncForTask(ctx, record); err != nil {
-			return err
-		}
-		return nil
-	case task.TypeUpdate, task.TypeStop:
-		if err := server.queueCaddyReloadForTask(ctx, record); err != nil {
-			return err
-		}
-		if err := server.queueCloudflareTunnelSyncForTask(ctx, record); err != nil {
-			return err
-		}
-		return nil
-	case task.TypeImageCheck:
-		return server.queueAutoApplyUpdateForImageCheck(ctx, record)
-	default:
-		return nil
-	}
-}
-
-func (server *agentReportServer) queueDNSUpdateForTask(ctx context.Context, record task.Record) error {
-	if server.cfg == nil {
-		return nil
-	}
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return err
-	}
-	if params.ServiceDir == "" || record.RepoRevision == "" || record.NodeID == "" {
-		return nil
-	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
-	if err != nil {
-		return fmt.Errorf("load service for post-task dns update: %w", err)
-	}
-	if service.Meta.Network == nil || service.Meta.Network.DNS == nil || len(service.Meta.Network.DNS.Entries()) == 0 {
-		return nil
-	}
-	_, err = createServiceDNSUpdateTask(ctx, server.db, server.cfg, service, record.NodeID, record.RepoRevision, record.Source, "post:"+service.Name+":"+record.RepoRevision+":dns-update")
-	return err
-}
-
-func (server *agentReportServer) queueCloudflareTunnelSyncForTask(ctx context.Context, record task.Record) error {
-	if server.cfg == nil || server.cfg.CloudflareTunnel == nil {
-		return nil
-	}
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return err
-	}
-	if params.ServiceDir == "" || record.RepoRevision == "" {
-		return nil
-	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
-	if err != nil {
-		return fmt.Errorf("load service for post-task cloudflare tunnel sync: %w", err)
-	}
-	if !repo.CloudflareTunnelManaged(service) {
-		return nil
-	}
-	excludedServiceDir := ""
-	if record.Type == task.TypeStop {
-		excludedServiceDir = params.ServiceDir
-	}
-	_, err = createServiceCloudflareTunnelSyncTask(ctx, server.db, server.cfg, server.availableNodeIDs, service.Name, excludedServiceDir, record.Source, "post:"+record.TaskID+":cloudflare-tunnel-sync")
-	return err
-}
-
-func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.Context, record task.Record) error {
+func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.Context, record task.Attempt) error {
 	params, err := taskParams(record.ParamsJSON)
 	if err != nil {
 		return err
@@ -290,7 +186,16 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 		return err
 	}
 	if len(updates) > 0 {
-		return server.enqueueAppliedUpdate(ctx, batch.CoordinatorTaskID, updates)
+		op, err := server.db.CurrentOperation(ctx, updates[0].OperationID)
+		if err != nil || op.ImageCheckID != "" {
+			return err
+		}
+		// A pre-v21 admission may have committed before its notification was queued.
+		op.ImageCheckID = batch.CoordinatorTaskID
+		if op.ImageUpdateReady() {
+			return server.db.EnqueueTaskOutboxEvent(ctx, op.ImageCheckID, "image_update_applied", time.Now().UTC())
+		}
+		return nil
 	}
 	// A retry can extend the time window past a different check on a previously successful node.
 	if batch.Superseded {
@@ -366,46 +271,28 @@ func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.C
 			return nil
 		}
 	}
-	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu, startUpdatePreparation: server.startUpdatePreparation}
-	updates, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, current, nil, selections, false, nil, currentRevision, "update images for "+service.Name, currentRevision, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), params.ImageCheckBatchID)
-	if err != nil {
-		return err
-	}
-	return server.enqueueAppliedUpdate(ctx, batch.CoordinatorTaskID, updates)
+	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
+	_, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, current, nil, selections, false, nil, currentRevision, "update images for "+service.Name, currentRevision, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), params.ImageCheckBatchID, batch.CoordinatorTaskID)
+	return err
 }
 
-func (server *agentReportServer) enqueueAppliedUpdate(ctx context.Context, coordinator string, updates []task.Record) error {
-	if len(updates) == 0 {
-		return nil
-	}
-	for _, update := range updates {
-		if update.Status == task.StatusFailed || update.Status == task.StatusCancelled {
-			return nil
-		}
-		if update.ExecutionState == task.ExecutionPreparing {
-			return errImageCheckBatchIncomplete
-		}
-	}
-	return server.db.EnqueueTaskOutboxEvent(ctx, coordinator, "image_update_applied", time.Now().UTC())
-}
-
-func (server *agentReportServer) persistedImageUpdateApplied(ctx context.Context, record task.Record) (task.Record, []string, error) {
+func (server *agentReportServer) persistedImageUpdateApplied(ctx context.Context, record task.Attempt) (task.Attempt, []string, error) {
 	params, err := taskParams(record.ParamsJSON)
 	if err != nil {
-		return task.Record{}, nil, err
+		return task.Attempt{}, nil, err
 	}
 	update, err := server.db.GetTaskByDedupeKey(ctx, dedupeTaskKey(imageAutoApplyDedupeKey(record, params), record.NodeID))
 	if err != nil {
-		return task.Record{}, nil, err
+		return task.Attempt{}, nil, err
 	}
 	updateParams, err := taskParams(update.ParamsJSON)
 	if err != nil {
-		return task.Record{}, nil, err
+		return task.Attempt{}, nil, err
 	}
 	return update, updateParams.ImageNames, nil
 }
 
-func imageAutoApplyDedupeKey(record task.Record, params serviceTaskParams) string {
+func imageAutoApplyDedupeKey(record task.Attempt, params serviceTaskParams) string {
 	if params.ImageCheckBatchID == "" {
 		return "post:" + record.TaskID + ":image-auto-apply"
 	}
@@ -419,33 +306,9 @@ func imageCheckUpdateKey(batchID string) string {
 	return "image-check:" + batchID + ":auto-apply"
 }
 
-func (server *agentReportServer) queueCaddyReloadForTask(ctx context.Context, record task.Record) error {
-	if server.cfg == nil {
-		return nil
-	}
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return err
-	}
-	if params.ServiceDir == "" || record.RepoRevision == "" || record.NodeID == "" {
-		return nil
-	}
-	service, err := repo.FindServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, server.availableNodeIDs)
-	if err != nil {
-		return fmt.Errorf("load service for post-task caddy reload: %w", err)
-	}
-	if !repo.CaddyManaged(service) {
-		return nil
-	}
-	if _, err := createNodeCaddyReloadTask(ctx, server.db, server.cfg, server.availableNodeIDs, record.NodeID, record.Source, "post:"+record.TaskID+":caddy-reload:"+record.NodeID); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (server *agentReportServer) ReportTaskStepState(ctx context.Context, req *agentv1.ReportTaskStepStateRequest) (*agentv1.ReportTaskStepStateResponse, error) {
-	if req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+func (server *agentReportServer) ReportStep(ctx context.Context, req *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
+	if req.GetAttemptId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
 	stepName, ok := taskStepNameFromAgentProto(req.GetStepName())
 	if !ok {
@@ -455,14 +318,14 @@ func (server *agentReportServer) ReportTaskStepState(ctx context.Context, req *a
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "status is required")
 	}
-	if err := ensureTaskNodeMatch(ctx, server.db, req.GetTaskId()); err != nil {
+	if err := ensureTaskNodeMatch(ctx, server.db, req.GetAttemptId()); err != nil {
 		return nil, err
 	}
 	node, ok := rpcutil.BearerSubject(ctx)
 	if !ok || node == "" {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
-	record, err := server.db.ValidateTaskExecution(ctx, req.TaskId, req.ExecutionId, node)
+	record, err := server.db.ValidateTaskExecution(ctx, req.AttemptId, req.ExecutionId, node)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
@@ -470,10 +333,10 @@ func (server *agentReportServer) ReportTaskStepState(ctx context.Context, req *a
 		if stepName != task.StepDockerStart && stepName != task.StepDockerRestart {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "expected a Docker startup step")
 		}
-		if err := server.db.AuthorizeContainerStartup(ctx, req.TaskId, req.ExecutionId, node, req.GetDockerProject()); err != nil {
+		if err := server.db.AuthorizeContainerStartup(ctx, req.AttemptId, req.ExecutionId, node, req.GetDockerProject()); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		return &agentv1.ReportTaskStepStateResponse{}, nil
+		return &agentv1.ReportStepResponse{}, nil
 	}
 	mutating := stepName == task.StepComposeUp || stepName == task.StepComposeDown || stepName == task.StepCaddySync || req.BeforeInstall || req.GetRestoreProgress().GetPhase() == backup.PhaseCutover
 	if status == task.StatusRunning && record.ParentTaskID != "" && mutating && req.MigrationEvidence == nil {
@@ -485,48 +348,64 @@ func (server *agentReportServer) ReportTaskStepState(ctx context.Context, req *a
 		if req.GetBeforeInstall() || req.GetRestoreProgress() != nil || status != task.StatusRunning {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "invalid migration checkpoint")
 		}
-		if err := server.db.RecordMigrationEvidence(ctx, req.TaskId, req.ExecutionId, node, backup.MigrationEvidence{WasRunning: e.WasRunning, VolumeBytes: e.VolumeBytes, RepositoryID: e.RepositoryId, Digest: e.Digest}); err != nil {
+		if err := server.db.RecordMigrationEvidence(ctx, req.AttemptId, req.ExecutionId, node, backup.MigrationEvidence{WasRunning: e.WasRunning, VolumeBytes: e.VolumeBytes, RepositoryID: e.RepositoryId, Digest: e.Digest}); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		return &agentv1.ReportTaskStepStateResponse{}, nil
+		return &agentv1.ReportStepResponse{}, nil
 	}
 	if progress := req.GetRestoreProgress(); progress != nil {
 		if req.GetBeforeInstall() || stepName != task.StepRestore || status != task.StatusRunning {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "restore checkpoints require a running restore step")
 		}
 		checkpoint := backup.RestoreProgress{Sequence: progress.Sequence, Phase: progress.Phase, WasRunning: progress.WasRunning, ExistingVolumes: progress.ExistingVolumes, Targets: progress.Targets, RollbackRefs: progress.RollbackRefs}
-		if err := server.db.RecordRestoreProgress(ctx, req.TaskId, req.ExecutionId, node, checkpoint); err != nil {
+		if err := server.db.RecordRestoreProgress(ctx, req.AttemptId, req.ExecutionId, node, checkpoint); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		return &agentv1.ReportTaskStepStateResponse{}, nil
+		return &agentv1.ReportStepResponse{}, nil
 	}
 	if req.GetBeforeInstall() {
 		if stepName != task.StepRender || status != task.StatusRunning {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "installation requires a running render step")
 		}
-		if err := server.db.BeginServiceInstall(ctx, req.GetTaskId(), req.GetExecutionId(), node); err != nil {
+		if err := server.db.BeginServiceInstall(ctx, req.GetAttemptId(), req.GetExecutionId(), node); err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		return &agentv1.ReportTaskStepStateResponse{}, nil
+		return &agentv1.ReportStepResponse{}, nil
 	}
 
-	step := task.StepRecord{
-		TaskID:     req.GetTaskId(),
-		StepName:   stepName,
-		Status:     status,
-		StartedAt:  protoTime(req.GetStartedAt()),
-		FinishedAt: protoTime(req.GetFinishedAt()),
+	step := task.Step{
+		ExecutionID: req.GetExecutionId(),
+		TaskID:      req.GetAttemptId(),
+		StepName:    stepName,
+		Status:      status,
+		StartedAt:   protoTime(req.GetStartedAt()),
+		FinishedAt:  protoTime(req.GetFinishedAt()),
+	}
+	if record.Type == task.TypeRestore && record.ParentTaskID == "" && (stepName == task.StepRender || stepName == task.StepRestore) {
+		params, err := taskParams(record.ParamsJSON)
+		if err != nil {
+			return nil, rpcError(connect.CodeInternal, err)
+		}
+		// Confirmation and rollback share the task ID, not the original execution's terminal steps.
+		// Their progress belongs to the restore journal and the awaiting_confirmation step.
+		if plan := params.Restore; plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
+			logControllerReceivedTaskStepState(ctx, server.db, step)
+			return &agentv1.ReportStepResponse{}, nil
+		}
 	}
 	if err := server.db.UpsertTaskStep(ctx, step); err != nil {
+		if errors.Is(err, store.ErrTaskExecutionMismatch) {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
 	logControllerReceivedTaskStepState(ctx, server.db, step)
-	return &agentv1.ReportTaskStepStateResponse{}, nil
+	return &agentv1.ReportStepResponse{}, nil
 }
 
 func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *agentv1.ReportBackupResultRequest) (*agentv1.ReportBackupResultResponse, error) {
-	if req.GetTaskId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+	if req.GetAttemptId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
 	if req.GetDataName() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "data_name is required")
@@ -534,13 +413,13 @@ func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *ag
 	if req.GetStatus() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "status is required")
 	}
-	if err := ensureTaskNodeMatch(ctx, server.db, req.GetTaskId()); err != nil {
+	if err := ensureTaskNodeMatch(ctx, server.db, req.GetAttemptId()); err != nil {
 		return nil, err
 	}
-	if err := server.ensureCurrentTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId()); err != nil {
+	if err := server.ensureCurrentTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId()); err != nil {
 		return nil, err
 	}
-	taskDetail, err := server.db.GetTask(ctx, req.GetTaskId())
+	taskDetail, err := server.db.GetTask(ctx, req.GetAttemptId())
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
@@ -572,8 +451,8 @@ func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *ag
 	}
 	backupDetail := store.BackupDetail{
 		SourceRevision: params.AppliedRevision, SourceFingerprint: params.AppliedFingerprint, SourceDir: params.ServiceDir,
-		BackupID:     req.GetTaskId() + ":" + req.GetDataName(),
-		TaskID:       req.GetTaskId(),
+		BackupID:     req.GetAttemptId() + ":" + req.GetDataName(),
+		TaskID:       req.GetAttemptId(),
 		ServiceName:  taskDetail.Record.ServiceName,
 		NodeID:       taskDetail.Record.NodeID,
 		DataName:     req.GetDataName(),
@@ -626,24 +505,13 @@ func (server *agentReportServer) ReportServiceInstanceStatus(ctx context.Context
 	if !ok || authenticatedNodeID != req.GetNodeId() {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
-	if req.GetTaskId() == "" || req.GetExecutionId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id and execution_id are required")
+	if req.GetAttemptId() == "" || req.GetExecutionId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id and execution_id are required")
 	}
-	{
-		if err := server.ensureCurrentTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId()); err != nil {
-			return nil, err
+	if err := server.db.ReportExecutionRuntime(ctx, req.AttemptId, req.ExecutionId, req.ServiceName, authenticatedNodeID, req.RuntimeStatus, time.Now().UTC()); err != nil {
+		if errors.Is(err, store.ErrTaskExecutionMismatch) || errors.Is(err, store.ErrTaskNotFound) {
+			return nil, executionError(err)
 		}
-		detail, err := server.db.GetTask(ctx, req.GetTaskId())
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if detail.Record.ServiceName != req.GetServiceName() {
-			return nil, connect.NewError(connect.CodeInvalidArgument, "service_name does not match task")
-		}
-	}
-
-	reportedAt := time.Now().UTC()
-	if err := server.db.UpdateServiceInstanceRuntimeStatus(ctx, req.GetServiceName(), req.GetNodeId(), req.GetRuntimeStatus(), reportedAt); err != nil {
 		if errors.Is(err, store.ErrServiceNotFound) {
 			return nil, rpcError(connect.CodeNotFound, err)
 		}
@@ -663,14 +531,14 @@ func (server *agentReportServer) ReportServiceImageStates(ctx context.Context, r
 	if !ok || authenticatedNodeID != req.GetNodeId() {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
-	if req.GetTaskId() == "" || req.GetExecutionId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id and execution_id are required")
+	if req.GetAttemptId() == "" || req.GetExecutionId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id and execution_id are required")
 	}
 	{
-		if err := server.ensureCurrentTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId()); err != nil {
+		if err := server.ensureCurrentTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId()); err != nil {
 			return nil, err
 		}
-		detail, err := server.db.GetTask(ctx, req.GetTaskId())
+		detail, err := server.db.GetTask(ctx, req.GetAttemptId())
 		if err != nil {
 			return nil, rpcError(connect.CodeInternal, err)
 		}
@@ -729,13 +597,13 @@ func (server *agentReportServer) ReportServiceImageUpdateChecks(ctx context.Cont
 	if !ok || authenticatedNodeID != req.GetNodeId() {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
-	if req.GetTaskId() == "" || req.GetExecutionId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id and execution_id are required")
+	if req.GetAttemptId() == "" || req.GetExecutionId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id and execution_id are required")
 	}
-	if err := server.ensureCurrentTaskExecution(ctx, req.GetTaskId(), req.GetExecutionId()); err != nil {
+	if err := server.ensureCurrentTaskExecution(ctx, req.GetAttemptId(), req.GetExecutionId()); err != nil {
 		return nil, err
 	}
-	detail, err := server.db.GetTask(ctx, req.GetTaskId())
+	detail, err := server.db.GetTask(ctx, req.GetAttemptId())
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}

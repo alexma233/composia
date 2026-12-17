@@ -37,7 +37,7 @@ type controllerClients struct {
 	serviceQuery    controllerv1connect.ServiceQueryServiceClient
 	serviceCommand  controllerv1connect.ServiceCommandServiceClient
 	serviceInst     controllerv1connect.ServiceInstanceServiceClient
-	task            controllerv1connect.TaskServiceClient
+	task            controllerv1connect.OperationServiceClient
 	backupQuery     controllerv1connect.BackupQueryServiceClient
 	backupCommand   controllerv1connect.BackupCommandServiceClient
 }
@@ -529,25 +529,25 @@ func TestControllerE2EFeatureContracts(t *testing.T) {
 	_, err = clients.backupCommand.RestoreBackup(ctx, &controllerv1.RestoreBackupRequest{BackupId: "missing-backup", NodeId: testNodeID})
 	assertConnectCode(t, err, connect.CodeNotFound)
 
-	_, err = clients.task.GetTask(ctx, &controllerv1.GetTaskRequest{})
+	_, err = clients.task.GetOperation(ctx, &controllerv1.GetOperationRequest{})
 	assertConnectCode(t, err, connect.CodeInvalidArgument)
 
-	_, err = clients.task.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: "missing-task"})
+	_, err = clients.task.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: "missing-task"})
 	assertConnectCode(t, err, connect.CodeNotFound)
 
-	taskLogStream, err := clients.task.TailTaskLogs(ctx, &controllerv1.TailTaskLogsRequest{TaskId: "missing-task"})
+	taskLogStream, err := clients.task.TailOperationLogs(ctx, &controllerv1.TailOperationLogsRequest{Id: "missing-task"})
 	assertStreamConnectCode(t, taskLogStream, err, connect.CodeNotFound)
 
-	_, err = clients.task.RunTaskAgain(withSource(ctx, "web"), &controllerv1.RunTaskAgainRequest{})
+	_, err = clients.task.RetryOperation(withSource(ctx, "web"), &controllerv1.RetryOperationRequest{})
 	assertConnectCode(t, err, connect.CodeInvalidArgument)
 
-	_, err = clients.task.RunTaskAgain(withSource(ctx, "web"), &controllerv1.RunTaskAgainRequest{TaskId: "missing-task"})
+	_, err = clients.task.RetryOperation(withSource(ctx, "web"), &controllerv1.RetryOperationRequest{OperationId: "missing-task"})
 	assertConnectCode(t, err, connect.CodeNotFound)
 
-	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{})
+	_, err = clients.task.ResolveOperationConfirmation(withSource(ctx, "web"), &controllerv1.ResolveOperationConfirmationRequest{})
 	assertConnectCode(t, err, connect.CodeInvalidArgument)
 
-	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{TaskId: "missing-task", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
+	_, err = clients.task.ResolveOperationConfirmation(withSource(ctx, "web"), &controllerv1.ResolveOperationConfirmationRequest{OperationId: "missing-task", Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
 	assertConnectCode(t, err, connect.CodeNotFound)
 
 	_, err = clients.serviceCommand.RunServiceAction(withSource(ctx, "web"), &controllerv1.RunServiceActionRequest{})
@@ -774,11 +774,11 @@ func TestControllerE2ETasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run deploy action: %v", err)
 	}
-	if len(deploy.GetTasks()) != 1 || deploy.GetTasks()[0].GetTaskId() == "" {
-		t.Fatalf("expected one deploy task, got %+v", deploy.GetTasks())
+	if len(deploy.GetAttempts()) != 1 || deploy.GetAttempts()[0].GetAttemptId() == "" {
+		t.Fatalf("expected one deploy task, got %+v", deploy.GetAttempts())
 	}
 
-	taskID := deploy.GetTasks()[0].GetTaskId()
+	taskID := deploy.GetAttempts()[0].GetAttemptId()
 	taskDetail := waitForTaskStatus(t, ctx, clients, taskID, controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED)
 	if taskDetail.GetType() != controllerv1.TaskType_TASK_TYPE_DEPLOY {
 		t.Fatalf("task type = %s, want DEPLOY", taskDetail.GetType())
@@ -789,7 +789,7 @@ func TestControllerE2ETasks(t *testing.T) {
 	if taskDetail.GetServiceName() != testServiceName || taskDetail.GetNodeId() != testNodeID {
 		t.Fatalf("unexpected task target: service=%q node=%q", taskDetail.GetServiceName(), taskDetail.GetNodeId())
 	}
-	if len(taskDetail.GetSteps()) == 0 {
+	if len(taskDetail.Attempts[0].GetSteps()) == 0 {
 		t.Fatalf("expected deploy task steps")
 	}
 
@@ -798,13 +798,13 @@ func TestControllerE2ETasks(t *testing.T) {
 		t.Fatalf("expected non-empty task log chunk")
 	}
 
-	_, err = clients.task.ResolveTaskConfirmation(withSource(ctx, "web"), &controllerv1.ResolveTaskConfirmationRequest{TaskId: taskID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
+	_, err = clients.task.ResolveOperationConfirmation(withSource(ctx, "web"), &controllerv1.ResolveOperationConfirmationRequest{OperationId: taskID, Decision: controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE})
 	assertConnectCode(t, err, connect.CodeFailedPrecondition)
 
-	_, err = clients.task.CreateMigrationRollback(withSource(ctx, "web"), &controllerv1.CreateMigrationRollbackRequest{TaskId: taskID, DeploySource: true})
+	_, err = clients.task.CreateMigrationRollback(withSource(ctx, "web"), &controllerv1.CreateMigrationRollbackRequest{OperationId: taskID, DeploySource: true})
 	assertConnectCode(t, err, connect.CodeFailedPrecondition)
 
-	filtered, err := clients.task.ListTasks(ctx, &controllerv1.ListTasksRequest{
+	filtered, err := clients.task.ListOperations(ctx, &controllerv1.ListOperationsRequest{
 		Status:      []controllerv1.TaskStatus{controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED},
 		ServiceName: []string{testServiceName},
 		Type:        []controllerv1.TaskType{controllerv1.TaskType_TASK_TYPE_DEPLOY},
@@ -814,16 +814,16 @@ func TestControllerE2ETasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list filtered tasks: %v", err)
 	}
-	operationID := deploy.GetTasks()[0].GetOperationId()
-	if operationID == "" || operationID == taskID || !hasTaskSummary(filtered.GetTasks(), operationID) {
+	operationID := deploy.GetAttempts()[0].GetOperationId()
+	if operationID == "" || operationID == taskID || !hasOperationSummary(filtered.GetOperations(), operationID) {
 		t.Fatalf("expected filtered tasks to include deploy operation %q", operationID)
 	}
-	operation, err := clients.task.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: operationID})
-	if err != nil || len(operation.GetAttempts()) != 1 || operation.GetAttempts()[0].GetTaskId() != taskID || operation.GetSucceededCount() != 1 || operation.GetRetry().GetEnabled() {
+	operation, err := clients.task.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: operationID})
+	if err != nil || len(operation.GetAttempts()) != 1 || operation.GetAttempts()[0].GetAttemptId() != taskID || operation.GetSucceededCount() != 1 || operation.GetRetry().GetEnabled() {
 		t.Fatalf("unexpected deploy operation: %v, %v", operation, err)
 	}
 
-	excluded, err := clients.task.ListTasks(ctx, &controllerv1.ListTasksRequest{
+	excluded, err := clients.task.ListOperations(ctx, &controllerv1.ListOperationsRequest{
 		ExcludeStatus:      []controllerv1.TaskStatus{controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED},
 		ExcludeServiceName: []string{"not-" + testServiceName},
 		ExcludeType:        []controllerv1.TaskType{controllerv1.TaskType_TASK_TYPE_RESTART},
@@ -833,11 +833,11 @@ func TestControllerE2ETasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list excluded tasks: %v", err)
 	}
-	if hasTaskSummary(excluded.GetTasks(), operationID) {
+	if hasOperationSummary(excluded.GetOperations(), operationID) {
 		t.Fatalf("expected exclude_status to remove succeeded operation %q", operationID)
 	}
 
-	_, err = clients.task.RunTaskAgain(withSource(ctx, "cli"), &controllerv1.RunTaskAgainRequest{TaskId: operationID})
+	_, err = clients.task.RetryOperation(withSource(ctx, "cli"), &controllerv1.RetryOperationRequest{OperationId: operationID})
 	assertConnectCode(t, err, connect.CodeFailedPrecondition)
 }
 
@@ -855,7 +855,7 @@ func newControllerClients() controllerClients {
 		serviceQuery:    controllerv1connect.NewServiceQueryServiceClient(client),
 		serviceCommand:  controllerv1connect.NewServiceCommandServiceClient(client),
 		serviceInst:     controllerv1connect.NewServiceInstanceServiceClient(client),
-		task:            controllerv1connect.NewTaskServiceClient(client),
+		task:            controllerv1connect.NewOperationServiceClient(client),
 		backupQuery:     controllerv1connect.NewBackupQueryServiceClient(client),
 		backupCommand:   controllerv1connect.NewBackupCommandServiceClient(client),
 	}
@@ -930,12 +930,12 @@ func cleanupRepoPath(t *testing.T, ctx context.Context, clients controllerClient
 	t.Logf("cleanup delete repo path %q: %v", path, err)
 }
 
-func waitForTaskStatus(t *testing.T, ctx context.Context, clients controllerClients, taskID string, want controllerv1.TaskStatus) *controllerv1.GetTaskResponse {
+func waitForTaskStatus(t *testing.T, ctx context.Context, clients controllerClients, taskID string, want controllerv1.TaskStatus) *controllerv1.Operation {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
-	var last *controllerv1.GetTaskResponse
+	var last *controllerv1.Operation
 	for time.Now().Before(deadline) {
-		resp, err := clients.task.GetTask(ctx, &controllerv1.GetTaskRequest{TaskId: taskID})
+		resp, err := clients.task.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: taskID})
 		if err != nil {
 			t.Fatalf("get task %s: %v", taskID, err)
 		}
@@ -959,7 +959,7 @@ func firstTaskLogChunk(t *testing.T, ctx context.Context, clients controllerClie
 	t.Helper()
 	streamCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	stream, err := clients.task.TailTaskLogs(streamCtx, &controllerv1.TailTaskLogsRequest{TaskId: taskID})
+	stream, err := clients.task.TailOperationLogs(streamCtx, &controllerv1.TailOperationLogsRequest{Id: taskID})
 	if err != nil {
 		t.Fatalf("tail task logs: %v", err)
 	}
@@ -1166,9 +1166,9 @@ func hasContainerInfo(containers []*controllerv1.ContainerInfo, containerID stri
 	return false
 }
 
-func hasTaskSummary(tasks []*controllerv1.TaskSummary, taskID string) bool {
+func hasOperationSummary(tasks []*controllerv1.OperationSummary, taskID string) bool {
 	for _, item := range tasks {
-		if item.GetTaskId() == taskID {
+		if item.GetOperationId() == taskID {
 			return true
 		}
 	}

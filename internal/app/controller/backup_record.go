@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -62,7 +61,7 @@ func (server *backupServer) GetBackup(ctx context.Context, req *controllerv1.Get
 		SourceRevision:    backup.SourceRevision,
 		SourceFingerprint: backup.SourceFingerprint,
 		BackupId:          backup.BackupID,
-		TaskId:            backup.TaskID,
+		AttemptId:         backup.TaskID,
 		ServiceName:       backup.ServiceName,
 		NodeId:            backup.NodeID,
 		DataName:          backup.DataName,
@@ -107,7 +106,7 @@ func (server *backupServer) GetBackup(ctx context.Context, req *controllerv1.Get
 	return response, nil
 }
 
-func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1.RestoreBackupRequest) (*controllerv1.TaskActionResponse, error) {
+func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1.RestoreBackupRequest) (*controllerv1.OperationActionResponse, error) {
 	if req == nil || req.GetBackupId() == "" || req.GetNodeId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "backup_id and node_id are required")
 	}
@@ -185,21 +184,15 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	id := uuid.NewString()
 	logPath := filepath.Join(server.cfg.LogDir, "tasks", id+".log")
-	if err := os.WriteFile(logPath, nil, 0o600); err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	createdTask, err := server.db.CreateTaskWithConstraints(ctx, task.Record{
-		TaskID: id, Type: task.TypeRestore, Source: requestTaskSource(ctx), TriggeredBy: triggeredBy,
-		ServiceName: backup.ServiceName, NodeID: req.NodeId, ParamsJSON: string(encoded), RepoRevision: revision, LogPath: logPath,
+	createdTask, err := startOperation(ctx, server.db, task.Operation{OperationID: id, Type: task.TypeRestore, Source: requestTaskSource(ctx), TriggeredBy: triggeredBy, ServiceName: backup.ServiceName}, task.Attempt{
+		TaskID: id, NodeID: req.NodeId, ParamsJSON: string(encoded), RepoRevision: revision, LogPath: logPath,
 	}, store.TaskAdmissionConstraints{
-		RequireInactiveServiceInstances: []store.ServiceInstanceTarget{targetInstance},
-		EnsureServiceInstances:          []store.ServiceInstanceTarget{targetInstance},
+		EnsureServiceInstances: []store.ServiceInstanceTarget{targetInstance},
 	})
 	if err != nil {
-		_ = os.Remove(logPath)
 		return nil, connectTaskAdmissionError(err)
 	}
-	notifyTaskQueue(server.taskQueue)
+	server.taskQueue.Notify()
 	return taskActionResponse(createdTask), nil
 }
 
@@ -208,7 +201,7 @@ func backupSummaryMessage(backup store.BackupSummary) *controllerv1.BackupSummar
 		SourceRevision:    backup.SourceRevision,
 		SourceFingerprint: backup.SourceFingerprint,
 		BackupId:          backup.BackupID,
-		TaskId:            backup.TaskID,
+		AttemptId:         backup.TaskID,
 		ServiceName:       backup.ServiceName,
 		NodeId:            backup.NodeID,
 		DataName:          backup.DataName,

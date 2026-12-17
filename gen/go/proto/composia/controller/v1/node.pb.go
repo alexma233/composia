@@ -628,51 +628,6 @@ func (x *SyncNodeCaddyFilesRequest) GetFullRebuild() bool {
 	return false
 }
 
-// SyncNodeCaddyFilesResponse returns the created maintenance task ID.
-type SyncNodeCaddyFilesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SyncNodeCaddyFilesResponse) Reset() {
-	*x = SyncNodeCaddyFilesResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SyncNodeCaddyFilesResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SyncNodeCaddyFilesResponse) ProtoMessage() {}
-
-func (x *SyncNodeCaddyFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SyncNodeCaddyFilesResponse.ProtoReflect.Descriptor instead.
-func (*SyncNodeCaddyFilesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *SyncNodeCaddyFilesResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
 // ReloadNodeCaddyRequest identifies the node whose Caddy instance should be reloaded.
 type ReloadNodeCaddyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -684,7 +639,7 @@ type ReloadNodeCaddyRequest struct {
 
 func (x *ReloadNodeCaddyRequest) Reset() {
 	*x = ReloadNodeCaddyRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[11]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -696,7 +651,7 @@ func (x *ReloadNodeCaddyRequest) String() string {
 func (*ReloadNodeCaddyRequest) ProtoMessage() {}
 
 func (x *ReloadNodeCaddyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[11]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -709,57 +664,12 @@ func (x *ReloadNodeCaddyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReloadNodeCaddyRequest.ProtoReflect.Descriptor instead.
 func (*ReloadNodeCaddyRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{11}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReloadNodeCaddyRequest) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
-	}
-	return ""
-}
-
-// ReloadNodeCaddyResponse returns the created maintenance task ID.
-type ReloadNodeCaddyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReloadNodeCaddyResponse) Reset() {
-	*x = ReloadNodeCaddyResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReloadNodeCaddyResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReloadNodeCaddyResponse) ProtoMessage() {}
-
-func (x *ReloadNodeCaddyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReloadNodeCaddyResponse.ProtoReflect.Descriptor instead.
-func (*ReloadNodeCaddyResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *ReloadNodeCaddyResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
 	}
 	return ""
 }
@@ -777,7 +687,7 @@ type PruneNodeDockerRequest struct {
 
 func (x *PruneNodeDockerRequest) Reset() {
 	*x = PruneNodeDockerRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -789,7 +699,7 @@ func (x *PruneNodeDockerRequest) String() string {
 func (*PruneNodeDockerRequest) ProtoMessage() {}
 
 func (x *PruneNodeDockerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -802,7 +712,7 @@ func (x *PruneNodeDockerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneNodeDockerRequest.ProtoReflect.Descriptor instead.
 func (*PruneNodeDockerRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{13}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PruneNodeDockerRequest) GetNodeId() string {
@@ -819,51 +729,6 @@ func (x *PruneNodeDockerRequest) GetTarget() string {
 	return ""
 }
 
-// PruneNodeDockerResponse returns the created maintenance task ID.
-type PruneNodeDockerResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PruneNodeDockerResponse) Reset() {
-	*x = PruneNodeDockerResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PruneNodeDockerResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PruneNodeDockerResponse) ProtoMessage() {}
-
-func (x *PruneNodeDockerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PruneNodeDockerResponse.ProtoReflect.Descriptor instead.
-func (*PruneNodeDockerResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *PruneNodeDockerResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
 // InitNodeRusticRequest initializes the Rustic repository on one node.
 type InitNodeRusticRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -875,7 +740,7 @@ type InitNodeRusticRequest struct {
 
 func (x *InitNodeRusticRequest) Reset() {
 	*x = InitNodeRusticRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -887,7 +752,7 @@ func (x *InitNodeRusticRequest) String() string {
 func (*InitNodeRusticRequest) ProtoMessage() {}
 
 func (x *InitNodeRusticRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -900,57 +765,12 @@ func (x *InitNodeRusticRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitNodeRusticRequest.ProtoReflect.Descriptor instead.
 func (*InitNodeRusticRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{15}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *InitNodeRusticRequest) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
-	}
-	return ""
-}
-
-// InitNodeRusticResponse returns the created maintenance task ID.
-type InitNodeRusticResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *InitNodeRusticResponse) Reset() {
-	*x = InitNodeRusticResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *InitNodeRusticResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*InitNodeRusticResponse) ProtoMessage() {}
-
-func (x *InitNodeRusticResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use InitNodeRusticResponse.ProtoReflect.Descriptor instead.
-func (*InitNodeRusticResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *InitNodeRusticResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
 	}
 	return ""
 }
@@ -970,7 +790,7 @@ type ForgetNodeRusticRequest struct {
 
 func (x *ForgetNodeRusticRequest) Reset() {
 	*x = ForgetNodeRusticRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -982,7 +802,7 @@ func (x *ForgetNodeRusticRequest) String() string {
 func (*ForgetNodeRusticRequest) ProtoMessage() {}
 
 func (x *ForgetNodeRusticRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -995,7 +815,7 @@ func (x *ForgetNodeRusticRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetNodeRusticRequest.ProtoReflect.Descriptor instead.
 func (*ForgetNodeRusticRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{17}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ForgetNodeRusticRequest) GetNodeId() string {
@@ -1019,51 +839,6 @@ func (x *ForgetNodeRusticRequest) GetDataName() string {
 	return ""
 }
 
-// ForgetNodeRusticResponse returns the created maintenance task ID.
-type ForgetNodeRusticResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ForgetNodeRusticResponse) Reset() {
-	*x = ForgetNodeRusticResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForgetNodeRusticResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForgetNodeRusticResponse) ProtoMessage() {}
-
-func (x *ForgetNodeRusticResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForgetNodeRusticResponse.ProtoReflect.Descriptor instead.
-func (*ForgetNodeRusticResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *ForgetNodeRusticResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
-	}
-	return ""
-}
-
 // PruneNodeRusticRequest prunes backup data for one node and dataset.
 type PruneNodeRusticRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1079,7 +854,7 @@ type PruneNodeRusticRequest struct {
 
 func (x *PruneNodeRusticRequest) Reset() {
 	*x = PruneNodeRusticRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +866,7 @@ func (x *PruneNodeRusticRequest) String() string {
 func (*PruneNodeRusticRequest) ProtoMessage() {}
 
 func (x *PruneNodeRusticRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +879,7 @@ func (x *PruneNodeRusticRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneNodeRusticRequest.ProtoReflect.Descriptor instead.
 func (*PruneNodeRusticRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{19}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PruneNodeRusticRequest) GetNodeId() string {
@@ -1124,51 +899,6 @@ func (x *PruneNodeRusticRequest) GetServiceName() string {
 func (x *PruneNodeRusticRequest) GetDataName() string {
 	if x != nil {
 		return x.DataName
-	}
-	return ""
-}
-
-// PruneNodeRusticResponse returns the created maintenance task ID.
-type PruneNodeRusticResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PruneNodeRusticResponse) Reset() {
-	*x = PruneNodeRusticResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PruneNodeRusticResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PruneNodeRusticResponse) ProtoMessage() {}
-
-func (x *PruneNodeRusticResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PruneNodeRusticResponse.ProtoReflect.Descriptor instead.
-func (*PruneNodeRusticResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *PruneNodeRusticResponse) GetTaskId() string {
-	if x != nil {
-		return x.TaskId
 	}
 	return ""
 }
@@ -1194,7 +924,7 @@ type ListNodeContainersRequest struct {
 
 func (x *ListNodeContainersRequest) Reset() {
 	*x = ListNodeContainersRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1206,7 +936,7 @@ func (x *ListNodeContainersRequest) String() string {
 func (*ListNodeContainersRequest) ProtoMessage() {}
 
 func (x *ListNodeContainersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1219,7 +949,7 @@ func (x *ListNodeContainersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeContainersRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeContainersRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{21}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListNodeContainersRequest) GetNodeId() string {
@@ -1291,7 +1021,7 @@ type ContainerInfo struct {
 
 func (x *ContainerInfo) Reset() {
 	*x = ContainerInfo{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1033,7 @@ func (x *ContainerInfo) String() string {
 func (*ContainerInfo) ProtoMessage() {}
 
 func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1046,7 @@ func (x *ContainerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerInfo.ProtoReflect.Descriptor instead.
 func (*ContainerInfo) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{22}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ContainerInfo) GetId() string {
@@ -1400,7 +1130,7 @@ type ListNodeContainersResponse struct {
 
 func (x *ListNodeContainersResponse) Reset() {
 	*x = ListNodeContainersResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[23]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1412,7 +1142,7 @@ func (x *ListNodeContainersResponse) String() string {
 func (*ListNodeContainersResponse) ProtoMessage() {}
 
 func (x *ListNodeContainersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[23]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1425,7 +1155,7 @@ func (x *ListNodeContainersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeContainersResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeContainersResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{23}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListNodeContainersResponse) GetContainers() []*ContainerInfo {
@@ -1455,7 +1185,7 @@ type InspectNodeContainerRequest struct {
 
 func (x *InspectNodeContainerRequest) Reset() {
 	*x = InspectNodeContainerRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[24]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1467,7 +1197,7 @@ func (x *InspectNodeContainerRequest) String() string {
 func (*InspectNodeContainerRequest) ProtoMessage() {}
 
 func (x *InspectNodeContainerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[24]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1480,7 +1210,7 @@ func (x *InspectNodeContainerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeContainerRequest.ProtoReflect.Descriptor instead.
 func (*InspectNodeContainerRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{24}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InspectNodeContainerRequest) GetNodeId() string {
@@ -1507,7 +1237,7 @@ type InspectNodeContainerResponse struct {
 
 func (x *InspectNodeContainerResponse) Reset() {
 	*x = InspectNodeContainerResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[25]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1249,7 @@ func (x *InspectNodeContainerResponse) String() string {
 func (*InspectNodeContainerResponse) ProtoMessage() {}
 
 func (x *InspectNodeContainerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[25]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,7 +1262,7 @@ func (x *InspectNodeContainerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeContainerResponse.ProtoReflect.Descriptor instead.
 func (*InspectNodeContainerResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{25}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *InspectNodeContainerResponse) GetRawJson() string {
@@ -1563,7 +1293,7 @@ type ListNodeNetworksRequest struct {
 
 func (x *ListNodeNetworksRequest) Reset() {
 	*x = ListNodeNetworksRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[26]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1575,7 +1305,7 @@ func (x *ListNodeNetworksRequest) String() string {
 func (*ListNodeNetworksRequest) ProtoMessage() {}
 
 func (x *ListNodeNetworksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[26]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1588,7 +1318,7 @@ func (x *ListNodeNetworksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeNetworksRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeNetworksRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{26}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListNodeNetworksRequest) GetNodeId() string {
@@ -1665,7 +1395,7 @@ type NetworkInfo struct {
 
 func (x *NetworkInfo) Reset() {
 	*x = NetworkInfo{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[27]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1677,7 +1407,7 @@ func (x *NetworkInfo) String() string {
 func (*NetworkInfo) ProtoMessage() {}
 
 func (x *NetworkInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[27]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1690,7 +1420,7 @@ func (x *NetworkInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkInfo.ProtoReflect.Descriptor instead.
 func (*NetworkInfo) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{27}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *NetworkInfo) GetId() string {
@@ -1788,7 +1518,7 @@ type ListNodeNetworksResponse struct {
 
 func (x *ListNodeNetworksResponse) Reset() {
 	*x = ListNodeNetworksResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[28]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1800,7 +1530,7 @@ func (x *ListNodeNetworksResponse) String() string {
 func (*ListNodeNetworksResponse) ProtoMessage() {}
 
 func (x *ListNodeNetworksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[28]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1813,7 +1543,7 @@ func (x *ListNodeNetworksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeNetworksResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeNetworksResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{28}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListNodeNetworksResponse) GetNetworks() []*NetworkInfo {
@@ -1843,7 +1573,7 @@ type InspectNodeNetworkRequest struct {
 
 func (x *InspectNodeNetworkRequest) Reset() {
 	*x = InspectNodeNetworkRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[29]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1855,7 +1585,7 @@ func (x *InspectNodeNetworkRequest) String() string {
 func (*InspectNodeNetworkRequest) ProtoMessage() {}
 
 func (x *InspectNodeNetworkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[29]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1868,7 +1598,7 @@ func (x *InspectNodeNetworkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeNetworkRequest.ProtoReflect.Descriptor instead.
 func (*InspectNodeNetworkRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{29}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *InspectNodeNetworkRequest) GetNodeId() string {
@@ -1895,7 +1625,7 @@ type InspectNodeNetworkResponse struct {
 
 func (x *InspectNodeNetworkResponse) Reset() {
 	*x = InspectNodeNetworkResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[30]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1907,7 +1637,7 @@ func (x *InspectNodeNetworkResponse) String() string {
 func (*InspectNodeNetworkResponse) ProtoMessage() {}
 
 func (x *InspectNodeNetworkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[30]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1920,7 +1650,7 @@ func (x *InspectNodeNetworkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeNetworkResponse.ProtoReflect.Descriptor instead.
 func (*InspectNodeNetworkResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{30}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InspectNodeNetworkResponse) GetRawJson() string {
@@ -1953,7 +1683,7 @@ type ListNodeVolumesRequest struct {
 
 func (x *ListNodeVolumesRequest) Reset() {
 	*x = ListNodeVolumesRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[31]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1965,7 +1695,7 @@ func (x *ListNodeVolumesRequest) String() string {
 func (*ListNodeVolumesRequest) ProtoMessage() {}
 
 func (x *ListNodeVolumesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[31]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1978,7 +1708,7 @@ func (x *ListNodeVolumesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeVolumesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeVolumesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{31}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListNodeVolumesRequest) GetNodeId() string {
@@ -2061,7 +1791,7 @@ type VolumeInfo struct {
 
 func (x *VolumeInfo) Reset() {
 	*x = VolumeInfo{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[32]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2073,7 +1803,7 @@ func (x *VolumeInfo) String() string {
 func (*VolumeInfo) ProtoMessage() {}
 
 func (x *VolumeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[32]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2086,7 +1816,7 @@ func (x *VolumeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeInfo.ProtoReflect.Descriptor instead.
 func (*VolumeInfo) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{32}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *VolumeInfo) GetName() string {
@@ -2177,7 +1907,7 @@ type ListNodeVolumesResponse struct {
 
 func (x *ListNodeVolumesResponse) Reset() {
 	*x = ListNodeVolumesResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[33]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2189,7 +1919,7 @@ func (x *ListNodeVolumesResponse) String() string {
 func (*ListNodeVolumesResponse) ProtoMessage() {}
 
 func (x *ListNodeVolumesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[33]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2202,7 +1932,7 @@ func (x *ListNodeVolumesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeVolumesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeVolumesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{33}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListNodeVolumesResponse) GetVolumes() []*VolumeInfo {
@@ -2232,7 +1962,7 @@ type InspectNodeVolumeRequest struct {
 
 func (x *InspectNodeVolumeRequest) Reset() {
 	*x = InspectNodeVolumeRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[34]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2244,7 +1974,7 @@ func (x *InspectNodeVolumeRequest) String() string {
 func (*InspectNodeVolumeRequest) ProtoMessage() {}
 
 func (x *InspectNodeVolumeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[34]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2257,7 +1987,7 @@ func (x *InspectNodeVolumeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeVolumeRequest.ProtoReflect.Descriptor instead.
 func (*InspectNodeVolumeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{34}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *InspectNodeVolumeRequest) GetNodeId() string {
@@ -2284,7 +2014,7 @@ type InspectNodeVolumeResponse struct {
 
 func (x *InspectNodeVolumeResponse) Reset() {
 	*x = InspectNodeVolumeResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[35]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2296,7 +2026,7 @@ func (x *InspectNodeVolumeResponse) String() string {
 func (*InspectNodeVolumeResponse) ProtoMessage() {}
 
 func (x *InspectNodeVolumeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[35]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2309,7 +2039,7 @@ func (x *InspectNodeVolumeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeVolumeResponse.ProtoReflect.Descriptor instead.
 func (*InspectNodeVolumeResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{35}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *InspectNodeVolumeResponse) GetRawJson() string {
@@ -2340,7 +2070,7 @@ type ListNodeImagesRequest struct {
 
 func (x *ListNodeImagesRequest) Reset() {
 	*x = ListNodeImagesRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[36]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2352,7 +2082,7 @@ func (x *ListNodeImagesRequest) String() string {
 func (*ListNodeImagesRequest) ProtoMessage() {}
 
 func (x *ListNodeImagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[36]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2365,7 +2095,7 @@ func (x *ListNodeImagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeImagesRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeImagesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{36}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListNodeImagesRequest) GetNodeId() string {
@@ -2440,7 +2170,7 @@ type ImageInfo struct {
 
 func (x *ImageInfo) Reset() {
 	*x = ImageInfo{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[37]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2452,7 +2182,7 @@ func (x *ImageInfo) String() string {
 func (*ImageInfo) ProtoMessage() {}
 
 func (x *ImageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[37]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2465,7 +2195,7 @@ func (x *ImageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageInfo.ProtoReflect.Descriptor instead.
 func (*ImageInfo) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{37}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ImageInfo) GetId() string {
@@ -2556,7 +2286,7 @@ type ListNodeImagesResponse struct {
 
 func (x *ListNodeImagesResponse) Reset() {
 	*x = ListNodeImagesResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[38]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2568,7 +2298,7 @@ func (x *ListNodeImagesResponse) String() string {
 func (*ListNodeImagesResponse) ProtoMessage() {}
 
 func (x *ListNodeImagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[38]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2581,7 +2311,7 @@ func (x *ListNodeImagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeImagesResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeImagesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{38}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListNodeImagesResponse) GetImages() []*ImageInfo {
@@ -2611,7 +2341,7 @@ type InspectNodeImageRequest struct {
 
 func (x *InspectNodeImageRequest) Reset() {
 	*x = InspectNodeImageRequest{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[39]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2623,7 +2353,7 @@ func (x *InspectNodeImageRequest) String() string {
 func (*InspectNodeImageRequest) ProtoMessage() {}
 
 func (x *InspectNodeImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[39]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2636,7 +2366,7 @@ func (x *InspectNodeImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeImageRequest.ProtoReflect.Descriptor instead.
 func (*InspectNodeImageRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{39}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *InspectNodeImageRequest) GetNodeId() string {
@@ -2663,7 +2393,7 @@ type InspectNodeImageResponse struct {
 
 func (x *InspectNodeImageResponse) Reset() {
 	*x = InspectNodeImageResponse{}
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[40]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2675,7 +2405,7 @@ func (x *InspectNodeImageResponse) String() string {
 func (*InspectNodeImageResponse) ProtoMessage() {}
 
 func (x *InspectNodeImageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[40]
+	mi := &file_proto_composia_controller_v1_node_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2688,7 +2418,7 @@ func (x *InspectNodeImageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectNodeImageResponse.ProtoReflect.Descriptor instead.
 func (*InspectNodeImageResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{40}
+	return file_proto_composia_controller_v1_node_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *InspectNodeImageResponse) GetRawJson() string {
@@ -2702,7 +2432,7 @@ var File_proto_composia_controller_v1_node_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"'proto/composia/controller/v1/node.proto\x12\x16composia.controller.v1\x1a)proto/composia/controller/v1/system.proto\"\x12\n" +
+	"'proto/composia/controller/v1/node.proto\x12\x16composia.controller.v1\x1a)proto/composia/controller/v1/system.proto\x1a'proto/composia/controller/v1/task.proto\"\x12\n" +
 	"\x10ListNodesRequest\")\n" +
 	"\x0eGetNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\xf1\x01\n" +
@@ -2741,34 +2471,22 @@ const file_proto_composia_controller_v1_node_proto_rawDesc = "" +
 	"\x19SyncNodeCaddyFilesRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fservice_name\x18\x02 \x01(\tR\vserviceName\x12!\n" +
-	"\ffull_rebuild\x18\x03 \x01(\bR\vfullRebuild\"5\n" +
-	"\x1aSyncNodeCaddyFilesResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"1\n" +
+	"\ffull_rebuild\x18\x03 \x01(\bR\vfullRebuild\"1\n" +
 	"\x16ReloadNodeCaddyRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"2\n" +
-	"\x17ReloadNodeCaddyResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"I\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"I\n" +
 	"\x16PruneNodeDockerRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x16\n" +
-	"\x06target\x18\x02 \x01(\tR\x06target\"2\n" +
-	"\x17PruneNodeDockerResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"0\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\"0\n" +
 	"\x15InitNodeRusticRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"1\n" +
-	"\x16InitNodeRusticResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"r\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"r\n" +
 	"\x17ForgetNodeRusticRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fservice_name\x18\x02 \x01(\tR\vserviceName\x12\x1b\n" +
-	"\tdata_name\x18\x03 \x01(\tR\bdataName\"3\n" +
-	"\x18ForgetNodeRusticResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"q\n" +
+	"\tdata_name\x18\x03 \x01(\tR\bdataName\"q\n" +
 	"\x16PruneNodeRusticRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12!\n" +
 	"\fservice_name\x18\x02 \x01(\tR\vserviceName\x12\x1b\n" +
-	"\tdata_name\x18\x03 \x01(\tR\bdataName\"2\n" +
-	"\x17PruneNodeRusticResponse\x12\x17\n" +
-	"\atask_id\x18\x01 \x01(\tR\x06taskId\"\xb3\x01\n" +
+	"\tdata_name\x18\x03 \x01(\tR\bdataName\"\xb3\x01\n" +
 	"\x19ListNodeContainersRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\x12\x12\n" +
@@ -2911,14 +2629,14 @@ const file_proto_composia_controller_v1_node_proto_rawDesc = "" +
 	"\x10NodeQueryService\x12`\n" +
 	"\tListNodes\x12(.composia.controller.v1.ListNodesRequest\x1a).composia.controller.v1.ListNodesResponse\x12Z\n" +
 	"\aGetNode\x12&.composia.controller.v1.GetNodeRequest\x1a'.composia.controller.v1.GetNodeResponse\x12{\n" +
-	"\x12GetNodeDockerStats\x121.composia.controller.v1.GetNodeDockerStatsRequest\x1a2.composia.controller.v1.GetNodeDockerStatsResponse2\xd9\x05\n" +
-	"\x16NodeMaintenanceService\x12{\n" +
-	"\x12SyncNodeCaddyFiles\x121.composia.controller.v1.SyncNodeCaddyFilesRequest\x1a2.composia.controller.v1.SyncNodeCaddyFilesResponse\x12r\n" +
-	"\x0fReloadNodeCaddy\x12..composia.controller.v1.ReloadNodeCaddyRequest\x1a/.composia.controller.v1.ReloadNodeCaddyResponse\x12r\n" +
-	"\x0fPruneNodeDocker\x12..composia.controller.v1.PruneNodeDockerRequest\x1a/.composia.controller.v1.PruneNodeDockerResponse\x12o\n" +
-	"\x0eInitNodeRustic\x12-.composia.controller.v1.InitNodeRusticRequest\x1a..composia.controller.v1.InitNodeRusticResponse\x12u\n" +
-	"\x10ForgetNodeRustic\x12/.composia.controller.v1.ForgetNodeRusticRequest\x1a0.composia.controller.v1.ForgetNodeRusticResponse\x12r\n" +
-	"\x0fPruneNodeRustic\x12..composia.controller.v1.PruneNodeRusticRequest\x1a/.composia.controller.v1.PruneNodeRusticResponse2\xdf\a\n" +
+	"\x12GetNodeDockerStats\x121.composia.controller.v1.GetNodeDockerStatsRequest\x1a2.composia.controller.v1.GetNodeDockerStatsResponse2\xd6\x05\n" +
+	"\x16NodeMaintenanceService\x12x\n" +
+	"\x12SyncNodeCaddyFiles\x121.composia.controller.v1.SyncNodeCaddyFilesRequest\x1a/.composia.controller.v1.OperationActionResponse\x12r\n" +
+	"\x0fReloadNodeCaddy\x12..composia.controller.v1.ReloadNodeCaddyRequest\x1a/.composia.controller.v1.OperationActionResponse\x12r\n" +
+	"\x0fPruneNodeDocker\x12..composia.controller.v1.PruneNodeDockerRequest\x1a/.composia.controller.v1.OperationActionResponse\x12p\n" +
+	"\x0eInitNodeRustic\x12-.composia.controller.v1.InitNodeRusticRequest\x1a/.composia.controller.v1.OperationActionResponse\x12t\n" +
+	"\x10ForgetNodeRustic\x12/.composia.controller.v1.ForgetNodeRusticRequest\x1a/.composia.controller.v1.OperationActionResponse\x12r\n" +
+	"\x0fPruneNodeRustic\x12..composia.controller.v1.PruneNodeRusticRequest\x1a/.composia.controller.v1.OperationActionResponse2\xdf\a\n" +
 	"\x12DockerQueryService\x12{\n" +
 	"\x12ListNodeContainers\x121.composia.controller.v1.ListNodeContainersRequest\x1a2.composia.controller.v1.ListNodeContainersResponse\x12\x81\x01\n" +
 	"\x14InspectNodeContainer\x123.composia.controller.v1.InspectNodeContainerRequest\x1a4.composia.controller.v1.InspectNodeContainerResponse\x12u\n" +
@@ -2941,7 +2659,7 @@ func file_proto_composia_controller_v1_node_proto_rawDescGZIP() []byte {
 	return file_proto_composia_controller_v1_node_proto_rawDescData
 }
 
-var file_proto_composia_controller_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_proto_composia_controller_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_proto_composia_controller_v1_node_proto_goTypes = []any{
 	(*ListNodesRequest)(nil),             // 0: composia.controller.v1.ListNodesRequest
 	(*GetNodeRequest)(nil),               // 1: composia.controller.v1.GetNodeRequest
@@ -2953,91 +2671,86 @@ var file_proto_composia_controller_v1_node_proto_goTypes = []any{
 	(*DockerStats)(nil),                  // 7: composia.controller.v1.DockerStats
 	(*GetNodeDockerStatsResponse)(nil),   // 8: composia.controller.v1.GetNodeDockerStatsResponse
 	(*SyncNodeCaddyFilesRequest)(nil),    // 9: composia.controller.v1.SyncNodeCaddyFilesRequest
-	(*SyncNodeCaddyFilesResponse)(nil),   // 10: composia.controller.v1.SyncNodeCaddyFilesResponse
-	(*ReloadNodeCaddyRequest)(nil),       // 11: composia.controller.v1.ReloadNodeCaddyRequest
-	(*ReloadNodeCaddyResponse)(nil),      // 12: composia.controller.v1.ReloadNodeCaddyResponse
-	(*PruneNodeDockerRequest)(nil),       // 13: composia.controller.v1.PruneNodeDockerRequest
-	(*PruneNodeDockerResponse)(nil),      // 14: composia.controller.v1.PruneNodeDockerResponse
-	(*InitNodeRusticRequest)(nil),        // 15: composia.controller.v1.InitNodeRusticRequest
-	(*InitNodeRusticResponse)(nil),       // 16: composia.controller.v1.InitNodeRusticResponse
-	(*ForgetNodeRusticRequest)(nil),      // 17: composia.controller.v1.ForgetNodeRusticRequest
-	(*ForgetNodeRusticResponse)(nil),     // 18: composia.controller.v1.ForgetNodeRusticResponse
-	(*PruneNodeRusticRequest)(nil),       // 19: composia.controller.v1.PruneNodeRusticRequest
-	(*PruneNodeRusticResponse)(nil),      // 20: composia.controller.v1.PruneNodeRusticResponse
-	(*ListNodeContainersRequest)(nil),    // 21: composia.controller.v1.ListNodeContainersRequest
-	(*ContainerInfo)(nil),                // 22: composia.controller.v1.ContainerInfo
-	(*ListNodeContainersResponse)(nil),   // 23: composia.controller.v1.ListNodeContainersResponse
-	(*InspectNodeContainerRequest)(nil),  // 24: composia.controller.v1.InspectNodeContainerRequest
-	(*InspectNodeContainerResponse)(nil), // 25: composia.controller.v1.InspectNodeContainerResponse
-	(*ListNodeNetworksRequest)(nil),      // 26: composia.controller.v1.ListNodeNetworksRequest
-	(*NetworkInfo)(nil),                  // 27: composia.controller.v1.NetworkInfo
-	(*ListNodeNetworksResponse)(nil),     // 28: composia.controller.v1.ListNodeNetworksResponse
-	(*InspectNodeNetworkRequest)(nil),    // 29: composia.controller.v1.InspectNodeNetworkRequest
-	(*InspectNodeNetworkResponse)(nil),   // 30: composia.controller.v1.InspectNodeNetworkResponse
-	(*ListNodeVolumesRequest)(nil),       // 31: composia.controller.v1.ListNodeVolumesRequest
-	(*VolumeInfo)(nil),                   // 32: composia.controller.v1.VolumeInfo
-	(*ListNodeVolumesResponse)(nil),      // 33: composia.controller.v1.ListNodeVolumesResponse
-	(*InspectNodeVolumeRequest)(nil),     // 34: composia.controller.v1.InspectNodeVolumeRequest
-	(*InspectNodeVolumeResponse)(nil),    // 35: composia.controller.v1.InspectNodeVolumeResponse
-	(*ListNodeImagesRequest)(nil),        // 36: composia.controller.v1.ListNodeImagesRequest
-	(*ImageInfo)(nil),                    // 37: composia.controller.v1.ImageInfo
-	(*ListNodeImagesResponse)(nil),       // 38: composia.controller.v1.ListNodeImagesResponse
-	(*InspectNodeImageRequest)(nil),      // 39: composia.controller.v1.InspectNodeImageRequest
-	(*InspectNodeImageResponse)(nil),     // 40: composia.controller.v1.InspectNodeImageResponse
-	nil,                                  // 41: composia.controller.v1.ContainerInfo.LabelsEntry
-	nil,                                  // 42: composia.controller.v1.NetworkInfo.LabelsEntry
-	nil,                                  // 43: composia.controller.v1.VolumeInfo.LabelsEntry
-	(*Capability)(nil),                   // 44: composia.controller.v1.Capability
+	(*ReloadNodeCaddyRequest)(nil),       // 10: composia.controller.v1.ReloadNodeCaddyRequest
+	(*PruneNodeDockerRequest)(nil),       // 11: composia.controller.v1.PruneNodeDockerRequest
+	(*InitNodeRusticRequest)(nil),        // 12: composia.controller.v1.InitNodeRusticRequest
+	(*ForgetNodeRusticRequest)(nil),      // 13: composia.controller.v1.ForgetNodeRusticRequest
+	(*PruneNodeRusticRequest)(nil),       // 14: composia.controller.v1.PruneNodeRusticRequest
+	(*ListNodeContainersRequest)(nil),    // 15: composia.controller.v1.ListNodeContainersRequest
+	(*ContainerInfo)(nil),                // 16: composia.controller.v1.ContainerInfo
+	(*ListNodeContainersResponse)(nil),   // 17: composia.controller.v1.ListNodeContainersResponse
+	(*InspectNodeContainerRequest)(nil),  // 18: composia.controller.v1.InspectNodeContainerRequest
+	(*InspectNodeContainerResponse)(nil), // 19: composia.controller.v1.InspectNodeContainerResponse
+	(*ListNodeNetworksRequest)(nil),      // 20: composia.controller.v1.ListNodeNetworksRequest
+	(*NetworkInfo)(nil),                  // 21: composia.controller.v1.NetworkInfo
+	(*ListNodeNetworksResponse)(nil),     // 22: composia.controller.v1.ListNodeNetworksResponse
+	(*InspectNodeNetworkRequest)(nil),    // 23: composia.controller.v1.InspectNodeNetworkRequest
+	(*InspectNodeNetworkResponse)(nil),   // 24: composia.controller.v1.InspectNodeNetworkResponse
+	(*ListNodeVolumesRequest)(nil),       // 25: composia.controller.v1.ListNodeVolumesRequest
+	(*VolumeInfo)(nil),                   // 26: composia.controller.v1.VolumeInfo
+	(*ListNodeVolumesResponse)(nil),      // 27: composia.controller.v1.ListNodeVolumesResponse
+	(*InspectNodeVolumeRequest)(nil),     // 28: composia.controller.v1.InspectNodeVolumeRequest
+	(*InspectNodeVolumeResponse)(nil),    // 29: composia.controller.v1.InspectNodeVolumeResponse
+	(*ListNodeImagesRequest)(nil),        // 30: composia.controller.v1.ListNodeImagesRequest
+	(*ImageInfo)(nil),                    // 31: composia.controller.v1.ImageInfo
+	(*ListNodeImagesResponse)(nil),       // 32: composia.controller.v1.ListNodeImagesResponse
+	(*InspectNodeImageRequest)(nil),      // 33: composia.controller.v1.InspectNodeImageRequest
+	(*InspectNodeImageResponse)(nil),     // 34: composia.controller.v1.InspectNodeImageResponse
+	nil,                                  // 35: composia.controller.v1.ContainerInfo.LabelsEntry
+	nil,                                  // 36: composia.controller.v1.NetworkInfo.LabelsEntry
+	nil,                                  // 37: composia.controller.v1.VolumeInfo.LabelsEntry
+	(*Capability)(nil),                   // 38: composia.controller.v1.Capability
+	(*OperationActionResponse)(nil),      // 39: composia.controller.v1.OperationActionResponse
 }
 var file_proto_composia_controller_v1_node_proto_depIdxs = []int32{
 	3,  // 0: composia.controller.v1.NodeSummary.actions:type_name -> composia.controller.v1.NodeActionCapabilities
-	44, // 1: composia.controller.v1.NodeActionCapabilities.caddy_sync:type_name -> composia.controller.v1.Capability
-	44, // 2: composia.controller.v1.NodeActionCapabilities.caddy_reload:type_name -> composia.controller.v1.Capability
-	44, // 3: composia.controller.v1.NodeActionCapabilities.rustic_maintenance:type_name -> composia.controller.v1.Capability
+	38, // 1: composia.controller.v1.NodeActionCapabilities.caddy_sync:type_name -> composia.controller.v1.Capability
+	38, // 2: composia.controller.v1.NodeActionCapabilities.caddy_reload:type_name -> composia.controller.v1.Capability
+	38, // 3: composia.controller.v1.NodeActionCapabilities.rustic_maintenance:type_name -> composia.controller.v1.Capability
 	2,  // 4: composia.controller.v1.ListNodesResponse.nodes:type_name -> composia.controller.v1.NodeSummary
 	2,  // 5: composia.controller.v1.GetNodeResponse.node:type_name -> composia.controller.v1.NodeSummary
 	7,  // 6: composia.controller.v1.GetNodeDockerStatsResponse.stats:type_name -> composia.controller.v1.DockerStats
-	41, // 7: composia.controller.v1.ContainerInfo.labels:type_name -> composia.controller.v1.ContainerInfo.LabelsEntry
-	22, // 8: composia.controller.v1.ListNodeContainersResponse.containers:type_name -> composia.controller.v1.ContainerInfo
-	42, // 9: composia.controller.v1.NetworkInfo.labels:type_name -> composia.controller.v1.NetworkInfo.LabelsEntry
-	27, // 10: composia.controller.v1.ListNodeNetworksResponse.networks:type_name -> composia.controller.v1.NetworkInfo
-	43, // 11: composia.controller.v1.VolumeInfo.labels:type_name -> composia.controller.v1.VolumeInfo.LabelsEntry
-	32, // 12: composia.controller.v1.ListNodeVolumesResponse.volumes:type_name -> composia.controller.v1.VolumeInfo
-	37, // 13: composia.controller.v1.ListNodeImagesResponse.images:type_name -> composia.controller.v1.ImageInfo
+	35, // 7: composia.controller.v1.ContainerInfo.labels:type_name -> composia.controller.v1.ContainerInfo.LabelsEntry
+	16, // 8: composia.controller.v1.ListNodeContainersResponse.containers:type_name -> composia.controller.v1.ContainerInfo
+	36, // 9: composia.controller.v1.NetworkInfo.labels:type_name -> composia.controller.v1.NetworkInfo.LabelsEntry
+	21, // 10: composia.controller.v1.ListNodeNetworksResponse.networks:type_name -> composia.controller.v1.NetworkInfo
+	37, // 11: composia.controller.v1.VolumeInfo.labels:type_name -> composia.controller.v1.VolumeInfo.LabelsEntry
+	26, // 12: composia.controller.v1.ListNodeVolumesResponse.volumes:type_name -> composia.controller.v1.VolumeInfo
+	31, // 13: composia.controller.v1.ListNodeImagesResponse.images:type_name -> composia.controller.v1.ImageInfo
 	0,  // 14: composia.controller.v1.NodeQueryService.ListNodes:input_type -> composia.controller.v1.ListNodesRequest
 	1,  // 15: composia.controller.v1.NodeQueryService.GetNode:input_type -> composia.controller.v1.GetNodeRequest
 	6,  // 16: composia.controller.v1.NodeQueryService.GetNodeDockerStats:input_type -> composia.controller.v1.GetNodeDockerStatsRequest
 	9,  // 17: composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles:input_type -> composia.controller.v1.SyncNodeCaddyFilesRequest
-	11, // 18: composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy:input_type -> composia.controller.v1.ReloadNodeCaddyRequest
-	13, // 19: composia.controller.v1.NodeMaintenanceService.PruneNodeDocker:input_type -> composia.controller.v1.PruneNodeDockerRequest
-	15, // 20: composia.controller.v1.NodeMaintenanceService.InitNodeRustic:input_type -> composia.controller.v1.InitNodeRusticRequest
-	17, // 21: composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic:input_type -> composia.controller.v1.ForgetNodeRusticRequest
-	19, // 22: composia.controller.v1.NodeMaintenanceService.PruneNodeRustic:input_type -> composia.controller.v1.PruneNodeRusticRequest
-	21, // 23: composia.controller.v1.DockerQueryService.ListNodeContainers:input_type -> composia.controller.v1.ListNodeContainersRequest
-	24, // 24: composia.controller.v1.DockerQueryService.InspectNodeContainer:input_type -> composia.controller.v1.InspectNodeContainerRequest
-	26, // 25: composia.controller.v1.DockerQueryService.ListNodeNetworks:input_type -> composia.controller.v1.ListNodeNetworksRequest
-	29, // 26: composia.controller.v1.DockerQueryService.InspectNodeNetwork:input_type -> composia.controller.v1.InspectNodeNetworkRequest
-	31, // 27: composia.controller.v1.DockerQueryService.ListNodeVolumes:input_type -> composia.controller.v1.ListNodeVolumesRequest
-	34, // 28: composia.controller.v1.DockerQueryService.InspectNodeVolume:input_type -> composia.controller.v1.InspectNodeVolumeRequest
-	36, // 29: composia.controller.v1.DockerQueryService.ListNodeImages:input_type -> composia.controller.v1.ListNodeImagesRequest
-	39, // 30: composia.controller.v1.DockerQueryService.InspectNodeImage:input_type -> composia.controller.v1.InspectNodeImageRequest
+	10, // 18: composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy:input_type -> composia.controller.v1.ReloadNodeCaddyRequest
+	11, // 19: composia.controller.v1.NodeMaintenanceService.PruneNodeDocker:input_type -> composia.controller.v1.PruneNodeDockerRequest
+	12, // 20: composia.controller.v1.NodeMaintenanceService.InitNodeRustic:input_type -> composia.controller.v1.InitNodeRusticRequest
+	13, // 21: composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic:input_type -> composia.controller.v1.ForgetNodeRusticRequest
+	14, // 22: composia.controller.v1.NodeMaintenanceService.PruneNodeRustic:input_type -> composia.controller.v1.PruneNodeRusticRequest
+	15, // 23: composia.controller.v1.DockerQueryService.ListNodeContainers:input_type -> composia.controller.v1.ListNodeContainersRequest
+	18, // 24: composia.controller.v1.DockerQueryService.InspectNodeContainer:input_type -> composia.controller.v1.InspectNodeContainerRequest
+	20, // 25: composia.controller.v1.DockerQueryService.ListNodeNetworks:input_type -> composia.controller.v1.ListNodeNetworksRequest
+	23, // 26: composia.controller.v1.DockerQueryService.InspectNodeNetwork:input_type -> composia.controller.v1.InspectNodeNetworkRequest
+	25, // 27: composia.controller.v1.DockerQueryService.ListNodeVolumes:input_type -> composia.controller.v1.ListNodeVolumesRequest
+	28, // 28: composia.controller.v1.DockerQueryService.InspectNodeVolume:input_type -> composia.controller.v1.InspectNodeVolumeRequest
+	30, // 29: composia.controller.v1.DockerQueryService.ListNodeImages:input_type -> composia.controller.v1.ListNodeImagesRequest
+	33, // 30: composia.controller.v1.DockerQueryService.InspectNodeImage:input_type -> composia.controller.v1.InspectNodeImageRequest
 	4,  // 31: composia.controller.v1.NodeQueryService.ListNodes:output_type -> composia.controller.v1.ListNodesResponse
 	5,  // 32: composia.controller.v1.NodeQueryService.GetNode:output_type -> composia.controller.v1.GetNodeResponse
 	8,  // 33: composia.controller.v1.NodeQueryService.GetNodeDockerStats:output_type -> composia.controller.v1.GetNodeDockerStatsResponse
-	10, // 34: composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles:output_type -> composia.controller.v1.SyncNodeCaddyFilesResponse
-	12, // 35: composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy:output_type -> composia.controller.v1.ReloadNodeCaddyResponse
-	14, // 36: composia.controller.v1.NodeMaintenanceService.PruneNodeDocker:output_type -> composia.controller.v1.PruneNodeDockerResponse
-	16, // 37: composia.controller.v1.NodeMaintenanceService.InitNodeRustic:output_type -> composia.controller.v1.InitNodeRusticResponse
-	18, // 38: composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic:output_type -> composia.controller.v1.ForgetNodeRusticResponse
-	20, // 39: composia.controller.v1.NodeMaintenanceService.PruneNodeRustic:output_type -> composia.controller.v1.PruneNodeRusticResponse
-	23, // 40: composia.controller.v1.DockerQueryService.ListNodeContainers:output_type -> composia.controller.v1.ListNodeContainersResponse
-	25, // 41: composia.controller.v1.DockerQueryService.InspectNodeContainer:output_type -> composia.controller.v1.InspectNodeContainerResponse
-	28, // 42: composia.controller.v1.DockerQueryService.ListNodeNetworks:output_type -> composia.controller.v1.ListNodeNetworksResponse
-	30, // 43: composia.controller.v1.DockerQueryService.InspectNodeNetwork:output_type -> composia.controller.v1.InspectNodeNetworkResponse
-	33, // 44: composia.controller.v1.DockerQueryService.ListNodeVolumes:output_type -> composia.controller.v1.ListNodeVolumesResponse
-	35, // 45: composia.controller.v1.DockerQueryService.InspectNodeVolume:output_type -> composia.controller.v1.InspectNodeVolumeResponse
-	38, // 46: composia.controller.v1.DockerQueryService.ListNodeImages:output_type -> composia.controller.v1.ListNodeImagesResponse
-	40, // 47: composia.controller.v1.DockerQueryService.InspectNodeImage:output_type -> composia.controller.v1.InspectNodeImageResponse
+	39, // 34: composia.controller.v1.NodeMaintenanceService.SyncNodeCaddyFiles:output_type -> composia.controller.v1.OperationActionResponse
+	39, // 35: composia.controller.v1.NodeMaintenanceService.ReloadNodeCaddy:output_type -> composia.controller.v1.OperationActionResponse
+	39, // 36: composia.controller.v1.NodeMaintenanceService.PruneNodeDocker:output_type -> composia.controller.v1.OperationActionResponse
+	39, // 37: composia.controller.v1.NodeMaintenanceService.InitNodeRustic:output_type -> composia.controller.v1.OperationActionResponse
+	39, // 38: composia.controller.v1.NodeMaintenanceService.ForgetNodeRustic:output_type -> composia.controller.v1.OperationActionResponse
+	39, // 39: composia.controller.v1.NodeMaintenanceService.PruneNodeRustic:output_type -> composia.controller.v1.OperationActionResponse
+	17, // 40: composia.controller.v1.DockerQueryService.ListNodeContainers:output_type -> composia.controller.v1.ListNodeContainersResponse
+	19, // 41: composia.controller.v1.DockerQueryService.InspectNodeContainer:output_type -> composia.controller.v1.InspectNodeContainerResponse
+	22, // 42: composia.controller.v1.DockerQueryService.ListNodeNetworks:output_type -> composia.controller.v1.ListNodeNetworksResponse
+	24, // 43: composia.controller.v1.DockerQueryService.InspectNodeNetwork:output_type -> composia.controller.v1.InspectNodeNetworkResponse
+	27, // 44: composia.controller.v1.DockerQueryService.ListNodeVolumes:output_type -> composia.controller.v1.ListNodeVolumesResponse
+	29, // 45: composia.controller.v1.DockerQueryService.InspectNodeVolume:output_type -> composia.controller.v1.InspectNodeVolumeResponse
+	32, // 46: composia.controller.v1.DockerQueryService.ListNodeImages:output_type -> composia.controller.v1.ListNodeImagesResponse
+	34, // 47: composia.controller.v1.DockerQueryService.InspectNodeImage:output_type -> composia.controller.v1.InspectNodeImageResponse
 	31, // [31:48] is the sub-list for method output_type
 	14, // [14:31] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
@@ -3051,13 +2764,14 @@ func file_proto_composia_controller_v1_node_proto_init() {
 		return
 	}
 	file_proto_composia_controller_v1_system_proto_init()
+	file_proto_composia_controller_v1_task_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_controller_v1_node_proto_rawDesc), len(file_proto_composia_controller_v1_node_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   44,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

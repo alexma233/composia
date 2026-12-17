@@ -3,8 +3,6 @@ package controller
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
@@ -12,216 +10,123 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-type taskOperation struct {
-	record            task.Record
-	latest            []task.Record
-	succeeded, failed uint32
-}
-
-// Attempts are in admission order, including when an entire round finishes in one second.
-func summarizeOperation(attempts []task.Record) taskOperation {
-	first := attempts[0]
-	op := taskOperation{record: task.Record{
-		TaskID: first.OperationID, OperationID: first.OperationID, Round: attempts[len(attempts)-1].Round,
-		Type: first.Type, ServiceName: first.ServiceName, Source: first.Source, TriggeredBy: first.TriggeredBy,
-		CreatedAt: first.CreatedAt, RepoRevision: first.RepoRevision, OriginalRevision: first.OriginalRevision,
-	}}
-	positions := make(map[string]int)
-	for _, r := range attempts {
-		if r.StartedAt != nil && (op.record.StartedAt == nil || r.StartedAt.Before(*op.record.StartedAt)) {
-			op.record.StartedAt = r.StartedAt
-		}
-		if i, ok := positions[r.NodeID]; ok {
-			op.latest[i] = r
-		} else {
-			positions[r.NodeID] = len(op.latest)
-			op.latest = append(op.latest, r)
+func (server *taskServer) operationDetail(ctx context.Context, op task.Operation) (*controllerv1.Operation, error) {
+	result := &controllerv1.Operation{
+		OperationId: op.OperationID, Type: protoTaskType(op.Type), Status: protoTaskStatus(op.Status), Round: op.Round,
+		ServiceName: op.ServiceName, NodeId: op.NodeID, Source: protoTaskSource(op.Source), TriggeredBy: op.TriggeredBy,
+		CreatedAt: protoTaskTime(op.CreatedAt), StartedAt: protoNullableTaskTime(op.StartedAt), FinishedAt: protoNullableTaskTime(op.FinishedAt),
+		OriginalRevision: op.OriginalRevision, RepoRevision: op.RepoRevision, ErrorSummary: op.ErrorSummary,
+		TotalCount: op.Total, SucceededCount: op.Succeeded, FailedCount: op.Failed, Retry: server.retryCapability(ctx, op),
+	}
+	latest := make(map[string]bool, len(op.Latest))
+	for _, r := range op.Latest {
+		latest[r.TaskID] = true
+	}
+	for _, r := range op.Attempts {
+		entry := attemptDetail(r)
+		entry.Latest = latest[r.TaskID]
+		result.Attempts = append(result.Attempts, entry)
+		if entry.Latest && op.Type == task.TypeMigrate {
+			result.Migration = server.migrationState(ctx, r)
 		}
 	}
-	if len(op.latest) == 1 {
-		op.record.NodeID = first.NodeID
-	}
-	var pending, running, waiting, cancelled int
-	var reasons []string
-	for _, r := range op.latest {
-		if r.FinishedAt != nil && (op.record.FinishedAt == nil || r.FinishedAt.After(*op.record.FinishedAt)) {
-			op.record.FinishedAt = r.FinishedAt
-		}
-		if r.OriginalRevision != op.record.OriginalRevision {
-			op.record.OriginalRevision = ""
-		}
-		if r.RepoRevision != op.record.RepoRevision {
-			op.record.RepoRevision = ""
-		}
-		switch r.Status {
-		case task.StatusPending:
-			pending++
-		case task.StatusRunning:
-			running++
-		case task.StatusAwaitingConfirmation:
-			waiting++
-		case task.StatusSucceeded:
-			op.succeeded++
-		case task.StatusFailed:
-			op.failed++
-		case task.StatusCancelled:
-			cancelled++
-		}
-		if r.Status == task.StatusFailed || r.Status == task.StatusCancelled {
-			reason := r.ErrorSummary
-			if reason == "" {
-				reason = string(r.Status)
-			}
-			if r.NodeID != "" {
-				reason = fmt.Sprintf("%s: %s", r.NodeID, reason)
-			}
-			reasons = append(reasons, reason)
-		}
-	}
-	switch {
-	case pending == len(op.latest) && op.record.Round == 1:
-		op.record.Status = task.StatusPending
-	case running+pending > 0:
-		op.record.Status = task.StatusRunning
-	case waiting > 0:
-		op.record.Status = task.StatusAwaitingConfirmation
-	case op.failed > 0:
-		op.record.Status = task.StatusFailed
-	case cancelled > 0:
-		op.record.Status = task.StatusCancelled
-	default:
-		op.record.Status = task.StatusSucceeded
-	}
-	if !isTerminalTaskStatus(op.record.Status) {
-		op.record.FinishedAt = nil
-	}
-	op.record.ErrorSummary = strings.Join(reasons, "\n")
-	return op
-}
-
-func (server *taskServer) operationDetail(ctx context.Context, attempts []task.Record) (*controllerv1.GetTaskResponse, error) {
-	op := summarizeOperation(attempts)
-	result := taskRecordMessage(op.record)
-	result.TotalCount, result.SucceededCount, result.FailedCount = uint32(len(op.latest)), op.succeeded, op.failed
-	result.Retry = server.retryCapability(ctx, op)
-	nodes := make(map[string]*controllerv1.TaskNode)
-	for _, record := range attempts {
-		steps, err := server.db.ListTaskSteps(ctx, record.TaskID)
+	if op.Type == task.TypeRestore {
+		params, err := taskParams(op.Latest[0].ParamsJSON)
 		if err != nil {
 			return nil, rpcError(connect.CodeInternal, err)
 		}
-		entry, err := server.executionDetail(ctx, store.TaskDetail{Record: record, Steps: steps})
-		if err != nil {
-			return nil, err
+		if p := params.Restore; p != nil {
+			result.Restore = &controllerv1.RestoreState{Mode: p.Mode, Action: p.Action, Phase: p.Progress.Phase, Targets: p.Progress.Targets, BackupIds: p.BackupIDs, SourceRevision: p.SourceRevision, PreviousRevision: p.PreviousRevision, WasRunning: p.Progress.WasRunning}
 		}
-		if len(op.latest) == 1 {
-			result.Attempts = append(result.Attempts, entry)
-			result.Steps, result.ResultRevision = entry.Steps, entry.ResultRevision
-			result.Migration = entry.Migration
-			result.ExecutionState, result.LeaseExpiresAt = entry.ExecutionState, entry.LeaseExpiresAt
-			continue
-		}
-		node := nodes[record.NodeID]
-		if node == nil {
-			node = &controllerv1.TaskNode{NodeId: record.NodeID}
-			nodes[record.NodeID] = node
-			result.Nodes = append(result.Nodes, node)
-		}
-		node.Attempts = append(node.Attempts, entry)
 	}
 	return result, nil
 }
 
-func (server *taskServer) retryCapability(ctx context.Context, op taskOperation) *controllerv1.Capability {
-	if op.record.Status != task.StatusFailed || server.cfg == nil {
+func (server *taskServer) retryCapability(ctx context.Context, op task.Operation) *controllerv1.Capability {
+	if op.Status != task.StatusFailed || server.cfg == nil {
 		return disabledCapability("")
 	}
-	if _, _, err := server.planRetry(ctx, op); err != nil {
+	if _, err := server.planRetry(ctx, op); err != nil {
 		return disabledCapability(reasonNodeNotEligible)
 	}
 	return enabledCapability()
 }
 
 func (server *taskServer) serviceCommands() *serviceCommandServer {
-	return &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, taskResults: server.taskResults, repoMu: server.repoMu, startUpdatePreparation: server.startUpdatePreparation}
+	return &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
 }
 
-func (server *taskServer) planRetry(ctx context.Context, op taskOperation) ([]task.Record, []string, error) {
-	if op.record.Status != task.StatusFailed || op.record.OperationID == "" {
-		return nil, nil, errors.New("only failed operations can be retried")
+func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]task.Attempt, error) {
+	failed, err := op.RetryTargets()
+	if err != nil {
+		return nil, err
 	}
-	switch op.record.Type {
-	case task.TypeMigrate:
-		next, err := server.migrationAction(ctx, op.latest[0], false)
-		return []task.Record{next}, nil, err
-	case task.TypeDeploy, task.TypeUpdate, task.TypeBackup, task.TypeStop, task.TypeRestart, task.TypeImageCheck:
-	default:
-		return nil, nil, fmt.Errorf("task type %q cannot be retried", op.record.Type)
+	if op.Type == task.TypeMigrate {
+		next, err := server.migrationAction(ctx, failed[0], false)
+		return []task.Attempt{next}, err
 	}
-	var pending []task.Record
-	var backupData []string
-	for _, record := range op.latest {
-		if record.Status != task.StatusFailed {
-			continue
-		}
+	var pending []task.Attempt
+	for _, record := range failed {
 		if err := server.db.ValidateRetryTarget(ctx, record); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		active, err := server.db.HasConflictingServiceInstanceTask(ctx, record.ServiceName, record.NodeID, record.Type)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if active {
-			return nil, nil, store.ActiveServiceInstanceTaskError{ServiceName: record.ServiceName, NodeID: record.NodeID}
+			return nil, store.ActiveServiceInstanceTaskError{ServiceName: record.ServiceName, NodeID: record.NodeID}
 		}
 		params, err := taskParams(record.ParamsJSON)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if record.RepoRevision == "" || params.Fingerprint == "" || record.NodeID == "" {
-			return nil, nil, errors.New("task has no pinned configuration; start a new action")
+			return nil, errors.New("task has no pinned configuration; start a new action")
 		}
 		pinned, err := serviceFingerprint(ctx, server.cfg, record.RepoRevision, params.ServiceDir)
 		if err != nil || pinned != params.Fingerprint {
-			return nil, nil, errors.New("the pinned service configuration is no longer available")
+			return nil, errors.New("the pinned service configuration is no longer available")
 		}
 		if params.UpdateRepoEdit {
 			steps, err := server.db.ListTaskSteps(ctx, record.TaskID)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if !hasTaskStepStatus(steps, task.StepPersistRepo, task.StatusSucceeded) {
-				return nil, nil, errors.New("the image selection was not applied; start a new update from the service page")
+				return nil, errors.New("the image selection was not applied; start a new update from the service page")
 			}
 		}
+		var preparation *updatePlan
 		if params.UpdateBackup {
 			service, err := savedService(server.cfg, server.availableNodeIDs, record.ServiceName, record.RepoRevision)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
-			backupData, err = resolveUpdateBackupDataNames(service)
+			backupData, err := resolveUpdateBackupDataNames(service)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
+			preparation = &updatePlan{BackupData: backupData}
 		}
 		options := serviceTaskCreateOptions{
 			Source: requestTaskSource(ctx), AttemptOfTaskID: record.TaskID,
 			RetryRevision: record.RepoRevision, RetryFingerprint: params.Fingerprint, RetryServiceDir: params.ServiceDir,
-			ComposeRecreateMode: params.ComposeRecreateMode, PrepareBackup: params.UpdateBackup,
+			ComposeRecreateMode: params.ComposeRecreateMode, Preparation: preparation,
 			ImageNames: params.ImageNames, ImageCheckBatchID: params.ImageCheckBatchID,
 		}
 		targets, err := server.serviceCommands().planServiceTasks(ctx, record.ServiceName, []string{record.NodeID}, record.Type, params.DataNames, options)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		next := targets[0]
 		planned, err := taskParams(next.ParamsJSON)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if planned.Fingerprint != params.Fingerprint || planned.ServiceDir != params.ServiceDir || planned.StopProject != params.StopProject ||
 			params.RusticFingerprint != planned.RusticFingerprint || params.RusticDir != planned.RusticDir {
-			return nil, nil, store.ErrAppliedVersionChanged
+			return nil, store.ErrAppliedVersionChanged
 		}
 		if record.Type == task.TypeImageCheck {
 			// Discovery coordination and candidates belong to the original batch.
@@ -230,67 +135,54 @@ func (server *taskServer) planRetry(ctx context.Context, op taskOperation) ([]ta
 		if record.Type == task.TypeStop {
 			next.RepoRevision = record.RepoRevision
 		}
-		next.OperationID, next.Round = record.OperationID, op.record.Round+1
 		next.OriginalRevision = record.OriginalRevision
 		pending = append(pending, next)
 	}
-	return pending, backupData, nil
+	return pending, nil
 }
 
-func (server *taskServer) RunTaskAgain(ctx context.Context, req *controllerv1.RunTaskAgainRequest) (*controllerv1.TaskActionResponse, error) {
-	id := req.GetTaskId()
+func (server *taskServer) RetryOperation(ctx context.Context, req *controllerv1.RetryOperationRequest) (*controllerv1.OperationActionResponse, error) {
+	id := req.GetOperationId()
 	if id == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "task_id is required")
+		return nil, connect.NewError(connect.CodeInvalidArgument, "operation_id is required")
 	}
 	if server.repoMu != nil {
 		server.repoMu.Lock()
 		defer server.repoMu.Unlock()
 	}
-	attempts, err := server.db.OperationAttempts(ctx, id, 0)
+	op, err := server.db.CurrentOperation(ctx, id)
+	if errors.Is(err, store.ErrTaskNotFound) {
+		return nil, rpcError(connect.CodeNotFound, err)
+	}
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	if len(attempts) == 0 {
-		detail, err := server.db.GetTask(ctx, id)
-		if err != nil {
-			return nil, rpcError(connect.CodeNotFound, err)
-		}
-		if detail.Record.OperationID != "" {
-			attempts, err = server.db.OperationAttempts(ctx, detail.Record.OperationID, 0)
-			if err != nil {
-				return nil, rpcError(connect.CodeInternal, err)
-			}
-		}
-		if len(attempts) == 0 || len(summarizeOperation(attempts).latest) != 1 || attempts[len(attempts)-1].TaskID != id {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, "retry the failed operation, not an individual execution")
-		}
+	if id != op.OperationID && (len(op.Latest) != 1 || op.Latest[0].TaskID != id) {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "retry the failed operation, not an individual attempt")
 	}
-	op := summarizeOperation(attempts)
-	pending, backupData, err := server.planRetry(ctx, op)
+	pending, err := server.planRetry(ctx, op)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	commands := server.serviceCommands()
-	if op.record.Type == task.TypeMigrate {
-		response, err := commands.admitMigration(ctx, pending[0], "")
-		if err == nil && id == op.record.OperationID {
-			response.TaskId = id
+	if op.Type == task.TypeMigrate {
+		response, err := commands.admitMigration(ctx, op, pending[0], "")
+		if err == nil && id == op.OperationID {
 			response.Status = protoTaskStatus(task.StatusRunning)
 		}
 		return response, err
 	}
-	created, err := commands.admitServiceTasks(ctx, pending, "")
+	created, err := commands.admitServiceTasks(ctx, op, pending, "")
 	if err != nil {
 		return nil, err
 	}
-	if len(backupData) > 0 {
-		if _, _, err := commands.startPreparedUpdates(ctx, created, backupData, nil); err != nil {
-			return nil, err
+	if id == op.OperationID {
+		response := taskActionResponse(created[0])
+		if len(created) > 1 {
+			response.AttemptId = ""
 		}
-	}
-	if id == op.record.OperationID {
-		op.record.Status = task.StatusRunning
-		return taskActionResponse(op.record), nil
+		response.Status = protoTaskStatus(task.StatusRunning)
+		return response, nil
 	}
 	return taskActionResponse(created[0]), nil
 }

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,9 +57,16 @@ case "$*" in
  'container ls '*) echo id;;
  'container inspect id') printf '[{"Config":{"Labels":{"com.docker.compose.project":"demo","com.docker.compose.service":"app","com.docker.compose.config-hash":"%s"}},"State":{"Status":"running","Health":{"Status":"%s"}}}]' "$HASH" "$HEALTH";;
  *) exit 1;; esac`)
-	pulled := &agentv1.AgentTask{TaskId: "task-1", Type: protoAgentTaskType(task.TypeMigrate), ServiceDir: "demo", ServiceName: "demo", RepoRevision: "deadbeef", NodeId: "edge"}
+	pulled := &agentv1.ExecutionOffer{AttemptId: "task-1", Type: protoAgentTaskType(task.TypeMigrate), ServiceDir: "demo", ServiceName: "demo", RepoRevision: "deadbeef", NodeId: "edge"}
 	params := controllerTaskParams{SourceNodeID: "main", TargetNodeID: "edge", Migration: &backup.Migration{Step: string(task.StepRender)}}
-	run := func() error { return executeMigrationStep(t.Context(), bundles, reports, cfg, pulled, params, nil) }
+	run := func() error {
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pulled.ParamsJson = string(raw)
+		return runAgentTask(t.Context(), bundles, reports, cfg, pulled, nil, 0)
+	}
 	if err := run(); err == nil || !strings.Contains(err.Error(), "writable bind mount") {
 		t.Fatalf("writable service directory preflight: %v", err)
 	}

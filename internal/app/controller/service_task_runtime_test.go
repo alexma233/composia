@@ -52,6 +52,7 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	templates := map[task.Type]task.Attempt{}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync, task.TypeStop, task.TypeRestart, task.TypeRusticInit, task.TypeRusticForget, task.TypeRusticPrune, task.TypeImageCheck, task.TypeDeploy, task.TypeUpdate} {
 		name, parameters := "demo", string(params)
 		if kind == task.TypeBackup || kind == task.TypeRestore {
@@ -69,22 +70,22 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		if kind == task.TypeCaddySync {
 			name, parameters = "", `{"service_dirs":["demo","backup"],"full_rebuild":true}`
 		}
-		if _, err := db.CreateTask(ctx, task.Record{TaskID: string(kind), Type: kind, Source: task.SourceCLI, ServiceName: name, NodeID: "main", Status: task.StatusSucceeded, RepoRevision: revision, ParamsJSON: parameters, CreatedAt: time.Now().UTC()}); err != nil {
-			t.Fatal(err)
-		}
+		templates[kind] = task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: name, NodeID: "main", RepoRevision: revision, ParamsJSON: parameters}
 	}
 	active := ""
-	executions := map[string]string{}
-	activate := func(id string) {
+	execution := ""
+	activate := func(kind task.Type) {
 		t.Helper()
 		if active != "" {
-			if err := db.TransitionTaskStatus(ctx, active, task.StatusRunning, task.StatusSucceeded, ""); err != nil {
+			if err := db.CompleteTask(ctx, active, task.StatusSucceeded, time.Now(), ""); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := db.TransitionTaskStatus(ctx, id, task.StatusSucceeded, task.StatusPending, ""); err != nil {
+		a, err := seedAttempt(ctx, db, templates[kind])
+		if err != nil {
 			t.Fatal(err)
 		}
+		id := a.TaskID
 		now := time.Now().UTC()
 		offered, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
 		if err != nil {
@@ -96,7 +97,7 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		if err := db.AcknowledgeTaskExecution(ctx, id, offered.ExecutionID, now, now.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		executions[id] = offered.ExecutionID
+		execution = offered.ExecutionID
 		active = id
 	}
 	mux := http.NewServeMux()
@@ -110,8 +111,8 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	bundles := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
 	reports := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main")))
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync, task.TypeStop, task.TypeRestart, task.TypeRusticInit, task.TypeRusticForget, task.TypeRusticPrune, task.TypeImageCheck, task.TypeDeploy, task.TypeUpdate} {
-		activate(string(kind))
-		stream, err := bundles.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]})
+		activate(kind)
+		stream, err := bundles.GetServiceBundle(ctx, &agentv1.GetServiceBundleRequest{AttemptId: active, ExecutionId: execution})
 		if err == nil {
 			for err == nil {
 				_, err = stream.Receive()
@@ -130,8 +131,8 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		}
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore} {
-		activate(string(kind))
-		response, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(kind), ExecutionId: executions[string(kind)]})
+		activate(kind)
+		response, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: active, ExecutionId: execution})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,31 +151,32 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		}
 	}
 	for _, req := range []*agentv1.GetServiceTaskRuntimeRequest{
-		{TaskId: string(task.TypeBackup), ExecutionId: "stale"},
-		{TaskId: string(task.TypeDeploy), ExecutionId: "execution-" + string(task.TypeDeploy)},
+		{AttemptId: string(task.TypeBackup), ExecutionId: "stale"},
+		{AttemptId: string(task.TypeDeploy), ExecutionId: "execution-" + string(task.TypeDeploy)},
 	} {
-		activate(req.GetTaskId())
+		activate(task.Type(req.GetAttemptId()))
+		req.AttemptId = active
 		if req.ExecutionId != "stale" {
-			req.ExecutionId = executions[req.GetTaskId()]
+			req.ExecutionId = execution
 		}
 		if _, err := bundles.GetServiceTaskRuntime(ctx, req); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("invalid runtime request: %v", err)
 		}
 	}
-	activate(string(task.TypeBackup))
+	activate(task.TypeBackup)
 	foreign := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("other")))
-	if _, err := foreign.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]}); err == nil {
+	if _, err := foreign.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: active, ExecutionId: execution}); err == nil {
 		t.Fatal("foreign node obtained runtime parameters")
 	}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync} {
-		activate(string(kind))
+		activate(kind)
 		before, err := db.GetServiceInstanceSnapshot(ctx, "backup", "main")
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, dir := range []string{"demo", "backup", "foreign", "../escape"} {
-			manifest, manifestErr := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir})
-			_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{TaskId: string(kind), ExecutionId: executions[string(kind)], ServiceDir: dir, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
+			manifest, manifestErr := bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: active, ExecutionId: execution, ServiceDir: dir})
+			_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: active, ExecutionId: execution, ServiceDir: dir, Files: &agentv1.ServiceConsistencyOutcome{Status: "consistent"}, Compose: &agentv1.ServiceConsistencyOutcome{Status: "unknown"}})
 			if (kind == task.TypeBackup || kind == task.TypeRestore) && dir == "backup" && manifest.GetRepoRevision() != rusticRevision {
 				t.Fatal("related manifest used the primary revision")
 			}
@@ -193,15 +195,15 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		if kind == task.TypeBackup && (after.Consistency == nil || after.Consistency.RepoRevision != rusticRevision) {
 			t.Fatal("lost related Applied provenance")
 		}
-		if after.Consistency == nil || after.Consistency.TaskID != string(kind) || after.RuntimeStatus != before.RuntimeStatus || after.UpdatedAt != before.UpdatedAt {
+		if after.Consistency == nil || after.Consistency.TaskID != active || after.RuntimeStatus != before.RuntimeStatus || after.UpdatedAt != before.UpdatedAt {
 			t.Fatalf("related snapshot changed runtime or lost provenance: %+v", after)
 		}
 	}
-	activate(string(task.TypeBackup))
-	if err := db.CompleteTaskExecution(ctx, string(task.TypeBackup), executions[string(task.TypeBackup)], task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
+	activate(task.TypeBackup)
+	if err := db.CompleteTaskExecution(ctx, active, execution, task.StatusSucceeded, time.Now().UTC(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{TaskId: string(task.TypeBackup), ExecutionId: executions[string(task.TypeBackup)]}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: active, ExecutionId: execution}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("terminal runtime request accepted: %v", err)
 	}
 }

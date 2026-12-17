@@ -8,6 +8,7 @@ import (
 	"time"
 
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -51,8 +52,8 @@ func (server *agentReportServer) processTaskOutboxEvent(ctx context.Context, eve
 		return server.executor.publishService(ctx, detail)
 	case "task_completed":
 		var followupErr, notifyErr error
-		if !event.FollowupsCompleted {
-			followupErr = server.queuePostTaskFollowups(ctx, detail.Record)
+		if !event.FollowupsCompleted && detail.Record.Type == task.TypeImageCheck && detail.Record.ParentTaskID == "" && detail.Record.Status == task.StatusSucceeded {
+			followupErr = server.queueAutoApplyUpdateForImageCheck(ctx, detail.Record)
 			if followupErr == nil {
 				followupErr = server.db.CompleteTaskOutboxFollowups(ctx, event.EventID, time.Now().UTC())
 			}

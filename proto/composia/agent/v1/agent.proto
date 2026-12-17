@@ -10,10 +10,10 @@ option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia
 service AgentReportService {
   // Heartbeat reports that an agent is alive and includes runtime metadata.
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
-  // ReportTaskState reports the latest state for one task.
-  rpc ReportTaskState(ReportTaskStateRequest) returns (ReportTaskStateResponse);
-  // ReportTaskStepState reports the latest state for one task step.
-  rpc ReportTaskStepState(ReportTaskStepStateRequest) returns (ReportTaskStepStateResponse);
+  // ReportExecution reports the latest state for one task.
+  rpc ReportExecution(ReportExecutionRequest) returns (ReportExecutionResponse);
+  // ReportStep reports the latest state for one task step.
+  rpc ReportStep(ReportStepRequest) returns (ReportStepResponse);
   // UploadTaskLogs streams log chunks from the agent to the controller.
   rpc UploadTaskLogs(stream UploadTaskLogsRequest) returns (stream UploadTaskLogsResponse);
   // ReportBackupResult reports the result of one backup operation.
@@ -36,14 +36,14 @@ service AgentReportService {
   rpc OpenContainerLogTunnel(stream OpenContainerLogTunnelRequest) returns (stream OpenContainerLogTunnelResponse);
 }
 
-// AgentTaskService lets an agent pull work assigned to its node.
-service AgentTaskService {
-  // PullNextTask returns the next available task for the requesting node.
-  rpc PullNextTask(PullNextTaskRequest) returns (PullNextTaskResponse);
-  // AcknowledgeTask confirms that the agent durably accepted an offered task.
-  rpc AcknowledgeTask(AcknowledgeTaskRequest) returns (AcknowledgeTaskResponse);
-  // RenewTaskLease extends an accepted task execution lease.
-  rpc RenewTaskLease(RenewTaskLeaseRequest) returns (RenewTaskLeaseResponse);
+// AgentExecutionService lets an agent pull work assigned to its node.
+service AgentExecutionService {
+  // PullNextExecution returns the next available task for the requesting node.
+  rpc PullNextExecution(PullNextExecutionRequest) returns (PullNextExecutionResponse);
+  // AcknowledgeExecution confirms that the agent durably accepted an offered task.
+  rpc AcknowledgeExecution(AcknowledgeExecutionRequest) returns (AcknowledgeExecutionResponse);
+  // RenewExecutionLease extends an accepted task execution lease.
+  rpc RenewExecutionLease(RenewExecutionLeaseRequest) returns (RenewExecutionLeaseResponse);
   // PullNextDockerQuery returns the next in-memory Docker query for the requesting node.
   rpc PullNextDockerQuery(PullNextDockerQueryRequest) returns (PullNextDockerQueryResponse);
 }
@@ -116,18 +116,18 @@ message HeartbeatResponse {
   google.protobuf.Timestamp received_at = 1;
 }
 
-// PullNextTaskRequest identifies the node that is requesting work.
-message PullNextTaskRequest {
+// PullNextExecutionRequest identifies the node that is requesting work.
+message PullNextExecutionRequest {
   // node_id is the stable node identifier.
   string node_id = 1;
-  // execution_protocol must be 4; legacy agents cannot claim new tasks.
+  // execution_protocol must be 5; legacy agents cannot claim new tasks.
   uint32 execution_protocol = 2;
 }
 
-// AgentTask describes one executable task assigned to an agent.
-message AgentTask {
-  // task_id is the controller task ID assigned to the agent.
-  string task_id = 1;
+// ExecutionOffer describes one executable task assigned to an agent.
+message ExecutionOffer {
+  // attempt_id identifies the target attempt, not this delivery.
+  string attempt_id = 1;
   // type identifies the task kind assigned by the controller.
   AgentTaskType type = 2;
   // service_name is the logical service name.
@@ -146,23 +146,27 @@ message AgentTask {
   string execution_id = 9;
   // lease_expires_at is the controller deadline for acknowledging or renewing this execution.
   google.protobuf.Timestamp lease_expires_at = 10;
+  string operation_id = 11;
+  uint32 round = 12;
+  string parent_attempt_id = 13;
+  AgentTaskStepName parent_step = 14;
 }
 
-message AcknowledgeTaskRequest {
-  string task_id = 1;
+message AcknowledgeExecutionRequest {
+  string attempt_id = 1;
   string execution_id = 2;
 }
 
-message AcknowledgeTaskResponse {
+message AcknowledgeExecutionResponse {
   google.protobuf.Timestamp lease_expires_at = 1;
 }
 
-message RenewTaskLeaseRequest {
-  string task_id = 1;
+message RenewExecutionLeaseRequest {
+  string attempt_id = 1;
   string execution_id = 2;
 }
 
-message RenewTaskLeaseResponse {
+message RenewExecutionLeaseResponse {
   google.protobuf.Timestamp lease_expires_at = 1;
 }
 
@@ -245,12 +249,10 @@ enum DockerQueryErrorCode {
   DOCKER_QUERY_ERROR_CODE_INTERNAL = 7;
 }
 
-// PullNextTaskResponse indicates whether a task was assigned.
-message PullNextTaskResponse {
-  // has_task is false when there is currently no task to run.
-  bool has_task = 1;
-  // task is populated only when has_task is true.
-  AgentTask task = 2;
+// PullNextExecutionResponse indicates whether a task was assigned.
+message PullNextExecutionResponse {
+  // Absent when the long poll timed out.
+  ExecutionOffer offer = 1;
 }
 
 // DockerQueryTask describes one synchronous Docker query assigned to an agent.
@@ -288,10 +290,10 @@ message PullNextDockerQueryResponse {
   DockerQueryTask query = 2;
 }
 
-// ReportTaskStateRequest reports the latest task-level state from an agent.
-message ReportTaskStateRequest {
-  // task_id is the controller task ID being updated.
-  string task_id = 1;
+// ReportExecutionRequest reports the latest task-level state from an agent.
+message ReportExecutionRequest {
+  // attempt_id is the controller task ID being updated.
+  string attempt_id = 1;
   // status is the latest task status observed by the agent.
   AgentTaskStatus status = 2;
   // error_summary contains the task failure summary when the task fails.
@@ -302,13 +304,13 @@ message ReportTaskStateRequest {
   string execution_id = 5;
 }
 
-// ReportTaskStateResponse acknowledges a task state update.
-message ReportTaskStateResponse {}
+// ReportExecutionResponse acknowledges a task state update.
+message ReportExecutionResponse {}
 
-// ReportTaskStepStateRequest reports the latest task step state from an agent.
-message ReportTaskStepStateRequest {
-  // task_id is the controller task ID being updated.
-  string task_id = 1;
+// ReportStepRequest reports the latest task step state from an agent.
+message ReportStepRequest {
+  // attempt_id is the controller task ID being updated.
+  string attempt_id = 1;
   // step_name identifies the step being updated.
   AgentTaskStepName step_name = 2;
   // status is the latest step status observed by the agent.
@@ -345,13 +347,13 @@ message RestoreProgress {
   repeated string existing_volumes = 6;
 }
 
-// ReportTaskStepStateResponse acknowledges a task step state update.
-message ReportTaskStepStateResponse {}
+// ReportStepResponse acknowledges a task step state update.
+message ReportStepResponse {}
 
 // UploadTaskLogsRequest carries one ordered log chunk for a task.
 message UploadTaskLogsRequest {
-  // task_id is the controller task ID receiving the log chunk.
-  string task_id = 1;
+  // attempt_id is the controller task ID receiving the log chunk.
+  string attempt_id = 1;
   // seq is a monotonically increasing sequence number per task log stream.
   uint64 seq = 2;
   // sent_at is the agent time when this log chunk was sent.
@@ -363,8 +365,8 @@ message UploadTaskLogsRequest {
 
 // UploadTaskLogsResponse acknowledges received task log chunks.
 message UploadTaskLogsResponse {
-  // task_id is the controller task ID receiving the acknowledgement.
-  string task_id = 1;
+  // attempt_id is the controller task ID receiving the acknowledgement.
+  string attempt_id = 1;
   // last_confirmed_seq is the last sequence the controller accepted.
   uint64 last_confirmed_seq = 2;
 }
@@ -441,8 +443,8 @@ message OpenContainerLogTunnelResponse {
 message ReportBackupResultRequest {
   // backup_id is the backup record ID being updated.
   string backup_id = 1;
-  // task_id is the controller task ID that triggered the backup.
-  string task_id = 2;
+  // attempt_id is the controller task ID that triggered the backup.
+  string attempt_id = 2;
   // service_name is the logical service name.
   string service_name = 3;
   // data_name is the service data entry that was backed up.
@@ -473,7 +475,7 @@ message ReportServiceInstanceStatusRequest {
   string runtime_status = 3;
   // reported_at is the time when the status snapshot was observed.
   google.protobuf.Timestamp reported_at = 4;
-  string task_id = 5;
+  string attempt_id = 5;
   string execution_id = 6;
 }
 
@@ -498,7 +500,7 @@ message ReportServiceImageStatesRequest {
   string node_id = 2;
   repeated ServiceImageState images = 3;
   google.protobuf.Timestamp reported_at = 4;
-  string task_id = 5;
+  string attempt_id = 5;
   string execution_id = 6;
 }
 
@@ -527,7 +529,7 @@ message ReportServiceImageUpdateChecksRequest {
   string node_id = 2;
   repeated ServiceImageUpdateCheck checks = 3;
   google.protobuf.Timestamp reported_at = 4;
-  string task_id = 5;
+  string attempt_id = 5;
   string execution_id = 6;
 }
 
@@ -536,8 +538,8 @@ message ReportServiceImageUpdateChecksResponse {}
 
 // GetServiceBundleRequest identifies the task whose bundle should be streamed.
 message GetServiceBundleRequest {
-  // task_id is the controller task ID whose bundle should be streamed.
-  string task_id = 1;
+  // attempt_id is the controller task ID whose bundle should be streamed.
+  string attempt_id = 1;
   // service_dir overrides the task service directory for multi-service bundle consumers.
   string service_dir = 2;
   string execution_id = 3;
@@ -559,7 +561,7 @@ message GetServiceBundleResponse {
 
 // GetServiceManifestRequest identifies an active service-scoped execution.
 message GetServiceManifestRequest {
-  string task_id = 1;
+  string attempt_id = 1;
   string execution_id = 2;
   // service_dir selects a related service authorized by the task; empty selects its primary service.
   string service_dir = 3;
@@ -585,7 +587,7 @@ message GetServiceManifestResponse {
 }
 
 message GetServiceTaskRuntimeRequest {
-  string task_id = 1;
+  string attempt_id = 1;
   string execution_id = 2;
 }
 
@@ -996,12 +998,12 @@ message ServiceConsistencyCheck {
   ServiceConsistencyOutcome compose = 2;
   string checked_at = 3;
   string repo_revision = 4;
-  string task_id = 5;
+  string attempt_id = 5;
 }
 
 // ReportServiceConsistencyCheckRequest carries outcomes; provenance is server-derived.
 message ReportServiceConsistencyCheckRequest {
-  string task_id = 1;
+  string attempt_id = 1;
   string execution_id = 2;
   ServiceConsistencyOutcome files = 3;
   ServiceConsistencyOutcome compose = 4;

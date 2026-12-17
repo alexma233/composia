@@ -107,7 +107,7 @@ func cobraCommandSpecs(runtime *cobraRuntime) []cobraCommandSpec {
 			leafSpec("logs <task>", "Stream task logs", true, (*app).runTaskLogs, nil, completeTaskIDs(runtime)),
 			leafSpec("wait <task>", "Wait for a task", true, (*app).runTaskWait, waitFlags, completeTaskIDs(runtime)),
 			leafSpec("run-again <task>", "Retry only eligible failed targets of an operation", true, (*app).runTaskAgain, waitFlags, completeTaskIDs(runtime)),
-			leafSpec("fail-lost <task>", "Fail a lease-lost task after reconciliation", true, (*app).runTaskFailLost, errorSummaryFlag, completeTaskIDs(runtime)),
+			leafSpec("fail-lost <execution>", "Fail a lost execution after reconciliation", true, (*app).runTaskFailLost, errorSummaryFlag, nil),
 			leafSpec("approve <task>", "Confirm validation and discard the temporary restore point", true, func(a *app, args []string) error { return a.runTaskResolve("approve", args) }, func(cmd *cobra.Command, runtime *cobraRuntime) {
 				waitFlags(cmd, runtime)
 				commentFlag(cmd, runtime)
@@ -662,14 +662,14 @@ func (runtime *cobraRuntime) completeTaskIDs() []string {
 	if err := runtime.app.configureClient(); err != nil {
 		return nil
 	}
-	response, err := runtime.app.client.tasks.ListTasks(runtime.ctx, &controllerv1.ListTasksRequest{PageSize: 100, Page: 1})
+	response, err := runtime.app.client.tasks.ListOperations(runtime.ctx, &controllerv1.ListOperationsRequest{PageSize: 100, Page: 1})
 	if err != nil {
 		return nil
 	}
-	tasks := response.GetTasks()
+	tasks := response.GetOperations()
 	values := make([]string, 0, len(tasks))
 	for _, task := range tasks {
-		values = append(values, task.GetTaskId())
+		values = append(values, task.GetOperationId())
 	}
 	return values
 }

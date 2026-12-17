@@ -6,16 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/netip"
-	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
-	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	alidnslibdns "github.com/libdns/alidns"
 	cloudflarelibdns "github.com/libdns/cloudflare"
 	huaweicloudlibdns "github.com/libdns/huaweicloud"
@@ -26,7 +22,6 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
 const cloudflareAPIBaseURL = "https://api.cloudflare.com/client/v4"
@@ -49,19 +44,6 @@ type dnsClient interface {
 type libDNSRecordProvider interface {
 	SetRecords(ctx context.Context, zone string, records []libdns.Record) ([]libdns.Record, error)
 	DeleteRecords(ctx context.Context, zone string, records []libdns.Record) ([]libdns.Record, error)
-}
-
-type controllerTaskExecutor struct {
-	db               *store.DB
-	cfg              *config.ControllerConfig
-	availableNodeIDs map[string]struct{}
-	taskQueue        *taskQueueNotifier
-	taskResults      *taskResultNotifier
-	dnsProviders     dnsProviderFactory
-	// A deploy handoff and a standalone task must not reconcile shared network state concurrently.
-	networkMu sync.Mutex
-	repoMu    *sync.Mutex
-	notifier  *appnotify.Notifier
 }
 
 type desiredServiceDNS struct {
@@ -111,129 +93,12 @@ type cloudflareRecordResponse struct {
 	} `json:"errors"`
 }
 
-func notifyTaskQueue(notifier *taskQueueNotifier) {
-	if notifier != nil {
-		notifier.Notify()
-	}
-}
-
-func notifyTaskResult(notifier *taskResultNotifier, taskID string) {
-	if notifier != nil {
-		notifier.Notify(taskID)
-	}
-}
-
-func runControllerTasks(ctx context.Context, executor *controllerTaskExecutor) {
-	if executor == nil || executor.db == nil {
-		return
-	}
-	waitCh := make(chan struct{}, 1)
-	if executor.taskQueue != nil {
-		waitCh = executor.taskQueue.Subscribe()
-		defer executor.taskQueue.Unsubscribe(waitCh)
-	}
-
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		if err := executor.runNextPendingTask(ctx); err == nil {
-			continue
-		} else if !errors.Is(err, store.ErrNoPendingTask) {
-			// The task remains terminally failed in SQLite; keep the worker alive.
-			if logErr := appendTaskLogRaw(filepath.Join(executor.cfg.LogDir, "tasks", "controller.log"), fmt.Sprintf("controller task worker error: %v\n", err)); logErr != nil {
-				log.Printf("append controller task worker log: %v", logErr)
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-waitCh:
-		case <-time.After(2 * time.Second):
-		}
-	}
-}
-
-func (executor *controllerTaskExecutor) runNextPendingTask(ctx context.Context) error {
-	for _, taskType := range []task.Type{task.TypeDNSUpdate, task.TypeCloudflareTunnelSync, task.TypeMigrate, task.TypeMigrateRollback} {
-		record, err := executor.db.ClaimNextPendingTaskOfType(ctx, taskType, time.Now().UTC())
-		if errors.Is(err, store.ErrNoPendingTask) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		logControllerTaskStarted(record)
-		switch record.Type {
-		case task.TypeDNSUpdate:
-			return executor.executeDNSUpdateTask(ctx, record)
-		case task.TypeCloudflareTunnelSync:
-			return executor.executeCloudflareTunnelSyncTask(ctx, record)
-		case task.TypeMigrate:
-			return executor.executeMigrateTask(ctx, record)
-		case task.TypeMigrateRollback:
-			return executor.executeMigrateRollbackTask(ctx, record)
-		default:
-			return executor.db.CompleteTask(ctx, record.TaskID, task.StatusFailed, time.Now().UTC(), fmt.Sprintf("controller task type %q is not implemented", record.Type))
-		}
-	}
-	return store.ErrNoPendingTask
-}
-
-func (executor *controllerTaskExecutor) executeDNSUpdateTask(ctx context.Context, record task.Record) error {
-	if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("starting controller dns_update task for service=%s repo_revision=%s\n", record.ServiceName, record.RepoRevision)); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-	startedAt := time.Now().UTC()
-	logControllerTaskStepStarted(record, task.StepDNSUpdate)
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: task.StepDNSUpdate, Status: task.StatusRunning, StartedAt: &startedAt}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
+func (executor *controllerTaskExecutor) updateDNS(ctx context.Context, record task.Attempt, params serviceTaskParams) error {
 	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir, executor.availableNodeIDs)
 	if err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-	if err := executor.syncServiceDNSForService(ctx, service, record.LogPath); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-	finishedAt := time.Now().UTC()
-	if err := executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: task.StepDNSUpdate, Status: task.StatusSucceeded, StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-	logControllerTaskStepSucceeded(record, task.StepDNSUpdate, startedAt, finishedAt)
-	if err := appendTaskLogRaw(record.LogPath, "dns_update task finished successfully\n"); err != nil {
-		return executor.failControllerTask(ctx, record, task.StepDNSUpdate, err)
-	}
-	if err := executor.db.CompleteTask(ctx, record.TaskID, task.StatusSucceeded, finishedAt, ""); err != nil {
 		return err
 	}
-	record.Status = task.StatusSucceeded
-	record.FinishedAt = &finishedAt
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	logControllerTaskFinished(record, finishedAt)
-	return nil
-}
-
-func (executor *controllerTaskExecutor) failControllerTask(ctx context.Context, record task.Record, stepName task.StepName, taskErr error) error {
-	finishedAt := time.Now().UTC()
-	logControllerTaskStepFailed(record, stepName, taskErr)
-	_ = executor.db.UpsertTaskStep(ctx, task.StepRecord{TaskID: record.TaskID, StepName: stepName, Status: task.StatusFailed, FinishedAt: &finishedAt})
-	_ = appendTaskLogRaw(record.LogPath, fmt.Sprintf("task failed: %v\n", taskErr))
-	if completeErr := executor.db.CompleteTask(ctx, record.TaskID, task.StatusFailed, finishedAt, taskErr.Error()); completeErr != nil {
-		return completeErr
-	}
-	record.Status = task.StatusFailed
-	record.FinishedAt = &finishedAt
-	record.ErrorSummary = taskErr.Error()
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	logControllerTaskFailed(record, finishedAt, taskErr)
-	return taskErr
+	return executor.syncServiceDNSForService(ctx, service, record.LogPath)
 }
 
 func buildDesiredServiceDNS(ctx context.Context, service repo.Service, dnsConfig *repo.DNSConfig, cfg *config.ControllerConfig, client dnsClient) (desiredServiceDNS, error) {

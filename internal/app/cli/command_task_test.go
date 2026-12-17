@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
@@ -13,70 +14,85 @@ import (
 )
 
 type taskFixture struct {
-	controllerv1connect.UnimplementedTaskServiceHandler
-	detail   *controllerv1.GetTaskResponse
-	decision *controllerv1.ResolveTaskConfirmationRequest
-	resume   *controllerv1.CreateMigrationRollbackRequest
+	controllerv1connect.UnimplementedOperationServiceHandler
+	stallLogs bool
+	slowLogs  bool
+	detail    *controllerv1.Operation
+	decision  *controllerv1.ResolveOperationConfirmationRequest
+	resume    *controllerv1.CreateMigrationRollbackRequest
 }
 
-func (f *taskFixture) ListTasks(_ context.Context, req *controllerv1.ListTasksRequest) (*controllerv1.ListTasksResponse, error) {
+func (f *taskFixture) ListOperations(_ context.Context, req *controllerv1.ListOperationsRequest) (*controllerv1.ListOperationsResponse, error) {
 	if !req.ActionableOnly {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "expected actionable operations")
 	}
-	return &controllerv1.ListTasksResponse{Tasks: []*controllerv1.TaskSummary{{TaskId: f.detail.TaskId, Retry: f.detail.Retry, Status: f.detail.Status}}}, nil
+	return &controllerv1.ListOperationsResponse{Operations: []*controllerv1.OperationSummary{{OperationId: f.detail.OperationId, Retry: f.detail.Retry, Status: f.detail.Status}}}, nil
 }
 
-func (f *taskFixture) RunTaskAgain(_ context.Context, req *controllerv1.RunTaskAgainRequest) (*controllerv1.TaskActionResponse, error) {
-	if req.TaskId != f.detail.TaskId {
+func (f *taskFixture) RetryOperation(_ context.Context, req *controllerv1.RetryOperationRequest) (*controllerv1.OperationActionResponse, error) {
+	if req.OperationId != f.detail.OperationId {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "expected operation ID")
 	}
-	return &controllerv1.TaskActionResponse{TaskId: req.TaskId, OperationId: req.TaskId}, nil
+	return &controllerv1.OperationActionResponse{AttemptId: req.OperationId, OperationId: req.OperationId}, nil
 }
 
-func (f *taskFixture) GetTask(_ context.Context, req *controllerv1.GetTaskRequest) (*controllerv1.GetTaskResponse, error) {
-	if req.TaskId != f.detail.TaskId {
+func (f *taskFixture) GetOperation(_ context.Context, req *controllerv1.GetOperationRequest) (*controllerv1.Operation, error) {
+	if req.Id != f.detail.OperationId {
 		return nil, connect.NewError(connect.CodeNotFound, "unexpected task")
 	}
 	return f.detail, nil
 }
 
-func (f *taskFixture) TailTaskLogs(ctx context.Context, req *controllerv1.TailTaskLogsRequest, stream controllerv1connect.TaskServiceTailTaskLogsServerStream) error {
-	if f.detail.Status == controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION {
+func (f *taskFixture) TailOperationLogs(ctx context.Context, req *controllerv1.TailOperationLogsRequest, stream controllerv1connect.OperationServiceTailOperationLogsServerStream) error {
+	if f.stallLogs || f.detail.Status == controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	return stream.Send(&controllerv1.TailTaskLogsResponse{Content: "logs for " + req.TaskId + "\n"})
+	if f.slowLogs {
+		for range 4 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(350 * time.Millisecond):
+			}
+			if err := stream.Send(&controllerv1.TailOperationLogsResponse{Content: "progress\n"}); err != nil {
+				return err
+			}
+		}
+	}
+	return stream.Send(&controllerv1.TailOperationLogsResponse{Content: "logs for " + req.Id + "\n"})
 }
 
-func (f *taskFixture) ResolveTaskConfirmation(_ context.Context, req *controllerv1.ResolveTaskConfirmationRequest) (*controllerv1.TaskActionResponse, error) {
+func (f *taskFixture) ResolveOperationConfirmation(_ context.Context, req *controllerv1.ResolveOperationConfirmationRequest) (*controllerv1.OperationActionResponse, error) {
 	f.decision = req
-	return &controllerv1.TaskActionResponse{TaskId: req.TaskId}, nil
+	return &controllerv1.OperationActionResponse{AttemptId: req.OperationId}, nil
 }
 
-func (f *taskFixture) CreateMigrationRollback(_ context.Context, req *controllerv1.CreateMigrationRollbackRequest) (*controllerv1.TaskActionResponse, error) {
+func (f *taskFixture) CreateMigrationRollback(_ context.Context, req *controllerv1.CreateMigrationRollbackRequest) (*controllerv1.OperationActionResponse, error) {
 	f.resume = req
-	return &controllerv1.TaskActionResponse{TaskId: "recovery"}, nil
+	return &controllerv1.OperationActionResponse{AttemptId: "recovery"}, nil
 }
 
-func (fixture *taskFixture) client() controllerv1connect.TaskServiceClient {
+func (fixture *taskFixture) client() controllerv1connect.OperationServiceClient {
 	server := connect.NewServer()
-	controllerv1connect.RegisterTaskServiceHandler(server, fixture)
-	return controllerv1connect.NewTaskServiceClient(connect.NewClient(connectinprocess.New(server)))
+	controllerv1connect.RegisterOperationServiceHandler(server, fixture)
+	return controllerv1connect.NewOperationServiceClient(connect.NewClient(connectinprocess.New(server)))
 }
 
 func TestOperationWaitFollowAndAttempts(t *testing.T) {
 	failed := controllerv1.TaskStatus_TASK_STATUS_FAILED
 	success := controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED
-	fixture := &taskFixture{detail: &controllerv1.GetTaskResponse{
-		TaskId: "operation", Status: failed, TotalCount: 2, FailedCount: 1, SucceededCount: 1,
-		Nodes: []*controllerv1.TaskNode{
-			{NodeId: "main", Attempts: []*controllerv1.GetTaskResponse{{TaskId: "first", Status: failed}, {TaskId: "next", Status: success}}},
-			{NodeId: "edge", Attempts: []*controllerv1.GetTaskResponse{{TaskId: "second", Status: failed, Steps: []*controllerv1.TaskStepSummary{{TaskId: "child"}}}}},
+	fixture := &taskFixture{detail: &controllerv1.Operation{
+		OperationId: "operation", Status: failed, TotalCount: 2, FailedCount: 1, SucceededCount: 1,
+		Attempts: []*controllerv1.Attempt{
+			{NodeId: "main", AttemptId: "first", Status: failed},
+			{NodeId: "main", AttemptId: "next", Status: success, Latest: true},
+			{NodeId: "edge", AttemptId: "second", Status: failed, Latest: true, Steps: []*controllerv1.Step{{Delegated: &controllerv1.Attempt{AttemptId: "child"}}}},
 		}, Retry: &controllerv1.Capability{Enabled: true},
 	}}
 	var out bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, client: &controllerClient{tasks: fixture.client()}}
-	response := &controllerv1.RunServiceActionResponse{Tasks: []*controllerv1.TaskActionResponse{{TaskId: "first", OperationId: "operation"}, {TaskId: "second", OperationId: "operation"}}}
+	response := &controllerv1.RunServiceActionResponse{Attempts: []*controllerv1.OperationActionResponse{{AttemptId: "first", OperationId: "operation"}, {AttemptId: "second", OperationId: "operation"}}}
 	err := a.printServiceActionWithWait(response, waitOptions{follow: boolPtr(true)})
 	if err == nil || !strings.Contains(err.Error(), "failed") || strings.Count(out.String(), "logs for operation") != 1 || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "edge") {
 		t.Fatalf("operation wait: %v, %s", err, out.String())
@@ -98,14 +114,14 @@ func TestOperationWaitFollowAndAttempts(t *testing.T) {
 	if err := a.runTaskAgain([]string{"--follow", "operation"}); err == nil || !strings.Contains(err.Error(), "failed") || !strings.Contains(out.String(), "logs for operation") {
 		t.Fatalf("retry wait: %v, %s", err, out.String())
 	}
-	fixture.detail = &controllerv1.GetTaskResponse{TaskId: "restore", Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}
+	fixture.detail = &controllerv1.Operation{OperationId: "restore", Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}
 	if err := a.runTaskWait([]string{"--follow", "--timeout", "2s", "restore"}); err == nil || !strings.Contains(err.Error(), "awaiting_confirmation") {
 		t.Fatalf("wait did not stop at validation: %v", err)
 	}
 }
 
 func TestTaskRestoreAndMigrationDecisions(t *testing.T) {
-	fixture := &taskFixture{detail: &controllerv1.GetTaskResponse{TaskId: "id", Type: controllerv1.TaskType_TASK_TYPE_RESTORE, Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}}
+	fixture := &taskFixture{detail: &controllerv1.Operation{OperationId: "id", Type: controllerv1.TaskType_TASK_TYPE_RESTORE, Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}}
 	var out, warnings bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, errOut: &warnings, client: &controllerClient{tasks: fixture.client()}}
 	args := []string{"--yes", "id"}
@@ -115,7 +131,7 @@ func TestTaskRestoreAndMigrationDecisions(t *testing.T) {
 	if err := a.runTaskResolve("approve", args); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE {
 		t.Fatalf("approve: %v, %v", err, fixture.decision)
 	}
-	fixture.detail = &controllerv1.GetTaskResponse{TaskId: "id", Type: controllerv1.TaskType_TASK_TYPE_MIGRATE, Migration: &controllerv1.MigrationState{}}
+	fixture.detail = &controllerv1.Operation{OperationId: "id", Type: controllerv1.TaskType_TASK_TYPE_MIGRATE, Migration: &controllerv1.MigrationState{}}
 	if err := a.runTaskResolve("resume-source", args); err == nil || fixture.resume != nil {
 		t.Fatal("unexpected source resume")
 	}
@@ -126,5 +142,31 @@ func TestTaskRestoreAndMigrationDecisions(t *testing.T) {
 	fixture.detail.Migration.AcknowledgeMigration = &controllerv1.Capability{Enabled: true}
 	if err := a.runTaskResolve("acknowledge-migration-reconciled", args); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED {
 		t.Fatalf("acknowledge: %v, %v", err, fixture.decision)
+	}
+}
+
+func TestFailedOperationDoesNotWaitForStalledLogs(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	f := &taskFixture{stallLogs: true, detail: &controllerv1.Operation{OperationId: "op", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}}
+	var out bytes.Buffer
+	a := app{ctx: ctx, out: &out, client: &controllerClient{tasks: f.client()}}
+	err := a.runTaskWait([]string{"--follow", "op"})
+	if ctx.Err() != nil || err == nil || !strings.Contains(err.Error(), "finished with status failed") {
+		t.Fatalf("wait returned %v: %s", err, out.String())
+	}
+}
+
+func TestWaitDrainsLogsWhileProgressContinues(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	f := &taskFixture{slowLogs: true, detail: &controllerv1.Operation{OperationId: "slow", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}}
+	var out bytes.Buffer
+	a := app{ctx: ctx, out: &out, client: &controllerClient{tasks: f.client()}}
+	err := a.runTaskWait([]string{"--follow", "slow"})
+	if err == nil || !strings.Contains(err.Error(), "finished with status failed") || strings.Count(out.String(), "progress") != 4 || !strings.Contains(out.String(), "logs for slow") {
+		t.Fatalf("truncated final logs: %v %s", err, out.String())
 	}
 }

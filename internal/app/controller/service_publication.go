@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -14,10 +13,6 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
-
-func publishesService(kind task.Type) bool {
-	return kind == task.TypeDeploy || kind == task.TypeUpdate || kind == task.TypeStop
-}
 
 func caddyReloadDir(cfg *config.ControllerConfig, nodeIDs map[string]struct{}, service repo.Service) (string, error) {
 	if !repo.CaddyManaged(service) {
@@ -36,8 +31,8 @@ func caddyReloadDir(cfg *config.ControllerConfig, nodeIDs map[string]struct{}, s
 
 func (executor *controllerTaskExecutor) publishService(ctx context.Context, detail store.TaskDetail) error {
 	record := detail.Record
-	if isTerminalTaskStatus(record.Status) {
-		return executor.db.EnqueueTaskOutboxEvent(ctx, record.TaskID, "task_completed", *record.FinishedAt)
+	if record.Status.Terminal() {
+		return nil
 	}
 	params, err := taskParams(record.ParamsJSON)
 	if err != nil {
@@ -48,17 +43,10 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 		return executor.finishServicePublication(ctx, record, err)
 	}
 
-	stepSucceeded := func(name task.StepName) bool {
-		return slices.ContainsFunc(detail.Steps, func(step task.StepRecord) bool {
-			return step.StepName == name && step.Status == task.StatusSucceeded
-		})
-	}
+	execution := executor.execution(ctx, record, detail.Steps)
 	runStep := func(name task.StepName, run func(context.Context) error) (bool, error) {
-		if stepSucceeded(name) {
-			return true, nil
-		}
 		var stepErr error
-		if err := executor.runControllerStep(ctx, record, name, func() error {
+		if err := execution.Step(name, func() error {
 			if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("step %s started\n", name)); err != nil {
 				return err
 			}
@@ -78,7 +66,7 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 		return true, nil
 	}
 
-	if repo.CaddyManaged(service) && !stepSucceeded(task.StepCaddyReload) {
+	if repo.CaddyManaged(service) && !hasTaskStepStatus(detail.Steps, task.StepCaddyReload, task.StatusSucceeded) {
 		_, err := runStep(task.StepCaddyReload, func(context.Context) error {
 			return errors.New("reload was not completed by the agent; check the step report or upgrade the agent")
 		})
@@ -107,20 +95,13 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 	return executor.finishServicePublication(ctx, record, nil)
 }
 
-func (executor *controllerTaskExecutor) finishServicePublication(ctx context.Context, record task.Record, stepErr error) error {
-	status, summary := task.StatusSucceeded, ""
+func (executor *controllerTaskExecutor) finishServicePublication(ctx context.Context, record task.Attempt, stepErr error) error {
 	line := fmt.Sprintf("%s task finished successfully\n", record.Type)
 	if stepErr != nil {
-		status, summary = task.StatusFailed, stepErr.Error()
 		line = fmt.Sprintf("%s task failed: %v\n", record.Type, stepErr)
 	}
 	if err := appendTaskLogRaw(record.LogPath, line); err != nil {
 		return err
 	}
-	finishedAt := time.Now().UTC()
-	if err := executor.db.CompleteTask(ctx, record.TaskID, status, finishedAt, summary); err != nil {
-		return err
-	}
-	notifyTaskResult(executor.taskResults, record.TaskID)
-	return nil
+	return executor.finish(ctx, record, stepErr)
 }

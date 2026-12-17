@@ -158,7 +158,7 @@ var (
 // service.
 type BackupCommandServiceClient interface {
 	// RestoreBackup starts an async restore task from one backup record.
-	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error)
+	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.OperationActionResponse, error)
 }
 
 // NewBackupCommandServiceClient constructs a client for the
@@ -172,7 +172,7 @@ func NewBackupCommandServiceClient(client *connect.Client) BackupCommandServiceC
 // composia.controller.v1.BackupCommandService service.
 type BackupCommandServiceHandler interface {
 	// RestoreBackup starts an async restore task from one backup record.
-	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error)
+	RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.OperationActionResponse, error)
 }
 
 // RegisterBackupCommandServiceHandler registers svc as the
@@ -187,7 +187,7 @@ func RegisterBackupCommandServiceHandler(server *connect.Server, svc BackupComma
 // UnimplementedBackupCommandServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedBackupCommandServiceHandler struct{}
 
-func (UnimplementedBackupCommandServiceHandler) RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error) {
+func (UnimplementedBackupCommandServiceHandler) RestoreBackup(context.Context, *v1.RestoreBackupRequest) (*v1.OperationActionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.controller.v1.BackupCommandService.RestoreBackup is not implemented")
 }
 
@@ -195,8 +195,8 @@ type backupCommandServiceClient struct {
 	client *connect.Client
 }
 
-func (c *backupCommandServiceClient) RestoreBackup(ctx context.Context, req *v1.RestoreBackupRequest) (*v1.TaskActionResponse, error) {
-	var res v1.TaskActionResponse
+func (c *backupCommandServiceClient) RestoreBackup(ctx context.Context, req *v1.RestoreBackupRequest) (*v1.OperationActionResponse, error) {
+	var res v1.OperationActionResponse
 	if err := c.client.CallUnary(ctx, backupCommandServiceRestoreBackupSpec(), req, &res); err != nil {
 		return nil, err
 	}
