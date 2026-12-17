@@ -30,7 +30,7 @@ When the same config file contains both sections, the local agent is treated as 
 
 Set `controller.remote_config.enabled` to `true` only when you want the authenticated CLI and Web UI to edit the whitelist-only controller configuration projection. The controller configuration directory must be writable by the controller process; the default Docker Compose deployment mounts it writable for this opt-in feature.
 
-The editor exposes a fake YAML document, not the full configuration. Omitted editable fields keep their current values, while unknown fields, YAML aliases, merge keys, node additions/removals, and all secret or credential fields are rejected. Updates use a file revision and an atomic replacement; a successful response means the new configuration passed validation and its controller runtime reload was queued. If the replacement runtime cannot become ready, the controller restores the previous configuration.
+The editor exposes a fake YAML document, not the full configuration. Omitted editable fields keep their current values, while unknown fields, YAML aliases, merge keys, node additions/removals, and all secret or credential fields are rejected. Updates use a file revision and an atomic replacement; a successful response means the new configuration passed validation and a reload was queued. The controller switches to the new configuration only after validating it and updating the node and service indexes together. A rejected edit restores the previous file unless it was edited again. Reload keeps the listener, database, and workers running. Revoked credentials lose their active streams and terminals. Changes to the listen address or storage paths still require a restart.
 
 ## Full config template
 

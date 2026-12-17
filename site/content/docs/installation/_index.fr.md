@@ -12,6 +12,10 @@ Composia a trois binaires et images d'exécution :
 | `composia-agent` | S'exécute sur chaque nœud Docker et exécute les opérations Docker Compose. |
 | `composia` | CLI pour les terminaux, les scripts et l'automatisation. |
 
+## Mettre à niveau une installation existante
+
+Mettez à niveau le contrôleur, tous les agents et la CLI en même temps. Si possible, attendez qu’aucune tâche ne soit en attente ou en cours d’exécution.
+
 ## Choisir une méthode
 
 | Méthode | Idéale pour |

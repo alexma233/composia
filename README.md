@@ -131,9 +131,10 @@ internal/
     backup/             backup and restore operations
     config/             configuration loading
     notify/             notification event system
-    repo/               git repo and service file management
+    observation/        runtime, consistency, and image status vocabulary
+    repo/               versioned Git catalog, manifests, and workspace files
     schedule/           cron-based task scheduling
-    task/               task execution engine
+    task/               operation plans, workflow decisions, and execution grants
   platform/             infrastructure
     configpath/         config file resolution
     rpcutil/            RPC helpers
@@ -151,6 +152,13 @@ web/                    SvelteKit frontend
     settings/           system settings
     tasks/              task and schedule management
 ```
+
+## Runtime boundaries
+
+- The **catalog** reads saved definitions at immutable Git commits. The worktree remains editable; a draft is not a deployment. Desired and Applied are compared using the directory and the rendered manifest, not commit IDs alone.
+- **Operations** decide eligibility and reserve targets in SQLite. A transition, its next work, and any resulting notifications commit together. An expired unacknowledged offer can be redelivered; losing an accepted grant never authorizes automatic replay.
+- **Node Link** carries live Docker queries, logs, and terminals over agent-initiated connections. Persistent mutations use the separate execution protocol. The controller and all agents must be upgraded together; see [upgrade instructions](site/content/docs/installation/_index.md).
+- The **CLI and Web UI** consume the same generated public API. Workspace snapshots do not replace unsaved editor drafts. Configuration reload replaces the validated configuration and indexes without restarting the listener or running startup recovery.
 
 ## Attributions
 

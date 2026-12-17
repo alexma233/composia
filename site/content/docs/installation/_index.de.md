@@ -12,6 +12,10 @@ Composia hat drei Laufzeit-Binärdateien und -Images:
 | `composia-agent` | Läuft auf jedem Docker-Node und führt Docker-Compose-Operationen aus. |
 | `composia` | CLI für Terminals, Skripte und Automatisierung. |
 
+## Bestehende Installationen aktualisieren
+
+Aktualisiere den Controller, alle Agents und die CLI zusammen. Warte nach Möglichkeit, bis keine Aufgaben mehr laufen oder in der Warteschlange stehen.
+
 ## Wähle eine Methode
 
 | Methode | Am besten für |

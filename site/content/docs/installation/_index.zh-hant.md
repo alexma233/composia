@@ -12,6 +12,10 @@ Composia 有三個執行時期二進位檔和映像檔：
 | `composia-agent` | 在每個 Docker 節點上執行 Docker Compose 操作。 |
 | `composia` | 用於終端機、腳本和自動化的 CLI。 |
 
+## 升級現有安裝
+
+請一併升級控制器、所有 Agent 和 CLI。盡量在沒有任務排隊或執行時升級。
+
 ## 選擇安裝方式
 
 | 方式 | 最適合 |

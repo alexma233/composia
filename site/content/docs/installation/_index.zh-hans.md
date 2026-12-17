@@ -12,6 +12,10 @@ Composia 有三个运行时二进制文件和镜像：
 | `composia-agent` | 在每个 Docker 节点上运行，执行 Docker Compose 操作。 |
 | `composia` | 用于终端、脚本和自动化的 CLI。 |
 
+## 升级现有安装
+
+请一起升级控制器、所有 Agent 和 CLI。尽量在没有任务排队或运行时升级。
+
 ## 选择安装方式
 
 | 方式 | 适用场景 |
