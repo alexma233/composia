@@ -64,7 +64,9 @@ func TestRegistryRequestRetriesWithBearerToken(t *testing.T) {
 		case "/v2/app/tags/list":
 			if r.Header.Get("Authorization") == "Bearer registry-token" {
 				authed = true
-				_ = json.NewEncoder(w).Encode(map[string][]string{"tags": {"v1"}})
+				if err := json.NewEncoder(w).Encode(map[string][]string{"tags": {"v1"}}); err != nil {
+					t.Error(err)
+				}
 				return
 			}
 			w.Header().Set("WWW-Authenticate", `Bearer realm="`+serverURL(t, r)+`/token",service="registry.example",scope="repository:app:pull"`)
@@ -73,7 +75,9 @@ func TestRegistryRequestRetriesWithBearerToken(t *testing.T) {
 			if r.URL.Query().Get("service") != "registry.example" || r.URL.Query().Get("scope") != "repository:app:pull" {
 				t.Fatalf("unexpected token query: %s", r.URL.RawQuery)
 			}
-			_ = json.NewEncoder(w).Encode(registryAuthToken{Token: "registry-token"})
+			if err := json.NewEncoder(w).Encode(registryAuthToken{Token: "registry-token"}); err != nil {
+				t.Error(err)
+			}
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
