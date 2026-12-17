@@ -1,3 +1,8 @@
+import type {
+  ServiceConsistencyCheck,
+  ServiceConsistencyOutcome,
+} from "./gen/proto/composia/agent/v1/observation_pb.ts";
+
 export type ConsistencyStatus =
   "unknown" | "consistent" | "drifted" | "error" | "not_applicable";
 
@@ -12,17 +17,6 @@ export type ServiceConsistency = {
   checkedAt: string;
   repoRevision: string;
   taskId: string;
-};
-
-export type ServiceConsistencyResponse = {
-  files?: { status?: string; reasons?: string[] };
-  compose?: { status?: string; reasons?: string[] };
-  checkedAt?: string;
-  checked_at?: string;
-  repoRevision?: string;
-  repo_revision?: string;
-  attemptId?: string;
-  attempt_id?: string;
 };
 
 export function latestServiceConsistency(
@@ -40,9 +34,7 @@ export function latestServiceConsistency(
     : incoming;
 }
 
-function outcome(
-  value?: ServiceConsistencyResponse["files"],
-): ConsistencyOutcome {
+function outcome(value?: ServiceConsistencyOutcome): ConsistencyOutcome {
   const status = value?.status;
   return {
     status:
@@ -57,13 +49,13 @@ function outcome(
 }
 
 export function serviceConsistency(
-  value?: ServiceConsistencyResponse,
+  value?: ServiceConsistencyCheck,
 ): ServiceConsistency {
   return {
     files: outcome(value?.files),
     compose: outcome(value?.compose),
-    checkedAt: value?.checkedAt ?? value?.checked_at ?? "",
-    repoRevision: value?.repoRevision ?? value?.repo_revision ?? "",
-    taskId: value?.attemptId ?? value?.attempt_id ?? "",
+    checkedAt: value?.checkedAt ?? "",
+    repoRevision: value?.repoRevision ?? "",
+    taskId: value?.attemptId ?? "",
   };
 }

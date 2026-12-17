@@ -1,4 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.19/equals";
+import { fromJson } from "@bufbuild/protobuf";
+import { ServiceConsistencyCheckSchema } from "./gen/proto/composia/agent/v1/observation_pb.ts";
 import {
   latestServiceConsistency,
   serviceConsistency,
@@ -18,7 +20,7 @@ Deno.test(
 );
 
 Deno.test(
-  "consistency DTO preserves stage reasons and historical provenance in both RPC formats",
+  "decoded checks preserve stage reasons and historical provenance in both RPC formats",
   () => {
     const outcomes = {
       files: { status: "consistent", reasons: [] },
@@ -31,16 +33,25 @@ Deno.test(
       taskId: "task-id",
     };
     assertEquals(
-      serviceConsistency({ ...expected, attemptId: expected.taskId }),
+      serviceConsistency(
+        fromJson(ServiceConsistencyCheckSchema, {
+          ...outcomes,
+          checkedAt: expected.checkedAt,
+          repoRevision: expected.repoRevision,
+          attemptId: expected.taskId,
+        }),
+      ),
       expected,
     );
     assertEquals(
-      serviceConsistency({
-        ...outcomes,
-        checked_at: expected.checkedAt,
-        repo_revision: expected.repoRevision,
-        attempt_id: expected.taskId,
-      }),
+      serviceConsistency(
+        fromJson(ServiceConsistencyCheckSchema, {
+          ...outcomes,
+          checked_at: expected.checkedAt,
+          repo_revision: expected.repoRevision,
+          attempt_id: expected.taskId,
+        }),
+      ),
       expected,
     );
   },

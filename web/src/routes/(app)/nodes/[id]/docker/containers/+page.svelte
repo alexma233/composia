@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { submitContainerAction } from "./[cid]/actions/[action]/actions";
-  import { removeContainer } from "./[cid]/remove/actions";
   import { goto } from '$app/navigation';
+  import { SvelteSet } from 'svelte/reactivity';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -16,7 +15,12 @@
     DialogOverlay,
     DialogTitle,
   } from '$lib/components/ui/dialog';
-  import type { DockerContainerSummary } from "$lib/api/controller";
+  import {
+    removeNodeContainer,
+    runContainerAction,
+    type ContainerAction,
+    type DockerContainerSummary,
+  } from '$lib/api/controller';
   import {
   containerStateTone,
   formatDockerTimestamp,
@@ -25,7 +29,7 @@
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
+  import { controllerErrorMessage } from '$lib/api/controller-route';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -38,42 +42,40 @@
 
   let list: ReturnType<typeof DockerListShell>;
   const containers = $derived(data.containers);
-  let actionBusyId = $state('');
-  let removeBusyId = $state('');
+  const pendingActions = new SvelteSet<string>();
   let removeDialogOpen = $state(false);
   let removeTarget = $state<DockerContainerSummary | null>(null);
 
-  function actionLabel(action: 'start' | 'stop' | 'restart') {
-    switch (action) {
-      case 'start':
-        return $messages.docker.containers.start;
-      case 'stop':
-        return $messages.docker.containers.stop;
-      case 'restart':
-        return $messages.docker.containers.restart;
-    }
-  }
-
-  async function queueContainerAction(containerId: string, action: 'start' | 'stop' | 'restart') {
-    actionBusyId = `${containerId}:${action}`;
-    const label = actionLabel(action);
+  async function queueContainerAction(
+    containerId: string,
+    action: ContainerAction,
+  ) {
+    if (pendingActions.has(containerId)) return;
+    pendingActions.add(containerId);
+    const label = $messages.docker.containers[action];
     try {
-      const response = await submitContainerAction(data.nodeId, containerId, action);
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.containers.actionFailed.replace('{action}', label)));
-      }
-      toast.success($messages.docker.containers.actionQueued.replace('{action}', label).replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
+      const { taskId } = await runContainerAction(
+        data.nodeId,
+        containerId,
+        action,
+      );
+      toast.success(
+        $messages.docker.containers.actionQueued
+          .replace('{action}', label)
+          .replace('{taskId}', taskId.slice(0, 12)),
+      );
       await list?.refresh();
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.actionFailed.replace('{action}', label));
+      toast.error(
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.docker.containers.actionFailed.replace('{action}', label),
+        ),
+      );
     } finally {
-      actionBusyId = '';
+      pendingActions.delete(containerId);
     }
-  }
-
-  function isActionBusy(containerId: string) {
-    return actionBusyId.startsWith(`${containerId}:`);
   }
 
   function openRemoveDialog(container: DockerContainerSummary) {
@@ -82,30 +84,36 @@
   }
 
   async function queueContainerRemove(removeVolumes: boolean) {
-    if (!removeTarget) {
-      return;
-    }
+    if (!removeTarget || pendingActions.has(removeTarget.id)) return;
 
     const container = removeTarget;
     const force = shouldForceRemove(container.state);
 
-    removeBusyId = container.id;
+    pendingActions.add(container.id);
     removeDialogOpen = false;
     try {
-      const response = await removeContainer(data.nodeId, container.id, { force, removeVolumes });
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.containers.removeFailed));
-      }
+      const { taskId } = await removeNodeContainer(data.nodeId, container.id, {
+        force,
+        removeVolumes,
+      });
       toast.success(
-        $messages.docker.containers.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'),
+        $messages.docker.containers.removeQueued.replace(
+          '{taskId}',
+          taskId.slice(0, 12),
+        ),
       );
       await list?.refresh();
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.containers.removeFailed);
+      toast.error(
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.docker.containers.removeFailed,
+        ),
+      );
     } finally {
-      removeBusyId = '';
-      removeTarget = null;
+      pendingActions.delete(container.id);
+      if (removeTarget?.id === container.id) removeTarget = null;
     }
   }
 
@@ -252,7 +260,7 @@
                         variant="outline"
                         size="sm"
                         onclick={() => void queueContainerAction(container.id, 'start')}
-                        disabled={isActionBusy(container.id) || container.state.toLowerCase() === 'running'}
+                        disabled={pendingActions.has(container.id) || container.state.toLowerCase() === 'running'}
                       >
                         {$messages.docker.containers.actions.start}
                       </Button>
@@ -260,7 +268,7 @@
                         variant="outline"
                         size="sm"
                         onclick={() => void queueContainerAction(container.id, 'stop')}
-                        disabled={isActionBusy(container.id) || container.state.toLowerCase() !== 'running'}
+                        disabled={pendingActions.has(container.id) || container.state.toLowerCase() !== 'running'}
                       >
                         {$messages.docker.containers.actions.stop}
                       </Button>
@@ -268,7 +276,7 @@
                         variant="outline"
                         size="sm"
                         onclick={() => void queueContainerAction(container.id, 'restart')}
-                        disabled={isActionBusy(container.id)}
+                        disabled={pendingActions.has(container.id)}
                       >
                         {$messages.docker.containers.actions.restart}
                       </Button>
@@ -276,7 +284,7 @@
                         variant="destructive"
                         size="sm"
                         onclick={() => openRemoveDialog(container)}
-                        disabled={isActionBusy(container.id) || removeBusyId === container.id}
+                        disabled={pendingActions.has(container.id)}
                       >
                         {$messages.docker.containers.actions.remove}
                       </Button>
@@ -303,10 +311,10 @@
           <Button type="button" variant="outline" onclick={() => (removeDialogOpen = false)}>
             {$messages.common.cancel}
           </Button>
-          <Button type="button" variant="destructive" onclick={() => void queueContainerRemove(false)} disabled={!removeTarget || removeBusyId === removeTarget.id}>
+          <Button type="button" variant="destructive" onclick={() => void queueContainerRemove(false)} disabled={!removeTarget || pendingActions.has(removeTarget.id)}>
             {removeActionLabel}
           </Button>
-          <Button type="button" variant="destructive" onclick={() => void queueContainerRemove(true)} disabled={!removeTarget || removeBusyId === removeTarget.id}>
+          <Button type="button" variant="destructive" onclick={() => void queueContainerRemove(true)} disabled={!removeTarget || pendingActions.has(removeTarget.id)}>
             {$messages.docker.containers.removeVolumesAction}
           </Button>
         </DialogFooter>

@@ -3,6 +3,7 @@ import { ControllerRpcError } from "./controller-rpc.ts";
 export function controllerEditErrorCode(error: unknown, newProcedure = false) {
   if (error instanceof RangeError) return "EDIT_INVALID";
   if (!(error instanceof ControllerRpcError)) return "EDIT_RETRY";
+  if (error.reasonCode) return error.reasonCode;
   const code = error.code?.toLowerCase();
   if (newProcedure && (code === "unimplemented" || error.status === 404)) {
     return "EDIT_UPGRADE_REQUIRED";
@@ -12,6 +13,7 @@ export function controllerEditErrorCode(error: unknown, newProcedure = false) {
   if (code === "failed_precondition") {
     // Older controllers share this code across unrelated preconditions.
     if (
+      error.message === "base_revision does not match current HEAD" ||
       /^base_revision "[^"\n]*" does not match current (HEAD|config revision) /.test(
         error.message,
       ) ||

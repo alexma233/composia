@@ -88,17 +88,30 @@ test("filter actions stay reachable on a short screen", async ({ page }) => {
 test("paging uses applied filters, not a dismissed draft", async ({ page }) => {
   const tasks = Array.from({ length: 21 }, (_, i) => ({
     operationId: `task-${i}`,
-    type: "deploy",
-    status: "succeeded",
+    type: "TASK_TYPE_DEPLOY",
+    status: "TASK_STATUS_SUCCEEDED",
   }));
   await page.route("**/ListOperations", (route) => {
-    const { page, pageSize, actionableOnly, exclude_type } = route.request().postDataJSON();
+    const { page, pageSize, actionableOnly, excludeType } = route
+      .request()
+      .postDataJSON();
     if (actionableOnly) {
-      expect(exclude_type).toEqual(["TASK_TYPE_BACKUP"]);
-      return route.fulfill({ json: { operations: [{
-        operationId: "old-operation", type: "deploy", status: "failed", retry: { enabled: true },
-        totalCount: 3, failedCount: 1, succeededCount: 2,
-      }] } });
+      expect(excludeType).toEqual(["TASK_TYPE_BACKUP"]);
+      return route.fulfill({
+        json: {
+          operations: [
+            {
+              operationId: "old-operation",
+              type: "TASK_TYPE_DEPLOY",
+              status: "TASK_STATUS_FAILED",
+              retry: { enabled: true },
+              totalCount: 3,
+              failedCount: 1,
+              succeededCount: 2,
+            },
+          ],
+        },
+      });
     }
     return route.fulfill({
       json: {
@@ -121,7 +134,9 @@ test("paging uses applied filters, not a dismissed draft", async ({ page }) => {
   await expect(page.getByText("task-20", { exact: true })).toBeVisible();
   await expect(page.getByText("old-operation", { exact: true })).toBeVisible();
   await expect(page.getByText("Partial failure")).toBeVisible();
-  await expect(page.getByText("3 nodes · 2 succeeded · 1 failed")).toBeVisible();
+  await expect(
+    page.getByText("3 nodes · 2 succeeded · 1 failed"),
+  ).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL("/tasks?excludeType=backup");
   await expect(page.getByText("task-0", { exact: true })).toBeVisible();

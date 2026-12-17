@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { getCommitPage } from "./commits/actions";
-  import { queueRepoSync } from "./sync/actions";
-  import { requestControllerReload } from "./reload/actions";
-  import { getEditableConfig, saveEditableConfig } from "./controller-config/actions";
-  import { initRustic } from "./init/actions";
-  import { forgetRustic } from "./forget/actions";
-  import { pruneRustic } from "./prune/actions";
   import { beforeNavigate, goto, invalidate } from "$app/navigation";
   import { RefreshCw } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
 
   import type { PageData } from "./$types";
-  import type { RepoCommitSummary } from "$lib/api/controller";
-  import { actionErrorMessage, globalCapability, LocalizedActionError } from "$lib/capabilities";
+  import {
+    forgetNodeRustic,
+    initNodeRustic,
+    listRepoCommits,
+    loadEditableControllerConfig,
+    loadSystemCapabilities,
+    pruneNodeRustic,
+    reloadControllerConfig as requestControllerReload,
+    syncRepo as requestRepoSync,
+    updateEditableControllerConfig,
+    type EditableControllerConfig,
+  } from "$lib/api/controller";
+  import { controllerEditErrorCode } from "$lib/api/controller-edit-error";
+  import { controllerErrorMessage } from "$lib/api/controller-route";
+  import { actionErrorMessage, globalCapability } from "$lib/capabilities";
   import { repoSyncStatusLabel } from "$lib/presenters";
   import { getLogoutContext } from "$lib/logout";
   import { getMessages } from "$lib/i18n";
@@ -71,7 +77,7 @@
   let editableConfigRevision = $state("");
   let editableConfigBusy = $state(false);
   let editableConfigStale = $state(false);
-  let latestEditableConfig = $state<{ yaml: string; revision: string } | null>(null);
+  let latestEditableConfig = $state<EditableControllerConfig | null>(null);
   let editableConfigError = $state("");
   let unsavedConfigDialogOpen = $state(false);
   let pendingConfigExit = $state<PendingConfigExit | null>(null);
@@ -142,10 +148,7 @@
   });
   let rusticConfirmOpen = $state(false);
   let rusticConfirmAction = $state<"forget" | "prune" | null>(null);
-  type CommitPage = {
-    commits: RepoCommitSummary[];
-    nextCursor: string;
-  };
+  type CommitPage = Awaited<ReturnType<typeof listRepoCommits>>;
 
   const pageSizeOptions = [10, 20, 50, 100] as const;
   const getInitialCommits = () => data.initialCommits;
@@ -179,15 +182,13 @@
 
   $effect(() => {
     const targetIndex = currentPage - 1;
-    if (targetIndex < pages.length || targetIndex !== pages.length) return;
-    fetchNextPage();
+    if (targetIndex !== pages.length || loadingPage) return;
+    const cursor = pages.at(-1)?.nextCursor;
+    if (cursor) void fetchCommitPage(cursor);
   });
 
   function commitPageFrom(page: SettingsData["initialCommits"]): CommitPage {
-    return {
-      commits: page?.commits ?? [],
-      nextCursor: page?.nextCursor ?? "",
-    };
+    return page ?? { commits: [], nextCursor: "" };
   }
 
   function commitPageKey(page: SettingsData["initialCommits"]) {
@@ -196,79 +197,23 @@
       .join(",")}`;
   }
 
-  async function fetchNextPage() {
-    const lastPage = pages[pages.length - 1];
-    if (!lastPage?.nextCursor || loadingPage) return;
-
+  async function fetchCommitPage(cursor = "") {
     loadingPage = true;
     pageError = "";
-
-    try {
-      const params = new URLSearchParams({
-        pageSize: String(perPage),
-        cursor: lastPage.nextCursor,
-      });
-      const response = await getCommitPage(params);
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.settings.repoSync.commitFailed,
-          ),
-        );
-      }
-
-      pages = [
-        ...pages,
-        {
-          commits: payload.commits ?? [],
-          nextCursor: payload.nextCursor ?? "",
-        },
-      ];
-    } catch (error) {
-      pageError =
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.settings.repoSync.commitFailed;
-      currentPage = pages.length;
-    } finally {
-      loadingPage = false;
+    if (!cursor) {
+      currentPage = 1;
+      pages = [{ commits: [], nextCursor: "" }];
     }
-  }
-
-  async function fetchFirstPage(pageSize: number) {
-    loadingPage = true;
-    pageError = "";
-    currentPage = 1;
-    pages = [{ commits: [], nextCursor: "" }];
-
     try {
-      const params = new URLSearchParams({ pageSize: String(pageSize) });
-      const response = await getCommitPage(params);
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.settings.repoSync.commitFailed,
-          ),
-        );
-      }
-
-      pages = [
-        {
-          commits: payload.commits ?? [],
-          nextCursor: payload.nextCursor ?? "",
-        },
-      ];
+      const page = await listRepoCommits(perPage, cursor);
+      pages = cursor ? [...pages, page] : [page];
     } catch (error) {
-      pageError =
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.settings.repoSync.commitFailed;
+      pageError = controllerErrorMessage(
+        error,
+        $messages,
+        $messages.settings.repoSync.commitFailed,
+      );
+      currentPage = pages.length;
     } finally {
       loadingPage = false;
     }
@@ -285,7 +230,7 @@
     if (nextPageSize === perPage) return;
 
     perPage = nextPageSize;
-    void fetchFirstPage(nextPageSize);
+    void fetchCommitPage();
   }
 
   async function syncRepo() {
@@ -294,22 +239,26 @@
     syncError = "";
 
     try {
-      const response = await queueRepoSync();
-      const payload = await response.json();
-      if (!response.ok) {
-        syncError = actionErrorMessage(payload, $messages, $messages.error.syncFailed);
-        return;
-      }
+      const payload = await requestRepoSync();
       if (payload.syncStatus === "synced") {
         toast.success($messages.settings.repoSync.syncedSuccessfully);
       } else if (payload.syncStatus === "pending_sync") {
         toast.info($messages.settings.repoSync.pendingSync);
       } else {
-        toast.info($messages.settings.repoSync.syncStatusNotice.replace("{status}", repoSyncStatusLabel(payload.syncStatus, $messages)));
+        toast.info(
+          $messages.settings.repoSync.syncStatusNotice.replace(
+            "{status}",
+            repoSyncStatusLabel(payload.syncStatus, $messages),
+          ),
+        );
       }
       void invalidate("app:settings").catch(() => {});
-    } catch {
-      syncError = $messages.error.syncFailed;
+    } catch (error) {
+      syncError = controllerErrorMessage(
+        error,
+        $messages,
+        $messages.error.syncFailed,
+      );
     } finally {
       syncing = false;
     }
@@ -321,45 +270,37 @@
     reloadAccepted = null;
 
     try {
-      const response = await requestControllerReload();
-
-      const payload = (await response.json()) as {
-        accepted?: boolean;
-        error?: string;
-      };
-      if (!response.ok) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.settings.controller.reloadFailed,
-          ),
-        );
-      }
-
-      reloadAccepted = payload.accepted ?? false;
+      const result = await requestControllerReload();
+      reloadAccepted = result.accepted ?? false;
       toast.success($messages.settings.controller.reloadAccepted);
       await Promise.all([
         invalidate("app:settings"),
         invalidate("app:capabilities"),
       ]);
     } catch (error) {
-      reloadControllerError =
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.settings.controller.reloadFailed;
+      reloadControllerError = controllerErrorMessage(
+        error,
+        $messages,
+        $messages.settings.controller.reloadFailed,
+      );
     } finally {
       reloadingController = false;
     }
   }
 
   async function readEditableConfig() {
-    const response = await getEditableConfig();
-    const payload = await response.json();
-    if (response.ok && typeof payload.yaml === "string" && payload.revision) {
-      return { yaml: payload.yaml as string, revision: payload.revision as string };
+    const fallback = $messages.settings.controller.configEditorLoadFailed;
+    try {
+      const config = await loadEditableControllerConfig();
+      if (typeof config.yaml === "string" && config.revision) return config;
+      editableConfigError = fallback;
+    } catch (error) {
+      editableConfigError = actionErrorMessage(
+        { errorCode: controllerEditErrorCode(error) },
+        $messages,
+        fallback,
+      );
     }
-    editableConfigError = actionErrorMessage(payload, $messages, $messages.settings.controller.configEditorLoadFailed);
     return null;
   }
 
@@ -388,26 +329,39 @@
   }
 
   async function saveEditableControllerConfig() {
-    if (editableConfigBusy || editableConfigStale || !editableConfigDirty) return;
+    if (editableConfigBusy || editableConfigStale || !editableConfigDirty)
+      return;
     const submitted = editableConfigYaml;
     const revision = editableConfigRevision;
     editableConfigBusy = true;
     editableConfigError = "";
     try {
-      const response = await saveEditableConfig({ yaml: submitted, revision });
-      const payload = await response.json();
-      if (!response.ok || !payload.revision) {
-        editableConfigStale = payload.errorCode === "EDIT_STALE_REVISION";
-        editableConfigError = actionErrorMessage(payload, $messages, $messages.settings.controller.configEditorSaveFailed);
+      if (!revision) {
+        editableConfigError = $messages.apiError.editInvalid;
         return;
       }
-      editableConfigRevision = payload.revision;
+      const result = await updateEditableControllerConfig(submitted, revision);
+      if (!result.revision) {
+        editableConfigError =
+          $messages.settings.controller.configEditorSaveFailed;
+        return;
+      }
+      editableConfigRevision = result.revision;
       editableConfigSavedYaml = submitted;
       if (editableConfigYaml === submitted) editableConfigOpen = false;
       toast.success($messages.settings.controller.configEditorSaved);
-      void Promise.all([invalidate("app:settings"), invalidate("app:capabilities")]).catch(() => {});
-    } catch {
-      editableConfigError = $messages.apiError.editRetry;
+      void Promise.all([
+        invalidate("app:settings"),
+        invalidate("app:capabilities"),
+      ]).catch(() => {});
+    } catch (error) {
+      const errorCode = controllerEditErrorCode(error);
+      editableConfigStale = errorCode === "EDIT_STALE_REVISION";
+      editableConfigError = actionErrorMessage(
+        { errorCode },
+        $messages,
+        $messages.settings.controller.configEditorSaveFailed,
+      );
     } finally {
       editableConfigBusy = false;
     }
@@ -419,8 +373,6 @@
     editableConfigError = "";
     try {
       latestEditableConfig = await readEditableConfig();
-    } catch {
-      editableConfigError = $messages.settings.controller.configEditorLoadFailed;
     } finally {
       editableConfigBusy = false;
     }
@@ -525,40 +477,32 @@
     rusticError = "";
     rusticTaskId = "";
     const actionLabel = rusticActionLabel(action);
-
+    const fallback = $messages.settings.rustic.failedToStart.replace(
+      "{action}",
+      actionLabel,
+    );
     try {
-      const response = await ({ init: initRustic, forget: forgetRustic, prune: pruneRustic })[action]();
-
-      const payload = (await response.json()) as {
-        taskId?: string;
-        error?: string;
-        reasonCode?: string;
-      };
-      if (!response.ok) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.settings.rustic.failedToStart.replace(
-              "{action}",
-              actionLabel,
-            ),
-          ),
+      const { global } = await loadSystemCapabilities();
+      if (!global.rusticMaintenance.enabled) {
+        rusticError = actionErrorMessage(
+          global.rusticMaintenance,
+          $messages,
+          fallback,
         );
+        return;
       }
-
-      rusticTaskId = payload.taskId ?? "";
+      const run = {
+        init: initNodeRustic,
+        forget: forgetNodeRustic,
+        prune: pruneNodeRustic,
+      }[action];
+      const { taskId } = await run();
+      rusticTaskId = taskId;
       toast.success(
         $messages.settings.rustic.started.replace("{action}", actionLabel),
       );
     } catch (error) {
-      rusticError =
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.settings.rustic.failedToStart.replace(
-              "{action}",
-              actionLabel,
-            );
+      rusticError = controllerErrorMessage(error, $messages, fallback);
     } finally {
       rusticBusy = "";
     }

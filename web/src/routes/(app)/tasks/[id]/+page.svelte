@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { rerunTask } from "./rerun/actions";
-  import { confirmTask } from "./confirmation/actions";
-  import { resumeSource } from "./rollback/actions";
   import { onDestroy } from 'svelte';
   import { RotateCcw } from '@lucide/svelte';
   import { toast } from 'svelte-sonner';
   import { goto, invalidate } from '$app/navigation';
 
   import type { PageData } from './$types';
-  import { runServiceAction, type TaskAttempt, type TaskDetail, type TaskStepSummary } from '$lib/api/controller';
+  import {
+    resolveTaskConfirmation,
+    resumeMigrationSource,
+    runServiceAction,
+    runTaskAgain,
+    type TaskAttempt,
+    type TaskDetail,
+    type TaskStepSummary,
+  } from '$lib/api/controller';
+  import { controllerErrorMessage } from '$lib/api/controller-route';
   import { getMessages } from '$lib/i18n';
   import { logLiveMode } from '$lib/log-accessibility';
 
   const messages = getMessages();
-  import { actionErrorMessage, LocalizedActionError, taskRecoveryActions, type TaskRecovery } from '$lib/capabilities';
+  import { taskRecoveryActions, type TaskRecovery } from '$lib/capabilities';
 
   import TaskStatus from '$lib/components/app/task-status.svelte';
   import TerminalSurface from '$lib/components/app/terminal-surface.svelte';
@@ -171,21 +177,24 @@
     }
 
     rerunning = true;
-
+    const operationId = task.operationId || task.taskId;
     try {
-      const operationId = task.operationId || task.taskId;
-      const response = await rerunTask(operationId);
-      const payload = await response.json();
+      const result = await runTaskAgain(operationId);
       if (data.taskId !== operationId) return;
-      if (!response.ok || !payload.taskId) {
-        await invalidate('app:task-detail');
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.rerunFailed));
-      }
-
-      toast.success($messages.tasks.rerunStarted.replace('{taskId}', operationId.slice(0, 12)));
+      if (!result.taskId) throw new Error();
+      toast.success(
+        $messages.tasks.rerunStarted.replace(
+          '{taskId}',
+          operationId.slice(0, 12),
+        ),
+      );
       await invalidate('app:task-detail');
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.rerunFailed);
+      if (data.taskId !== operationId) return;
+      await invalidate('app:task-detail').catch(() => {});
+      toast.error(
+        controllerErrorMessage(error, $messages, $messages.tasks.rerunFailed),
+      );
     } finally {
       rerunning = false;
     }
@@ -205,27 +214,40 @@
   }
 
   async function resolveRecovery() {
-    if (!task || !recovery || recovery.taskId !== task.taskId || !recoveries.includes(recovery.decision) || resolvingConfirmation) return;
+    if (
+      !task ||
+      !recovery ||
+      recovery.taskId !== task.taskId ||
+      !recoveries.includes(recovery.decision) ||
+      resolvingConfirmation
+    )
+      return;
     const { taskId, decision } = recovery;
     resolvingConfirmation = true;
     try {
-      const response = decision === 'resume_source'
-        ? await resumeSource(taskId)
-        : await confirmTask(taskId, { decision });
-      const payload = await response.json();
+      const result =
+        decision === 'resume_source'
+          ? await resumeMigrationSource(taskId)
+          : await resolveTaskConfirmation(taskId, decision);
       if (data.taskId !== taskId) return;
       recovery = null;
-      if (!response.ok || !payload.taskId) {
-        await invalidate('app:task-detail');
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.tasks.resolveConfirmationFailed));
-      }
+      if (!result.taskId) throw new Error();
       if (decision === 'resume_source') {
-        await goto(`/tasks/${payload.operationId || payload.taskId}`);
+        await goto(`/tasks/${result.operationId || result.taskId}`);
       } else {
         await invalidate('app:task-detail');
       }
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.tasks.resolveConfirmationFailed);
+      if (data.taskId !== taskId) return;
+      recovery = null;
+      await invalidate('app:task-detail').catch(() => {});
+      toast.error(
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.tasks.resolveConfirmationFailed,
+        ),
+      );
     } finally {
       resolvingConfirmation = false;
     }

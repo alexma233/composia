@@ -1,7 +1,12 @@
 <script lang="ts">
   import { invalidate } from "$app/navigation";
   import type { PageData } from "./$types";
-  import { nodeActions } from "./actions";
+  import {
+    loadNodeDetail,
+    pruneNodeDocker,
+    reloadNodeCaddy,
+    syncNodeCaddyFiles,
+  } from "$lib/api/controller";
   import { onMount } from "svelte";
 
   import {
@@ -177,6 +182,17 @@
     }
   }
 
+  function runCaddyAction(action: "caddySync" | "caddyReload") {
+    return runAction(async (nodeId) => {
+      const node = await loadNodeDetail(nodeId);
+      const capability = node?.actions[action];
+      if (!capability?.enabled) return { reasonCode: capability?.reasonCode };
+      return action === "caddySync"
+        ? syncNodeCaddyFiles(nodeId, { fullRebuild: true })
+        : reloadNodeCaddy(nodeId);
+    });
+  }
+
   function requestPrune(target: PruneTarget) {
     if (actionPending) return;
     if (requiresPruneWarning(target)) {
@@ -184,7 +200,7 @@
       pruneDialogOpen = true;
       return;
     }
-    void runAction((nodeId) => nodeActions.prune(nodeId, target));
+    void runAction((nodeId) => pruneNodeDocker(nodeId, target));
   }
 
   function confirmPrune() {
@@ -192,7 +208,7 @@
     if (!target) return;
     pruneDialogOpen = false;
     pendingPruneTarget = null;
-    void runAction((nodeId) => nodeActions.prune(nodeId, target));
+    void runAction((nodeId) => pruneNodeDocker(nodeId, target));
   }
 
   let pruneWarningDescription = $derived.by(() => {
@@ -355,11 +371,11 @@
             <div class="text-sm text-muted-foreground">
               {$messages.nodes.docker.version}
               {data.dockerStats.dockerServerVersion || $messages.common.unknown}
-              {#if data.dockerStats.volumesSizeBytes > 0}
+              {#if Number(data.dockerStats.volumesSizeBytes) > 0}
                 · {formatBytes(data.dockerStats.volumesSizeBytes)}
                 {$messages.nodes.docker.volumesSize}
               {/if}
-              {#if data.dockerStats.disksUsageBytes > 0}
+              {#if Number(data.dockerStats.disksUsageBytes) > 0}
                 · {formatBytes(data.dockerStats.disksUsageBytes)}
                 {$messages.nodes.docker.diskUsage}
               {/if}
@@ -372,7 +388,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
-                  onclick={() => runAction(nodeActions.syncCaddyFiles)}
+                  onclick={() => runCaddyAction("caddySync")}
                   disabled={actionPending || !caddySyncCapability.enabled}
                   >{$messages.nodes.docker.rebuildCaddy}</DisabledReasonButton
                 >
@@ -381,7 +397,7 @@
                   variant="outline"
                   size="sm"
                   type="button"
-                  onclick={() => runAction(nodeActions.reloadCaddy)}
+                  onclick={() => runCaddyAction("caddyReload")}
                   disabled={actionPending || !caddyReloadCapability.enabled}
                   >{$messages.nodes.docker.reloadCaddy}</DisabledReasonButton
                 >

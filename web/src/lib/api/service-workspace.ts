@@ -1,4 +1,8 @@
-import type { RepoFileEntry, RepoHead, RepoWriteResult } from "$lib/api/controller";
+import type {
+  RepoFileEntry,
+  RepoHead,
+  RepoWriteResult,
+} from "$lib/api/controller";
 import type { ServiceFileNode, WorkspaceFile } from "$lib/service-workspace";
 import {
   createRepoDirectory,
@@ -16,18 +20,27 @@ import {
 } from "$lib/service-workspace";
 
 // These reads return worktree contents, not a file at a requested commit.
-export function sameCleanRepoRevision(before: RepoHead | null, after: RepoHead | null) {
-  return Boolean(before?.headRevision && before.cleanWorktree && after?.cleanWorktree &&
-    before.headRevision === after.headRevision);
+export function sameCleanRepoRevision(
+  before: RepoHead | null,
+  after: RepoHead | null,
+) {
+  return Boolean(
+    before?.headRevision &&
+    before.cleanWorktree &&
+    after?.cleanWorktree &&
+    before.headRevision === after.headRevision,
+  );
 }
 
 export async function loadServiceFileTree(
   serviceDir: string,
+  snapshot?: RepoFileEntry[],
 ): Promise<ServiceFileNode[]> {
   const [entries, { resolveMaterialIconNames }] = await Promise.all([
-    loadRepoEntries(repoPathForServicePath(serviceDir, ""), {
-      recursive: true,
-    }),
+    snapshot ??
+      loadRepoEntries(repoPathForServicePath(serviceDir, ""), {
+        recursive: true,
+      }),
     import("$lib/api/vscode-material-icons"),
   ]);
   return buildServiceFileTree(serviceDir, entries, resolveMaterialIconNames);

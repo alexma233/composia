@@ -12,7 +12,10 @@ export function formatTimestamp(value: string, locale = currentLocale()) {
     : value;
 }
 
-export function repoSyncStatusLabel(status: string | undefined, messages: Dictionary) {
+export function repoSyncStatusLabel(
+  status: string | undefined,
+  messages: Dictionary,
+) {
   const labels = messages.settings.repoSync.statuses;
   return Object.hasOwn(labels, status ?? "")
     ? labels[status as keyof typeof labels]
@@ -79,8 +82,11 @@ export function enumLabel(
   labels: Record<string, string>,
   fallback: string,
 ) {
-  if (typeof code !== "string" || !/^[a-z]+(_[a-z]+)*$/.test(code)) return fallback;
-  const key = code.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  if (typeof code !== "string" || !/^[a-z]+(_[a-z]+)*$/.test(code))
+    return fallback;
+  const key = code.replace(/_([a-z])/g, (_, letter: string) =>
+    letter.toUpperCase(),
+  );
   return Object.hasOwn(labels, key) ? labels[key] : fallback;
 }
 
@@ -161,8 +167,8 @@ export function formatDuration(
   return start ? formatDistance(start, new Date(), locale) : "-";
 }
 
-export function formatBytes(bytes: number, locale = currentLocale()) {
-  const value = Math.max(0, bytes || 0);
+export function formatBytes(bytes: number | string, locale = currentLocale()) {
+  const value = Math.max(0, Number(bytes) || 0);
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   const unitIndex = Math.min(
     Math.floor(Math.log(Math.max(value, 1)) / Math.log(1024)),

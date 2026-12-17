@@ -7,7 +7,11 @@ const workspace = {
   serviceName: "demo",
   hasMeta: true,
   isDeclared: true,
-  actions: { restart: { enabled: true }, imageCheck: { enabled: true }, update: { enabled: true } },
+  actions: {
+    restart: { enabled: true },
+    imageCheck: { enabled: true },
+    update: { enabled: true },
+  },
 };
 const head = (
   headRevision: string,
@@ -299,14 +303,21 @@ test("Workspace create, mkdir, move and remove stay committed when tree reads fa
   expect(writes).toEqual(["file", "directory", "move", "remove"]);
 });
 
-test("A pending folder deletion locks only its editors and unlocks them on failure", async ({ page }) => {
+test("A pending folder deletion locks only its editors and unlocks them on failure", async ({
+  page,
+}) => {
   const pending = gate();
   await mockController(page, {
-    ListRepoFiles: (route) => route.fulfill({ json: { entries: [
-      ...filePaths(["outside.txt"]).entries,
-      { name: "dir", path: "demo/dir", isDir: true },
-      { name: "file.txt", path: "demo/dir/file.txt" },
-    ] } }),
+    ListRepoFiles: (route) =>
+      route.fulfill({
+        json: {
+          entries: [
+            ...filePaths(["outside.txt"]).entries,
+            { name: "dir", path: "demo/dir", isDir: true },
+            { name: "file.txt", path: "demo/dir/file.txt" },
+          ],
+        },
+      }),
     DeleteRepoPath: async (route) => {
       await pending.wait;
       return unavailable(route);
@@ -330,9 +341,12 @@ test("A pending folder deletion locks only its editors and unlocks them on failu
   await expect(panes.first()).toHaveText("# original");
 });
 
-test("Single view keeps the only right-hand file and restores its cursor after a tab switch", async ({ page }) => {
+test("Single view keeps the only right-hand file and restores its cursor after a tab switch", async ({
+  page,
+}) => {
   await mockController(page, {
-    GetRepoFile: (route) => route.fulfill({ json: { content: "# line\n".repeat(200) + "last" } }),
+    GetRepoFile: (route) =>
+      route.fulfill({ json: { content: "# line\n".repeat(200) + "last" } }),
   });
   await page.goto("/services/demo");
   await page.getByRole("button", { name: "Close docker-compose.yaml" }).click();
@@ -344,8 +358,12 @@ test("Single view keeps the only right-hand file and restores its cursor after a
   await page.keyboard.insertText(" A");
   await expect(editor(page)).toContainText("last A");
   const tree = page.locator("aside");
-  await tree.getByRole("button", { name: "docker-compose.yaml", exact: true }).click();
-  await expect(editor(page)).toHaveAccessibleName("Code editor: docker-compose.yaml");
+  await tree
+    .getByRole("button", { name: "docker-compose.yaml", exact: true })
+    .click();
+  await expect(editor(page)).toHaveAccessibleName(
+    "Code editor: docker-compose.yaml",
+  );
   await tree.getByRole("button", { name: /^unopened\.txt/ }).click();
   await expect(editor(page)).toBeFocused();
   await page.keyboard.insertText(" B");
@@ -380,7 +398,9 @@ test("Split editors keep distinct files, scroll positions and save targets", asy
     panes.evaluateAll((els) => els.map((el) => el.scrollTop));
   await fileAction(page, "notes.txt", "Open in right pane");
   await expect(panes).toHaveCount(2);
-  await expect(editor(page).last()).toHaveAccessibleName("Code editor: notes.txt");
+  await expect(editor(page).last()).toHaveAccessibleName(
+    "Code editor: notes.txt",
+  );
   await expect(editor(page).first()).toContainText("docker-compose.yaml");
   await expect(editor(page).last()).toContainText("notes.txt");
   await editor(page).last().locator(".cm-line").first().click();
@@ -501,18 +521,31 @@ test("Mobile switching restores the file's own scroll position and draft", async
   await expect(editor(page)).toContainText("mobile draft");
 });
 
-test("Mobile can reopen a conflicting draft when its path becomes a directory", async ({ page }) => {
+test("Mobile can reopen a conflicting draft when its path becomes a directory", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   let replaced = false;
   await mockController(page, {
-    ListRepoFiles: (route) => route.fulfill({ json: { entries: [
-      { path: "demo/notes", name: "notes", isDir: replaced },
-      ...filePaths(["other.txt"]).entries,
-    ] } }),
-    GetRepoHead: (route) => route.fulfill({ json: head(replaced ? "next" : "base") }),
+    ListRepoFiles: (route) =>
+      route.fulfill({
+        json: {
+          entries: [
+            { path: "demo/notes", name: "notes", isDir: replaced },
+            ...filePaths(["other.txt"]).entries,
+          ],
+        },
+      }),
+    GetRepoHead: (route) =>
+      route.fulfill({ json: head(replaced ? "next" : "base") }),
     UpdateRepoFile: (route) => {
       replaced = true;
-      return fail(route, 412, "failed_precondition", 'base_revision "base" does not match current HEAD "next"');
+      return fail(
+        route,
+        412,
+        "failed_precondition",
+        'base_revision "base" does not match current HEAD "next"',
+      );
     },
   });
   await page.goto("/services/demo?file=notes");
@@ -527,7 +560,9 @@ test("Mobile can reopen a conflicting draft when its path becomes a directory", 
   await page.getByRole("button", { name: "other.txt", exact: true }).click();
   const draft = dialog.getByRole("button", { name: "notes *", exact: true });
   await expect(draft).toBeVisible();
-  expect(await draft.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
+  expect(
+    await draft.evaluate((button) => button.scrollWidth <= button.clientWidth),
+  ).toBe(true);
   await draft.click();
   await expect(editor(page)).toHaveText("my draft");
   await expect(review).toBeVisible();
@@ -705,7 +740,9 @@ test("Settings shows pending sync and the latest status and revision without bac
   await expect(page.getByText("Repo synced successfully")).toHaveCount(0);
   await expect(page.getByText("newer-revision", { exact: true })).toBeVisible();
   await expect(page.getByText("Push failed", { exact: true })).toBeVisible();
-  await expect(page.getByText("Last sync error", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Last sync error", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("newer sync problem")).toHaveCount(0);
 });
 
@@ -842,44 +879,86 @@ test("Dashboard isolates its panels, and backup detail remains visible without n
   await page.goto("/backups/demo-backup");
   await expect(page.getByText("snapshot-1", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("status").filter({ hasText: /Restore targets could not be loaded/ }),
+    page
+      .getByRole("status")
+      .filter({ hasText: /Restore targets could not be loaded/ }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Restore", exact: true }),
   ).toBeDisabled();
 });
 
-test("Restore lists only controller-approved targets, including new instances", async ({ page }) => {
+test("Restore lists only controller-approved targets, including new instances", async ({
+  page,
+}) => {
   await mockController(page, {
-    GetBackup: (route) => route.fulfill({ json: {
-      backupId: "snapshot", serviceName: "demo", nodeId: "main", status: "succeeded", artifactRef: "abc123",
-      actions: { restore: { enabled: true } },
-      sourceStrategy: "files.copy", sourceRevision: "applied", sourceFingerprint: "source-fingerprint",
-      restoreTargets: [{ nodeId: "edge", modes: ["backup_config"] }],
-    } }),
+    GetBackup: (route) =>
+      route.fulfill({
+        json: {
+          backupId: "snapshot",
+          serviceName: "demo",
+          nodeId: "main",
+          status: "succeeded",
+          artifactRef: "abc123",
+          actions: { restore: { enabled: true } },
+          sourceStrategy: "files.copy",
+          sourceRevision: "applied",
+          sourceFingerprint: "source-fingerprint",
+          restoreTargets: [{ nodeId: "edge", modes: ["backup_config"] }],
+        },
+      }),
   });
   await page.goto("/backups/snapshot");
-  await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Restore", exact: true }),
+  ).toBeDisabled();
   await page.locator("#restore-target-node").click();
   await expect(page.getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: /edge/ }).click();
-  await expect(page.getByText(/New target · no applied configuration/)).toBeVisible();
+  await expect(
+    page.getByText(/New target · no applied configuration/),
+  ).toBeVisible();
   await expect(page.getByText(/Unselected data is not restored/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Restore", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Restore", exact: true }),
+  ).toBeEnabled();
 });
 
-test("Restore requires a mismatch choice and clears items when the mode changes", async ({ page }) => {
+test("Restore requires a mismatch choice and clears items when the mode changes", async ({
+  page,
+}) => {
   await mockController(page, {
-    GetBackup: (route) => route.fulfill({ json: {
-      backupId: "batch:app", serviceName: "demo", nodeId: "main", dataName: "app",
-      status: "succeeded", artifactRef: "snapshot", sourceStrategy: "files.copy",
-      sourceRevision: "v1", sourceFingerprint: "old", actions: { restore: { enabled: true } },
-      restoreTargets: [{
-        nodeId: "main", appliedRevision: "v2", appliedFingerprint: "new", modeRequired: true,
-        modes: ["data_only", "backup_config"],
-        additionalItems: [{ backupId: "batch:media", dataName: "media", modes: ["backup_config"] }],
-      }],
-    } }),
+    GetBackup: (route) =>
+      route.fulfill({
+        json: {
+          backupId: "batch:app",
+          serviceName: "demo",
+          nodeId: "main",
+          dataName: "app",
+          status: "succeeded",
+          artifactRef: "snapshot",
+          sourceStrategy: "files.copy",
+          sourceRevision: "v1",
+          sourceFingerprint: "old",
+          actions: { restore: { enabled: true } },
+          restoreTargets: [
+            {
+              nodeId: "main",
+              appliedRevision: "v2",
+              appliedFingerprint: "new",
+              modeRequired: true,
+              modes: ["data_only", "backup_config"],
+              additionalItems: [
+                {
+                  backupId: "batch:media",
+                  dataName: "media",
+                  modes: ["backup_config"],
+                },
+              ],
+            },
+          ],
+        },
+      }),
   });
   await page.goto("/backups/batch:app");
   const restore = page.getByRole("button", { name: "Restore", exact: true });
@@ -907,8 +986,12 @@ test("Dashboard shows omitted system counters as zero after a successful status 
     ListOperations: unavailable,
   });
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Services 0/0 running" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Nodes 0/2 online" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Services 0/0 running" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Nodes 0/2 online" }),
+  ).toBeVisible();
   await expect(page.getByText("Load failed", { exact: true })).toBeVisible();
 });
 
@@ -965,7 +1048,7 @@ test("Container action distinguishes failed and cancelled terminal tasks", async
       const { id: taskId } = route.request().postDataJSON();
       return route.fulfill({
         json: {
-          taskId,
+          operationId: taskId,
           status:
             taskId === "task-1"
               ? "TASK_STATUS_FAILED"
@@ -992,11 +1075,20 @@ test("Container action distinguishes failed and cancelled terminal tasks", async
   );
 });
 
-test("Config-only workspaces hide unsupported operations and keep the viewer separate", async ({ page }) => {
+test("Config-only workspaces hide unsupported operations and keep the viewer separate", async ({
+  page,
+}) => {
   await mockController(page, {
-    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: {
-      ...workspace, nodes: ["main", "edge"], actions: { restart: {}, imageCheck: {} },
-    } } }),
+    GetServiceWorkspace: (route) =>
+      route.fulfill({
+        json: {
+          workspace: {
+            ...workspace,
+            nodes: ["main", "edge"],
+            actions: { restart: {}, imageCheck: {} },
+          },
+        },
+      }),
   });
   await page.goto("/services/demo");
   await page.getByRole("button", { name: "Operations" }).click();
@@ -1018,25 +1110,50 @@ test("Config-only workspaces hide unsupported operations and keep the viewer sep
   ).toBeVisible();
 });
 
-test("The instance viewer does not change service action scope or update eligibility", async ({ page }) => {
+test("The instance viewer does not change service action scope or update eligibility", async ({
+  page,
+}) => {
   const nodes = ["main", "edge"];
   const instances = nodes.map((nodeId) => ({
-    nodeId, isDeclared: true, actions: workspace.actions,
-    version: { status: nodeId === "main" ? "up_to_date" : "pending_deploy", appliedRevision: "installed" },
+    nodeId,
+    isDeclared: true,
+    actions: workspace.actions,
+    version: {
+      status: nodeId === "main" ? "up_to_date" : "pending_deploy",
+      appliedRevision: "installed",
+    },
   }));
   await mockController(page, {
-    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: {
-      ...workspace, nodes, actions: { ...workspace.actions, update: {} },
-    } } }),
+    GetServiceWorkspace: (route) =>
+      route.fulfill({
+        json: {
+          workspace: {
+            ...workspace,
+            nodes,
+            actions: { ...workspace.actions, update: {} },
+          },
+        },
+      }),
     ListServiceInstances: (route) => route.fulfill({ json: { instances } }),
-    GetServiceInstance: (route) => route.fulfill({ json: {
-      instance: instances.find(({ nodeId }) => nodeId === route.request().postDataJSON().nodeId),
-    } }),
+    GetServiceInstance: (route) =>
+      route.fulfill({
+        json: {
+          instance: instances.find(
+            ({ nodeId }) => nodeId === route.request().postDataJSON().nodeId,
+          ),
+        },
+      }),
     RunServiceAction: (route) => {
-      expect(route.request().postDataJSON().nodeIds).toEqual([]);
-      return route.fulfill({ json: { attempts: nodes.map((taskId) => ({
-        operationId: "restart-both", attemptId: taskId, status: "TASK_STATUS_PENDING",
-      })) } });
+      expect(route.request().postDataJSON().nodeIds ?? []).toEqual([]);
+      return route.fulfill({
+        json: {
+          attempts: nodes.map((taskId) => ({
+            operationId: "restart-both",
+            attemptId: taskId,
+            status: "TASK_STATUS_PENDING",
+          })),
+        },
+      });
     },
   });
   await page.goto("/services/demo");
@@ -1073,47 +1190,78 @@ test("The instance viewer does not change service action scope or update eligibi
   await expect(page.locator('a[href="/tasks/restart-both"]')).toHaveCount(1);
 });
 
-test("The version badge ignores historical instances without hiding them", async ({ page }) => {
+test("The version badge ignores historical instances without hiding them", async ({
+  page,
+}) => {
   await mockController(page, {
-    GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: { ...workspace, nodes: ["main"] } } }),
-    ListServiceInstances: (route) => route.fulfill({ json: { instances: [
-      { nodeId: "main", isDeclared: true, version: { status: "up_to_date" } },
-      { nodeId: "old", isDeclared: false, version: { status: "pending_deploy" } },
-    ] } }),
+    GetServiceWorkspace: (route) =>
+      route.fulfill({ json: { workspace: { ...workspace, nodes: ["main"] } } }),
+    ListServiceInstances: (route) =>
+      route.fulfill({
+        json: {
+          instances: [
+            {
+              nodeId: "main",
+              isDeclared: true,
+              version: { status: "up_to_date" },
+            },
+            {
+              nodeId: "old",
+              isDeclared: false,
+              version: { status: "pending_deploy" },
+            },
+          ],
+        },
+      }),
   });
   await page.goto("/services/demo");
   const badge = page.getByTitle("Version information");
   await expect(badge).toHaveText("Up to date");
   await badge.click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: /old/ })).toContainText("Pending deploy");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: /old/ }),
+  ).toContainText("Pending deploy");
 });
 
-test("A stale deploy never falls back to the latest revision", async ({ page }) => {
+test("A stale deploy never falls back to the latest revision", async ({
+  page,
+}) => {
   const deployments: string[] = [];
   await mockController(page, {
     RunServiceAction: (route) => {
       deployments.push(route.request().postDataJSON().baseRevision);
-      return fail(route, 412, "failed_precondition", 'base_revision "base-revision" does not match current HEAD "external"');
+      return fail(
+        route,
+        412,
+        "failed_precondition",
+        'base_revision "base-revision" does not match current HEAD "external"',
+      );
     },
   });
   await page.goto("/services/demo");
   await chooseOperation(page, "Deploy (Up)");
   const deploy = page.getByRole("button", { name: "Deploy (Up)", exact: true });
   await deploy.click();
-  await expect(page.getByRole("button", { name: "Load latest revision" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Load latest revision" }),
+  ).toBeVisible();
   await chooseOperation(page, "Deploy (Up)");
   await expect(deploy).toBeDisabled();
   expect(deployments).toEqual(["base-revision"]);
 });
 
 for (const change of ["nodes", "serviceName"] as const) {
-  test(`Saving meta requires confirmation before deploying changed ${change}`, async ({ page }) => {
+  test(`Saving meta requires confirmation before deploying changed ${change}`, async ({
+    page,
+  }) => {
     const target = { ...workspace, nodes: ["main"] };
     const deployments: unknown[] = [];
     let writes = 0;
     await mockController(page, {
-      ListRepoFiles: (route) => route.fulfill({ json: filePaths(["composia-meta.yaml"]) }),
-      GetServiceWorkspace: (route) => route.fulfill({ json: { workspace: target } }),
+      ListRepoFiles: (route) =>
+        route.fulfill({ json: filePaths(["composia-meta.yaml"]) }),
+      GetServiceWorkspace: (route) =>
+        route.fulfill({ json: { workspace: target } }),
       UpdateRepoFile: (route) => {
         writes++;
         if (change === "nodes") target.nodes = ["prod"];
@@ -1122,11 +1270,20 @@ for (const change of ["nodes", "serviceName"] as const) {
       },
       RunServiceAction: (route) => {
         deployments.push(route.request().postDataJSON());
-        return route.fulfill({ json: { attempts: [{ attemptId: "deploy", status: "TASK_STATUS_PENDING" }] } });
+        return route.fulfill({
+          json: {
+            attempts: [{ attemptId: "deploy", status: "TASK_STATUS_PENDING" }],
+          },
+        });
       },
     });
     await page.goto("/services/demo");
-    await edit(page, change === "nodes" ? "name: demo\nnodes: [prod]" : "name: renamed\nnodes: [main]");
+    await edit(
+      page,
+      change === "nodes"
+        ? "name: demo\nnodes: [prod]"
+        : "name: renamed\nnodes: [main]",
+    );
     await chooseOperation(page, "Deploy (Up)");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("main");
@@ -1145,17 +1302,30 @@ for (const change of ["nodes", "serviceName"] as const) {
   });
 }
 
-test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({ page }) => {
+test("Deploy keeps drafts, cancels, or saves the entire workspace in one commit", async ({
+  page,
+}) => {
   const writes: unknown[] = [];
   const deployments: string[] = [];
   await mockController(page, {
     UpdateRepoFile: (route) => {
       writes.push(route.request().postDataJSON());
-      return writes.length === 1 ? unavailable(route) : route.fulfill({ json: { commitId: "saved-all" } });
+      return writes.length === 1
+        ? unavailable(route)
+        : route.fulfill({ json: { commitId: "saved-all" } });
     },
     RunServiceAction: (route) => {
       deployments.push(route.request().postDataJSON().baseRevision);
-      return route.fulfill({ json: { attempts: [{ attemptId: `deploy-${deployments.length}`, status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({
+        json: {
+          attempts: [
+            {
+              attemptId: `deploy-${deployments.length}`,
+              status: "TASK_STATUS_PENDING",
+            },
+          ],
+        },
+      });
     },
   });
   await page.goto("/services/demo?file=docker-compose.yaml");
@@ -1196,11 +1366,14 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
   const updates: object[][] = [];
   await mockController(page, {
     RunServiceAction: (route) => {
-      updates.push(route.request().postDataJSON().imageUpdates);
+      updates.push(route.request().postDataJSON().imageUpdates ?? []);
       return route.fulfill({
         json: {
           attempts: [
-            { attemptId: `task-${updates.length}`, status: "TASK_STATUS_PENDING" },
+            {
+              attemptId: `task-${updates.length}`,
+              status: "TASK_STATUS_PENDING",
+            },
           ],
         },
       });
@@ -1227,10 +1400,7 @@ test("Manual image update rejects malformed input without enqueuing and accepts 
   await update.click();
   await expect
     .poll(() => updates)
-    .toEqual([
-      [{ imageName: "api", targetTag: "2.0-rc1", useDetected: false }],
-      [],
-    ]);
+    .toEqual([[{ imageName: "api", targetTag: "2.0-rc1" }], []]);
 });
 
 async function navigateInApp(page: Page, path: string) {
@@ -1513,10 +1683,11 @@ test("Task and backup results survive failed filter lookups and keep URL filters
       fail(route, 503, "unavailable", "private option detail"),
     ListOperations: (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
-        node_id: ["main"],
-        service_name: ["demo"],
+        nodeId: ["main"],
+        serviceName: ["demo"],
       });
-      if (route.request().postDataJSON().actionableOnly) return route.fulfill({ json: {} });
+      if (route.request().postDataJSON().actionableOnly)
+        return route.fulfill({ json: {} });
       return primaryFailed
         ? proxyFailure(route)
         : route.fulfill({
@@ -1535,8 +1706,8 @@ test("Task and backup results survive failed filter lookups and keep URL filters
     },
     ListBackups: (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
-        node_id: ["main"],
-        service_name: ["demo"],
+        nodeId: ["main"],
+        serviceName: ["demo"],
       });
       return primaryFailed
         ? proxyFailure(route)
@@ -1585,29 +1756,67 @@ test("Task and backup results survive failed filter lookups and keep URL filters
   }
 });
 
-test("Only eligible failures retry within the operation and retain per-node attempts", async ({ page }) => {
+test("Only eligible failures retry within the operation and retain per-node attempts", async ({
+  page,
+}) => {
   let retried = false;
   const streams: string[] = [];
-  const first = { attemptId: "main-1", nodeId: "main", status: "TASK_STATUS_SUCCEEDED", round: 1, latest: true };
-  const failed = { attemptId: "edge-1", nodeId: "edge", status: "TASK_STATUS_FAILED", round: 1,
-    executions: [{ executionId: "expired-grant", state: "EXECUTION_STATE_EXPIRED" }] };
-  const retry = { attemptId: "edge-2", nodeId: "edge", status: "TASK_STATUS_SUCCEEDED", round: 2, latest: true };
+  const first = {
+    attemptId: "main-1",
+    nodeId: "main",
+    status: "TASK_STATUS_SUCCEEDED",
+    round: 1,
+    latest: true,
+  };
+  const failed = {
+    attemptId: "edge-1",
+    nodeId: "edge",
+    status: "TASK_STATUS_FAILED",
+    round: 1,
+    executions: [
+      { executionId: "expired-grant", state: "EXECUTION_STATE_EXPIRED" },
+    ],
+  };
+  const retry = {
+    attemptId: "edge-2",
+    nodeId: "edge",
+    status: "TASK_STATUS_SUCCEEDED",
+    round: 2,
+    latest: true,
+  };
   await mockController(page, {
-    GetOperation: (route) => route.fulfill({ json: {
-      operationId: "deploy-all", serviceName: "demo", type: "TASK_TYPE_DEPLOY",
-      totalCount: 2, round: retried ? 2 : 1,
-      status: retried ? "TASK_STATUS_SUCCEEDED" : "TASK_STATUS_FAILED",
-      retry: { enabled: !retried }, succeededCount: retried ? 2 : 1, failedCount: retried ? 0 : 1,
-      attempts: retried ? [first, failed, retry] : [first, { ...failed, latest: true }],
-    } }),
+    GetOperation: (route) =>
+      route.fulfill({
+        json: {
+          operationId: "deploy-all",
+          serviceName: "demo",
+          type: "TASK_TYPE_DEPLOY",
+          totalCount: 2,
+          round: retried ? 2 : 1,
+          status: retried ? "TASK_STATUS_SUCCEEDED" : "TASK_STATUS_FAILED",
+          retry: { enabled: !retried },
+          succeededCount: retried ? 2 : 1,
+          failedCount: retried ? 0 : 1,
+          attempts: retried
+            ? [first, failed, retry]
+            : [first, { ...failed, latest: true }],
+        },
+      }),
     RetryOperation: (route) => {
-      expect(route.request().postDataJSON()).toEqual({ operationId: "deploy-all" });
+      expect(route.request().postDataJSON()).toEqual({
+        operationId: "deploy-all",
+      });
       retried = true;
-      return route.fulfill({ json: { operationId: "deploy-all", status: "TASK_STATUS_RUNNING" } });
+      return route.fulfill({
+        json: { operationId: "deploy-all", status: "TASK_STATUS_RUNNING" },
+      });
     },
     TailOperationLogs: (route) => {
       streams.push(route.request().postDataBuffer()!.toString());
-      return route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) });
+      return route.fulfill({
+        contentType: "application/connect+json",
+        body: logFrame(2, {}),
+      });
     },
   });
   await page.goto("/tasks/deploy-all");
@@ -1619,7 +1828,9 @@ test("Only eligible failures retry within the operation and retain per-node atte
   await expect(page.getByRole("link", { name: /edge-2/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /main-1/ })).toHaveCount(1);
   await expect(button).toHaveCount(0);
-  await expect.poll(() => streams.filter((body) => body.includes("deploy-all")).length).toBe(2);
+  await expect
+    .poll(() => streams.filter((body) => body.includes("deploy-all")).length)
+    .toBe(2);
   await page.getByRole("link", { name: /edge-1/ }).click();
   await expect(page).toHaveURL("/tasks/edge-1");
   await expect(page.getByText("Offer expired")).toBeVisible();
@@ -1652,12 +1863,19 @@ test("Node prune confirms exact commands and announces queue acceptance independ
   });
   await page.goto("/nodes/main");
   try {
-    const imagePrune = page.getByRole("button", { name: "docker image prune -a", exact: true });
+    const imagePrune = page.getByRole("button", {
+      name: "docker image prune -a",
+      exact: true,
+    });
     await imagePrune.click();
     const imageDialog = page.getByRole("dialog");
-    await expect(imageDialog).toContainText("On main, docker image prune -a -f removes all images unused by containers");
+    await expect(imageDialog).toContainText(
+      "On main, docker image prune -a -f removes all images unused by containers",
+    );
     expect(targets).toEqual([]);
-    await imageDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await imageDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
     await expect(imageDialog).toHaveCount(0);
     expect(targets).toEqual([]);
     const prune = page.getByRole("button", {
@@ -1724,7 +1942,9 @@ test("Node prune confirms exact commands and announces queue acceptance independ
       .toEqual(["system", "system_all", "system_all_volumes"]);
     await imagePrune.click();
     await page.getByRole("button", { name: "Run prune" }).click();
-    await expect.poll(() => targets).toEqual(["system", "system_all", "system_all_volumes", "images_all"]);
+    await expect
+      .poll(() => targets)
+      .toEqual(["system", "system_all", "system_all_volumes", "images_all"]);
   } finally {
     firstSubmission.release();
     firstRefresh.release();
@@ -2003,8 +2223,8 @@ test.describe("touch and keyboard disabled reasons", () => {
         const { folder } = route.request().postDataJSON();
         const reasonCode =
           folder === "demo"
-            ? "missing_cloudflare_tunnel_integration"
-            : "service_not_cloudflare_tunnel_managed";
+            ? "CAPABILITY_REASON_CODE_MISSING_CLOUDFLARE_TUNNEL_INTEGRATION"
+            : "CAPABILITY_REASON_CODE_SERVICE_NOT_CLOUDFLARE_TUNNEL_MANAGED";
         return route.fulfill({
           json: {
             workspace: {
@@ -2126,15 +2346,21 @@ for (const selectFolder of [false, true]) {
 }
 
 for (const conflict of [false, true]) {
-  test(`Workspace recovers missing HEAD ${conflict ? "with conflict review after an unstable read" : "without losing a draft on unchanged contents"}`, async ({ page }) => {
+  test(`Workspace recovers missing HEAD ${conflict ? "with conflict review after an unstable read" : "without losing a draft on unchanged contents"}`, async ({
+    page,
+  }) => {
     let revision = "";
     let file = "# original";
     let changeDuringRead = conflict;
     let sessionReads = 0;
     const writes: unknown[] = [];
     await mockController(page, {
-      session: (route) => ++sessionReads === 1 ? route.fulfill({ json: { name: "review-test" } }) : proxyFailure(route),
-      GetRepoHead: (route) => revision ? route.fulfill({ json: head(revision) }) : unavailable(route),
+      session: (route) =>
+        ++sessionReads === 1
+          ? route.fulfill({ json: { name: "review-test" } })
+          : proxyFailure(route),
+      GetRepoHead: (route) =>
+        revision ? route.fulfill({ json: head(revision) }) : unavailable(route),
       GetRepoFile: (route) => {
         const response = route.fulfill({ json: { content: file } });
         if (revision && changeDuringRead) {
@@ -2163,7 +2389,9 @@ for (const conflict of [false, true]) {
       await expect(saveButton(page)).toBeDisabled();
       await expect(editor(page)).toHaveText("# offline draft");
       await refresh.click();
-      await expect(page.getByText("# external change", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("# external change", { exact: true }),
+      ).toBeVisible();
       await expect(editor(page)).toHaveText("# offline draft");
       await expect(saveButton(page)).toBeDisabled();
       expect(writes).toEqual([]);
@@ -2174,26 +2402,38 @@ for (const conflict of [false, true]) {
     expect(sessionReads).toBe(1);
     expect(writes).toEqual([]);
     await saveButton(page).click();
-    await expect.poll(() => writes).toEqual([expect.objectContaining({
-      baseRevision: conflict ? "concurrent-revision" : "recovered-revision",
-      content: "# offline draft",
-    })]);
+    await expect
+      .poll(() => writes)
+      .toEqual([
+        expect.objectContaining({
+          baseRevision: conflict ? "concurrent-revision" : "recovered-revision",
+          content: "# offline draft",
+        }),
+      ]);
   });
 }
 
-test("Workspace retries a failed summary in place without a session read or replaying a saved write", async ({ page }) => {
+test("Workspace retries a failed summary in place without a session read or replaying a saved write", async ({
+  page,
+}) => {
   let summaryDown = false;
   let sessionReads = 0;
   let headReads = 0;
   let writes = 0;
   await page.clock.install();
   await mockController(page, {
-    session: (route) => ++sessionReads === 1 ? route.fulfill({ json: { name: "review-test" } }) : proxyFailure(route),
+    session: (route) =>
+      ++sessionReads === 1
+        ? route.fulfill({ json: { name: "review-test" } })
+        : proxyFailure(route),
     GetRepoHead: (route) => {
       headReads++;
       return route.fulfill({ json: head("base-revision") });
     },
-    GetServiceWorkspace: (route) => summaryDown ? proxyFailure(route) : route.fulfill({ json: { workspace } }),
+    GetServiceWorkspace: (route) =>
+      summaryDown
+        ? proxyFailure(route)
+        : route.fulfill({ json: { workspace } }),
     UpdateRepoFile: (route) => {
       writes++;
       return route.fulfill({ json: { commitId: "one-save" } });
@@ -2206,10 +2446,16 @@ test("Workspace retries a failed summary in place without a session read or repl
   await edit(page, "# still unsaved");
   summaryDown = true;
   await page.clock.fastForward(31_000);
-  await expect(page.getByText("Failed to refresh service summary.")).toBeVisible();
+  await expect(
+    page.getByText("Failed to refresh service summary."),
+  ).toBeVisible();
   const refresh = page.getByRole("button", { name: "Refresh", exact: true });
   const previousHeadReads = headReads;
-  const failed = page.waitForResponse((response) => response.url().endsWith("/GetServiceWorkspace") && response.status() === 503);
+  const failed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/GetServiceWorkspace") &&
+      response.status() === 503,
+  );
   await refresh.click();
   await failed;
   await expect(editor(page)).toHaveText("# still unsaved");
@@ -2222,7 +2468,9 @@ test("Workspace retries a failed summary in place without a session read or repl
 });
 
 for (const config of [false, true]) {
-  test(`Logout waits for ${config ? "config" : "workspace"} discard and retains the draft on cancellation or failure`, async ({ page }) => {
+  test(`Logout waits for ${config ? "config" : "workspace"} discard and retains the draft on cancellation or failure`, async ({
+    page,
+  }) => {
     let deletes = 0;
     let signedOut = false;
     let failLogout = true;
@@ -2234,20 +2482,37 @@ for (const config of [false, true]) {
           signedOut = true;
           return route.fulfill({ status: 204 });
         }
-        return signedOut ? route.fulfill({ status: 401 }) : route.fulfill({ json: { name: "review-test" } });
+        return signedOut
+          ? route.fulfill({ status: 401 })
+          : route.fulfill({ json: { name: "review-test" } });
       },
-      GetEditableConfig: (route) => route.fulfill({ json: { yaml: "original: true", revision: "config-0" } }),
+      GetEditableConfig: (route) =>
+        route.fulfill({
+          json: { yaml: "original: true", revision: "config-0" },
+        }),
     });
     const path = config ? "/settings" : "/services/demo";
     await page.goto(path);
-    if (config) await page.getByRole("button", { name: "Edit config", exact: true }).click();
+    if (config)
+      await page
+        .getByRole("button", { name: "Edit config", exact: true })
+        .click();
     await edit(page, "draft: true");
-    const logout = () => config
-      // The config dialog makes the header inert during normal pointer interaction.
-      ? page.locator("header button").filter({ hasText: /^Log out$/ }).evaluate((button: HTMLButtonElement) => button.click())
-      : page.getByRole("button", { name: "Log out", exact: true }).click();
-    const cancel = page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: "Cancel", exact: true });
-    const discard = page.getByRole("button", { name: "Discard changes", exact: true });
+    const logout = () =>
+      config
+        ? // The config dialog makes the header inert during normal pointer interaction.
+          page
+            .locator("header button")
+            .filter({ hasText: /^Log out$/ })
+            .evaluate((button: HTMLButtonElement) => button.click())
+        : page.getByRole("button", { name: "Log out", exact: true }).click();
+    const cancel = page
+      .getByRole("dialog", { name: "Unsaved changes" })
+      .getByRole("button", { name: "Cancel", exact: true });
+    const discard = page.getByRole("button", {
+      name: "Discard changes",
+      exact: true,
+    });
     await logout();
     await expect(discard).toBeVisible();
     expect(deletes).toBe(0);
@@ -2278,7 +2543,9 @@ test("A clean logout sends one DELETE and opens sign-in", async ({ page }) => {
         deletes++;
         return route.fulfill({ status: 204 });
       }
-      return deletes ? route.fulfill({ status: 401 }) : route.fulfill({ json: { name: "review-test" } });
+      return deletes
+        ? route.fulfill({ status: 401 })
+        : route.fulfill({ json: { name: "review-test" } });
     },
   });
   await page.goto("/services/demo");
@@ -2288,7 +2555,9 @@ test("A clean logout sends one DELETE and opens sign-in", async ({ page }) => {
   expect(deletes).toBe(1);
 });
 
-test("Repo-backed image update reports queue and commit separately, retries reads only, and reconciles open files", async ({ page }) => {
+test("Repo-backed image update reports queue and commit separately, retries reads only, and reconciles open files", async ({
+  page,
+}) => {
   let revision = "base-revision";
   let compose = "# compose original";
   let env = "APP_TAG=1";
@@ -2296,10 +2565,18 @@ test("Repo-backed image update reports queue and commit separately, retries read
   const bases: string[] = [];
   await mockController(page, {
     GetRepoHead: (route) => route.fulfill({ json: head(revision) }),
-    ListRepoFiles: (route) => route.fulfill({ json: filePaths(["docker-compose.yaml", ".env"]) }),
-    GetRepoFile: (route) => failRead ? proxyFailure(route) : route.fulfill({ json: {
-      content: route.request().postDataJSON().path.endsWith(".env") ? env : compose,
-    } }),
+    ListRepoFiles: (route) =>
+      route.fulfill({ json: filePaths(["docker-compose.yaml", ".env"]) }),
+    GetRepoFile: (route) =>
+      failRead
+        ? proxyFailure(route)
+        : route.fulfill({
+            json: {
+              content: route.request().postDataJSON().path.endsWith(".env")
+                ? env
+                : compose,
+            },
+          }),
     RunServiceAction: (route) => {
       bases.push(route.request().postDataJSON().baseRevision);
       if (bases.length === 1) {
@@ -2307,16 +2584,35 @@ test("Repo-backed image update reports queue and commit separately, retries read
         compose = "# compose from image update";
         env = "APP_TAG=2";
         failRead = true;
-        return route.fulfill({ json: {
-          attempts: [{ attemptId: "update-queued", status: "TASK_STATUS_PENDING" }],
-          repoWrite: { commitId: revision, syncStatus: "push_failed", pushError: "private push error" },
-        } });
+        return route.fulfill({
+          json: {
+            attempts: [
+              { attemptId: "update-queued", status: "TASK_STATUS_PENDING" },
+            ],
+            repoWrite: {
+              commitId: revision,
+              syncStatus: "push_failed",
+              pushError: "private push error",
+            },
+          },
+        });
       }
       if (bases.length === 2) {
         revision = "external-commit";
-        return fail(route, 400, "failed_precondition", 'base_revision "image-commit" does not match current HEAD "external-commit"');
+        return fail(
+          route,
+          400,
+          "failed_precondition",
+          'base_revision "image-commit" does not match current HEAD "external-commit"',
+        );
       }
-      return route.fulfill({ json: { attempts: [{ attemptId: "second-queued", status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({
+        json: {
+          attempts: [
+            { attemptId: "second-queued", status: "TASK_STATUS_PENDING" },
+          ],
+        },
+      });
     },
   });
   await page.goto("/services/demo?file=docker-compose.yaml");
@@ -2380,21 +2676,48 @@ test("Repo-backed image update reports queue and commit separately, retries read
     .toEqual(["base-revision", "image-commit", "external-commit"]);
 });
 
-test("Image checks report failure, unknown and no change without offering stale candidates", async ({ page }) => {
+test("Image checks report failure, unknown and no change without offering stale candidates", async ({
+  page,
+}) => {
   const actions: { imageUpdates: unknown[] }[] = [];
-  const check = (imageName: string, checkStatus: string, updateAvailable: boolean, candidateTag = "stale-tag") => ({
-    imageName, checkStatus, updateAvailable, candidateTag, currentTag: "1.0", policyType: "semver", errorSummary: "private registry error",
+  const check = (
+    imageName: string,
+    checkStatus: string,
+    updateAvailable: boolean,
+    candidateTag = "stale-tag",
+  ) => ({
+    imageName,
+    checkStatus,
+    updateAvailable,
+    candidateTag,
+    currentTag: "1.0",
+    policyType: "semver",
+    errorSummary: "private registry error",
   });
   await mockController(page, {
-    GetServiceImageUpdateChecks: (route) => route.fulfill({ json: { checks: [
-      check("broken-image", "error", true),
-      check("unknown-image", "unknown", true),
-      check("current-image", "ok", false),
-      check("fresh-image", "ok", true, "2.0"),
-    ] } }),
+    GetServiceImageUpdateChecks: (route) =>
+      route.fulfill({
+        json: {
+          checks: [
+            check("broken-image", "error", true),
+            check("unknown-image", "unknown", true),
+            check("current-image", "ok", false),
+            check("fresh-image", "ok", true, "2.0"),
+          ],
+        },
+      }),
     RunServiceAction: (route) => {
       actions.push(route.request().postDataJSON());
-      return route.fulfill({ json: { attempts: [{ attemptId: `task-${actions.length}`, status: "TASK_STATUS_PENDING" }] } });
+      return route.fulfill({
+        json: {
+          attempts: [
+            {
+              attemptId: `task-${actions.length}`,
+              status: "TASK_STATUS_PENDING",
+            },
+          ],
+        },
+      });
     },
   });
   await page.goto("/services/demo");
@@ -2424,10 +2747,12 @@ test("Image checks report failure, unknown and no change without offering stale 
     .click();
   await expect
     .poll(() => actions[1]?.imageUpdates)
-    .toEqual([{ imageName: "fresh-image", targetTag: "", useDetected: true }]);
+    .toEqual([{ imageName: "fresh-image", useDetected: true }]);
 });
 
-test("Service and node lists distinguish an unavailable read from an empty list", async ({ page }) => {
+test("Service and node lists distinguish an unavailable read from an empty list", async ({
+  page,
+}) => {
   let services: "loaded" | "empty" | "failed" = "loaded";
   let nodesDown = true;
   let headDown = true;
@@ -2435,21 +2760,39 @@ test("Service and node lists distinguish an unavailable read from an empty list"
   await mockController(page, {
     GetRepoHead: async (route) => {
       await pendingHead.wait;
-      return headDown ? proxyFailure(route) : route.fulfill({ json: head("base-revision") });
+      return headDown
+        ? proxyFailure(route)
+        : route.fulfill({ json: head("base-revision") });
     },
-    ListServiceWorkspaces: (route) => services === "failed" ? proxyFailure(route) : route.fulfill({ json: { workspaces: services === "loaded" ? [workspace] : [] } }),
-    ListNodes: (route) => nodesDown ? proxyFailure(route) : route.fulfill({ json: {} }),
+    ListServiceWorkspaces: (route) =>
+      services === "failed"
+        ? proxyFailure(route)
+        : route.fulfill({
+            json: { workspaces: services === "loaded" ? [workspace] : [] },
+          }),
+    ListNodes: (route) =>
+      nodesDown ? proxyFailure(route) : route.fulfill({ json: {} }),
   });
   const zero = page.locator("[data-slot=badge]").filter({ hasText: /^0$/ });
   await page.goto("/services");
   try {
-    await expect(page.getByRole("link", { name: "demo", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create service" })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "demo", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create service" }),
+    ).toHaveCount(0);
   } finally {
     pendingHead.release();
   }
-  await expect(page.getByText("Repository revision unavailable. Service creation is disabled.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create service" })).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Repository revision unavailable. Service creation is disabled.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create service" }),
+  ).toHaveCount(0);
   await expect(zero).toHaveCount(0);
   headDown = false;
   services = "failed";
@@ -2458,23 +2801,40 @@ test("Service and node lists distinguish an unavailable read from an empty list"
   await expect(zero).toHaveCount(0);
   services = "empty";
   await page.reload();
-  await expect(page.getByText("No services loaded", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("No services loaded", { exact: true }),
+  ).toBeVisible();
   await expect(zero).toBeVisible();
   await page.goto("/nodes");
   await expect(page.getByText("Load failed", { exact: true })).toBeVisible();
   await expect(zero).toHaveCount(0);
   nodesDown = false;
   await page.reload();
-  await expect(page.getByText("No nodes loaded", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("No nodes loaded", { exact: true }),
+  ).toBeVisible();
   await expect(zero).toBeVisible();
 });
 
-test("Container removal warns of anonymous volume data loss without submitting on cancel", async ({ page }) => {
+test("Container removal warns of anonymous volume data loss without submitting on cancel", async ({
+  page,
+}) => {
   let removes = 0;
   await mockController(page, {
-    ListNodeContainers: (route) => route.fulfill({ json: { totalCount: 1, containers: [
-      { id: "container", name: "example", state: "running", image: "nginx:1" },
-    ] } }),
+    ListNodeContainers: (route) =>
+      route.fulfill({
+        json: {
+          totalCount: 1,
+          containers: [
+            {
+              id: "container",
+              name: "example",
+              state: "running",
+              image: "nginx:1",
+            },
+          ],
+        },
+      }),
     RemoveContainer: (route) => {
       removes++;
       return route.fulfill({ json: { operationId: "remove-container" } });
@@ -2483,25 +2843,58 @@ test("Container removal warns of anonymous volume data loss without submitting o
   await page.goto("/nodes/main/docker/containers");
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Also remove anonymous volumes for container example? This may delete data.");
+  await expect(dialog).toContainText(
+    "Also remove anonymous volumes for container example? This may delete data.",
+  );
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(removes).toBe(0);
 });
 
-test("Task and backup errors link to failed steps, logs or the source task without raw summaries", async ({ page }) => {
+test("Task and backup errors link to failed steps, logs or the source task without raw summaries", async ({
+  page,
+}) => {
   await mockController(page, {
     GetOperation: (route) => {
       const { id: taskId } = route.request().postDataJSON();
-      return route.fulfill({ json: {
-        operationId: taskId, type: "TASK_TYPE_DEPLOY", status: "TASK_STATUS_FAILED", errorSummary: "private summary",
-        attempts: [{ attemptId: "failed-attempt", latest: true, steps: taskId === "failed-step-task" ? [{ stepName: "compose_up", status: "TASK_STATUS_FAILED" }] : [] }],
-      } });
+      return route.fulfill({
+        json: {
+          operationId: taskId,
+          type: "TASK_TYPE_DEPLOY",
+          status: "TASK_STATUS_FAILED",
+          errorSummary: "private summary",
+          attempts: [
+            {
+              attemptId: "failed-attempt",
+              latest: true,
+              steps:
+                taskId === "failed-step-task"
+                  ? [
+                      {
+                        stepName: "TASK_STEP_NAME_COMPOSE_UP",
+                        status: "TASK_STATUS_FAILED",
+                      },
+                    ]
+                  : [],
+            },
+          ],
+        },
+      });
     },
-    TailOperationLogs: (route) => route.fulfill({ contentType: "application/connect+json", body: logFrame(2, {}) }),
-    GetBackup: (route) => route.fulfill({ json: {
-      backupId: "backup-failed", attemptId: "failed-step-task", status: "failed", errorSummary: "private summary",
-    } }),
+    TailOperationLogs: (route) =>
+      route.fulfill({
+        contentType: "application/connect+json",
+        body: logFrame(2, {}),
+      }),
+    GetBackup: (route) =>
+      route.fulfill({
+        json: {
+          backupId: "backup-failed",
+          attemptId: "failed-step-task",
+          status: "failed",
+          errorSummary: "private summary",
+        },
+      }),
     ListNodes: (route) => route.fulfill({ json: {} }),
   });
   await page.goto("/backups/backup-failed");
@@ -2517,17 +2910,27 @@ test("Task and backup errors link to failed steps, logs or the source task witho
   await expect(page).toHaveURL(/#task-logs$/);
 });
 
-test("Editor lints .env, Compose and metadata in the active locale", async ({ page }) => {
+test("Editor lints .env, Compose and metadata in the active locale", async ({
+  page,
+}) => {
   await page.addInitScript(() => localStorage.setItem("composia.locale", "fr"));
   const files: Record<string, string> = {
     "demo/.env": "OTHER=one\nOTHER=two",
-    "demo/docker-compose.yaml": 'services:\n  app:\n    image: "example:${API_TAG}"',
+    "demo/docker-compose.yaml":
+      'services:\n  app:\n    image: "example:${API_TAG}"',
     "demo/composia-meta.yaml": "name: [",
   };
   await mockController(page, {
-    GetRepoHead: (route) => route.fulfill({ json: head("base-revision", "local_only") }),
-    ListRepoFiles: (route) => route.fulfill({ json: filePaths([".env", "docker-compose.yaml", "composia-meta.yaml"]) }),
-    GetRepoFile: (route) => route.fulfill({ json: { content: files[route.request().postDataJSON().path] } }),
+    GetRepoHead: (route) =>
+      route.fulfill({ json: head("base-revision", "local_only") }),
+    ListRepoFiles: (route) =>
+      route.fulfill({
+        json: filePaths([".env", "docker-compose.yaml", "composia-meta.yaml"]),
+      }),
+    GetRepoFile: (route) =>
+      route.fulfill({
+        json: { content: files[route.request().postDataJSON().path] },
+      }),
   });
   await page.goto("/services/demo?file=.env");
   await page.getByTitle("Informations de version").click();

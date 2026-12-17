@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { removeNetwork } from "./[nid]/remove/actions";
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -14,12 +13,15 @@
     DialogOverlay,
     DialogTitle,
   } from '$lib/components/ui/dialog';
-  import type { DockerNetworkSummary } from "$lib/api/controller";
+  import {
+    removeNodeNetwork,
+    type DockerNetworkSummary,
+  } from '$lib/api/controller';
   import { formatDockerTimestamp, formatShortId } from '$lib/presenters';
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
+  import { controllerErrorMessage } from '$lib/api/controller-route';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -50,15 +52,22 @@
     removeBusyId = network.id;
     removeDialogOpen = false;
     try {
-      const response = await removeNetwork(data.nodeId, network.id);
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.networks.removeFailed));
-      }
-      toast.success($messages.docker.networks.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
+      const { taskId } = await removeNodeNetwork(data.nodeId, network.id);
+      toast.success(
+        $messages.docker.networks.removeQueued.replace(
+          '{taskId}',
+          taskId.slice(0, 12),
+        ),
+      );
       await list?.refresh();
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.networks.removeFailed);
+      toast.error(
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.docker.networks.removeFailed,
+        ),
+      );
     } finally {
       removeBusyId = '';
       removeTarget = null;

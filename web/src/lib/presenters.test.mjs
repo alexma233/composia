@@ -19,6 +19,7 @@ Deno.test("formats binary byte units", () => {
   assertEquals(formatBytes(0, "en-US"), "0 B");
   assertEquals(formatBytes(1536, "en-US"), "1.5 KiB");
   assertEquals(formatBytes(1536, "de-DE"), "1,5 KiB");
+  assertEquals(formatBytes("9007199254740993", "en-US"), "8 PiB");
 });
 
 Deno.test("formats elapsed time with locale-aware units", () => {
@@ -31,13 +32,16 @@ Deno.test("formats docker timestamps as localized relative time", () => {
   assertEquals(formatDockerTimestamp(twoMinutesAgo, "en-US"), "2 minutes ago");
 });
 
-Deno.test("serviceVersionLabel displays controller version states, never raw values", () => {
-  assertEquals(serviceVersionLabel("up_to_date", enUS), "Up to date");
-  assertEquals(serviceVersionLabel("pending_deploy", enUS), "Pending deploy");
-  assertEquals(serviceVersionLabel("not_deployed", enUS), "Not deployed");
-  assertEquals(serviceVersionLabel("unknown", enUS), "Unknown");
-  assertEquals(serviceVersionLabel("other", de), de.common.unknown);
-});
+Deno.test(
+  "serviceVersionLabel displays controller version states, never raw values",
+  () => {
+    assertEquals(serviceVersionLabel("up_to_date", enUS), "Up to date");
+    assertEquals(serviceVersionLabel("pending_deploy", enUS), "Pending deploy");
+    assertEquals(serviceVersionLabel("not_deployed", enUS), "Not deployed");
+    assertEquals(serviceVersionLabel("unknown", enUS), "Unknown");
+    assertEquals(serviceVersionLabel("other", de), de.common.unknown);
+  },
+);
 
 Deno.test("formats task enums through i18n labels", () => {
   assertEquals(
@@ -52,8 +56,17 @@ Deno.test("formats task enums through i18n labels", () => {
 
 Deno.test("localized code lookups only accept known wire values", () => {
   const reasons = de.capabilities.reasons;
-  assertEquals(capabilityReasonMessage("missing_dns_integration", de), reasons.missingDnsIntegration);
-  for (const code of [undefined, "__proto__", "constructor", "to_string", "not_known"]) {
+  assertEquals(
+    capabilityReasonMessage("missing_dns_integration", de),
+    reasons.missingDnsIntegration,
+  );
+  for (const code of [
+    undefined,
+    "__proto__",
+    "constructor",
+    "to_string",
+    "not_known",
+  ]) {
     assertEquals(capabilityReasonMessage(code, de), reasons.unavailable);
     assertEquals(taskStepNameLabel(code, de), de.tasks.steps.unspecified);
     assertEquals(taskTypeLabel(code, de), de.status.unknown);
@@ -94,10 +107,18 @@ Deno.test("maps concrete backend task types", () => {
   }
 });
 
-Deno.test("localizes known repo sync states and never exposes unknown values", () => {
-  assertEquals(repoSyncStatusLabel("push_failed", de), "Push fehlgeschlagen");
-  assertEquals(repoSyncStatusLabel("local_only", enUS), "Local only");
-  for (const status of [undefined, "private state", "__proto__", "constructor"]) {
-    assertEquals(repoSyncStatusLabel(status, enUS), enUS.common.unknown);
-  }
-});
+Deno.test(
+  "localizes known repo sync states and never exposes unknown values",
+  () => {
+    assertEquals(repoSyncStatusLabel("push_failed", de), "Push fehlgeschlagen");
+    assertEquals(repoSyncStatusLabel("local_only", enUS), "Local only");
+    for (const status of [
+      undefined,
+      "private state",
+      "__proto__",
+      "constructor",
+    ]) {
+      assertEquals(repoSyncStatusLabel(status, enUS), enUS.common.unknown);
+    }
+  },
+);

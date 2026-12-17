@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { DockerVolumeSummary } from "$lib/api/controller";
-  import { removeVolume } from "./[vol]/remove/actions";
+  import {
+    removeNodeVolume,
+    type DockerVolumeSummary,
+  } from '$lib/api/controller';
   import { toast } from 'svelte-sonner';
   import type { PageData } from './$types';
   import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '$lib/components/ui/table';
@@ -19,7 +21,7 @@
   import CopyButton from '$lib/components/app/copy-button.svelte';
   import DockerListShell from '$lib/components/app/docker-list-shell.svelte';
   import SortableTableHead from '$lib/components/app/sortable-table-head.svelte';
-  import { actionErrorMessage, LocalizedActionError } from '$lib/capabilities';
+  import { controllerErrorMessage } from '$lib/api/controller-route';
   import { getMessages } from '$lib/i18n';
 
   const messages = getMessages();
@@ -50,15 +52,22 @@
     removeBusyId = volume.name;
     removeDialogOpen = false;
     try {
-      const response = await removeVolume(data.nodeId, volume.name);
-      const payload = await response.json();
-      if (!response.ok) {
-        throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.docker.volumes.removeFailed));
-      }
-      toast.success($messages.docker.volumes.removeQueued.replace('{taskId}', payload.taskId?.slice(0, 12) ?? 'task'));
+      const { taskId } = await removeNodeVolume(data.nodeId, volume.name);
+      toast.success(
+        $messages.docker.volumes.removeQueued.replace(
+          '{taskId}',
+          taskId.slice(0, 12),
+        ),
+      );
       await list?.refresh();
     } catch (error) {
-      toast.error(error instanceof LocalizedActionError ? error.message : $messages.docker.volumes.removeFailed);
+      toast.error(
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.docker.volumes.removeFailed,
+        ),
+      );
     } finally {
       removeBusyId = '';
       removeTarget = null;

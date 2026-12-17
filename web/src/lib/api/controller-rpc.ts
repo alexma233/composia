@@ -1,130 +1,31 @@
-import { loginPath } from "./session.ts";
+import type { ConnectError } from "@connectrpc/connect";
 
 export const controllerRpcTimeoutMs = 30_000;
 
-type RpcRequest = Record<string, unknown>;
+export function controllerProcedure(path: string): string {
+  return `/api/controller${path}`;
+}
 
 export class ControllerRpcError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly procedure: string;
+  readonly reasonCode?: string;
+  declare readonly cause?: ConnectError;
 
   constructor(options: {
     message: string;
     status: number;
     code?: string | null;
     procedure: string;
+    cause?: ConnectError;
+    reasonCode?: string;
   }) {
-    super(options.message);
+    super(options.message, { cause: options.cause });
     this.name = "ControllerRpcError";
     this.status = options.status;
+    this.reasonCode = options.reasonCode;
     this.code = options.code ?? null;
     this.procedure = options.procedure;
   }
-}
-
-export function controllerRpcHeaders(
-  extraHeaders: Record<string, string> = {},
-  timeoutMs = controllerRpcTimeoutMs,
-) {
-  return {
-    "Connect-Protocol-Version": "1",
-    "Connect-Timeout-Ms": String(timeoutMs),
-    "Content-Type": "application/json",
-    "X-Composia-Source": "web",
-    ...extraHeaders,
-  };
-}
-
-export function controllerRpcDeadline(
-  requestSignal: AbortSignal | undefined,
-  timeoutMs = controllerRpcTimeoutMs,
-) {
-  const controller = new AbortController();
-  let timedOut = false;
-
-  const abortFromRequest = () => controller.abort(requestSignal?.reason);
-  if (requestSignal?.aborted) {
-    abortFromRequest();
-  } else {
-    requestSignal?.addEventListener("abort", abortFromRequest, { once: true });
-  }
-
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort(
-      new DOMException("Controller RPC timed out.", "TimeoutError"),
-    );
-  }, timeoutMs);
-
-  return {
-    signal: controller.signal,
-    timedOut: () => timedOut,
-    cancel: () => {
-      clearTimeout(timeout);
-      requestSignal?.removeEventListener("abort", abortFromRequest);
-    },
-  };
-}
-
-export async function controllerRpcCall<T>(options: {
-  procedure: string;
-  body: RpcRequest;
-  extraHeaders?: Record<string, string>;
-  requestSignal?: AbortSignal;
-  timeoutMs?: number;
-}): Promise<T> {
-  const deadline = controllerRpcDeadline(
-    options.requestSignal,
-    options.timeoutMs,
-  );
-
-  try {
-    const response = await fetch(options.procedure, {
-      method: "POST",
-      cache: "no-store",
-      headers: controllerRpcHeaders(options.extraHeaders, options.timeoutMs),
-      body: JSON.stringify(options.body),
-      signal: deadline.signal,
-    });
-
-    if (!response.ok) {
-      if (response.status === 401 && typeof window !== "undefined") {
-        window.location.replace(loginPath(new URL(window.location.href)));
-      }
-      throw await controllerRpcErrorFromResponse(response, options.procedure);
-    }
-
-    return (await response.json()) as T;
-  } catch (error) {
-    if (deadline.timedOut()) {
-      throw new ControllerRpcError({
-        message: "Controller request timed out.",
-        status: 504,
-        code: "DEADLINE_EXCEEDED",
-        procedure: options.procedure,
-      });
-    }
-    throw error;
-  } finally {
-    deadline.cancel();
-  }
-}
-
-async function controllerRpcErrorFromResponse(
-  response: Response,
-  procedure: string,
-): Promise<ControllerRpcError> {
-  const payload = await response.json().catch(() => null) as {
-    code?: unknown;
-    message?: unknown;
-  } | null;
-
-  return new ControllerRpcError({
-    // Keep structured details for internal error classification, never for display.
-    message: typeof payload?.message === "string" ? payload.message : "Controller request failed.",
-    status: response.status,
-    code: typeof payload?.code === "string" ? payload.code : null,
-    procedure,
-  });
 }

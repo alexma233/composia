@@ -14,6 +14,12 @@ Deno.test(
       });
     assertEquals(
       controllerEditErrorCode(
+        failed("base_revision does not match current HEAD"),
+      ),
+      "EDIT_STALE_REVISION",
+    );
+    assertEquals(
+      controllerEditErrorCode(
         failed('base_revision "old" does not match current HEAD "new"'),
       ),
       "EDIT_STALE_REVISION",

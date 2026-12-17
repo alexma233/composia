@@ -10,5 +10,5 @@
 </script>
 
 {#key data.folder}
-  <ServiceWorkspaceContent {data} folder={data.folder} />
+  <ServiceWorkspaceContent {data} />
 {/key}

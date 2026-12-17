@@ -1,30 +1,24 @@
-import { createClient } from "@connectrpc/connect";
-import { createConnectTransport } from "@connectrpc/connect-web";
+import { controllerClient } from "./controller-transport.ts";
 
-import { DockerCommandService } from "$lib/gen/proto/composia/controller/v1/container_pb";
-import { OperationService } from "$lib/gen/proto/composia/controller/v1/task_pb";
-
-const transport = createConnectTransport({
-  baseUrl: `${window.location.origin}/api/controller`,
-  useBinaryFormat: false,
-});
-const headers = { "X-Composia-Source": "web" };
-
-export function streamTaskLogs(taskId: string, signal: AbortSignal) {
-  return createClient(OperationService, transport).tailOperationLogs(
+export async function* streamTaskLogs(taskId: string, signal: AbortSignal) {
+  const { OperationService } =
+    await import("../gen/proto/composia/controller/v1/task_pb.ts");
+  yield* controllerClient(OperationService).tailOperationLogs(
     { id: taskId },
-    { headers, signal },
+    { signal },
   );
 }
 
-export function streamContainerLogs(
+export async function* streamContainerLogs(
   nodeId: string,
   containerId: string,
   tail: string,
   signal: AbortSignal,
 ) {
-  return createClient(DockerCommandService, transport).getContainerLogs(
+  const { DockerCommandService } =
+    await import("../gen/proto/composia/controller/v1/container_pb.ts");
+  yield* controllerClient(DockerCommandService).getContainerLogs(
     { nodeId, containerId, tail },
-    { headers, signal },
+    { signal },
   );
 }

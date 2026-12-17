@@ -2,7 +2,9 @@
   import { goto, invalidate } from "$app/navigation";
   import { onMount } from "svelte";
   import type { PageData } from "./$types";
-  import { createServiceFolder } from "./actions";
+  import { createRepoServiceFolder } from "$lib/api/controller";
+  import { controllerEditErrorCode } from "$lib/api/controller-edit-error";
+  import { normalizeServiceFolder } from "./service-folder";
 
   import { Plus } from "@lucide/svelte";
 
@@ -57,16 +59,29 @@
 
   async function createService(event: SubmitEvent) {
     event.preventDefault();
-    if (creating || !repoHead?.headRevision || !(event.currentTarget instanceof HTMLFormElement)) return;
+    if (creating || !repoHead?.headRevision) return;
     creating = true;
     createError = "";
     try {
-      const result = await createServiceFolder(new FormData(event.currentTarget));
-      if (result.redirectTo) await goto(result.redirectTo);
-      else {
-        createError = actionErrorMessage(result, $messages, $messages.error.createFailed);
-        if (result.errorCode === "EDIT_STALE_REVISION") void invalidate("app:services").catch(() => {});
+      const folder = normalizeServiceFolder(newFolder);
+      const write = await createRepoServiceFolder(
+        folder,
+        repoHead.headRevision,
+      );
+      if (!write.commitId) {
+        createError = $messages.apiError.editRetry;
+        return;
       }
+      await goto(`/services/${encodeURIComponent(folder)}`);
+    } catch (error) {
+      const errorCode = controllerEditErrorCode(error, true);
+      createError = actionErrorMessage(
+        { errorCode },
+        $messages,
+        $messages.error.createFailed,
+      );
+      if (errorCode === "EDIT_STALE_REVISION")
+        void invalidate("app:services").catch(() => {});
     } finally {
       creating = false;
     }
@@ -109,11 +124,6 @@
                     <p class="text-sm font-medium">
                       {$messages.services.createService}
                     </p>
-                    <input
-                      type="hidden"
-                      name="baseRevision"
-                      value={repoHead.headRevision}
-                    />
                     <div class="grid gap-2">
                       <label for="folder" class="text-sm font-medium"
                         >{$messages.services.folderName}</label

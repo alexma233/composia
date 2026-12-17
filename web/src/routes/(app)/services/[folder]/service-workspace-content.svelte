@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { getInstance } from "./instances/[nodeId]/actions";
-  import { getWorkspace, getWorkspaceFiles } from "./workspace/actions";
-  import { saveWorkspaceFiles } from "./workspace/file/actions";
-  import { createWorkspaceDirectory } from "./workspace/directories/actions";
-  import { moveWorkspacePath, deleteWorkspacePath } from "./workspace/path/actions";
-  import { queueServiceAction } from "./actions/[action]/actions";
-  import { queueMigration } from "./actions/migrate/actions";
-  import { renameServiceRoot as moveRoot, deleteServiceRoot as deleteRoot } from "./root/actions";
+  import {
+    createEditorSession,
+    type EditorTab,
+  } from "./editor-session.svelte.js";
+  import { createWorkspaceRemote } from "./workspace-remote.svelte.js";
+  import {
+    queueMigration,
+    queueServiceAction,
+    type Deployment,
+  } from "./service-commands";
+  import { normalizeServiceFolder } from "../service-folder";
   import { beforeNavigate, goto } from "$app/navigation";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import type { EditorPosition } from "$lib/components/app/code-editor.svelte";
   import {
     ArrowLeft,
     ArrowUpRight,
@@ -42,14 +44,12 @@
   import type { PageData } from "./$types";
   import {
     actionErrorMessage,
-    LocalizedActionError,
     capabilityReasonMessage,
     serviceActionCapability,
   } from "$lib/capabilities";
   import DisabledReasonButton from "$lib/components/app/disabled-reason-button.svelte";
   import { getLogoutContext } from "$lib/logout";
   import { getMessages } from "$lib/i18n";
-  import { latestServiceConsistency } from "$lib/service-consistency";
 
   const messages = getMessages();
   const logout = getLogoutContext();
@@ -80,26 +80,33 @@
     serviceVersionLabel,
     taskTypeLabel,
   } from "$lib/presenters";
-  import type {
-    ServiceWorkspaceFilesData,
-    ServiceWorkspaceSummaryData,
-  } from "$lib/api/service-workspace-route";
-  import { loadRepoHead } from "$lib/api/controller";
-  import { sameCleanRepoRevision } from "$lib/api/service-workspace";
-  import { parseManualImageTag } from "$lib/image-update-selection";
-  import type {
-    BackupSummary,
-    ComposeRecreateMode,
-    ImageUpdateCheckSummary,
-    ImageUpdateSelection,
-    RepoHead,
-    RepoWriteResult,
-    ServiceActionResult,
-    ServiceInstanceDetail,
-    TaskActionResult,
-    TaskSummary,
+  import { requireWorkspace } from "$lib/api/service-workspace-route";
+  import {
+    deleteRepoPath,
+    loadRepoHead,
+    loadServiceWorkspace,
+    moveRepoPath,
+    type ComposeRecreateMode,
+    type ImageUpdateCheckSummary,
+    type ImageUpdateSelection,
+    type RepoHead,
+    type RepoWriteResult,
+    type ServiceAction,
+    type ServiceInstanceDetail,
+    type TaskActionResult,
   } from "$lib/api/controller";
-  import type { ServiceFileNode, WorkspaceFile } from "$lib/service-workspace";
+  import { controllerEditErrorCode } from "$lib/api/controller-edit-error";
+  import { controllerErrorMessage } from "$lib/api/controller-route";
+  import {
+    createServiceWorkspaceDirectory,
+    deleteServiceWorkspacePath,
+    loadServiceWorkspaceFile,
+    moveServiceWorkspacePath,
+    sameCleanRepoRevision,
+    saveServiceWorkspaceFiles,
+  } from "$lib/api/service-workspace";
+  import { parseManualImageTag } from "$lib/image-update-selection";
+  import type { WorkspaceFile } from "$lib/service-workspace";
   import {
     defaultServiceFilePath,
     findNode,
@@ -107,24 +114,40 @@
     normalizeServiceRelativePath,
     normalizeWorkspaceWritePath,
   } from "$lib/service-workspace";
-  import { hasActiveOperations, startPolling } from "$lib/refresh";
 
   interface Props {
     data: PageData;
-    folder: string;
   }
 
-  let { data, folder }: Props = $props();
+  let { data }: Props = $props();
+  const folder = untrack(() => data.folder);
   let active = true;
   onDestroy(() => { active = false; });
 
-  type EditorTab = WorkspaceFile & {
-    savedContent: string;
-    dirty: boolean;
-    latestContent?: string | null;
-  };
-
-  let fileTree = $state<ServiceFileNode[]>([]);
+  let saving = $state(false);
+  const remote = createWorkspaceRemote(
+    folder,
+    () => data.summary,
+    () => saving,
+  );
+  let {
+    workspace,
+    fileTree,
+    tasks,
+    actionable,
+    backups,
+    imageUpdateChecks,
+    instances: nodeContainers,
+    panelsUnavailable,
+    summaryUnavailable,
+    workspaceRefreshFailed,
+    instanceLoadState,
+    instanceLoadError,
+  } = $derived(remote.state);
+  const editor = createEditorSession();
+  const editorPositions = editor.positions;
+  let { openTabs, activePath, secondaryPath, splitRequested, focusedPane } =
+    $derived(editor.state);
   const mobile = new MediaQuery("(max-width: 1023px)");
   let compact = $derived(mobile.current);
   let keyboardHeight = $state<number>();
@@ -183,47 +206,27 @@
   let primaryPane = $state<HTMLDivElement>();
   let secondaryPane = $state<HTMLDivElement>();
   let panelHeading = $state<HTMLHeadingElement | null>(null);
-  const editorPositions = new Map<string, EditorPosition>();
   let selectionRequest = 0;
-  let openTabs = $state<EditorTab[]>([]);
-  let activePath = $state("");
-  let secondaryPath = $state("");
-  let splitRequested = $state(false);
   let splitEnabled = $derived(splitRequested && !compact);
-  let focusedPane = $state<"primary" | "secondary">("primary");
   let headRevision = $state("");
   let syncStatus = $state("");
   let syncError = $state("");
   let lastSuccessfulPullAt = $state("");
-  let tasks = $state<TaskSummary[]>([]);
-  let actionable = $state<TaskSummary[]>([]);
-  let backups = $state<BackupSummary[]>([]);
   let actionBusy = $state("");
-  let saving = $state(false);
   let deletingPath = $state("");
   let workspaceWriteError = $state("");
   let workspaceRevisionStale = $state(false);
   let reconcileCommittedFiles = $state(false);
   let lastImageRepoWrite = $state<RepoWriteResult | null>(null);
-  let workspaceRefreshFailed = $state(false);
-  let workspaceRefreshRequest = 0;
-  let requestSequence = 0;
-  let appliedSummaryRequest = 0;
-  let appliedInstancesRequest = 0;
-  const containerRequests = new Map<string, number>();
-  let summaryUnavailable = $state(false);
-  let panelsUnavailable = $state<Partial<Record<keyof ServiceWorkspaceSummaryData, boolean>>>({});
   let initialFileErrorPath = $state("");
   let errorMessage = $state("");
   let unsavedChangesDialogOpen = $state(false);
   let pendingExit = $state<PendingExit | null>(null);
   let allowingNavigation = false;
   let renameServiceFolder = $state("");
-  let imageUpdateChecks = $state<ImageUpdateCheckSummary[]>([]);
   let imageUpdateSelections = $state<Record<string, boolean>>({});
   let applyAllDetectedImages = $state(false);
   let setImageInput = $state("");
-  let workspace = $state<ServiceWorkspaceSummaryData["workspace"] | null>(null);
   let canUpdate = $derived(Boolean(workspace?.isDeclared && workspace.actions.update.enabled));
   let canCheckImages = $derived(Boolean(workspace?.actions.imageCheck.enabled));
   let hasDetectedUpdates = $derived(canCheckImages && imageUpdateChecks.some(hasDetectedUpdate));
@@ -238,12 +241,6 @@
       check.updateAvailable && (check.policyType === "digest" || Boolean(check.candidateTag));
   }
   let showInvalidImageTag = $state(false);
-  let nodeContainers = $state<ServiceInstanceDetail[]>([]);
-  let instanceLoadState = $state<
-    Record<string, "idle" | "loading" | "loaded" | "error">
-  >({});
-  let instanceLoadError = $state<Record<string, string>>({});
-  let stopActionRefreshHandle = $state<null | (() => void)>(null);
   let migrateSourceNode = $state("");
   let migrateTargetNode = $state("");
   let deployRecreateMode = $state<ComposeRecreateMode>("auto");
@@ -268,20 +265,23 @@
   $effect(() => {
     const snapshot = data;
     untrack(() => {
-      appliedSummaryRequest = ++requestSequence;
-      summaryUnavailable = !snapshot.summary;
-      if (snapshot.summary) applyServiceSummaryState(snapshot.summary, !saving && !workspaceRefreshFailed);
       if (!initialized && snapshot.repoHead) applyRepoHead(snapshot.repoHead);
       initialized = true;
-      if (snapshot.initialFilePath && !openTabs.some((tab) => tab.path === snapshot.initialFilePath)) {
+      if (
+        snapshot.initialFilePath &&
+        !openTabs.some((tab) => tab.path === snapshot.initialFilePath)
+      ) {
         if (snapshot.initialFile) {
-          if (headRevision && snapshot.repoHead?.headRevision !== headRevision && !reconcileCommittedFiles) {
+          if (
+            headRevision &&
+            snapshot.repoHead?.headRevision !== headRevision &&
+            !reconcileCommittedFiles
+          ) {
             markWorkspaceRevisionStale();
           }
-          openTabs = [...openTabs, createTab(snapshot.initialFile)];
+          editor.open(snapshot.initialFile);
           if (!activePath && selectionRequest === 0) {
-
-            activePath = snapshot.initialFile.path;
+            editor.state.activePath = snapshot.initialFile.path;
           }
           initialFileErrorPath = "";
         } else {
@@ -290,14 +290,6 @@
       }
     });
   });
-
-  function createTab(file: WorkspaceFile): EditorTab {
-    return {
-      ...file,
-      savedContent: file.content,
-      dirty: false,
-    };
-  }
 
   let activeTab = $derived(
     openTabs.find((tab) => tab.path === activePath) ?? null,
@@ -511,135 +503,19 @@
     })),
   );
 
-  function applyServiceSummaryState(payload: ServiceWorkspaceSummaryData, applyTree: boolean) {
-    workspace = payload.workspace;
-    actionable = payload.actionable ?? [];
-    tasks = payload.tasks ?? tasks.filter((task) => !actionable.some((entry) => entry.taskId === task.taskId));
-    backups = payload.backups ?? backups;
-    imageUpdateChecks = payload.imageUpdateChecks ?? imageUpdateChecks;
-    panelsUnavailable = {
-      tasks: payload.tasks === undefined || payload.actionable === undefined,
-      backups: payload.backups === undefined,
-      imageUpdateChecks: payload.imageUpdateChecks === undefined,
-      fileTree: applyTree ? payload.fileTree === undefined : panelsUnavailable.fileTree,
-    };
-    if (applyTree && payload.fileTree) fileTree = payload.fileTree;
-    applyInstances(payload.instances, appliedSummaryRequest);
+  $effect(() => {
     if (!migrateSourceNodes.includes(migrateSourceNode)) {
       migrateSourceNode = migrateSourceNodes[0] ?? "";
     }
-  }
+  });
 
-  function applyInstances(instances: ServiceInstanceDetail[] | undefined, request: number) {
-    if (request < appliedInstancesRequest) return;
-    panelsUnavailable.instances = instances === undefined;
-    if (instances) {
-      appliedInstancesRequest = request;
-      const existingByNode = new Map(
-        nodeContainers.map((instance) => [instance.nodeId, instance] as const),
-      );
-      const nextLoadState: Record<
-        string,
-        "idle" | "loading" | "loaded" | "error"
-      > = {};
-      const nextLoadError: Record<string, string> = {};
-
-      nodeContainers = instances.map((instance) => {
-        const existing = existingByNode.get(instance.nodeId);
-        if (existing && (containerRequests.get(instance.nodeId) ?? 0) > request &&
-            instanceLoadState[instance.nodeId] === "loaded") {
-          nextLoadState[instance.nodeId] = "loaded";
-          return existing;
-        }
-        const hasFreshContainers = instance.containers.length > 0;
-        const changed =
-          existing &&
-          (existing.serviceName !== instance.serviceName ||
-            existing.version.appliedRevision !== instance.version.appliedRevision ||
-            existing.version.appliedFingerprint !== instance.version.appliedFingerprint ||
-            existing.runtimeStatus !== instance.runtimeStatus ||
-            existing.updatedAt !== instance.updatedAt ||
-            existing.isDeclared !== instance.isDeclared);
-
-        if (!existing || changed || hasFreshContainers) {
-          containerRequests.delete(instance.nodeId);
-          nextLoadState[instance.nodeId] = hasFreshContainers
-            ? "loaded"
-            : "idle";
-          return instance;
-        }
-
-        nextLoadState[instance.nodeId] =
-          instanceLoadState[instance.nodeId] ?? "idle";
-        if (nextLoadState[instance.nodeId] === "error") {
-          nextLoadError[instance.nodeId] =
-            instanceLoadError[instance.nodeId] ?? "";
-        }
-
-        return {
-          ...instance,
-          containers: existing.containers,
-          consistency: latestServiceConsistency(existing.consistency, instance.consistency),
-        };
-      });
-
-      instanceLoadState = nextLoadState;
-      instanceLoadError = nextLoadError;
-    }
-
-
-  }
-
-  async function loadInstanceContainers(nodeId: string, force = false) {
-    if (!workspace?.serviceName) {
-      return;
-    }
-    const currentState = instanceLoadState[nodeId] ?? "idle";
-    if (!force && (currentState === "loading" || currentState === "loaded")) {
-      return;
-    }
-
-    const request = ++requestSequence;
-    containerRequests.set(nodeId, request);
-    instanceLoadState = { ...instanceLoadState, [nodeId]: "loading" };
-    instanceLoadError = { ...instanceLoadError, [nodeId]: "" };
-
-    try {
-      const response = await getInstance(folder, nodeId);
-      const payload = (await response.json()) as {
-        instance?: ServiceInstanceDetail;
-        error?: string;
-      };
-      if (!active || containerRequests.get(nodeId) !== request) return;
-      if (!response.ok || !payload.instance) {
-        setInstanceError(nodeId, actionErrorMessage(payload, $messages, $messages.services.instances.loadFailed));
-        return;
-      }
-
-      nodeContainers = nodeContainers.map((instance) =>
-        instance.nodeId === nodeId
-          ? {
-              ...(request > appliedInstancesRequest ? payload.instance! : instance),
-              containers: payload.instance!.containers,
-            }
-          : instance,
-      );
-      instanceLoadState = { ...instanceLoadState, [nodeId]: "loaded" };
-      instanceLoadError = { ...instanceLoadError, [nodeId]: "" };
-    } catch {
-      if (active && containerRequests.get(nodeId) === request) {
-        setInstanceError(nodeId, $messages.services.instances.loadFailed);
-      }
-    }
-  }
-
-  function setInstanceError(nodeId: string, message: string) {
-    instanceLoadState = { ...instanceLoadState, [nodeId]: "error" };
-    instanceLoadError = { ...instanceLoadError, [nodeId]: message };
-  }
   $effect(() => {
-    if (panel === "node" && instance && instanceLoadState[instance.nodeId] === "idle") {
-      void loadInstanceContainers(instance.nodeId);
+    if (
+      panel === "node" &&
+      instance &&
+      instanceLoadState[instance.nodeId] === "idle"
+    ) {
+      void remote.loadInstanceContainers(instance.nodeId);
     }
   });
 
@@ -651,19 +527,21 @@
     const request = ++selectionRequest;
     if (panel === "files") panel = null;
     if (right && !compact && path !== activePath) {
-      secondaryPath = path;
-      splitRequested = true;
+      editor.state.secondaryPath = path;
+      editor.state.splitRequested = true;
     }
     const inRight = splitEnabled && secondaryPath === path;
     if (!inRight) {
-      activePath = path;
-      if (secondaryPath === path) secondaryPath = "";
+      editor.state.activePath = path;
+      if (secondaryPath === path) editor.state.secondaryPath = "";
     }
-    focusedPane = inRight ? "secondary" : "primary";
+    editor.state.focusedPane = inRight ? "secondary" : "primary";
     await tick();
     if (active && selectionRequest === request && !compact) {
       const pane = inRight ? secondaryPane : primaryPane;
-      pane?.querySelector<HTMLElement>(".cm-content")?.focus({ preventScroll: true });
+      pane
+        ?.querySelector<HTMLElement>(".cm-content")
+        ?.focus({ preventScroll: true });
     }
   }
 
@@ -674,18 +552,20 @@
       if (!openTabs.some((tab) => tab.path === normalized)) {
         const base = headRevision;
         const before = await loadRepoHead().catch(() => null);
-        const file = await readWorkspaceFile(normalized);
+        await requireWorkspace(folder);
+        const file = await loadServiceWorkspaceFile(folder, normalized);
         const after = before && (await loadRepoHead().catch(() => null));
         if (!active || base !== headRevision) return;
         if (!openTabs.some((tab) => tab.path === normalized)) {
           if (
             base &&
-            (before?.headRevision !== base || !sameCleanRepoRevision(before, after)) &&
+            (before?.headRevision !== base ||
+              !sameCleanRepoRevision(before, after)) &&
             !reconcileCommittedFiles
           ) {
             markWorkspaceRevisionStale();
           }
-          openTabs = [...openTabs, createTab(file)];
+          editor.open(file);
         }
       }
       if (initialFileErrorPath === normalized) initialFileErrorPath = "";
@@ -694,29 +574,11 @@
       errorMessage = "";
     } catch (error) {
       if (active && request === selectionRequest) {
-        errorMessage =
-          error instanceof LocalizedActionError
-            ? error.message
-            : $messages.services.files.openFileFailed;
-      }
-    }
-  }
-
-  function removeTab(path: string) {
-    editorPositions.delete(path);
-    openTabs = openTabs.filter((tab) => tab.path !== path);
-    if (secondaryPath === path) {
-      secondaryPath = "";
-      focusedPane = "primary";
-      splitRequested = false;
-    }
-    if (activePath === path) {
-      activePath = openTabs.filter((tab) => tab.path !== secondaryPath).at(-1)?.path ?? "";
-      if (!activePath) {
-        activePath = secondaryPath;
-        secondaryPath = "";
-        splitRequested = false;
-        focusedPane = "primary";
+        errorMessage = controllerErrorMessage(
+          error,
+          $messages,
+          $messages.services.files.openFileFailed,
+        );
       }
     }
   }
@@ -729,7 +591,7 @@
       return;
     }
 
-    removeTab(path);
+    editor.remove(path);
   }
 
   function cancelPendingExit() {
@@ -747,7 +609,7 @@
     }
 
     if (exit.kind === "tab") {
-      removeTab(exit.path);
+      editor.remove(exit.path);
       return;
     }
 
@@ -764,45 +626,78 @@
     }
   }
 
-
-  function updateTab(path: string, content: string) {
-    openTabs = openTabs.map((tab) =>
-      tab.path === path
-        ? {
-            ...tab,
-            content,
-            dirty: content !== tab.savedContent,
-          }
-        : tab,
-    );
-  }
-
-  async function saveTabs(tabs: EditorTab[]) {
-    if (!canWriteWorkspace || !tabs.length ||
-      tabs.some((tab) => !tab.dirty || tab.readOnly || tab.latestContent !== undefined)) return;
-
-    const files = tabs.map(({ path, content }) => ({ path, content }));
+  async function writeWorkspace(
+    run: (baseRevision: string) => Promise<RepoWriteResult | null>,
+    createOnly = false,
+  ) {
+    if (!canWriteWorkspace) return;
     saving = true;
     workspaceWriteError = "";
     try {
-      const result = await workspaceWriteResult(
-        await saveWorkspaceFiles(folder, { files, baseRevision: headRevision }),
-      );
-      if (!active || !result?.write.commitId) return;
-      applyFsMutation(result.write);
-      const submitted = new Map(files.map(({ path, content }) => [path, content]));
-      openTabs = openTabs.map((tab) => {
-        const savedContent = submitted.get(tab.path);
-        return savedContent === undefined ? tab :
-          { ...tab, savedContent, dirty: tab.content !== savedContent, size: savedContent.length };
-      });
-      toast.success($messages.services.files.saved.replace("{path}", files.map((file) => file.path).join(", ")));
-      return result.write.commitId;
-    } catch {
-      if (active) workspaceWriteError = $messages.apiError.editRetry;
+      const write = await run(headRevision);
+      if (!active) return;
+      if (!write?.commitId) {
+        workspaceWriteError = write
+          ? $messages.apiError.editRetry
+          : $messages.apiError.editBlocked;
+        return;
+      }
+      headRevision = write.commitId;
+      return write;
+    } catch (error) {
+      if (!active) return;
+      const errorCode = controllerEditErrorCode(error, createOnly);
+      if (errorCode === "EDIT_STALE_REVISION") markWorkspaceRevisionStale();
+      else
+        workspaceWriteError = actionErrorMessage(
+          { errorCode },
+          $messages,
+          $messages.apiError.editRetry,
+        );
     } finally {
       if (active) saving = false;
     }
+  }
+
+  async function writeFiles(
+    files: Pick<WorkspaceFile, "path" | "content">[],
+    baseRevision: string,
+    createOnly = false,
+  ) {
+    if (!(await loadServiceWorkspace(folder))) return null;
+    return saveServiceWorkspaceFiles(folder, files, baseRevision, createOnly);
+  }
+
+  async function saveTabs(tabs: EditorTab[]) {
+    if (
+      !canWriteWorkspace ||
+      !tabs.length ||
+      tabs.some(
+        (tab) => !tab.dirty || tab.readOnly || tab.latestContent !== undefined,
+      )
+    )
+      return;
+
+    const files = tabs.map(({ path, content }) => ({ path, content }));
+    const write = await writeWorkspace((base) =>
+      writeFiles(
+        files.map(({ path, content }) => ({
+          path: normalizeWorkspaceWritePath(path),
+          content,
+        })),
+        base,
+      ),
+    );
+    if (!active || !write) return;
+    applyFsMutation(write);
+    editor.saved(files);
+    toast.success(
+      $messages.services.files.saved.replace(
+        "{path}",
+        files.map((file) => file.path).join(", "),
+      ),
+    );
+    return write.commitId;
   }
 
   async function saveTab(path: string) {
@@ -811,118 +706,84 @@
 
   async function deploy(saveAll: boolean) {
     if (!canDeploy || !workspace) return;
-    const { serviceName, nodes } = workspace;
+    const deployTarget = {
+      serviceName: workspace.serviceName,
+      nodes: [...workspace.nodes],
+    };
     panel = null;
     const baseRevision = saveAll ? await saveTabs(dirtyTabs) : headRevision;
     if (!active || !baseRevision || (saveAll && hasDirtyTabs)) return;
     await triggerAction("deploy", deployRecreateMode, {
       baseRevision,
-      deployTarget: { serviceName, nodes },
+      deployTarget,
     });
   }
 
   function collapseSplit() {
-    if (!activePath || (compact && focusedPane === "secondary" && secondaryPath)) {
-      activePath = secondaryPath;
+    if (
+      !activePath ||
+      (compact && focusedPane === "secondary" && secondaryPath)
+    ) {
+      editor.state.activePath = secondaryPath;
     }
-    if (compact || activePath === secondaryPath) secondaryPath = "";
-    splitRequested = false;
-    focusedPane = "primary";
+    if (compact || activePath === secondaryPath)
+      editor.state.secondaryPath = "";
+    editor.state.splitRequested = false;
+    editor.state.focusedPane = "primary";
   }
 
   function toggleSplitEditor() {
     cancelSelection();
     if (splitRequested) return collapseSplit();
-    splitRequested = true;
+    editor.state.splitRequested = true;
     if (!secondaryPath) sidebar = true;
   }
 
   async function createPath(kind: "create" | "mkdir") {
     if (!canWriteWorkspace || !newPath.trim()) return;
-    saving = true;
-    workspaceWriteError = "";
-    try {
-      const path = normalizeWorkspaceWritePath(newPath);
-      const response =
-        kind === "create"
-          ? await saveWorkspaceFiles(folder, {
-              files: [{ path, content: "" }],
-              baseRevision: headRevision,
-              createOnly: true,
-            })
-          : await createWorkspaceDirectory(folder, { path, baseRevision: headRevision });
-      const result = await workspaceWriteResult(response);
-      if (!active || !result) return;
-      applyFsMutation(result.write);
-      if (kind === "create") {
-        if (!openTabs.some((tab) => tab.path === path)) {
-          openTabs = [...openTabs, createTab({ path, content: "", size: 0 })];
-        }
-        void showTab(path);
-      }
-      creating = null;
-      if (panel === kind) panel = null;
-      newPath = "";
-      toast.success(
-        (kind === "create" ? services.fileCreated : services.folderCreated).replace("{path}", path),
-      );
-    } catch (error) {
-      if (active)
-        workspaceWriteError =
-          error instanceof RangeError
-            ? $messages.apiError.editInvalid
-            : $messages.apiError.editRetry;
-    } finally {
-      if (active) saving = false;
+    let path = newPath;
+    const write = await writeWorkspace((base) => {
+      path = normalizeWorkspaceWritePath(path);
+      return kind === "create"
+        ? writeFiles([{ path, content: "" }], base, true)
+        : createServiceWorkspaceDirectory(folder, path, base);
+    }, kind === "create");
+    if (!active || !write) return;
+    applyFsMutation(write);
+    if (kind === "create") {
+      editor.open({ path, content: "", size: 0 });
+      void showTab(path);
     }
+    creating = null;
+    if (panel === kind) panel = null;
+    newPath = "";
+    toast.success(
+      (kind === "create"
+        ? services.fileCreated
+        : services.folderCreated
+      ).replace("{path}", path),
+    );
   }
 
   async function renameNode(source: string, renamePath: string) {
     if (!canWriteWorkspace || !source || !renamePath.trim()) return false;
-
-    saving = true;
-    workspaceWriteError = "";
-
-    try {
-      const destination = normalizeWorkspaceWritePath(renamePath);
-      const response = await moveWorkspacePath(folder, {
-        sourcePath: source,
-        destinationPath: destination,
-        baseRevision: headRevision,
-      });
-      const result = await workspaceWriteResult(response);
-      if (!active || !result) return false;
-      applyFsMutation(result.write);
-      openTabs = openTabs.map((tab) => {
-        if (tab.path === source || tab.path.startsWith(`${source}/`)) {
-          const nextPath = destination + tab.path.slice(source.length);
-          const position = editorPositions.get(tab.path);
-          if (position) {
-            editorPositions.delete(tab.path);
-            editorPositions.set(nextPath, position);
-          }
-          return { ...tab, path: nextPath };
-        }
-        return tab;
-      });
-      if (activePath === source || activePath.startsWith(`${source}/`)) {
-        activePath = destination + activePath.slice(source.length);
-      }
-      if (secondaryPath === source || secondaryPath.startsWith(`${source}/`)) {
-        secondaryPath = destination + secondaryPath.slice(source.length);
-      }
-      toast.success($messages.services.pathRenamed.replace("{path}", destination));
-      return true;
-    } catch (error) {
-      if (active)
-        workspaceWriteError =
-          error instanceof RangeError
-            ? $messages.apiError.editInvalid
-            : $messages.apiError.editRetry;
-      return false;
-    } finally {
-      if (active) saving = false;
-    }
+    let destination = renamePath;
+    const write = await writeWorkspace((base) => {
+      destination = normalizeWorkspaceWritePath(destination);
+      return moveServiceWorkspacePath(
+        folder,
+        normalizeWorkspaceWritePath(source),
+        destination,
+        base,
+      );
+    });
+    if (!active || !write) return false;
+    applyFsMutation(write);
+    editor.rename(source, destination);
+    toast.success(
+      $messages.services.pathRenamed.replace("{path}", destination),
+    );
+    return true;
   }
 
   function isDeleting(path: string) {
@@ -933,75 +794,33 @@
     if (!canWriteWorkspace) return false;
 
     deletingPath = deletedPath;
-    saving = true;
-    workspaceWriteError = "";
-
     try {
-      const response = await deleteWorkspacePath(folder, {
-        path: deletedPath,
-        baseRevision: headRevision,
-      });
-      const result = await workspaceWriteResult(response);
-      if (!active || !result) return false;
-      applyFsMutation(result.write);
+      const write = await writeWorkspace((base) =>
+        deleteServiceWorkspacePath(
+          folder,
+          normalizeWorkspaceWritePath(deletedPath),
+          base,
+        ),
+      );
+      if (!active || !write) return false;
+      applyFsMutation(write);
       for (const tab of openTabs) {
-        if (isDeleting(tab.path)) removeTab(tab.path);
+        if (isDeleting(tab.path)) editor.remove(tab.path);
       }
-      toast.success($messages.services.pathDeleted.replace("{path}", deletedPath));
+      toast.success(
+        $messages.services.pathDeleted.replace("{path}", deletedPath),
+      );
       return true;
-    } catch (error) {
-      if (active)
-        workspaceWriteError =
-          error instanceof RangeError
-            ? $messages.apiError.editInvalid
-            : $messages.apiError.editRetry;
-      return false;
     } finally {
-      if (active) {
-        deletingPath = "";
-        saving = false;
-      }
+      if (active) deletingPath = "";
     }
-  }
-
-  async function workspaceWriteResult<T extends { write: RepoWriteResult } = { write: RepoWriteResult }>(response: Response): Promise<T | null> {
-    const payload = await response.json();
-    if (!active) return null;
-    if (response.ok && payload.write?.commitId) return payload as T;
-    if (payload.errorCode === "EDIT_STALE_REVISION") markWorkspaceRevisionStale();
-    workspaceWriteError = actionErrorMessage(payload, $messages, $messages.apiError.editRetry);
-    return null;
   }
 
   function applyFsMutation(write: RepoWriteResult) {
-    headRevision = write.commitId;
     syncStatus = write.syncStatus;
     syncError = write.pushError;
     lastSuccessfulPullAt = write.lastSuccessfulPullAt;
-    void refreshWorkspaceFiles();
-  }
-
-  async function readWorkspaceFiles() {
-    const instanceRequest = ++requestSequence;
-    const response = await getWorkspaceFiles(folder);
-    if (!response.ok) throw new Error();
-    const snapshot = await response.json() as ServiceWorkspaceFilesData;
-    return { ...snapshot, instanceRequest };
-  }
-
-  async function refreshWorkspaceFiles() {
-    const request = ++workspaceRefreshRequest;
-    try {
-      const snapshot = await readWorkspaceFiles();
-      if (!active || request !== workspaceRefreshRequest) return;
-      workspace = snapshot.workspace;
-      applyInstances(snapshot.instances, snapshot.instanceRequest);
-      fileTree = snapshot.fileTree;
-      panelsUnavailable.fileTree = false;
-      workspaceRefreshFailed = false;
-    } catch {
-      if (active && request === workspaceRefreshRequest) workspaceRefreshFailed = true;
-    }
+    void remote.refreshFiles();
   }
 
   function markWorkspaceRevisionStale() {
@@ -1017,15 +836,6 @@
     lastSuccessfulPullAt = head.lastSuccessfulPullAt;
   }
 
-  async function readWorkspaceFile(path: string) {
-    const response = await getWorkspace(folder, new URLSearchParams({ path }));
-    const payload = await response.json();
-    if (!response.ok || !payload.file) {
-      throw new LocalizedActionError(actionErrorMessage(payload, $messages, $messages.services.files.openFileFailed));
-    }
-    return payload.file as WorkspaceFile;
-  }
-
   async function reconcileWorkspaceRevision() {
     const head = await loadRepoHead();
     if (!head.headRevision) throw new Error();
@@ -1034,46 +844,26 @@
       return;
     }
 
-    const snapshot = await readWorkspaceFiles();
-    const latestFiles = new Map(await Promise.all(openTabs.map(async ({ path, dirty, unavailableReasonCode }) => {
-      const node = findNode(snapshot.fileTree, path);
-      if (!node || node.isDir) return [path, null] as const;
-      if (!dirty && unavailableReasonCode) return [path, undefined] as const;
-      return [path, await readWorkspaceFile(path)] as const;
-    })));
+    const snapshot = await remote.readFiles();
+    const latestFiles = new Map(
+      await Promise.all(
+        openTabs.map(async ({ path, dirty, unavailableReasonCode }) => {
+          const node = findNode(snapshot.fileTree, path);
+          if (!node || node.isDir) return [path, null] as const;
+          if (!dirty && unavailableReasonCode)
+            return [path, undefined] as const;
+          return [path, await loadServiceWorkspaceFile(folder, path)] as const;
+        }),
+      ),
+    );
     const latestHead = await loadRepoHead();
     if (!active) return;
-    if (!sameCleanRepoRevision(head, latestHead) || openTabs.some(({ path, dirty }) => {
-      const latestFile = latestFiles.get(path);
-      return !latestFiles.has(path) || (dirty && latestFile !== null &&
-        (!latestFile || latestFile.readOnly || latestFile.unavailableReasonCode));
-    })) {
-      throw new Error();
-    }
+    if (!sameCleanRepoRevision(head, latestHead)) throw new Error();
 
-    for (const tab of openTabs) {
-      if (!tab.dirty && latestFiles.get(tab.path) === null) removeTab(tab.path);
-    }
-    openTabs = openTabs.map((tab) => {
-      const latest = latestFiles.get(tab.path);
-      if (!tab.dirty) {
-        if (latest && latest.content !== tab.content) editorPositions.delete(tab.path);
-        return latest ? createTab(latest) : tab;
-      }
-      if (latest?.content === tab.content) return createTab(latest);
-      return {
-        ...tab,
-        latestContent: latest?.content !== tab.savedContent ? latest?.content ?? null : undefined,
-      };
-    });
-    ++workspaceRefreshRequest;
-    workspace = snapshot.workspace;
-    applyInstances(snapshot.instances, snapshot.instanceRequest);
-    fileTree = snapshot.fileTree;
-    panelsUnavailable.fileTree = false;
+    editor.reconcile(latestFiles);
+    remote.applyFiles(snapshot);
     applyRepoHead(latestHead);
     workspaceRevisionStale = false;
-    workspaceRefreshFailed = false;
     reconcileCommittedFiles = false;
     workspaceWriteError = "";
   }
@@ -1085,8 +875,9 @@
       await reconcileWorkspaceRevision();
     } catch {
       if (!active) return;
-      if (reconcileCommittedFiles) workspaceRefreshFailed = true;
-      else if (workspaceRevisionStale) workspaceWriteError = $messages.apiError.editRetry;
+      if (reconcileCommittedFiles) remote.markFilesUnavailable();
+      else if (workspaceRevisionStale)
+        workspaceWriteError = $messages.apiError.editRetry;
     } finally {
       if (active) saving = false;
     }
@@ -1096,84 +887,38 @@
     if (!headRevision) await loadLatestWorkspaceRevision();
     if (summaryUnavailable) {
       const firstSummary = !workspace;
-      const summary = await refreshServiceSummary().catch(() => null);
-      if (active && firstSummary && !selectionRequest && !openTabs.length && summary) {
-        const path = data.initialFilePath || defaultServiceFilePath(summary.fileTree ?? []);
+      const summary = await remote.refreshSummary();
+      if (
+        active &&
+        firstSummary &&
+        !selectionRequest &&
+        !openTabs.length &&
+        summary
+      ) {
+        const path =
+          data.initialFilePath ||
+          defaultServiceFilePath(summary.fileTree ?? []);
         if (path) await openFile(path);
       }
     }
   }
 
-  function acceptLatestWorkspaceBase(path: string) {
-    openTabs = openTabs.map((tab) => tab.path === path && tab.latestContent !== undefined
-      ? { ...tab, savedContent: tab.latestContent ?? "", dirty: tab.content !== tab.latestContent, latestContent: undefined }
-      : tab,
-    );
-  }
-
-  async function refreshServiceSummary() {
-    const request = ++requestSequence;
-    const treeRequest = workspaceRefreshRequest;
-    try {
-      const response = await getWorkspace(folder);
-      if (!response.ok) throw new Error();
-      const payload = await response.json() as ServiceWorkspaceSummaryData;
-      if (active && request > appliedSummaryRequest) {
-        appliedSummaryRequest = request;
-        applyServiceSummaryState(payload, treeRequest === workspaceRefreshRequest && !saving && !workspaceRefreshFailed);
-        summaryUnavailable = false;
-      }
-      return payload;
-    } catch (error) {
-      if (active && request > appliedSummaryRequest) {
-        appliedSummaryRequest = request;
-        summaryUnavailable = true;
-      }
-      throw error;
-    }
-  }
-
-  function trackOperation(action: string, entry: TaskActionResult, totalCount = 1, nodeId = "") {
+  function trackOperation(
+    action: ServiceAction | "migrate",
+    entry: TaskActionResult,
+  ) {
     const taskId = entry.operationId || entry.taskId;
-    const operation: TaskSummary = {
-      taskId,
-      type: action,
-      status: entry.status,
-      serviceName: workspace?.serviceName ?? "",
-      nodeId,
-      createdAt: new Date().toISOString(),
-      totalCount,
-      succeededCount: 0,
-      failedCount: 0,
-      round: 1,
-      retry: { enabled: false, reasonCode: "" },
-    };
-    appliedSummaryRequest = ++requestSequence;
-    actionable = [operation, ...actionable.filter((task) => task.taskId !== taskId)];
-    if (action !== "image_check" && (!panel || panel === action || panel === "more")) openPanel("activity");
-    toast.success($messages.services.actionQueued
-      .replace("{action}", taskTypeLabel(action, $messages))
-      .replace("{taskId}", taskId));
-    stopActionRefresh();
-    stopActionRefreshHandle = startPolling(
-      async () => {
-        const payload = await refreshServiceSummary();
-        if (!active) return false;
-        if (!payload.actionable) return true;
-        return payload.actionable.some((task) => task.taskId === taskId &&
-          (task.status === "running" || task.status === "pending"));
-      },
-      {
-        intervalMs: 2500,
-        errorIntervalMs: 4000,
-        initialDelayMs: 1200,
-      },
+    if (
+      action !== "image_check" &&
+      (!panel || panel === action || panel === "more")
+    )
+      openPanel("activity");
+    toast.success(
+      $messages.services.actionQueued
+        .replace("{action}", taskTypeLabel(action, $messages))
+        .replace("{taskId}", taskId),
     );
-  }
-
-  function stopActionRefresh() {
-    stopActionRefreshHandle?.();
-    stopActionRefreshHandle = null;
+    remote.poll(taskId);
   }
 
   function syncFileTreeIconTheme(root: HTMLElement) {
@@ -1192,36 +937,13 @@
       attributeFilter: ["class"],
     });
 
-    const stopAutoRefresh = startPolling(
-      async () => {
-        await refreshServiceSummary();
-      },
-      {
-        intervalMs: () =>
-          hasActiveOperations([...actionable, ...tasks].map((task) => task.status)) ? 5000 : 30000,
-      },
-    );
-
-    return () => {
-      themeObserver.disconnect();
-      stopAutoRefresh();
-      stopActionRefresh();
-    };
+    return () => themeObserver.disconnect();
   });
 
   async function triggerAction(
-    action:
-      | "deploy"
-      | "update"
-      | "stop"
-      | "restart"
-      | "backup"
-      | "image_check"
-      | "dns_update"
-      | "caddy_sync"
-      | "cloudflare_tunnel_sync",
+    action: ServiceAction,
     recreateMode: ComposeRecreateMode = "auto",
-    deployment?: { baseRevision: string; deployTarget: { serviceName: string; nodes: string[] } },
+    deployment?: Deployment,
   ) {
     if (!workspace?.isDeclared || actionBusy) return;
     if (action === "update" && !canUpdate) return;
@@ -1232,31 +954,28 @@
       errorMessage = backupReason;
       return;
     }
-    if (action === "dns_update" && !dnsUpdateCapability.enabled) {
-      errorMessage = dnsUpdateReason;
-      return;
-    }
-    if (action === "caddy_sync" && !caddySyncCapability.enabled) {
-      errorMessage = caddySyncReason;
-      return;
-    }
-    if (
-      action === "cloudflare_tunnel_sync" &&
-      !cloudflareTunnelSyncCapability.enabled
-    ) {
-      errorMessage = cloudflareTunnelSyncReason;
+    const sync = syncActions.find((item) => item.action === action);
+    if (sync && !sync.enabled) {
+      errorMessage = sync.reason;
       return;
     }
 
-    const manualImage = action === "update" && canCheckImages ? parseManualImageTag(setImageInput) : undefined;
+    const manualImage =
+      action === "update" && canCheckImages
+        ? parseManualImageTag(setImageInput)
+        : undefined;
     if (manualImage === null) {
       showInvalidImageTag = true;
       return;
     }
     const useAllDetected = action === "update" && allDetected;
-    const imageUpdates: ImageUpdateSelection[] = action === "update" && canCheckImages && !useAllDetected
-      ? selectedDetectedImages.map((check) => ({ imageName: check.imageName, useDetected: true }))
-      : [];
+    const imageUpdates: ImageUpdateSelection[] =
+      action === "update" && canCheckImages && !useAllDetected
+        ? selectedDetectedImages.map((check) => ({
+            imageName: check.imageName,
+            useDetected: true,
+          }))
+        : [];
     if (manualImage) imageUpdates.push(manualImage);
     const mayWriteRepo = useAllDetected || imageUpdates.length > 0;
     if (mayWriteRepo && !canWriteWorkspace) return;
@@ -1267,36 +986,32 @@
     actionBusy = action;
     errorMessage = "";
 
+    const fallback = $messages.services.actions.runFailed.replace(
+      "{action}",
+      actionLabel,
+    );
     try {
-      const body: Record<string, unknown> = {
-        recreateMode,
-        ...deployment,
-      };
-
-      if (action === "update") {
-        if (updateBackupMode !== "default") {
-          body.backupBeforeUpdate = updateBackupMode === "force_on";
-        }
-        if (useAllDetected) body.useAllDetectedImageUpdates = true;
-        if (imageUpdates.length) body.imageUpdates = imageUpdates;
-        if (mayWriteRepo) {
-          body.baseRevision = headRevision;
-          body.commitMessage = buildImageUpdateCommitMessage(
-            workspace?.serviceName ?? workspace?.folder ?? "service",
-          );
-        }
-      }
-
-      const response = await queueServiceAction(folder, action, body);
-      const payload = (await response.json()) as ServiceActionResult & {
-        errorCode?: string;
-        error?: string;
-        reasonCode?: string;
-        changedDeployTarget?: ServiceWorkspaceSummaryData["workspace"];
-      };
+      const result = await queueServiceAction(
+        folder,
+        action,
+        {
+          composeRecreateMode: recreateMode,
+          imageUpdates,
+          useAllDetectedImageUpdates: useAllDetected,
+          backupBeforeUpdate:
+            action === "update" && updateBackupMode !== "default"
+              ? updateBackupMode === "force_on"
+              : undefined,
+          baseRevision: mayWriteRepo ? headRevision : deployment?.baseRevision,
+          commitMessage: mayWriteRepo
+            ? `update images for ${workspace.serviceName}`
+            : undefined,
+        },
+        deployment?.deployTarget,
+      );
       if (!active) return;
-      if (payload.changedDeployTarget) {
-        workspace = payload.changedDeployTarget;
+      if ("changedDeployTarget" in result && result.changedDeployTarget) {
+        remote.applyWorkspace(result.changedDeployTarget);
         if (!panel || panel === "deploy") {
           openPanel("deploy");
           deployTargetChanged = true;
@@ -1305,41 +1020,28 @@
         }
         return;
       }
-      if (!response.ok && payload.errorCode === "EDIT_STALE_REVISION") {
-        markWorkspaceRevisionStale();
+      if (!("tasks" in result)) {
+        if (result.errorCode === "EDIT_STALE_REVISION")
+          markWorkspaceRevisionStale();
+        else errorMessage = actionErrorMessage(result, $messages, fallback);
         return;
       }
-      if (!response.ok || !(payload.tasks ?? []).length) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.services.actions.runFailed.replace(
-              "{action}",
-              actionLabel,
-            ),
-          ),
-        );
+      if (!result.tasks.length) {
+        errorMessage = fallback;
+        return;
       }
 
-      trackOperation(action, payload.tasks[0], payload.tasks.length);
-      if (payload.repoWrite?.commitId) {
-        lastImageRepoWrite = payload.repoWrite;
+      trackOperation(action, result.tasks[0]);
+      if (result.repoWrite?.commitId) {
+        lastImageRepoWrite = result.repoWrite;
         reconcileCommittedFiles = true;
-        ++workspaceRefreshRequest;
         await reconcileWorkspaceRevision().catch(() => {
-          if (active) workspaceRefreshFailed = true;
+          if (active) remote.markFilesUnavailable();
         });
       }
-    } catch (actionError) {
-      if (!active) return;
-      errorMessage =
-        actionError instanceof LocalizedActionError
-          ? actionError.message
-          : $messages.services.actions.runFailed.replace(
-              "{action}",
-              actionLabel,
-            );
+    } catch (error) {
+      if (active)
+        errorMessage = controllerErrorMessage(error, $messages, fallback);
     } finally {
       if (active) {
         actionBusy = "";
@@ -1360,7 +1062,6 @@
     }
   }
 
-
   async function triggerMigrate() {
     if (actionBusy) return;
     if (
@@ -1380,87 +1081,45 @@
     errorMessage = "";
 
     try {
-      const response = await queueMigration(folder, {
-            sourceNodeId: migrateSourceNode,
-            targetNodeId: migrateTargetNode.trim(),
-          });
-      const payload = (await response.json()) as TaskActionResult & {
-        error?: string;
-        reasonCode?: string;
-      };
+      const result = await queueMigration(
+        folder,
+        migrateSourceNode,
+        migrateTargetNode.trim(),
+      );
       if (!active) return;
-      if (!response.ok || !payload.taskId) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.services.actions.migrateFailed,
-          ),
+      if (!("taskId" in result)) {
+        errorMessage = actionErrorMessage(
+          result,
+          $messages,
+          $messages.services.actions.migrateFailed,
         );
+        return;
       }
-      trackOperation("migrate", payload, 1, migrateSourceNode);
-    } catch (actionError) {
-      if (!active) return;
-      errorMessage =
-        actionError instanceof LocalizedActionError
-          ? actionError.message
-          : $messages.services.actions.migrateFailed;
+      if (!result.taskId) throw new Error();
+      trackOperation("migrate", result);
+    } catch (error) {
+      if (active)
+        errorMessage = controllerErrorMessage(
+          error,
+          $messages,
+          $messages.services.actions.migrateFailed,
+        );
     } finally {
       if (active) actionBusy = "";
     }
   }
 
-  function buildImageUpdateCommitMessage(serviceName: string) {
-    return `update images for ${serviceName}`;
-  }
-
-  async function renameServiceRoot() {
-    if (!canWriteWorkspace || !renameServiceFolder.trim()) {
-      return;
-    }
-
-    saving = true;
-    workspaceWriteError = "";
-
-    try {
-      const response = await moveRoot(folder, {
-          folder: renameServiceFolder,
-          baseRevision: headRevision,
-        });
-      const result = await workspaceWriteResult<{ write: RepoWriteResult; redirectTo: string }>(response);
-      if (active && result) {
-        headRevision = result.write.commitId;
-        window.location.href = result.redirectTo;
-      }
-    } catch {
-      if (active) workspaceWriteError = $messages.apiError.editRetry;
-    } finally {
-      if (active) saving = false;
-    }
-  }
-
-  async function deleteServiceRoot() {
-    if (!canWriteWorkspace || !workspace?.folder) {
-      return;
-    }
-
-    saving = true;
-    workspaceWriteError = "";
-
-    try {
-      const response = await deleteRoot(folder, {
-          baseRevision: headRevision,
-        });
-      const result = await workspaceWriteResult<{ write: RepoWriteResult; redirectTo: string }>(response);
-      if (active && result) {
-        headRevision = result.write.commitId;
-        window.location.href = result.redirectTo;
-      }
-    } catch {
-      if (active) workspaceWriteError = $messages.apiError.editRetry;
-    } finally {
-      if (active) saving = false;
-    }
+  async function changeServiceRoot(action: "renameService" | "deleteService") {
+    if (!canWriteWorkspace || !workspace?.folder || hasDirtyTabs) return;
+    if (action === "renameService" && !renameServiceFolder.trim()) return;
+    let redirectTo = "/services";
+    const write = await writeWorkspace((base) => {
+      if (action === "deleteService") return deleteRepoPath(folder, base);
+      const next = normalizeServiceFolder(renameServiceFolder);
+      redirectTo += `/${encodeURIComponent(next)}`;
+      return moveRepoPath(folder, next, base);
+    });
+    if (active && write) window.location.href = redirectTo;
   }
 
   function openPanel(next: Panel) {
@@ -1600,7 +1259,7 @@
         type="button"
         variant="outline"
         size="sm"
-        onclick={reconcileCommittedFiles ? loadLatestWorkspaceRevision : refreshWorkspaceFiles}
+        onclick={reconcileCommittedFiles ? loadLatestWorkspaceRevision : remote.refreshFiles}
         disabled={saving}
       >
         {$messages.common.refresh}
@@ -1837,7 +1496,7 @@
         <Button
           variant="outline"
           size="sm"
-          onclick={() => loadInstanceContainers(node.nodeId, true)}
+          onclick={() => remote.loadInstanceContainers(node.nodeId)}
         >
           <RefreshCcw />{common.refresh}
         </Button>
@@ -2265,6 +1924,11 @@
   {#if screen === "instances"}
     {@render nodesList()}
   {:else if screen === "activity"}
+    {#if remote.state.lastAccepted}
+      <Button variant="link" class="max-w-full px-0" href={"/tasks/" + encodeURIComponent(remote.state.lastAccepted)}>
+        <span class="truncate">{$messages.tasks.taskDetails.title}: {remote.state.lastAccepted}</span>
+      </Button>
+    {/if}
     <ServiceActivity
       serviceName={workspace?.serviceName ?? ""}
       tasks={activityTasks}
@@ -2340,7 +2004,7 @@
       {@render cancel()}
       {#if screen === "renameService"}
         <Button
-          onclick={renameServiceRoot}
+          onclick={() => changeServiceRoot("renameService")}
           disabled={!canWriteWorkspace || hasDirtyTabs || !renameServiceFolder.trim()}
         >
           {common.apply}
@@ -2348,7 +2012,7 @@
       {:else}
         <Button
           variant="destructive"
-          onclick={deleteServiceRoot}
+          onclick={() => changeServiceRoot("deleteService")}
           disabled={!canWriteWorkspace || hasDirtyTabs}
         >
           {common.delete}
@@ -2430,7 +2094,7 @@
     class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     onfocusin={() => {
       cancelSelection();
-      focusedPane = right ? "secondary" : "primary";
+      editor.state.focusedPane = right ? "secondary" : "primary";
     }}
   >
     <div
@@ -2526,7 +2190,7 @@
         {#if file.latestContent === null}<p>{services.files.missingAtLatestRevision}</p>
         {:else}<pre
             class="max-h-48 overflow-auto whitespace-pre-wrap">{file.latestContent}</pre>{/if}
-        <Button variant="outline" size="sm" onclick={() => acceptLatestWorkspaceBase(file.path)}>
+        <Button variant="outline" size="sm" onclick={() => editor.acceptLatest(file.path)}>
           {$messages.apiError.useLatestRevision}
         </Button>
       </Alert>
@@ -2550,7 +2214,7 @@
               relatedFiles={editorRelatedFiles}
               readOnly={file.readOnly || isDeleting(file.path)}
               {editorPositions}
-              onchange={({ value }) => updateTab(file.path, value)}
+              onchange={({ value }) => editor.update(file.path, value)}
               onsave={() => saveTab(file.path)}
             />
           {:else}

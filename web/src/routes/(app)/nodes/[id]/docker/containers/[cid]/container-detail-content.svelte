@@ -1,7 +1,4 @@
 <script lang="ts">
-  import { getContainerDetails } from "./actions";
-  import { getTask } from "../../../../../tasks/[id]/actions";
-  import { submitContainerAction } from "./actions/[action]/actions";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { onDestroy, untrack } from "svelte";
@@ -34,8 +31,14 @@
   import { getMessages } from "$lib/i18n";
 
   const messages = getMessages();
-  import { actionErrorMessage, LocalizedActionError } from "$lib/capabilities";
-  import { openContainerExec } from "$lib/api/controller";
+  import {
+    inspectNodeContainer,
+    loadTaskDetail,
+    openContainerExec,
+    runContainerAction,
+    type ContainerAction,
+  } from "$lib/api/controller";
+  import { controllerErrorMessage } from "$lib/api/controller-route";
   import {
     containerStateTone,
     formatBytes,
@@ -87,7 +90,7 @@
   let active = true;
   let terminalRows = $state(32);
   let refreshingTaskId = "";
-  let stopActionRefreshHandle = $state<null | (() => void)>(null);
+  let stopActionRefreshHandle: (() => void) | null = null;
   const terminalInputEncoder = new TextEncoder();
 
   $effect(() => {
@@ -119,17 +122,6 @@
 
   function formatDate(timestamp: string): string {
     return formatTimestamp(timestamp);
-  }
-
-  function actionLabel(action: "start" | "stop" | "restart"): string {
-    switch (action) {
-      case "start":
-        return $messages.docker.containers.start;
-      case "stop":
-        return $messages.docker.containers.stop;
-      case "restart":
-        return $messages.docker.containers.restart;
-    }
   }
 
   function getStateVariant(state: string): BadgeVariant {
@@ -178,20 +170,6 @@
     logStreamController = null;
   }
 
-  async function refreshContainerDetails(nodeId: string, containerId: string) {
-    const response = await getContainerDetails(nodeId, containerId);
-    const payload = await response.json();
-    if (!response.ok) {
-      throw new LocalizedActionError(
-        actionErrorMessage(payload, $messages, $messages.docker.containers.inspectFailed),
-      );
-    }
-
-    if (active && data.nodeId === nodeId && data.containerId === containerId) {
-      applyContainerRawJson(payload.rawJson ?? null);
-    }
-  }
-
   function isTerminalTaskStatus(status: string | undefined) {
     return (
       status === "succeeded" || status === "failed" || status === "cancelled"
@@ -209,26 +187,28 @@
     const { nodeId, containerId } = data;
     refreshingTaskId = taskId;
     let finished = false;
-    const isCurrent = () => refreshingTaskId === taskId && data.nodeId === nodeId && data.containerId === containerId;
+    const isCurrent = () =>
+      refreshingTaskId === taskId &&
+      data.nodeId === nodeId &&
+      data.containerId === containerId;
 
     stopActionRefreshHandle = startPolling(
       async () => {
         if (!finished) {
-          const response = await getTask(taskId);
-          if (!response.ok) throw new Error();
-          const { task } = await response.json();
+          const { status } = await loadTaskDetail(taskId);
           if (!isCurrent()) return false;
-          const status = task?.status;
           if (status === "failed" || status === "cancelled") {
             actionOutcome = {
-              taskId, status,
+              taskId,
+              status,
             };
           }
           finished = isTerminalTaskStatus(status);
         }
         if (!isCurrent()) return false;
         if (!finished) return true;
-        await refreshContainerDetails(nodeId, containerId);
+        const rawJson = await inspectNodeContainer(nodeId, containerId);
+        if (isCurrent()) applyContainerRawJson(rawJson);
         return false;
       },
       {
@@ -239,42 +219,32 @@
     );
   }
 
-  async function queueContainerAction(action: "start" | "stop" | "restart") {
+  async function queueContainerAction(action: ContainerAction) {
     if (actionBusy) return;
     const { nodeId, containerId } = data;
     actionBusy = action;
     actionOutcome = null;
     try {
-      const response = await submitContainerAction(nodeId, containerId, action);
-      const payload = await response.json();
+      const { taskId } = await runContainerAction(nodeId, containerId, action);
       if (!active) return;
-      if (!response.ok || !payload.taskId) {
-        throw new LocalizedActionError(
-          actionErrorMessage(
-            payload,
-            $messages,
-            $messages.docker.containers.actionFailed.replace(
-              "{action}",
-              actionLabel(action),
-            ),
-          ),
-        );
-      }
+      if (!taskId) throw new Error();
       toast.success(
         $messages.docker.containers.actionQueued
-          .replace("{action}", actionLabel(action))
-          .replace("{taskId}", payload.taskId.slice(0, 12)),
+          .replace("{action}", $messages.docker.containers[action])
+          .replace("{taskId}", taskId.slice(0, 12)),
       );
-      startActionRefresh(payload.taskId);
+      startActionRefresh(taskId);
     } catch (error) {
       if (!active) return;
       toast.error(
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.docker.containers.actionFailed.replace(
-              "{action}",
-              actionLabel(action),
-            ),
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.docker.containers.actionFailed.replace(
+            "{action}",
+            $messages.docker.containers[action],
+          ),
+        ),
       );
     } finally {
       if (active) actionBusy = "";

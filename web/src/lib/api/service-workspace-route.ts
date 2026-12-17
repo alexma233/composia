@@ -1,17 +1,18 @@
 import {
   loadBackups,
+  loadRepoHead,
+  loadServiceWorkspaces,
+  loadWorkspaceSnapshot,
   loadServiceImageUpdateChecks,
   loadServiceInstances,
+  loadServiceWorkspace,
   loadTaskLists,
   type BackupSummary,
   type ImageUpdateCheckSummary,
   type ServiceInstanceDetail,
+  type ServiceWorkspaceSummary,
   type TaskSummary,
 } from "$lib/api/controller";
-import {
-  loadServiceWorkspace,
-  type ServiceWorkspaceSummary,
-} from "$lib/api/service-index";
 import { loadServiceFileTree } from "$lib/api/service-workspace";
 import type { ServiceFileNode } from "$lib/service-workspace";
 
@@ -34,10 +35,7 @@ export type ServiceWorkspaceFilesData = {
 export async function requireWorkspace(folder: string) {
   const workspace = await loadServiceWorkspace(folder);
   if (!workspace) {
-    throw new Response(JSON.stringify({ error: "Service folder not found." }), {
-      status: 404,
-      headers: { "content-type": "application/json" },
-    });
+    throw new Error("Service folder not found.");
   }
   return workspace;
 }
@@ -54,27 +52,50 @@ export async function requireDeclaredWorkspace(folder: string) {
 
 export async function loadServiceWorkspaceSummary(
   folder: string,
-): Promise<ServiceWorkspaceSummaryData> {
-  const workspace = await requireWorkspace(folder);
+  includeIndex = false,
+) {
+  const { workspace, panels } = await loadWorkspaceSnapshot(
+    folder,
+    includeIndex,
+  );
+  if (panels) {
+    const { entries, repoHead, services, ...activity } = panels;
+    const fileTree = entries
+      ? await loadServiceFileTree(folder, entries).catch(() => undefined)
+      : undefined;
+    return { workspace, ...activity, fileTree, repoHead, services };
+  }
+  // Controllers predating the snapshot extension expose the panels as separate reads.
   const service = workspace.isDeclared ? workspace.serviceName : "";
-  const [taskLists, backups, instances, imageUpdateChecks, fileTree] =
-    await Promise.all([
-      service
-        ? loadTaskLists(1, { serviceName: [service] })
-        : { tasks: [], actionable: [] },
-      service
-        ? loadBackups(1, 20, { serviceName: [service] })
-            .then((result) => result.items)
-            .catch(() => undefined)
-        : [],
-      service ? loadServiceInstances(service).catch(() => undefined) : [],
-      service && workspace.actions.imageCheck.enabled
-        ? loadServiceImageUpdateChecks(service).catch(() => undefined)
-        : [],
-      loadServiceFileTree(folder).catch(() => undefined),
-    ]);
+  const [
+    taskLists,
+    backups,
+    instances,
+    imageUpdateChecks,
+    fileTree,
+    repoHead,
+    services,
+  ] = await Promise.all([
+    service
+      ? loadTaskLists(1, { serviceName: [service] })
+      : { tasks: [], actionable: [] },
+    service
+      ? loadBackups(1, 20, { serviceName: [service] })
+          .then((result) => result.items)
+          .catch(() => undefined)
+      : [],
+    service ? loadServiceInstances(service).catch(() => undefined) : [],
+    service && workspace.actions.imageCheck.enabled
+      ? loadServiceImageUpdateChecks(service).catch(() => undefined)
+      : [],
+    loadServiceFileTree(folder).catch(() => undefined),
+    includeIndex ? loadRepoHead().catch(() => undefined) : undefined,
+    includeIndex ? loadServiceWorkspaces().catch(() => undefined) : undefined,
+  ]);
   return {
     workspace,
+    repoHead,
+    services,
     tasks: taskLists.tasks,
     actionable: taskLists.actionable,
     backups,

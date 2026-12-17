@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { queueRestore } from "./restore/actions";
+  import { loadBackupDetail, restoreBackup } from "$lib/api/controller";
+  import { controllerErrorMessage } from "$lib/api/controller-route";
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
 
   import {
     actionErrorMessage,
-    LocalizedActionError,
     backupActionCapability,
     capabilityReasonMessage,
   } from "$lib/capabilities";
@@ -85,36 +85,64 @@
     restoring = true;
 
     try {
-      const response = await queueRestore(data.backup.backupId, {
+      const { backupId } = data.backup;
+      const { appliedFingerprint } = target;
+      const selection = {
         nodeId: targetNodeId,
         mode,
         additionalBackupIds: selected.map((item) => item.backupId),
-      }, target.appliedFingerprint);
-      const payload = (await response.json()) as {
-        taskId?: string;
-        error?: string;
-        reasonCode?: string;
       };
-      if (!response.ok || !payload.taskId) {
-        throw new LocalizedActionError(
+      if (!selection.nodeId.trim()) {
+        toast.error($messages.apiError.nodeIdRequired);
+        return;
+      }
+
+      const backup = await loadBackupDetail(backupId);
+      if (!backup.actions.restore.enabled) {
+        toast.error(
           actionErrorMessage(
-            payload,
+            backup.actions.restore,
             $messages,
             $messages.backups.restoreFailed,
           ),
         );
+        return;
       }
 
+      const current = backup.restoreTargets.find(
+        (item) => item.nodeId === selection.nodeId,
+      );
+      if (
+        !current?.modes.includes(selection.mode) ||
+        current.appliedFingerprint !== appliedFingerprint ||
+        selection.additionalBackupIds.some(
+          (id) =>
+            !current.additionalItems.some(
+              (item) =>
+                item.backupId === id && item.modes.includes(selection.mode),
+            ),
+        )
+      ) {
+        toast.error(
+          capabilityReasonMessage("missing_restore_target_node", $messages),
+        );
+        return;
+      }
+
+      const { taskId } = await restoreBackup(backupId, selection);
+      if (!taskId) throw new Error();
       toast.success(
-        $messages.backups.restoreQueued.replace("{taskId}", payload.taskId),
+        $messages.backups.restoreQueued.replace("{taskId}", taskId),
       );
       restoreDialogOpen = false;
-      goto(`/tasks/${payload.taskId}`);
+      goto(`/tasks/${taskId}`);
     } catch (error) {
       toast.error(
-        error instanceof LocalizedActionError
-          ? error.message
-          : $messages.backups.restoreFailed,
+        controllerErrorMessage(
+          error,
+          $messages,
+          $messages.backups.restoreFailed,
+        ),
       );
     } finally {
       restoring = false;
