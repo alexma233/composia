@@ -98,7 +98,7 @@ func TestOperationWaitFollowAndAttempts(t *testing.T) {
 		t.Fatalf("operation wait: %v, %s", err, out.String())
 	}
 	out.Reset()
-	if err := a.runTaskGet([]string{"operation"}); err != nil {
+	if err := a.execute("task", "get", "operation"); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"first", "next", "second", "child", "retry_enabled", "true"} {
@@ -107,15 +107,15 @@ func TestOperationWaitFollowAndAttempts(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if err := a.runTaskList([]string{"--actionable"}); err != nil || !strings.Contains(out.String(), "operation") || !strings.Contains(out.String(), "true") {
+	if err := a.execute("task", "list", "--actionable"); err != nil || !strings.Contains(out.String(), "operation") || !strings.Contains(out.String(), "true") {
 		t.Fatalf("actionable: %v, %s", err, out.String())
 	}
 	out.Reset()
-	if err := a.runTaskAgain([]string{"--follow", "operation"}); err == nil || !strings.Contains(err.Error(), "failed") || !strings.Contains(out.String(), "logs for operation") {
+	if err := a.execute("task", "run-again", "--follow", "operation"); err == nil || !strings.Contains(err.Error(), "failed") || !strings.Contains(out.String(), "logs for operation") {
 		t.Fatalf("retry wait: %v, %s", err, out.String())
 	}
 	fixture.detail = &controllerv1.Operation{OperationId: "restore", Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}
-	if err := a.runTaskWait([]string{"--follow", "--timeout", "2s", "restore"}); err == nil || !strings.Contains(err.Error(), "awaiting_confirmation") {
+	if err := a.execute("task", "wait", "--follow", "--timeout", "2s", "restore"); err == nil || !strings.Contains(err.Error(), "awaiting_confirmation") {
 		t.Fatalf("wait did not stop at validation: %v", err)
 	}
 }
@@ -124,23 +124,22 @@ func TestTaskRestoreAndMigrationDecisions(t *testing.T) {
 	fixture := &taskFixture{detail: &controllerv1.Operation{OperationId: "id", Type: controllerv1.TaskType_TASK_TYPE_RESTORE, Status: controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION}}
 	var out, warnings bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, errOut: &warnings, client: &controllerClient{tasks: fixture.client()}}
-	args := []string{"--yes", "id"}
-	if err := a.runTaskResolve("rollback", args); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK || !strings.Contains(warnings.String(), "writes since restore will be lost") {
+	if err := a.execute("task", "rollback", "--yes", "id"); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK || !strings.Contains(warnings.String(), "writes since restore will be lost") {
 		t.Fatalf("rollback: %v, %v, %s", err, fixture.decision, warnings.String())
 	}
-	if err := a.runTaskResolve("approve", args); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE {
+	if err := a.execute("task", "approve", "--yes", "id"); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE {
 		t.Fatalf("approve: %v, %v", err, fixture.decision)
 	}
 	fixture.detail = &controllerv1.Operation{OperationId: "id", Type: controllerv1.TaskType_TASK_TYPE_MIGRATE, Migration: &controllerv1.MigrationState{}}
-	if err := a.runTaskResolve("resume-source", args); err == nil || fixture.resume != nil {
+	if err := a.execute("task", "resume-source", "--yes", "id"); err == nil || fixture.resume != nil {
 		t.Fatal("unexpected source resume")
 	}
 	fixture.detail.Migration.ResumeSource = &controllerv1.Capability{Enabled: true}
-	if err := a.runTaskResolve("resume-source", args); err != nil || !fixture.resume.GetDeploySource() || fixture.resume.GetRollbackDns() || fixture.resume.GetStopTarget() || fixture.resume.GetCleanupTarget() {
+	if err := a.execute("task", "resume-source", "--yes", "id"); err != nil || !fixture.resume.GetDeploySource() || fixture.resume.GetRollbackDns() || fixture.resume.GetStopTarget() || fixture.resume.GetCleanupTarget() {
 		t.Fatalf("resume: %v, %v", err, fixture.resume)
 	}
 	fixture.detail.Migration.AcknowledgeMigration = &controllerv1.Capability{Enabled: true}
-	if err := a.runTaskResolve("acknowledge-migration-reconciled", args); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED {
+	if err := a.execute("task", "acknowledge-migration-reconciled", "--yes", "id"); err != nil || fixture.decision.GetDecision() != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ACKNOWLEDGE_MIGRATION_RECONCILED {
 		t.Fatalf("acknowledge: %v, %v", err, fixture.decision)
 	}
 }
@@ -152,7 +151,7 @@ func TestFailedOperationDoesNotWaitForStalledLogs(t *testing.T) {
 	f := &taskFixture{stallLogs: true, detail: &controllerv1.Operation{OperationId: "op", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}}
 	var out bytes.Buffer
 	a := app{ctx: ctx, out: &out, client: &controllerClient{tasks: f.client()}}
-	err := a.runTaskWait([]string{"--follow", "op"})
+	err := a.execute("task", "wait", "--follow", "op")
 	if ctx.Err() != nil || err == nil || !strings.Contains(err.Error(), "finished with status failed") {
 		t.Fatalf("wait returned %v: %s", err, out.String())
 	}
@@ -165,7 +164,7 @@ func TestWaitDrainsLogsWhileProgressContinues(t *testing.T) {
 	f := &taskFixture{slowLogs: true, detail: &controllerv1.Operation{OperationId: "slow", Status: controllerv1.TaskStatus_TASK_STATUS_FAILED}}
 	var out bytes.Buffer
 	a := app{ctx: ctx, out: &out, client: &controllerClient{tasks: f.client()}}
-	err := a.runTaskWait([]string{"--follow", "slow"})
+	err := a.execute("task", "wait", "--follow", "slow")
 	if err == nil || !strings.Contains(err.Error(), "finished with status failed") || strings.Count(out.String(), "progress") != 4 || !strings.Contains(out.String(), "logs for slow") {
 		t.Fatalf("truncated final logs: %v %s", err, out.String())
 	}

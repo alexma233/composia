@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"sync"
 	"time"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"github.com/spf13/cobra"
 )
 
 type waitOptions struct {
@@ -20,7 +20,8 @@ type waitOptions struct {
 	interval *time.Duration
 }
 
-func addWaitFlags(fs *flag.FlagSet) waitOptions {
+func addWaitFlags(cmd *cobra.Command) waitOptions {
+	fs := cmd.Flags()
 	wait := fs.Bool("wait", false, "wait for the task to finish")
 	follow := fs.Bool("follow", false, "stream task logs while waiting")
 	timeout := fs.Duration("timeout", 0, "maximum wait duration")

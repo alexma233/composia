@@ -1,205 +1,216 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"github.com/spf13/cobra"
 )
 
-func (application *app) runService(args []string) error {
-	if len(args) == 0 {
-		return errors.New("usage: composia service <list|create|<service> [action]>")
-	}
-	switch args[0] {
-	case "list": //nolint:goconst
-		return application.runServiceList(args[1:])
-	case "create":
-		return application.runServiceCreate(args[1:])
-	}
-
-	serviceName := args[0]
-	rest := args[1:]
-	if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-		return application.runServiceGet(serviceName, rest)
-	}
-	switch rest[0] {
-	case "edit":
-		return application.runServiceEdit(serviceName, rest[1:])
-	case "updates":
-		return application.runServiceUpdateCandidates(serviceName, rest[1:])
-	case "up", "down", actionUpdate, actionRestart, "backup", "image-check", "dns-update", "caddy-sync", "cloudflare-tunnel-sync", "tunnel-sync":
-		return application.runServiceAction(rest[0], serviceName, rest[1:])
-	case "migrate":
-		return application.runServiceMigrate(serviceName, rest[1:])
-	case "logs":
-		return application.runServiceLogs(serviceName, rest[1:])
-	case "ps":
-		return application.runServicePS(serviceName, rest[1:])
-	case "exec":
-		return application.runServiceExec(serviceName, rest[1:])
-	default:
-		return fmt.Errorf("unknown action %q for service %q", rest[0], serviceName)
-	}
+func (application *app) serviceCommand() *cobra.Command {
+	cmd := group("service <service> [action]", "List/create services or target one service by name", application.serviceListCommand(), application.serviceCreateCommand())
+	cmd.ValidArgsFunction = application.complete(application.completeServiceNames)
+	cmd.Example = `  composia service create vaultwarden
+  composia service vaultwarden
+  composia service vaultwarden edit docker-compose.yaml
+  composia service vaultwarden up
+  composia service vaultwarden exec`
+	target := application.serviceGetCommand()
+	target.AddCommand(
+		application.serviceEditCommand(),
+		application.serviceUpdateCandidatesCommand(),
+		application.serviceActionCommand("up", "Deploy a service. By default this follows operation logs and waits for all nodes; use --detach to return immediately.", `  composia service vaultwarden up
+  composia service vaultwarden up --node miniserver
+  composia service vaultwarden up --detach`),
+		application.serviceActionCommand("down", "Stop a service. By default this waits for the stop task; use --detach to return immediately.", `  composia service vaultwarden down
+  composia service vaultwarden down --node miniserver`),
+		application.serviceActionCommand(actionUpdate, "Run an image update for a service. You can select detected updates, force all detected updates, or set explicit image tags.", `  composia service vaultwarden update
+  composia service vaultwarden update --all-detected
+  composia service vaultwarden update --set-image app=1.2.3`),
+		application.serviceActionCommand(actionRestart, "Restart a service and wait for the task by default.", `  composia service vaultwarden restart
+  composia service vaultwarden restart --node miniserver`),
+		application.serviceActionCommand("backup", "Create a backup for a service or one data entry defined in composia-meta.yaml.", `  composia service vaultwarden backup
+  composia service vaultwarden backup --data app-data`),
+		application.serviceActionCommand("image-check", "Check configured service images for available updates.", `  composia service vaultwarden image-check
+  composia service vaultwarden image-check --node miniserver`),
+		application.serviceActionCommand("dns-update", "Run the DNS update task for a service.", `  composia service vaultwarden dns-update`),
+		application.serviceActionCommand("caddy-sync", "Regenerate and sync Caddy files for a service.", `  composia service vaultwarden caddy-sync`),
+		application.serviceActionCommand("tunnel-sync", "Sync Cloudflare Tunnel ingress and DNS for a service.", `  composia service vaultwarden tunnel-sync`),
+		application.serviceMigrateCommand(),
+		application.serviceLogsCommand(),
+		application.servicePSCommand(),
+		application.serviceExecCommand(),
+	)
+	addTarget(cmd, target)
+	return cmd
 }
 
-func (application *app) runServiceCreate(args []string) error {
-	fs := newCommandFlagSet("service create")
-	message := fs.String("message", "", "commit message")
-	if err := fs.Parse(args); err != nil {
-		return err
+func (application *app) serviceCreateCommand() *cobra.Command {
+	cmd := command("create <name>", "Create a new top-level service workspace with empty docker-compose.yaml and composia-meta.yaml files.", cobra.ExactArgs(1))
+	message := addMessageFlag(cmd)
+
+	cmd.Example = `  composia service create vaultwarden
+  composia service create --message 'create vaultwarden service' vaultwarden`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		folder, err := normalizeServiceRelativePath(args[0])
+		if err != nil {
+			return err
+		}
+		if folder == "" || strings.Contains(folder, "/") {
+			return errors.New("service name must be a single top-level folder")
+		}
+		commitMessage := *message
+		if commitMessage == "" {
+			commitMessage = "create service " + folder
+		}
+		baseRevision, err := application.currentRepoRevision()
+		if err != nil {
+			return err
+		}
+		composePath := serviceRepoPath(folder, "docker-compose.yaml")
+		metaPath := serviceRepoPath(folder, "composia-meta.yaml")
+		write, err := application.client.repoCommands.CreateRepoServiceFolder(application.ctx, &controllerv1.CreateRepoServiceFolderRequest{Path: folder, BaseRevision: baseRevision, CommitMessage: commitMessage})
+		if err != nil {
+			return repoWriteError(err)
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(write)
+		}
+		if err := application.writeKV([][2]string{
+			{"folder", folder},
+			{"compose", composePath},
+			{"meta", metaPath},
+		}); err != nil {
+			return err
+		}
+		return application.printRepoWriteMessage(write)
 	}
-	if err := requireArgs(fs.Args(), 1, "composia service create [--message text] <name>"); err != nil {
-		return err
-	}
-	folder, err := normalizeServiceRelativePath(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	if folder == "" || strings.Contains(folder, "/") {
-		return errors.New("service name must be a single top-level folder")
-	}
-	commitMessage := *message
-	if commitMessage == "" {
-		commitMessage = "create service " + folder
-	}
-	baseRevision, err := application.currentRepoRevision()
-	if err != nil {
-		return err
-	}
-	composePath := serviceRepoPath(folder, "docker-compose.yaml")
-	metaPath := serviceRepoPath(folder, "composia-meta.yaml")
-	write, err := application.client.repoCommands.CreateRepoServiceFolder(application.ctx, &controllerv1.CreateRepoServiceFolderRequest{Path: folder, BaseRevision: baseRevision, CommitMessage: commitMessage})
-	if err != nil {
-		return repoWriteError(err)
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(write)
-	}
-	if err := application.writeKV([][2]string{
-		{"folder", folder},
-		{"compose", composePath},
-		{"meta", metaPath},
-	}); err != nil {
-		return err
-	}
-	return application.printRepoWriteMessage(write)
+	return cmd
 }
 
-func (application *app) runServiceEdit(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service edit")
-	message := fs.String("message", "", "commit message")
-	if err := fs.Parse(args); err != nil {
-		return err
+func (application *app) serviceEditCommand() *cobra.Command {
+	cmd := command("edit <path>", "Edit a service repo file in your editor. The path is relative to the service directory and is used literally.", cobra.ExactArgs(1))
+	message := addMessageFlag(cmd)
+
+	cmd.Example = `  composia service vaultwarden edit docker-compose.yaml
+  composia service vaultwarden edit composia-meta.yaml
+  composia service vaultwarden edit caddy/Caddyfile`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		folder, err := application.resolveServiceFolder(serviceName)
+		if err != nil {
+			return err
+		}
+		filePath, err := normalizeServiceRelativePath(args[0])
+		if err != nil {
+			return err
+		}
+		return application.editServiceRepoFile(folder, filePath, *message)
 	}
-	if err := requireArgs(fs.Args(), 1, "composia service <service> edit [--message text] <path>"); err != nil {
-		return err
-	}
-	folder, err := application.resolveServiceFolder(serviceName)
-	if err != nil {
-		return err
-	}
-	filePath, err := normalizeServiceRelativePath(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	return application.editServiceRepoFile(folder, filePath, *message)
+	return cmd
 }
 
-func (application *app) runServiceUpdateCandidates(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service updates")
+func (application *app) serviceUpdateCandidatesCommand() *cobra.Command {
+	cmd := command("updates", "Show detected image update candidates for a service.", cobra.NoArgs)
+	fs := cmd.Flags()
 	nodeID := fs.String("node", "", "node ID filter")
-	if err := fs.Parse(args); err != nil {
-		return err
+
+	cmd.Example = `  composia service vaultwarden updates
+  composia service vaultwarden updates --node miniserver`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		response, err := application.client.services.GetServiceImageUpdateChecks(application.ctx, &controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: serviceName, NodeId: *nodeID})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		rows := make([][]string, 0, len(response.GetChecks()))
+		for _, check := range response.GetChecks() {
+			rows = append(rows, []string{
+				check.GetNodeId(),
+				check.GetImageName(),
+				check.GetPolicyType(),
+				check.GetCurrentTag(),
+				check.GetCandidateTag(),
+				boolText(check.GetUpdateAvailable()),
+				check.GetCheckStatus(),
+				check.GetCheckedAt(),
+			})
+		}
+		return application.writeTable([]string{"NODE", "IMAGE", "POLICY", "CURRENT", "CANDIDATE", "AVAILABLE", "STATUS", "CHECKED"}, rows)
 	}
-	if err := requireArgs(fs.Args(), 0, "composia service <service> updates [--node node]"); err != nil {
-		return err
-	}
-	response, err := application.client.services.GetServiceImageUpdateChecks(application.ctx, &controllerv1.GetServiceImageUpdateChecksRequest{ServiceName: serviceName, NodeId: *nodeID})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := make([][]string, 0, len(response.GetChecks()))
-	for _, check := range response.GetChecks() {
-		rows = append(rows, []string{
-			check.GetNodeId(),
-			check.GetImageName(),
-			check.GetPolicyType(),
-			check.GetCurrentTag(),
-			check.GetCandidateTag(),
-			boolText(check.GetUpdateAvailable()),
-			check.GetCheckStatus(),
-			check.GetCheckedAt(),
-		})
-	}
-	return application.writeTable([]string{"NODE", "IMAGE", "POLICY", "CURRENT", "CANDIDATE", "AVAILABLE", "STATUS", "CHECKED"}, rows)
+	return cmd
 }
 
-func (application *app) runServiceList(args []string) error {
-	fs := newCommandFlagSet("service list")
+func (application *app) serviceListCommand() *cobra.Command {
+	cmd := command("list", "List declared and discovered services with runtime status and instance counts.", cobra.NoArgs)
+	fs := cmd.Flags()
 	status := fs.String("status", "", "runtime status filter")
-	pageValues, _ := parsePageFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+	pageSize, page := addPageFlags(cmd)
+
+	cmd.Example = `  composia service list
+  composia service list --status running`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.services.ListServices(application.ctx, &controllerv1.ListServicesRequest{RuntimeStatus: *status, PageSize: *pageSize, Page: *page})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		rows := make([][]string, 0, len(response.GetServices()))
+		for _, service := range response.GetServices() {
+			rows = append(rows, []string{
+				service.GetName(),
+				boolText(service.GetIsDeclared()),
+				service.GetRuntimeStatus(),
+				uintText(service.GetInstanceCount()),
+				uintText(service.GetRunningCount()),
+				uintText(service.GetTargetNodeCount()),
+				service.GetUpdatedAt(),
+			})
+		}
+		if err := application.writeTable([]string{"NAME", "DECLARED", "STATUS", "INSTANCES", "RUNNING", "TARGETS", "UPDATED"}, rows); err != nil {
+			return err
+		}
+		return application.writeCount("total_count", response.GetTotalCount())
 	}
-	if err := requireArgs(fs.Args(), 0, "composia service list [--status status] [--page-size n] [--page n]"); err != nil {
-		return err
-	}
-	pageSize, page, err := pageValues()
-	if err != nil {
-		return err
-	}
-	response, err := application.client.services.ListServices(application.ctx, &controllerv1.ListServicesRequest{RuntimeStatus: *status, PageSize: pageSize, Page: page})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := make([][]string, 0, len(response.GetServices()))
-	for _, service := range response.GetServices() {
-		rows = append(rows, []string{
-			service.GetName(),
-			boolText(service.GetIsDeclared()),
-			service.GetRuntimeStatus(),
-			uintText(service.GetInstanceCount()),
-			uintText(service.GetRunningCount()),
-			uintText(service.GetTargetNodeCount()),
-			service.GetUpdatedAt(),
-		})
-	}
-	if err := application.writeTable([]string{"NAME", "DECLARED", "STATUS", "INSTANCES", "RUNNING", "TARGETS", "UPDATED"}, rows); err != nil {
-		return err
-	}
-	return application.writeCount("total_count", response.GetTotalCount())
+	return cmd
 }
 
-func (application *app) runServiceGet(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service")
+func (application *app) serviceGetCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "<service>", Short: "Show one service. Add an action after the service name to edit, deploy, read logs, or enter a container."}
+	fs := cmd.Flags()
 	includeContainers := fs.Bool("containers", false, "include per-instance containers")
-	if err := fs.Parse(args); err != nil {
-		return err
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return fmt.Errorf("unknown action %q for service %q", args[0], cmd.Use)
+		}
+		return nil
 	}
-	if err := requireArgs(fs.Args(), 0, "composia service <service> [--containers]"); err != nil {
-		return err
+
+	cmd.Example = `  composia service vaultwarden
+  composia service vaultwarden --containers
+  composia service vaultwarden up`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Use
+		response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: *includeContainers})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		return application.printServiceDetail(response)
 	}
-	response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: *includeContainers})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	return application.printServiceDetail(response)
+	return cmd
 }
 
 func (application *app) editServiceRepoFile(folder string, filePath string, message string) error {
@@ -233,25 +244,24 @@ func (application *app) editServiceRepoFile(folder string, filePath string, mess
 	return application.printRepoWriteMessage(response)
 }
 
-func (application *app) runServiceAction(actionName string, serviceName string, args []string) error {
-	action, err := serviceActionFromName(actionName)
-	if err != nil {
-		return err
+func addRecreateFlag(cmd *cobra.Command, mode *string) {
+	cmd.Flags().StringVar(mode, "recreate", "auto", "compose recreate mode: auto, never, always")
+}
+
+func (application *app) serviceActionCommand(actionName, short, examples string) *cobra.Command {
+	cmd := command(actionName, short, cobra.NoArgs)
+	cmd.Example = examples
+	if actionName == "tunnel-sync" {
+		cmd.Aliases = []string{"cloudflare-tunnel-sync"}
 	}
-	fs := newCommandFlagSet("service " + actionName)
-	var nodes stringListFlag
-	var dataNames stringListFlag
-	var imageNames stringListFlag
-	var setImages stringListFlag
-	recreateMode := "auto"
-	useDetectedImages := false
-	useAllDetectedImages := false
-	forceBackupBeforeUpdate := false
-	skipBackupBeforeUpdate := false
+	fs := cmd.Flags()
+	var nodes, dataNames, imageNames, setImages stringListFlag
+	var recreateMode string
+	var useDetectedImages, useAllDetectedImages, forceBackupBeforeUpdate, skipBackupBeforeUpdate bool
 	fs.Var(&nodes, "node", "target node ID; repeat or comma-separate")
 	fs.Var(&dataNames, "data", "data entry name for backup-like actions; repeat or comma-separate")
 	if actionName == "up" || actionName == actionUpdate {
-		fs.StringVar(&recreateMode, "recreate", "auto", "compose recreate mode: auto, never, always")
+		addRecreateFlag(cmd, &recreateMode)
 	}
 	if actionName == actionUpdate {
 		fs.Var(&imageNames, "image", "configured image update name; repeat or comma-separate")
@@ -261,215 +271,191 @@ func (application *app) runServiceAction(actionName string, serviceName string, 
 		fs.BoolVar(&forceBackupBeforeUpdate, "backup", false, "force backup before update")
 		fs.BoolVar(&skipBackupBeforeUpdate, "no-backup", false, "skip backup before update")
 	}
-	waitOptions := addWaitFlags(fs)
+	waitOptions := addWaitFlags(cmd)
 	detach := fs.Bool("detach", false, "return immediately without waiting")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	usageActionName := actionName
-	if usageActionName == "cloudflare-tunnel-sync" {
-		usageActionName = "tunnel-sync"
-	}
-	usage := commandUsageText("service " + usageActionName)
-	if err := requireArgs(fs.Args(), 0, usage); err != nil {
-		return err
-	}
-	if forceBackupBeforeUpdate && skipBackupBeforeUpdate {
-		return errorsWithUsage("--backup and --no-backup cannot be used together", usage)
-	}
-	if !*detach {
-		*waitOptions.wait = true
-		if actionName == "up" {
-			*waitOptions.follow = true
-		}
-	}
-	composeRecreateMode, err := composeRecreateModeFromName(recreateMode)
-	if err != nil {
-		return err
-	}
-	imageUpdates, err := imageUpdateSelections([]string(imageNames), []string(setImages), useDetectedImages)
-	if err != nil {
-		return err
-	}
-	var backupBeforeUpdate *bool
-	if actionName == actionUpdate {
-		switch {
-		case forceBackupBeforeUpdate:
-			backupBeforeUpdate = boolPtr(true)
-		case skipBackupBeforeUpdate:
-			backupBeforeUpdate = boolPtr(false)
-		}
-	}
-	baseRevision := ""
-	commitMessage := ""
-	if action == controllerv1.ServiceAction_SERVICE_ACTION_UPDATE && (len(imageUpdates) > 0 || useAllDetectedImages) {
-		head, err := application.client.repos.GetRepoHead(application.ctx, &controllerv1.GetRepoHeadRequest{})
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		action, err := serviceActionFromName(actionName)
 		if err != nil {
 			return err
 		}
-		baseRevision = strings.TrimSpace(head.GetHeadRevision())
-		if baseRevision == "" {
-			return errors.New("repo head_revision is required for repo-backed image updates")
+		if forceBackupBeforeUpdate && skipBackupBeforeUpdate {
+			return errorsWithUsage("--backup and --no-backup cannot be used together", cmd.UseLine())
 		}
-		commitMessage = "update images for " + serviceName
+		if !*detach {
+			*waitOptions.wait = true
+			if actionName == "up" {
+				*waitOptions.follow = true
+			}
+		}
+		composeRecreateMode, err := composeRecreateModeFromName(recreateMode)
+		if err != nil {
+			return err
+		}
+		imageUpdates, err := imageUpdateSelections(imageNames, setImages, useDetectedImages)
+		if err != nil {
+			return err
+		}
+		var backupBeforeUpdate *bool
+		if actionName == actionUpdate {
+			switch {
+			case forceBackupBeforeUpdate:
+				backupBeforeUpdate = boolPtr(true)
+			case skipBackupBeforeUpdate:
+				backupBeforeUpdate = boolPtr(false)
+			}
+		}
+		baseRevision := ""
+		commitMessage := ""
+		if action == controllerv1.ServiceAction_SERVICE_ACTION_UPDATE && (len(imageUpdates) > 0 || useAllDetectedImages) {
+			head, err := application.client.repos.GetRepoHead(application.ctx, &controllerv1.GetRepoHeadRequest{})
+			if err != nil {
+				return err
+			}
+			baseRevision = strings.TrimSpace(head.GetHeadRevision())
+			if baseRevision == "" {
+				return errors.New("repo head_revision is required for repo-backed image updates")
+			}
+			commitMessage = "update images for " + serviceName
+		}
+		response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
+			ServiceName:                serviceName,
+			Action:                     action,
+			NodeIds:                    nodes,
+			DataNames:                  dataNames,
+			ComposeRecreateMode:        composeRecreateMode,
+			ImageUpdates:               imageUpdates,
+			UseAllDetectedImageUpdates: useAllDetectedImages,
+			BackupBeforeUpdate:         backupBeforeUpdate,
+			BaseRevision:               baseRevision,
+			CommitMessage:              commitMessage,
+		})
+		if err != nil {
+			return err
+		}
+		return application.printServiceActionWithWait(response, waitOptions)
 	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
-		ServiceName:                serviceName,
-		Action:                     action,
-		NodeIds:                    []string(nodes),
-		DataNames:                  []string(dataNames),
-		ComposeRecreateMode:        composeRecreateMode,
-		ImageUpdates:               imageUpdates,
-		UseAllDetectedImageUpdates: useAllDetectedImages,
-		BackupBeforeUpdate:         backupBeforeUpdate,
-		BaseRevision:               baseRevision,
-		CommitMessage:              commitMessage,
-	})
-	if err != nil {
-		return err
-	}
-	return application.printServiceActionWithWait(response, waitOptions)
+	return cmd
 }
 
-func (application *app) runServiceMigrate(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service migrate")
+func (application *app) serviceMigrateCommand() *cobra.Command {
+	cmd := command("migrate", "Move an up-to-date instance. Without protected data this moves configuration only.", cobra.NoArgs)
+	fs := cmd.Flags()
 	sourceNodeID := fs.String("source", "", "source node ID")
 	fs.StringVar(sourceNodeID, "from", "", "source node ID")
 	targetNodeID := fs.String("target", "", "target node ID")
 	fs.StringVar(targetNodeID, "to", "", "target node ID")
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if err := requireArgs(fs.Args(), 0, "composia service <service> migrate [--wait] [--follow] [--timeout duration] --source node --target node"); err != nil {
-		return err
-	}
-	if strings.TrimSpace(*sourceNodeID) == "" {
-		return errorsWithUsage("source node is required", "composia service <service> migrate [--wait] [--follow] [--timeout duration] --source node --target node")
-	}
-	if strings.TrimSpace(*targetNodeID) == "" {
-		return errorsWithUsage("target node is required", "composia service <service> migrate [--wait] [--follow] [--timeout duration] --source node --target node")
-	}
-	source, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: serviceName, NodeId: strings.TrimSpace(*sourceNodeID)})
-	if err != nil {
-		return err
-	}
-	actions := source.GetInstance().GetActions()
-	if !actions.GetMigrate().GetEnabled() {
-		return fmt.Errorf("migration is unavailable; check instance get %s %s", serviceName, *sourceNodeID)
-	}
-	if actions.GetMigrateConfigOnly() {
-		if _, err := fmt.Fprintln(application.errOut, "Configuration-only migration: no persistent data will be transferred."); err != nil {
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.Example = `  composia service vaultwarden migrate --from old-node --to new-node`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		if strings.TrimSpace(*sourceNodeID) == "" {
+			return errorsWithUsage("source node is required", cmd.UseLine())
+		}
+		if strings.TrimSpace(*targetNodeID) == "" {
+			return errorsWithUsage("target node is required", cmd.UseLine())
+		}
+		source, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: serviceName, NodeId: strings.TrimSpace(*sourceNodeID)})
+		if err != nil {
 			return err
 		}
+		actions := source.GetInstance().GetActions()
+		if !actions.GetMigrate().GetEnabled() {
+			return fmt.Errorf("migration is unavailable; check instance get %s %s", serviceName, *sourceNodeID)
+		}
+		if actions.GetMigrateConfigOnly() {
+			if _, err := fmt.Fprintln(application.errOut, "Configuration-only migration: no persistent data will be transferred."); err != nil {
+				return err
+			}
+		}
+		response, err := application.client.serviceCommands.MigrateService(application.ctx, &controllerv1.MigrateServiceRequest{
+			ServiceName:  serviceName,
+			SourceNodeId: strings.TrimSpace(*sourceNodeID),
+			TargetNodeId: strings.TrimSpace(*targetNodeID),
+		})
+		if err != nil {
+			return err
+		}
+		return application.printTaskActionWithWait(response, waitOptions)
 	}
-	response, err := application.client.serviceCommands.MigrateService(application.ctx, &controllerv1.MigrateServiceRequest{
-		ServiceName:  serviceName,
-		SourceNodeId: strings.TrimSpace(*sourceNodeID),
-		TargetNodeId: strings.TrimSpace(*targetNodeID),
-	})
-	if err != nil {
-		return err
-	}
-	return application.printTaskActionWithWait(response, waitOptions)
+	return cmd
 }
 
-func (application *app) runServiceLogs(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service logs")
+func (application *app) serviceLogsCommand() *cobra.Command {
+	cmd := command("logs", "Stream logs for the latest task of a service. Use --task when you already know the task ID.", cobra.NoArgs)
+	fs := cmd.Flags()
 	taskID := fs.String("task", "", "task ID to stream instead of resolving the latest service task")
 	nodeID := fs.String("node", "", "node ID filter")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if *taskID != "" {
-		if err := requireArgs(fs.Args(), 0, "composia service <service> logs [--task task] [--node node]"); err != nil {
+
+	cmd.Example = `  composia service vaultwarden logs
+  composia service vaultwarden logs --task task_123`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		if *taskID != "" {
+			return application.streamTaskLogs(application.ctx, *taskID, nil)
+		}
+		request := &controllerv1.ListOperationsRequest{ServiceName: []string{serviceName}, PageSize: 1, Page: 1}
+		if strings.TrimSpace(*nodeID) != "" {
+			request.NodeId = []string{strings.TrimSpace(*nodeID)}
+		}
+		response, err := application.client.tasks.ListOperations(application.ctx, request)
+		if err != nil {
 			return err
 		}
-		return application.streamTaskLogs(application.ctx, *taskID, nil)
+		tasks := response.GetOperations()
+		if len(tasks) == 0 {
+			return fmt.Errorf("no tasks found for service %q", serviceName)
+		}
+		return application.streamTaskLogs(application.ctx, tasks[0].GetOperationId(), nil)
 	}
-	if err := requireArgs(fs.Args(), 0, "composia service <service> logs [--task task] [--node node]"); err != nil {
-		return err
-	}
-	request := &controllerv1.ListOperationsRequest{ServiceName: []string{serviceName}, PageSize: 1, Page: 1}
-	if strings.TrimSpace(*nodeID) != "" {
-		request.NodeId = []string{strings.TrimSpace(*nodeID)}
-	}
-	response, err := application.client.tasks.ListOperations(application.ctx, request)
-	if err != nil {
-		return err
-	}
-	tasks := response.GetOperations()
-	if len(tasks) == 0 {
-		return fmt.Errorf("no tasks found for service %q", serviceName)
-	}
-	return application.streamTaskLogs(application.ctx, tasks[0].GetOperationId(), nil)
+	return cmd
 }
 
-func (application *app) runServicePS(serviceName string, args []string) error {
-	if err := requireArgs(args, 0, "composia service <service> ps"); err != nil {
-		return err
+func (application *app) servicePSCommand() *cobra.Command {
+	cmd := command("ps", "List containers that belong to a service, including node, container ID, image, state, and compose service name.", cobra.NoArgs)
+
+	cmd.Example = `  composia service vaultwarden ps`
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		serviceName := cmd.Parent().Use
+		response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		rows := serviceContainerRows(response.GetInstances())
+		return application.writeTable([]string{"NODE", "CONTAINER", "NAME", "IMAGE", "STATE", "STATUS", "SERVICE"}, rows)
 	}
-	response, err := application.client.services.GetService(application.ctx, &controllerv1.GetServiceRequest{ServiceName: serviceName, IncludeContainers: true})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := serviceContainerRows(response.GetInstances())
-	return application.writeTable([]string{"NODE", "CONTAINER", "NAME", "IMAGE", "STATE", "STATUS", "SERVICE"}, rows)
+	return cmd
 }
 
-func (application *app) runServiceExec(serviceName string, args []string) error {
-	fs := newCommandFlagSet("service exec")
-	nodeID := fs.String("node", "", "node ID filter")
-	containerName := fs.String("container", "", "container ID, name, or compose service")
-	noTTY := fs.Bool("no-tty", false, "run without an interactive terminal")
-	timeout := fs.Duration("timeout", 30*time.Second, "non-interactive exec timeout")
-	maxOutput := fs.Uint64("max-output", 1024*1024, "maximum bytes per output stream")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	command := fs.Args()
-	if len(command) == 0 {
-		command = []string{"/bin/sh"}
-	}
-	target, err := application.resolveServiceExecTarget(serviceName, strings.TrimSpace(*nodeID), strings.TrimSpace(*containerName))
-	if err != nil {
-		return err
-	}
-	if !*noTTY {
-		return application.runContainerExecTTY(target.nodeID, target.containerID, command, 24, 80)
-	}
-	timeoutSeconds, err := durationSeconds(*timeout)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(application.ctx, localExecWaitTimeout(*timeout))
-	defer cancel()
-	response, err := application.client.dockerCommands.RunContainerExec(ctx, &controllerv1.RunContainerExecRequest{NodeId: target.nodeID, ContainerId: target.containerID, Command: command, TimeoutSeconds: timeoutSeconds, MaxOutputBytes: *maxOutput})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		if err := application.printMessage(response); err != nil {
+func (application *app) serviceExecCommand() *cobra.Command {
+	cmd := command("exec [flags] [command] [args...]", "Open a shell or run a command inside a service container. It auto-resolves the node and container when there is only one match.", cobra.ArbitraryArgs)
+	cmd.Example = `  composia service vaultwarden exec
+  composia service vaultwarden exec /bin/bash
+  composia service vaultwarden exec --container app sh
+  composia service vaultwarden exec --no-tty env`
+	nodeID := cmd.Flags().String("node", "", "node ID filter")
+	containerName := cmd.Flags().String("container", "", "container ID, name, or compose service")
+	noTTY := cmd.Flags().Bool("no-tty", false, "run without an interactive terminal")
+	timeout, maxOutput := addExecFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			args = []string{"/bin/sh"}
+		}
+		target, err := application.resolveServiceExecTarget(cmd.Parent().Use, strings.TrimSpace(*nodeID), strings.TrimSpace(*containerName))
+		if err != nil {
 			return err
 		}
-	} else {
-		if _, err := fmt.Fprint(application.out, response.GetStdout()); err != nil {
-			return err
+		if !*noTTY {
+			return application.runContainerExecTTY(target.nodeID, target.containerID, args, 24, 80)
 		}
-		if _, err := fmt.Fprint(application.errOut, response.GetStderr()); err != nil {
-			return err
-		}
+		return application.runExec("service", &controllerv1.RunContainerExecRequest{NodeId: target.nodeID, ContainerId: target.containerID, Command: args, MaxOutputBytes: *maxOutput}, *timeout)
 	}
-	if response.GetTimedOut() {
-		return fmt.Errorf("service exec timed out after %s", *timeout)
-	}
-	if response.GetExitCode() != 0 {
-		return fmt.Errorf("service exec exited with code %d", response.GetExitCode())
-	}
-	return nil
+	return cmd
 }
 
 func (application *app) printServiceDetail(service *controllerv1.GetServiceResponse) error {
@@ -554,7 +540,7 @@ func serviceActionFromName(name string) (controllerv1.ServiceAction, error) {
 		return controllerv1.ServiceAction_SERVICE_ACTION_DNS_UPDATE, nil
 	case "caddy-sync":
 		return controllerv1.ServiceAction_SERVICE_ACTION_CADDY_SYNC, nil
-	case "cloudflare-tunnel-sync", "tunnel-sync":
+	case "tunnel-sync":
 		return controllerv1.ServiceAction_SERVICE_ACTION_CLOUDFLARE_TUNNEL_SYNC, nil
 	default:
 		return controllerv1.ServiceAction_SERVICE_ACTION_UNSPECIFIED, fmt.Errorf("unknown service action %q", name)

@@ -6,55 +6,58 @@ import (
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
+	"github.com/spf13/cobra"
 )
 
-func (application *app) runTaskList(args []string) error {
-	fs := newCommandFlagSet("task list")
+func (application *app) taskCommand() *cobra.Command {
+	cmd := group("task", "Inspect task status, logs, confirmations, and reruns", application.taskListCommand(), application.taskFailLostCommand())
+	for _, action := range []*cobra.Command{
+		application.taskGetCommand(),
+		application.taskLogsCommand(),
+		application.taskWaitCommand(),
+		application.taskAgainCommand(),
+		application.taskResolveCommand("approve <task>", "Confirm validation and discard the temporary restore point"),
+		application.taskResolveCommand("rollback <task>", "Roll back a restore, losing subsequent writes"),
+		application.taskResolveCommand("resume-source <operation>", "Resume a verified source after an early migration failure"),
+		application.taskResolveCommand("acknowledge-migration-reconciled <operation>", "Release the source guard after manual reconciliation without starting anything"),
+		application.taskResolveCommand("reject <task>", "Reject a legacy confirmation (not a restore)"),
+	} {
+		action.ValidArgsFunction = application.complete(application.completeTaskIDs)
+		cmd.AddCommand(action)
+	}
+	return cmd
+}
+
+func (application *app) taskListCommand() *cobra.Command {
+	cmd := command("list", "List operations and standalone tasks", cobra.NoArgs)
+	fs := cmd.Flags()
 	actionable := fs.Bool("actionable", false, "active operations and actionable failures, ignoring pagination")
-	var statuses stringListFlag
-	var services stringListFlag
-	var nodes stringListFlag
-	var types stringListFlag
-	var excludeStatuses stringListFlag
-	var excludeServices stringListFlag
-	var excludeNodes stringListFlag
-	var excludeTypes stringListFlag
-	fs.Var(&statuses, "status", "status filter; repeat or comma-separate")
-	fs.Var(&services, "service", "service name filter; repeat or comma-separate")
-	fs.Var(&nodes, "node", "node ID filter; repeat or comma-separate")
-	fs.Var(&types, "type", "task type filter; repeat or comma-separate")
-	fs.Var(&excludeStatuses, "exclude-status", "status exclusion; repeat or comma-separate")
-	fs.Var(&excludeServices, "exclude-service", "service exclusion; repeat or comma-separate")
-	fs.Var(&excludeNodes, "exclude-node", "node exclusion; repeat or comma-separate")
-	fs.Var(&excludeTypes, "exclude-type", "type exclusion; repeat or comma-separate")
-	pageValues, _ := parsePageFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+	statuses, excludeStatuses := addFilterFlags(cmd, "status")
+	services, excludeServices := addFilterFlags(cmd, "service")
+	nodes, excludeNodes := addFilterFlags(cmd, "node")
+	types, excludeTypes := addFilterFlags(cmd, "type")
+	pageSize, page := addPageFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.tasks.ListOperations(application.ctx, &controllerv1.ListOperationsRequest{
+			ActionableOnly:     *actionable,
+			Status:             taskStatusesFromTexts(*statuses),
+			ServiceName:        *services,
+			NodeId:             *nodes,
+			Type:               taskTypesFromTexts(*types),
+			ExcludeStatus:      taskStatusesFromTexts(*excludeStatuses),
+			ExcludeServiceName: *excludeServices,
+			ExcludeNodeId:      *excludeNodes,
+			ExcludeType:        taskTypesFromTexts(*excludeTypes),
+			PageSize:           *pageSize,
+			Page:               *page,
+		})
+		if err != nil {
+			return err
+		}
+		return application.printTaskList(response)
 	}
-	if err := requireArgs(fs.Args(), 0, commandUsageText("task list")); err != nil {
-		return err
-	}
-	pageSize, page, err := pageValues()
-	if err != nil {
-		return err
-	}
-	response, err := application.client.tasks.ListOperations(application.ctx, &controllerv1.ListOperationsRequest{
-		ActionableOnly:     *actionable,
-		Status:             taskStatusesFromTexts([]string(statuses)),
-		ServiceName:        []string(services),
-		NodeId:             []string(nodes),
-		Type:               taskTypesFromTexts([]string(types)),
-		ExcludeStatus:      taskStatusesFromTexts([]string(excludeStatuses)),
-		ExcludeServiceName: []string(excludeServices),
-		ExcludeNodeId:      []string(excludeNodes),
-		ExcludeType:        taskTypesFromTexts([]string(excludeTypes)),
-		PageSize:           pageSize,
-		Page:               page,
-	})
-	if err != nil {
-		return err
-	}
-	return application.printTaskList(response)
+	return cmd
 }
 
 func (application *app) printTaskList(response *controllerv1.ListOperationsResponse) error {
@@ -80,93 +83,94 @@ func (application *app) printTaskList(response *controllerv1.ListOperationsRespo
 	return application.writeCount("total_count", response.GetTotalCount())
 }
 
-func (application *app) runTaskGet(args []string) error {
-	if err := requireArgs(args, 1, "composia task get <task>"); err != nil {
-		return err
+func (application *app) taskGetCommand() *cobra.Command {
+	cmd := command("get <task>", "Show one task", cobra.ExactArgs(1))
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.tasks.GetOperation(application.ctx, &controllerv1.GetOperationRequest{Id: args[0]})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		return application.printTaskDetail(response)
 	}
-	response, err := application.client.tasks.GetOperation(application.ctx, &controllerv1.GetOperationRequest{Id: args[0]})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	return application.printTaskDetail(response)
+	return cmd
 }
 
-func (application *app) runTaskLogs(args []string) error {
-	if err := requireArgs(args, 1, "composia task logs <task>"); err != nil {
-		return err
+func (application *app) taskLogsCommand() *cobra.Command {
+	cmd := command("logs <task>", "Stream task logs", cobra.ExactArgs(1))
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		return application.streamTaskLogs(application.ctx, args[0], nil)
 	}
-	return application.streamTaskLogs(application.ctx, args[0], nil)
+	return cmd
 }
 
-func (application *app) runTaskAgain(args []string) error {
-	fs := newCommandFlagSet("task run-again")
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+func (application *app) taskAgainCommand() *cobra.Command {
+	cmd := command("run-again <task>", "Retry only eligible failed targets of an operation", cobra.ExactArgs(1))
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.tasks.RetryOperation(application.ctx, &controllerv1.RetryOperationRequest{OperationId: args[0]})
+		if err != nil {
+			return err
+		}
+		return application.printTaskActionWithWait(response, waitOptions)
 	}
-	if err := requireArgs(fs.Args(), 1, "composia task run-again [--wait] [--follow] [--timeout duration] <task>"); err != nil {
-		return err
-	}
-	response, err := application.client.tasks.RetryOperation(application.ctx, &controllerv1.RetryOperationRequest{OperationId: fs.Arg(0)})
-	if err != nil {
-		return err
-	}
-	return application.printTaskActionWithWait(response, waitOptions)
+	return cmd
 }
 
-func (application *app) runTaskFailLost(args []string) error {
-	fs := newCommandFlagSet("task fail-lost")
+func (application *app) taskFailLostCommand() *cobra.Command {
+	cmd := command("fail-lost <execution>", "Fail a lost execution after reconciliation", cobra.ExactArgs(1))
+	fs := cmd.Flags()
 	errorSummary := fs.String("error-summary", "", "operator reconciliation summary")
-	if err := fs.Parse(args); err != nil {
-		return err
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.tasks.FailLostExecution(application.ctx, &controllerv1.FailLostExecutionRequest{ExecutionId: args[0], ErrorSummary: *errorSummary})
+		if err != nil {
+			return err
+		}
+		return application.printTaskAction(response)
 	}
-	if err := requireArgs(fs.Args(), 1, "composia task fail-lost [--error-summary text] <execution>"); err != nil {
-		return err
-	}
-	response, err := application.client.tasks.FailLostExecution(application.ctx, &controllerv1.FailLostExecutionRequest{ExecutionId: fs.Arg(0), ErrorSummary: *errorSummary})
-	if err != nil {
-		return err
-	}
-	return application.printTaskAction(response)
+	return cmd
 }
 
-func (application *app) runTaskWait(args []string) error {
-	fs := newCommandFlagSet("task wait")
-	waitOptions := addWaitFlags(fs)
-	*waitOptions.wait = true
-	if err := fs.Parse(args); err != nil {
-		return err
+func (application *app) taskWaitCommand() *cobra.Command {
+	cmd := command("wait <task>", "Wait for a task", cobra.ExactArgs(1))
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		return application.waitTask(args[0], waitOptions)
 	}
-	if err := requireArgs(fs.Args(), 1, "composia task wait [--follow] [--timeout duration] [--interval duration] <task>"); err != nil {
-		return err
-	}
-	return application.waitTask(fs.Arg(0), waitOptions)
+	return cmd
 }
 
-func (application *app) runTaskResolve(action string, args []string) error {
-	fs := newCommandFlagSet("task " + action)
+func (application *app) taskResolveCommand(use, short string) *cobra.Command {
+	cmd := command(use, short, cobra.ExactArgs(1))
+	action := cmd.Name()
+	fs := cmd.Flags()
 	var comment string
 	if action == "approve" || action == "reject" {
 		fs.StringVar(&comment, "comment", "", "operator comment")
 	}
 	var yes *bool
 	if action != "reject" {
-		yes = addYesFlag(fs)
+		yes = addYesFlag(cmd)
 	}
 	var wait waitOptions
 	if action != "reject" && action != "acknowledge-migration-reconciled" {
-		wait = addWaitFlags(fs)
+		wait = addWaitFlags(cmd)
 	}
-	if err := fs.Parse(args); err != nil {
-		return err
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		return application.resolveTask(action, args[0], comment, yes, wait)
 	}
-	if err := requireArgs(fs.Args(), 1, commandUsageText("task "+action)); err != nil {
-		return err
-	}
-	id := fs.Arg(0)
+	return cmd
+}
+
+func (application *app) resolveTask(action, id, comment string, yes *bool, wait waitOptions) error {
 	detail, err := application.client.tasks.GetOperation(application.ctx, &controllerv1.GetOperationRequest{Id: id})
 	if err != nil {
 		return err

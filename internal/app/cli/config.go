@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/spf13/cobra"
 	keyring "github.com/zalando/go-keyring"
 	"golang.org/x/term"
 )
@@ -40,161 +41,172 @@ type keyringBackend struct {
 
 type cliConfig map[string]string
 
-func (application *app) runConfigGet(args []string) error {
-	if len(args) > 1 {
-		return errors.New("usage: composia config get [key]")
+func (application *app) configCommand() *cobra.Command {
+	return group("config", "Configure controller address and access token",
+		application.configGetCommand(),
+		application.configSetCommand(),
+		application.configUnsetCommand(),
+		application.configPathCommand(),
+		application.configTokenCommand("setup", "Interactively configure CLI access"),
+		application.configTokenCommand("set-token", "Store controller access token"),
+		application.configUnsetTokenCommand(),
+	)
+}
+
+func (application *app) configGetCommand() *cobra.Command {
+	cmd := command("get [key]", "Read CLI config", cobra.MaximumNArgs(1))
+
+	cmd.ValidArgsFunction = completeConfigKeys
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cfg, err := loadCLIConfig()
+		if err != nil {
+			return err
+		}
+		if len(args) == 1 {
+			if !isCLIConfigKey(args[0]) {
+				return fmt.Errorf("unknown config key %q", args[0])
+			}
+			_, err := fmt.Fprintln(application.out, printableCLIConfigValue(args[0], cfg[args[0]]))
+			return err
+		}
+		keys := make([]string, 0, len(cfg))
+		for key := range cfg {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		pairs := make([][2]string, 0, len(keys))
+		for _, key := range keys {
+			pairs = append(pairs, [2]string{key, printableCLIConfigValue(key, cfg[key])})
+		}
+		return application.writeKV(pairs)
 	}
-	cfg, err := loadCLIConfig()
-	if err != nil {
-		return err
-	}
-	if len(args) == 1 {
+	return cmd
+}
+
+func (application *app) configSetCommand() *cobra.Command {
+	cmd := command("set <key> <value>", "Set a CLI config value", cobra.ExactArgs(2))
+
+	cmd.ValidArgsFunction = completeConfigKeys
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if args[0] == cliConfigKeyToken {
+			return errors.New("use composia config set-token to store controller access tokens")
+		}
 		if !isCLIConfigKey(args[0]) {
 			return fmt.Errorf("unknown config key %q", args[0])
 		}
-		_, err := fmt.Fprintln(application.out, printableCLIConfigValue(args[0], cfg[args[0]]))
+		if strings.ContainsAny(args[1], "\n\r\x00") {
+			return fmt.Errorf("config value for %q must not contain newline, carriage return, or NUL", args[0])
+		}
+		cfg, err := loadCLIConfig()
+		if err != nil {
+			return err
+		}
+		previousTokenFile := cfg[cliConfigKeyTokenFile]
+		previousTokenKeyring := cfg[cliConfigKeyTokenKeyring]
+		cfg[args[0]] = args[1]
+		if args[0] == cliConfigKeyTokenFile {
+			delete(cfg, cliConfigKeyToken)
+			delete(cfg, cliConfigKeyTokenKeyring)
+		}
+		if args[0] == cliConfigKeyTokenKeyring {
+			delete(cfg, cliConfigKeyToken)
+			delete(cfg, cliConfigKeyTokenFile)
+		}
+		if err := saveCLIConfig(cfg); err != nil {
+			return err
+		}
+		if err := cleanupPreviousTokenBackend(previousTokenFile, cfg[cliConfigKeyTokenFile], previousTokenKeyring, cfg[cliConfigKeyTokenKeyring]); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(application.out, "updated")
 		return err
 	}
-	keys := make([]string, 0, len(cfg))
-	for key := range cfg {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	pairs := make([][2]string, 0, len(keys))
-	for _, key := range keys {
-		pairs = append(pairs, [2]string{key, printableCLIConfigValue(key, cfg[key])})
-	}
-	return application.writeKV(pairs)
+	return cmd
 }
 
-func (application *app) runConfigSet(args []string) error {
-	if err := requireArgs(args, 2, "composia config set <addr|token_file|token_keyring> <value>"); err != nil {
+func (application *app) configUnsetCommand() *cobra.Command {
+	cmd := command("unset <key>", "Unset a CLI config value", cobra.ExactArgs(1))
+
+	cmd.ValidArgsFunction = completeConfigKeys
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if !isCLIConfigKey(args[0]) {
+			return fmt.Errorf("unknown config key %q", args[0])
+		}
+		cfg, err := loadCLIConfig()
+		if err != nil {
+			return err
+		}
+		delete(cfg, args[0])
+		if err := saveCLIConfig(cfg); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(application.out, "updated")
 		return err
 	}
-	if args[0] == cliConfigKeyToken {
-		return errors.New("use composia config set-token to store controller access tokens")
+	return cmd
+}
+
+func (application *app) configTokenCommand(use, short string) *cobra.Command {
+	cmd := command(use, short, cobra.NoArgs)
+	fs := cmd.Flags()
+	stdin := fs.Bool("stdin", false, "read token from stdin")
+	inline := fs.Bool("inline", false, "store token inline in CLI config")
+	file := fs.Bool("file", false, "store token in the default CLI token file")
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		storage, err := cliTokenStorageMode(*file, *inline)
+		if err != nil {
+			return err
+		}
+		if cmd.Name() == "setup" {
+			return application.setupConfig(storage, *stdin)
+		}
+		token, err := readCLISecret("Controller access token", *stdin)
+		if err != nil {
+			return err
+		}
+		return application.saveConfigToken(token, storage)
 	}
-	if !isCLIConfigKey(args[0]) {
-		return fmt.Errorf("unknown config key %q", args[0])
-	}
-	if strings.ContainsAny(args[1], "\n\r\x00") {
-		return fmt.Errorf("config value for %q must not contain newline, carriage return, or NUL", args[0])
-	}
-	cfg, err := loadCLIConfig()
-	if err != nil {
-		return err
-	}
-	previousTokenFile := cfg[cliConfigKeyTokenFile]
-	previousTokenKeyring := cfg[cliConfigKeyTokenKeyring]
-	cfg[args[0]] = args[1]
-	if args[0] == cliConfigKeyTokenFile {
-		delete(cfg, cliConfigKeyToken)
-		delete(cfg, cliConfigKeyTokenKeyring)
-	}
-	if args[0] == cliConfigKeyTokenKeyring {
+	return cmd
+}
+
+func (application *app) configUnsetTokenCommand() *cobra.Command {
+	cmd := command("unset-token", "Remove stored controller access token", cobra.NoArgs)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cfg, err := loadCLIConfig()
+		if err != nil {
+			return err
+		}
+		tokenFile := cfg[cliConfigKeyTokenFile]
+		tokenKeyring := cfg[cliConfigKeyTokenKeyring]
 		delete(cfg, cliConfigKeyToken)
 		delete(cfg, cliConfigKeyTokenFile)
-	}
-	if err := saveCLIConfig(cfg); err != nil {
-		return err
-	}
-	if err := cleanupPreviousTokenBackend(previousTokenFile, cfg[cliConfigKeyTokenFile], previousTokenKeyring, cfg[cliConfigKeyTokenKeyring]); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(application.out, "updated")
-	return err
-}
-
-func (application *app) runConfigUnset(args []string) error {
-	if err := requireArgs(args, 1, "composia config unset <addr|token|token_file|token_keyring>"); err != nil {
-		return err
-	}
-	if !isCLIConfigKey(args[0]) {
-		return fmt.Errorf("unknown config key %q", args[0])
-	}
-	cfg, err := loadCLIConfig()
-	if err != nil {
-		return err
-	}
-	delete(cfg, args[0])
-	if err := saveCLIConfig(cfg); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(application.out, "updated")
-	return err
-}
-
-func (application *app) runConfigSetToken(args []string) error {
-	fs := newCommandFlagSet("config set-token")
-	stdin := fs.Bool("stdin", false, "read token from stdin")
-	inline := fs.Bool("inline", false, "store token inline in CLI config")
-	file := fs.Bool("file", false, "store token in the default CLI token file")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() != 0 {
-		return errors.New("usage: composia config set-token [--stdin] [--file|--inline]")
-	}
-	storage, err := cliTokenStorageMode(*file, *inline)
-	if err != nil {
-		return err
-	}
-	token, err := readCLISecret("Controller access token", *stdin)
-	if err != nil {
-		return err
-	}
-	return application.saveConfigToken(token, storage)
-}
-
-func (application *app) runConfigUnsetToken(args []string) error {
-	if err := requireArgs(args, 0, "composia config unset-token"); err != nil {
-		return err
-	}
-	cfg, err := loadCLIConfig()
-	if err != nil {
-		return err
-	}
-	tokenFile := cfg[cliConfigKeyTokenFile]
-	tokenKeyring := cfg[cliConfigKeyTokenKeyring]
-	delete(cfg, cliConfigKeyToken)
-	delete(cfg, cliConfigKeyTokenFile)
-	delete(cfg, cliConfigKeyTokenKeyring)
-	if err := saveCLIConfig(cfg); err != nil {
-		return err
-	}
-	defaultTokenPath, err := cliTokenPath()
-	if err != nil {
-		return err
-	}
-	if tokenFile == defaultTokenPath {
-		if err := os.Remove(defaultTokenPath); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("remove CLI token file %q: %w", defaultTokenPath, err)
+		delete(cfg, cliConfigKeyTokenKeyring)
+		if err := saveCLIConfig(cfg); err != nil {
+			return err
 		}
-	}
-	if tokenKeyring != "" {
-		if err := deleteCLIKeyringToken(tokenKeyring); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			return fmt.Errorf("delete CLI token from system keyring: %w", err)
+		defaultTokenPath, err := cliTokenPath()
+		if err != nil {
+			return err
 		}
+		if tokenFile == defaultTokenPath {
+			if err := os.Remove(defaultTokenPath); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("remove CLI token file %q: %w", defaultTokenPath, err)
+			}
+		}
+		if tokenKeyring != "" {
+			if err := deleteCLIKeyringToken(tokenKeyring); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+				return fmt.Errorf("delete CLI token from system keyring: %w", err)
+			}
+		}
+		_, err = fmt.Fprintln(application.out, "updated")
+		return err
 	}
-	_, err = fmt.Fprintln(application.out, "updated")
-	return err
+	return cmd
 }
 
-func (application *app) runConfigSetup(args []string) error {
-	fs := newCommandFlagSet("config setup")
-	stdin := fs.Bool("stdin", false, "read token from stdin")
-	inline := fs.Bool("inline", false, "store token inline in CLI config")
-	file := fs.Bool("file", false, "store token in the default CLI token file")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() != 0 {
-		return errors.New("usage: composia config setup [--stdin] [--file|--inline]")
-	}
-	storage, err := cliTokenStorageMode(*file, *inline)
-	if err != nil {
-		return err
-	}
+func (application *app) setupConfig(storage cliTokenStorage, stdin bool) error {
 	cfg, err := loadCLIConfig()
 	if err != nil {
 		return err
@@ -211,7 +223,7 @@ func (application *app) runConfigSetup(args []string) error {
 	if strings.TrimSpace(addr) != "" {
 		cfg[cliConfigKeyAddr] = strings.TrimSpace(addr)
 	}
-	token, err := readCLISecret("Controller access token", *stdin)
+	token, err := readCLISecret("Controller access token", stdin)
 	if err != nil {
 		return err
 	}
@@ -305,16 +317,18 @@ func saveConfigTokenToConfig(cfg cliConfig, token string, storage cliTokenStorag
 	return nil
 }
 
-func (application *app) runConfigPath(args []string) error {
-	if err := requireArgs(args, 0, "composia config path"); err != nil {
+func (application *app) configPathCommand() *cobra.Command {
+	cmd := command("path", "Print CLI config path", cobra.NoArgs)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		path, err := cliConfigPath()
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(application.out, path)
 		return err
 	}
-	path, err := cliConfigPath()
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(application.out, path)
-	return err
+	return cmd
 }
 
 func loadCLIConfig() (cliConfig, error) {

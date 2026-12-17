@@ -4,104 +4,121 @@ import (
 	"fmt"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"github.com/spf13/cobra"
 )
 
-func (application *app) runInstanceList(args []string) error {
-	if err := requireArgs(args, 1, "composia instance list <service>"); err != nil {
-		return err
+func (application *app) instanceCommand() *cobra.Command {
+	list := application.instanceListCommand()
+	list.ValidArgsFunction = application.complete(application.completeServiceNames)
+	cmd := group("instance", "Low-level service instance operations by service and node", list)
+	for _, action := range []*cobra.Command{
+		application.instanceGetCommand(),
+		application.instanceActionCommand("deploy", "Deploy one service instance"),
+		application.instanceActionCommand(actionUpdate, "Update one service instance"),
+		application.instanceActionCommand("stop", "Stop one service instance"),
+		application.instanceActionCommand(actionRestart, "Restart one service instance"),
+		application.instanceBackupCommand(),
+	} {
+		action.ValidArgsFunction = application.complete(application.completeServiceNames, application.completeNodeIDs)
+		cmd.AddCommand(action)
 	}
-	response, err := application.client.instances.ListServiceInstances(application.ctx, &controllerv1.ListServiceInstancesRequest{ServiceName: args[0]})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	rows := make([][]string, 0, len(response.GetInstances()))
-	for _, instance := range response.GetInstances() {
-		rows = append(rows, []string{
-			instance.GetServiceName(),
-			instance.GetNodeId(),
-			instance.GetRuntimeStatus(),
-			boolText(instance.GetIsDeclared()),
-			instance.GetUpdatedAt(),
-			instance.GetVersion().GetStatus(), instance.GetVersion().GetAppliedRevision(),
-		})
-	}
-	return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "UPDATED", "CONFIG", "APPLIED REVISION"}, rows)
+	return cmd
 }
 
-func (application *app) runInstanceGet(args []string) error {
-	fs := newCommandFlagSet("instance get")
+func (application *app) instanceListCommand() *cobra.Command {
+	cmd := command("list <service>", "List service instances", cobra.ExactArgs(1))
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.instances.ListServiceInstances(application.ctx, &controllerv1.ListServiceInstancesRequest{ServiceName: args[0]})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		rows := make([][]string, 0, len(response.GetInstances()))
+		for _, instance := range response.GetInstances() {
+			rows = append(rows, []string{
+				instance.GetServiceName(),
+				instance.GetNodeId(),
+				instance.GetRuntimeStatus(),
+				boolText(instance.GetIsDeclared()),
+				instance.GetUpdatedAt(),
+				instance.GetVersion().GetStatus(), instance.GetVersion().GetAppliedRevision(),
+			})
+		}
+		return application.writeTable([]string{"SERVICE", "NODE", "STATUS", "DECLARED", "UPDATED", "CONFIG", "APPLIED REVISION"}, rows)
+	}
+	return cmd
+}
+
+func (application *app) instanceGetCommand() *cobra.Command {
+	cmd := command("get <service> <node>", "Show one service instance", cobra.ExactArgs(2))
+	fs := cmd.Flags()
 	includeContainers := fs.Bool("containers", false, "include containers")
-	if err := fs.Parse(args); err != nil {
-		return err
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: args[0], NodeId: args[1], IncludeContainers: *includeContainers})
+		if err != nil {
+			return err
+		}
+		if application.isJSONOutput() {
+			return application.printMessage(response)
+		}
+		if response.GetInstance() == nil {
+			return fmt.Errorf("service instance %q on node %q was not found", args[0], args[1])
+		}
+		return application.printInstanceDetail(response.GetInstance())
 	}
-	if err := requireArgs(fs.Args(), 2, "composia instance get [--containers] <service> <node>"); err != nil {
-		return err
-	}
-	response, err := application.client.instances.GetServiceInstance(application.ctx, &controllerv1.GetServiceInstanceRequest{ServiceName: fs.Arg(0), NodeId: fs.Arg(1), IncludeContainers: *includeContainers})
-	if err != nil {
-		return err
-	}
-	if application.isJSONOutput() {
-		return application.printMessage(response)
-	}
-	if response.GetInstance() == nil {
-		return fmt.Errorf("service instance %q on node %q was not found", fs.Arg(0), fs.Arg(1))
-	}
-	return application.printInstanceDetail(response.GetInstance())
+	return cmd
 }
 
-func (application *app) runInstanceAction(actionName string, args []string) error {
-	action, err := serviceActionFromName(actionName)
-	if err != nil {
-		return err
-	}
-	fs := newCommandFlagSet("instance " + actionName)
-	recreateMode := "auto"
+func (application *app) instanceActionCommand(actionName, short string) *cobra.Command {
+	cmd := command(actionName+" <service> <node>", short, cobra.ExactArgs(2))
+	var recreateMode string
 	if actionName == "deploy" || actionName == actionUpdate {
-		fs.StringVar(&recreateMode, "recreate", "auto", "compose recreate mode: auto, never, always")
+		addRecreateFlag(cmd, &recreateMode)
 	}
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		action, err := serviceActionFromName(actionName)
+		if err != nil {
+			return err
+		}
+		composeRecreateMode, err := composeRecreateModeFromName(recreateMode)
+		if err != nil {
+			return err
+		}
+		response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{ServiceName: args[0], NodeIds: []string{args[1]}, Action: action, ComposeRecreateMode: composeRecreateMode})
+		if err != nil {
+			return err
+		}
+		return application.printServiceActionWithWait(response, waitOptions)
 	}
-	if err := requireArgs(fs.Args(), 2, fmt.Sprintf("composia instance %s [--wait] [--follow] [--timeout duration] [--recreate auto|never|always] <service> <node>", actionName)); err != nil {
-		return err
-	}
-	composeRecreateMode, err := composeRecreateModeFromName(recreateMode)
-	if err != nil {
-		return err
-	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{ServiceName: fs.Arg(0), NodeIds: []string{fs.Arg(1)}, Action: action, ComposeRecreateMode: composeRecreateMode})
-	if err != nil {
-		return err
-	}
-	return application.printServiceActionWithWait(response, waitOptions)
+	return cmd
 }
 
-func (application *app) runInstanceBackup(args []string) error {
-	fs := newCommandFlagSet("instance backup")
+func (application *app) instanceBackupCommand() *cobra.Command {
+	cmd := command("backup <service> <node>", "Back up one service instance", cobra.ExactArgs(2))
+	fs := cmd.Flags()
 	var dataNames stringListFlag
 	fs.Var(&dataNames, "data", "data entry name; repeat or comma-separate")
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
+			ServiceName: args[0],
+			Action:      controllerv1.ServiceAction_SERVICE_ACTION_BACKUP,
+			NodeIds:     []string{args[1]},
+			DataNames:   dataNames,
+		})
+		if err != nil {
+			return err
+		}
+		return application.printServiceActionWithWait(response, waitOptions)
 	}
-	if err := requireArgs(fs.Args(), 2, "composia instance backup [--wait] [--follow] [--timeout duration] [--data name] <service> <node>"); err != nil {
-		return err
-	}
-	response, err := application.client.serviceCommands.RunServiceAction(application.ctx, &controllerv1.RunServiceActionRequest{
-		ServiceName: fs.Arg(0),
-		Action:      controllerv1.ServiceAction_SERVICE_ACTION_BACKUP,
-		NodeIds:     []string{fs.Arg(1)},
-		DataNames:   []string(dataNames),
-	})
-	if err != nil {
-		return err
-	}
-	return application.printServiceActionWithWait(response, waitOptions)
+	return cmd
 }
 
 func (application *app) printInstanceDetail(instance *controllerv1.ServiceInstanceDetail) error {

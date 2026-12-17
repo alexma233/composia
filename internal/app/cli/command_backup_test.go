@@ -37,17 +37,17 @@ func TestBackupRestoreModeAndAdditionalItems(t *testing.T) {
 	var out, warning bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, errOut: &warning, client: &controllerClient{backupQueries: f, backupCommands: f}}
 	for _, args := range [][]string{{"--yes", "main", "first"}, {"--yes", "--mode", "data_only", "new", "first"}, {"--yes", "missing", "first"}} {
-		if err := a.runBackupRestore(args); err == nil || f.request != nil {
+		if err := a.execute(append([]string{"backup", "restore"}, args...)...); err == nil || f.request != nil {
 			t.Fatalf("unexpected restore for %v: %v, %v", args, err, f.request)
 		}
 	}
-	if err := a.runBackupRestore([]string{"--yes", "--mode", "backup_config", "--additional-backup", "second,third", "main", "first"}); err != nil {
+	if err := a.execute("backup", "restore", "--yes", "--mode", "backup_config", "--additional-backup", "second,third", "main", "first"); err != nil {
 		t.Fatal(err)
 	}
 	if f.request.GetMode() != "backup_config" || f.request.GetBackupId() != "first" || !slices.Equal(f.request.GetAdditionalBackupIds(), []string{"second", "third"}) || !strings.Contains(warning.String(), "unselected data") {
 		t.Fatalf("unexpected restore: %v, %s", f.request, warning.String())
 	}
-	if err := a.runBackupRestore([]string{"--yes", "new", "first"}); err != nil || f.request.GetNodeId() != "new" || f.request.GetMode() != "" {
+	if err := a.execute("backup", "restore", "--yes", "new", "first"); err != nil || f.request.GetNodeId() != "new" || f.request.GetMode() != "" {
 		t.Fatalf("expected server-selected mode: %v, %v", err, f.request)
 	}
 }

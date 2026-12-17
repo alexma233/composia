@@ -15,112 +15,112 @@ import (
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"github.com/gorilla/websocket"
+	"github.com/spf13/cobra"
 )
 
-func (application *app) runContainerLogs(nodeID string, args []string) error {
-	fs := newCommandFlagSet("container logs")
+func (application *app) containerLogsCommand() *cobra.Command {
+	cmd := command("logs <container>", "Stream container logs", cobra.ExactArgs(1))
+	fs := cmd.Flags()
 	tail := fs.String("tail", "100", "number of lines or all")
 	timestamps := fs.Bool("timestamps", false, "include timestamps")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if err := requireArgs(fs.Args(), 1, "composia container <node> logs [--tail n|all] [--timestamps] <container>"); err != nil {
-		return err
-	}
-	stream, err := application.client.dockerCommands.GetContainerLogs(application.ctx, &controllerv1.GetContainerLogsRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Tail: *tail, Timestamps: *timestamps})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = stream.Close() }()
-	for {
-		msg, err := stream.Receive()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		nodeID := strings.TrimSpace(cmd.Parent().Use)
+		stream, err := application.client.dockerCommands.GetContainerLogs(application.ctx, &controllerv1.GetContainerLogsRequest{NodeId: nodeID, ContainerId: args[0], Tail: *tail, Timestamps: *timestamps})
 		if err != nil {
 			return err
 		}
-		if application.isJSONOutput() {
-			if err := application.printMessage(msg); err != nil {
+		defer func() { _ = stream.Close() }()
+		for {
+			msg, err := stream.Receive()
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			if err != nil {
 				return err
 			}
-			continue
+			if application.isJSONOutput() {
+				if err := application.printMessage(msg); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := fmt.Fprint(application.out, msg.GetContent()); err != nil {
+				return err
+			}
 		}
-		if _, err := fmt.Fprint(application.out, msg.GetContent()); err != nil {
+	}
+	return cmd
+}
+
+func (application *app) containerActionCommand(actionName, short string) *cobra.Command {
+	cmd := command(actionName+" <container>", short, cobra.ExactArgs(1))
+	waitOptions := addWaitFlags(cmd)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		nodeID := strings.TrimSpace(cmd.Parent().Use)
+		action, err := containerActionFromName(actionName)
+		if err != nil {
 			return err
 		}
+		response, err := application.client.dockerCommands.RunContainerAction(application.ctx, &controllerv1.RunContainerActionRequest{NodeId: nodeID, ContainerId: args[0], Action: action})
+		if err != nil {
+			return err
+		}
+		return application.printTaskActionWithWait(response, waitOptions)
 	}
+	return cmd
 }
 
-func (application *app) runContainerAction(nodeID string, actionName string, args []string) error {
-	action, err := containerActionFromName(actionName)
-	if err != nil {
-		return err
-	}
-	fs := newCommandFlagSet("container " + actionName)
-	waitOptions := addWaitFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	usage := fmt.Sprintf("composia container <node> %s [--wait] [--follow] [--timeout duration] <container>", actionName)
-	if err := requireArgs(fs.Args(), 1, usage); err != nil {
-		return err
-	}
-	response, err := application.client.dockerCommands.RunContainerAction(application.ctx, &controllerv1.RunContainerActionRequest{NodeId: nodeID, ContainerId: fs.Arg(0), Action: action})
-	if err != nil {
-		return err
-	}
-	return application.printTaskActionWithWait(response, waitOptions)
+func addExecFlags(cmd *cobra.Command) (*time.Duration, *uint64) {
+	// Remote commands can take their own flags, even when the user omits "--".
+	cmd.Flags().SetInterspersed(false)
+	timeout := cmd.Flags().Duration("timeout", 30*time.Second, "non-interactive exec timeout")
+	maxOutput := cmd.Flags().Uint64("max-output", 1024*1024, "maximum bytes per output stream")
+	return timeout, maxOutput
 }
 
-func (application *app) runContainerExec(nodeID string, args []string) error {
-	fs := newCommandFlagSet("container exec")
-	tty := fs.Bool("tty", false, "attach an interactive terminal")
-	fs.BoolVar(tty, "t", false, "attach an interactive terminal")
+func (application *app) containerExecCommand() *cobra.Command {
+	cmd := command("exec [flags] <container> <command> [args...]", "Run a command in a container", cobra.MinimumNArgs(2))
+	fs := cmd.Flags()
+	tty := addBoolFlag(cmd, "tty", "t", "attach an interactive terminal")
 	stdinFile := fs.String("stdin-file", "", "file to send to stdin; use - for standard input")
-	timeout := fs.Duration("timeout", 30*time.Second, "non-interactive exec timeout")
-	maxOutput := fs.Uint64("max-output", 1024*1024, "maximum bytes per output stream")
-	rows := fs.Uint("rows", 24, "terminal rows for --tty")
-	cols := fs.Uint("cols", 80, "terminal columns for --tty")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	usage := "composia container <node> exec [--tty] [--stdin-file file] [--timeout duration] [--max-output bytes] <container> <command> [args...]"
-	if len(fs.Args()) < 2 {
-		return fmt.Errorf("usage: %s", usage)
-	}
-	if *tty {
-		if strings.TrimSpace(*stdinFile) != "" {
-			return errorsWithUsage("stdin-file cannot be used with --tty", usage)
+	timeout, maxOutput := addExecFlags(cmd)
+	rows := fs.Uint32("rows", 24, "terminal rows for --tty")
+	cols := fs.Uint32("cols", 80, "terminal columns for --tty")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		nodeID := strings.TrimSpace(cmd.Parent().Use)
+		id, command := args[0], args[1:]
+		if command[0] == "--" && cmd.ArgsLenAtDash() < 0 {
+			command = command[1:]
+			if len(command) == 0 {
+				return fmt.Errorf("usage: %s", cmd.UseLine())
+			}
 		}
-		rowCount, err := uint32FlagValue("rows", *rows)
+		if *tty {
+			if strings.TrimSpace(*stdinFile) != "" {
+				return errorsWithUsage("stdin-file cannot be used with --tty", cmd.UseLine())
+			}
+			return application.runContainerExecTTY(nodeID, id, command, *rows, *cols)
+		}
+		stdin, err := readExecStdin(*stdinFile)
 		if err != nil {
 			return err
 		}
-		colCount, err := uint32FlagValue("cols", *cols)
-		if err != nil {
-			return err
-		}
-		return application.runContainerExecTTY(nodeID, fs.Arg(0), fs.Args()[1:], rowCount, colCount)
+		return application.runExec("container", &controllerv1.RunContainerExecRequest{NodeId: nodeID, ContainerId: id, Command: command, Stdin: stdin, MaxOutputBytes: *maxOutput}, *timeout)
 	}
-	stdin, err := readExecStdin(*stdinFile)
+	return cmd
+}
+
+func (application *app) runExec(resource string, request *controllerv1.RunContainerExecRequest, timeout time.Duration) error {
+	timeoutSeconds, err := durationSeconds(timeout)
 	if err != nil {
 		return err
 	}
-	timeoutSeconds, err := durationSeconds(*timeout)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(application.ctx, localExecWaitTimeout(*timeout))
+	request.TimeoutSeconds = timeoutSeconds
+	ctx, cancel := context.WithTimeout(application.ctx, localExecWaitTimeout(timeout))
 	defer cancel()
-	response, err := application.client.dockerCommands.RunContainerExec(ctx, &controllerv1.RunContainerExecRequest{
-		NodeId:         nodeID,
-		ContainerId:    fs.Arg(0),
-		Command:        fs.Args()[1:],
-		Stdin:          stdin,
-		TimeoutSeconds: timeoutSeconds,
-		MaxOutputBytes: *maxOutput,
-	})
+	response, err := application.client.dockerCommands.RunContainerExec(ctx, request)
 	if err != nil {
 		return err
 	}
@@ -137,10 +137,10 @@ func (application *app) runContainerExec(nodeID string, args []string) error {
 		}
 	}
 	if response.GetTimedOut() {
-		return fmt.Errorf("container exec timed out after %s", *timeout)
+		return fmt.Errorf("%s exec timed out after %s", resource, timeout)
 	}
 	if response.GetExitCode() != 0 {
-		return fmt.Errorf("container exec exited with code %d", response.GetExitCode())
+		return fmt.Errorf("%s exec exited with code %d", resource, response.GetExitCode())
 	}
 	return nil
 }

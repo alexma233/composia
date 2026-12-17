@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -24,8 +25,9 @@ type serviceTestClient struct {
 	controllerv1connect.RepoCommandServiceClient
 	controllerv1connect.ServiceCommandServiceClient
 	controllerv1connect.ServiceInstanceServiceClient
-	created *controllerv1.CreateRepoServiceFolderRequest
-	action  *controllerv1.RunServiceActionRequest
+	created   *controllerv1.CreateRepoServiceFolderRequest
+	action    *controllerv1.RunServiceActionRequest
+	migration *controllerv1.MigrateServiceRequest
 }
 
 func (c *serviceTestClient) GetRepoHead(context.Context, *controllerv1.GetRepoHeadRequest) (*controllerv1.GetRepoHeadResponse, error) {
@@ -48,7 +50,8 @@ func (c *serviceTestClient) GetServiceInstance(context.Context, *controllerv1.Ge
 	}}}, nil
 }
 
-func (c *serviceTestClient) MigrateService(context.Context, *controllerv1.MigrateServiceRequest) (*controllerv1.OperationActionResponse, error) {
+func (c *serviceTestClient) MigrateService(_ context.Context, req *controllerv1.MigrateServiceRequest) (*controllerv1.OperationActionResponse, error) {
+	c.migration = req
 	return &controllerv1.OperationActionResponse{AttemptId: "attempt", OperationId: "migration"}, nil
 }
 
@@ -56,8 +59,12 @@ func TestServiceMigrateConfigOnly(t *testing.T) {
 	client := &serviceTestClient{}
 	var out, warning bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, errOut: &warning, client: &controllerClient{instances: client, serviceCommands: client}}
-	if err := a.runService([]string{"demo", "migrate", "--source", "main", "--target", "edge"}); err != nil || !strings.Contains(warning.String(), "Configuration-only") || !strings.Contains(out.String(), "migration") {
-		t.Fatalf("migration: %v, %s, %s", err, out.String(), warning.String())
+	for _, pair := range [][2]string{{"--source", "--target"}, {"--from", "--to"}} {
+		out.Reset()
+		warning.Reset()
+		if err := a.execute("service", "demo", "migrate", pair[0], "main", pair[1], "edge"); err != nil || !strings.Contains(warning.String(), "Configuration-only") || !strings.Contains(out.String(), "migration") || client.migration.GetSourceNodeId() != "main" || client.migration.GetTargetNodeId() != "edge" {
+			t.Fatalf("migration %v: %v, %s, %s, %v", pair, err, out.String(), warning.String(), client.migration)
+		}
 	}
 }
 
@@ -66,7 +73,7 @@ func TestServiceExplicitRecoveryTarget(t *testing.T) {
 	var out bytes.Buffer
 	a := app{ctx: t.Context(), out: &out, client: &controllerClient{serviceCommands: client}}
 	for _, action := range []string{"down", "restart", "backup"} {
-		if err := a.runService([]string{"demo", action, "--node", "edge", "--detach"}); err != nil || len(client.action.GetNodeIds()) != 1 || client.action.NodeIds[0] != "edge" {
+		if err := a.execute("service", "demo", action, "--node", "edge", "--detach"); err != nil || len(client.action.GetNodeIds()) != 1 || client.action.NodeIds[0] != "edge" {
 			t.Fatalf("%s: %v %v", action, client.action, err)
 		}
 	}
@@ -80,74 +87,46 @@ func TestServiceCreateAndMultiNodeUp(t *testing.T) {
 		{AttemptId: "b", NodeId: "edge", Status: controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED, Latest: true},
 	}}}
 	app := app{ctx: t.Context(), out: &out, client: &controllerClient{repos: client, repoCommands: client, serviceCommands: client, tasks: operations.client()}}
-	if err := app.runService([]string{"create", "demo"}); err != nil || client.created.GetPath() != "demo" || client.created.GetBaseRevision() != "base" {
+	if err := app.execute("service", "create", "demo"); err != nil || client.created.GetPath() != "demo" || client.created.GetBaseRevision() != "base" {
 		t.Fatalf("scaffold: %v, %v", client.created, err)
 	}
-	err := app.runService([]string{"demo", "up"})
+	err := app.execute("service", "demo", "up")
 	if err == nil || !strings.Contains(err.Error(), "failed") || !strings.Contains(out.String(), "main") || !strings.Contains(out.String(), "edge") {
 		t.Fatalf("up: %s: %v", out.String(), err)
 	}
 }
 
-func TestParseGlobalFlags(t *testing.T) {
-	cfg, rest, err := parseGlobalFlags([]string{"--addr", "http://127.0.0.1:7001", "--token", "secret", "--header", "CF-Access-Client-Id: id", "--json", "service", "list"})
-	if err != nil {
-		t.Fatalf("parseGlobalFlags returned error: %v", err)
+func TestGlobalFlags(t *testing.T) {
+	var out bytes.Buffer
+	a := &app{ctx: t.Context(), out: &out, errOut: io.Discard}
+	if err := a.execute("--addr", "http://127.0.0.1:7001", "--token", "secret", "--header", "CF-Access-Client-Id: id", "--json", "version"); err != nil {
+		t.Fatal(err)
 	}
-	if cfg.addr != "http://127.0.0.1:7001" {
-		t.Fatalf("addr = %q", cfg.addr)
+	if cfg := a.cfg; cfg.addr != "http://127.0.0.1:7001" || cfg.token != "secret" || !cfg.json || cfg.output != outputModeJSON || cfg.headers["Cf-Access-Client-Id"] != "id" {
+		t.Fatalf("unexpected config: %+v", cfg)
 	}
-	if cfg.token != "secret" {
-		t.Fatalf("token = %q", cfg.token)
+	if strings.TrimSpace(out.String()) != version.Value {
+		t.Fatalf("version = %q", out.String())
 	}
-	if !cfg.json {
-		t.Fatalf("json = false")
+	if err := a.execute("--output", "terse", "version"); err != nil {
+		t.Fatal(err)
 	}
-	if got := cfg.headers["Cf-Access-Client-Id"]; got != "id" {
-		t.Fatalf("header = %q", got)
-	}
-	if cfg.output != outputModeJSON {
-		t.Fatalf("output = %q", cfg.output)
-	}
-	if strings.Join(rest, " ") != "service list" {
-		t.Fatalf("rest = %v", rest)
+	if a.cfg.output != outputModeTerse || a.cfg.json {
+		t.Fatalf("unexpected config: %+v", a.cfg)
 	}
 }
 
-func TestParseGlobalFlagsTerse(t *testing.T) {
-	cfg, rest, err := parseGlobalFlags([]string{"--output", "terse", "service", "list"})
-	if err != nil {
-		t.Fatalf("parseGlobalFlags returned error: %v", err)
-	}
-	if cfg.output != outputModeTerse || cfg.json {
-		t.Fatalf("cfg = %+v", cfg)
-	}
-	if strings.Join(rest, " ") != "service list" {
-		t.Fatalf("rest = %v", rest)
-	}
-}
-
-func TestParseGlobalFlagsRejectsTerseFlag(t *testing.T) {
-	if _, _, err := parseGlobalFlags([]string{"--terse", "service", "list"}); err == nil {
-		t.Fatalf("expected error")
-	}
-}
-
-func TestParseGlobalFlagsRejectsUnknownOutput(t *testing.T) {
-	if _, _, err := parseGlobalFlags([]string{"--output", "xml", "service", "list"}); err == nil {
-		t.Fatalf("expected error")
-	}
-}
-
-func TestParseGlobalFlagsRejectsReservedHeader(t *testing.T) {
-	if _, _, err := parseGlobalFlags([]string{"--header", "Authorization: Bearer token", "service", "list"}); err == nil {
-		t.Fatalf("expected error")
-	}
-}
-
-func TestParseGlobalFlagsRejectsTokenAndTokenFile(t *testing.T) {
-	if _, _, err := parseGlobalFlags([]string{"--token", "secret", "--token-file", "/tmp/token", "service", "list"}); err == nil {
-		t.Fatalf("expected error")
+func TestInvalidGlobalFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"--terse", "version"},
+		{"--output", "xml", "version"},
+		{"version", "--json=invalid"},
+		{"--header", "Authorization: Bearer token", "version"},
+		{"--token", "secret", "version", "--token-file", "/tmp/token"},
+	} {
+		if err := Run(t.Context(), args, io.Discard, io.Discard); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
 	}
 }
 
@@ -165,17 +144,17 @@ func TestStringListFlag(t *testing.T) {
 	}
 }
 
-func TestIsControllerCommandExcludesRemovedSecretCommand(t *testing.T) {
-	if isControllerCommand("secret") {
-		t.Fatalf("secret command is still recognized")
-	}
-	for _, command := range []string{"network", "volume", "image", "rustic"} {
-		if !isControllerCommand(command) {
-			t.Fatalf("%s command is not recognized", command)
+func TestControllerCommands(t *testing.T) {
+	root := newRootCommand(&app{})
+	for _, name := range []string{"secret", "controller"} {
+		if _, _, err := root.Find([]string{name}); err == nil {
+			t.Fatalf("%s command is still recognized", name)
 		}
 	}
-	if isControllerCommand("controller") {
-		t.Fatalf("controller should stay outside controller RPC command set")
+	for _, name := range []string{"network", "volume", "image", "rustic"} {
+		if cmd, _, err := root.Find([]string{name}); err != nil || cmd == root {
+			t.Fatalf("%s command not recognized: %v", name, err)
+		}
 	}
 }
 
@@ -193,11 +172,11 @@ func TestDockerResourceCommandsKeepResourceSpecificFlags(t *testing.T) {
 	client := &dockerRemoveClient{}
 	a := &app{ctx: t.Context(), out: new(bytes.Buffer), client: &controllerClient{dockerCommands: client}}
 	for _, resource := range []string{dockerImage, dockerNetwork, dockerVolume} {
-		if err := dockerResourceCommand(resource)(a, []string{"main", "remove", "--yes", "--volumes", "item"}); err == nil {
+		if err := a.execute(resource, "main", "remove", "--yes", "--volumes", "item"); err == nil {
 			t.Fatalf("%s accepted the container-only --volumes flag", resource)
 		}
 	}
-	if err := dockerResourceCommand(dockerContainer)(a, []string{"main", "remove", "--force", "--volumes", "--yes", "app"}); err != nil {
+	if err := a.execute(dockerContainer, "main", "remove", "--force", "--volumes", "--yes", "app"); err != nil {
 		t.Fatal(err)
 	}
 	if req := client.request; req.GetNodeId() != "main" || req.GetContainerId() != "app" || !req.GetForce() || !req.GetRemoveVolumes() {
@@ -387,7 +366,7 @@ func TestHelpSubcommandDoesNotRequireControllerConfig(t *testing.T) {
 	if err := Run(context.Background(), []string{"service", "vaultwarden", "up", "--help"}, &out, &errOut); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	if !strings.Contains(out.String(), "usage: composia service vaultwarden up") {
+	if !strings.Contains(out.String(), "composia service vaultwarden up [flags]") {
 		t.Fatalf("stdout = %q", out.String())
 	}
 	if errOut.Len() != 0 {
@@ -406,8 +385,8 @@ func TestUsageIncludesWaitAndNewCommands(t *testing.T) {
 		"container   Low-level container operations",
 		"repo        Low-level repository file operations",
 		"system      Controller status",
-		"completion  Generate shell completion scripts",
-		"Run 'composia help <command>' for command details.",
+		"completion  Generate",
+		"composia [command] --help",
 	} {
 		if !strings.Contains(usage, want) {
 			t.Fatalf("usage missing %q:\n%s", want, usage)
@@ -451,7 +430,7 @@ func TestExecCLIHelpers(t *testing.T) {
 	if _, err := durationSeconds((time.Duration(math.MaxUint32) + 1) * time.Second); err == nil {
 		t.Fatalf("expected duration overflow error")
 	}
-	if _, err := uint32FlagValue("page-size", uint(math.MaxUint32)+1); err == nil {
+	if err := Run(t.Context(), []string{"service", "list", "--page-size", "4294967296"}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "--page-size") {
 		t.Fatalf("expected uint32 flag overflow error")
 	}
 	origin, err := controllerOrigin("https://Controller.Example:8443/base")
@@ -496,10 +475,15 @@ func TestNewCLICommandHelpDoesNotRequireControllerConfig(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"help", "service", "create"}, "usage: composia service create [--message text] <name>"},
-		{[]string{"help", "service", "vaultwarden"}, "usage: composia service vaultwarden [--containers]"},
-		{[]string{"help", "service", "vaultwarden", "edit"}, "usage: composia service vaultwarden edit [--message text] <path>"},
-		{[]string{"help", "service", "vaultwarden", "exec"}, "usage: composia service vaultwarden exec [--node node] [--container name] [--no-tty] [command] [args...]"},
+		{[]string{"help", "service", "create"}, "composia service create <name> [flags]"},
+		{[]string{"help", "service", "vaultwarden"}, "composia service vaultwarden [flags]"},
+		{[]string{"help", "service", "vaultwarden", "edit"}, "composia service vaultwarden edit <path> [flags]"},
+		{[]string{"help", "service", "vaultwarden", "exec"}, "composia service vaultwarden exec [flags] [command] [args...]"},
+		{[]string{"help", "service", "up"}, "composia service <service> up [flags]"},
+		{[]string{"service", "up", "--help"}, "composia service <service> up [flags]"},
+		{[]string{"help", "container", "exec"}, "composia container <node> exec [flags]"},
+		{[]string{"help", "service", "vaultwarden", "cloudflare-tunnel-sync"}, "cloudflare-tunnel-sync"},
+		{[]string{"--help"}, "Available Commands:"},
 		{[]string{"help", "repo", "mkdir"}, "composia repo mkdir <path> [flags]"},
 		{[]string{"help", "repo", "mv"}, "composia repo mv <source> <destination> [flags]"},
 		{[]string{"help", "repo", "rm"}, "composia repo rm <path> [flags]"},
@@ -527,7 +511,7 @@ func TestNewCLICommandHelpDoesNotRequireControllerConfig(t *testing.T) {
 func TestConfigSetRejectsMultilineValue(t *testing.T) {
 	var out bytes.Buffer
 	application := &app{out: &out}
-	err := application.runConfigSet([]string{"addr", "https://controller.example\nnext"})
+	err := application.execute("config", "set", "addr", "https://controller.example\nnext")
 	if err == nil || !strings.Contains(err.Error(), "must not contain newline") {
 		t.Fatalf("expected config value validation error, got %v", err)
 	}
@@ -601,21 +585,6 @@ func TestConfigureClientReadsConfigKeyringWhenEnvAbsent(t *testing.T) {
 	}
 }
 
-func TestRunParsesLeadingGlobalFlagsForLeafCommands(t *testing.T) {
-	configHome := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", configHome)
-	t.Setenv(envAccessToken, "env-token")
-	var out bytes.Buffer
-	var errOut bytes.Buffer
-	err := Run(context.Background(), []string{"--addr", "http://127.0.0.1:1", "service", "list"}, &out, &errOut)
-	if err == nil {
-		t.Fatalf("expected connection error")
-	}
-	if strings.Contains(err.Error(), `unknown action "http://127.0.0.1:1"`) {
-		t.Fatalf("leading --addr was parsed as service args: %v", err)
-	}
-}
-
 func TestParseCLIConfigRejectsTokenAndTokenFile(t *testing.T) {
 	_, err := parseCLIConfig(strings.NewReader("token=inline\ntoken_file=/run/secrets/composia\ntoken_keyring=default\n"))
 	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
@@ -631,7 +600,7 @@ func TestConfigGetRedactsInlineToken(t *testing.T) {
 	}
 	var out bytes.Buffer
 	application := &app{out: &out, cfg: globalConfig{output: outputModeHuman}}
-	if err := application.runConfigGet([]string{cliConfigKeyToken}); err != nil {
+	if err := application.execute("config", "get", cliConfigKeyToken); err != nil {
 		t.Fatalf("runConfigGet returned error: %v", err)
 	}
 	if strings.TrimSpace(out.String()) != redactedSecretValue {
@@ -647,7 +616,7 @@ func TestConfigSetTokenStdinWritesDefaultKeyring(t *testing.T) {
 	defer stdin()
 	var out bytes.Buffer
 	application := &app{out: &out}
-	if err := application.runConfigSetToken([]string{"--stdin"}); err != nil {
+	if err := application.execute("config", "set-token", "--stdin"); err != nil {
 		t.Fatalf("runConfigSetToken returned error: %v", err)
 	}
 	if secrets[cliKeyringAccount("default")] != "secret-token" {
@@ -669,7 +638,7 @@ func TestConfigSetTokenFileWritesDefaultTokenFile(t *testing.T) {
 	defer stdin()
 	var out bytes.Buffer
 	application := &app{out: &out}
-	if err := application.runConfigSetToken([]string{"--stdin", "--file"}); err != nil {
+	if err := application.execute("config", "set-token", "--stdin", "--file"); err != nil {
 		t.Fatalf("runConfigSetToken returned error: %v", err)
 	}
 	tokenPath, err := cliTokenPath()
@@ -695,7 +664,7 @@ func TestConfigSetTokenFileWritesDefaultTokenFile(t *testing.T) {
 func TestConfigSetTokenRejectsFileAndInline(t *testing.T) {
 	var out bytes.Buffer
 	application := &app{out: &out}
-	err := application.runConfigSetToken([]string{"--file", "--inline"})
+	err := application.execute("config", "set-token", "--file", "--inline")
 	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
 		t.Fatalf("expected mutually exclusive error, got %v", err)
 	}
@@ -711,7 +680,7 @@ func TestConfigUnsetTokenDeletesKeyringToken(t *testing.T) {
 	}
 	var out bytes.Buffer
 	application := &app{out: &out}
-	if err := application.runConfigUnsetToken(nil); err != nil {
+	if err := application.execute("config", "unset-token"); err != nil {
 		t.Fatalf("runConfigUnsetToken returned error: %v", err)
 	}
 	if _, ok := secrets[cliKeyringAccount("default")]; ok {
@@ -720,12 +689,12 @@ func TestConfigUnsetTokenDeletesKeyringToken(t *testing.T) {
 }
 
 func TestServiceActionUsageMatchesAction(t *testing.T) {
-	err := (&app{}).runServiceAction("backup", "vaultwarden", []string{"extra"})
+	err := Run(t.Context(), []string{"service", "vaultwarden", "backup", "extra"}, io.Discard, io.Discard)
 	if err == nil {
 		t.Fatalf("expected usage error")
 	}
 	message := err.Error()
-	if !strings.Contains(message, "usage: composia service <service> backup") {
+	if !strings.Contains(message, "usage: composia service vaultwarden backup") {
 		t.Fatalf("usage = %q", message)
 	}
 	if strings.Contains(message, "--recreate") || strings.Contains(message, "--image") {
@@ -881,7 +850,7 @@ func TestConfigSetTokenFileReplacesExistingWorldReadableTokenWithPrivateMode(t *
 	}
 	stdin := replaceStdin(t, "secret-token\n")
 	defer stdin()
-	if err := (&app{out: &bytes.Buffer{}}).runConfigSetToken([]string{"--stdin", "--file"}); err != nil {
+	if err := (&app{out: &bytes.Buffer{}}).execute("config", "set-token", "--stdin", "--file"); err != nil {
 		t.Fatalf("runConfigSetToken returned error: %v", err)
 	}
 	info, err := os.Stat(tokenPath)
@@ -991,36 +960,30 @@ func TestDurationSecondsRejectsNonPositiveTimeout(t *testing.T) {
 	}
 }
 
-func TestRunParsesPersistentGlobalFlagsAfterLeafCommand(t *testing.T) {
-	var out bytes.Buffer
-	var errOut bytes.Buffer
-	err := Run(context.Background(), []string{"service", "list", "--addr", "http://127.0.0.1:1", "--token", "secret", "--output", "json"}, &out, &errOut)
-	if err == nil {
-		t.Fatalf("expected connection error")
+func TestRemoveRequiresAffirmativeConfirmation(t *testing.T) {
+	restore := replaceStdin(t, "")
+	defer restore()
+	client := &dockerRemoveClient{}
+	var warning bytes.Buffer
+	a := &app{ctx: t.Context(), out: io.Discard, errOut: &warning, client: &controllerClient{dockerCommands: client}}
+	if err := a.execute("container", "main", "remove", "--yes=false", "demo"); err == nil || !strings.Contains(err.Error(), "use --yes") || !strings.Contains(warning.String(), "Continue?") || client.request != nil {
+		t.Fatalf("unexpected removal: %v %v %s", client.request, err, warning.String())
 	}
-	if strings.Contains(err.Error(), "flag provided but not defined") || strings.Contains(err.Error(), "controller access token is required") {
-		t.Fatalf("persistent flags were not parsed: %v", err)
-	}
-}
-
-func TestRunAcceptsShortYesFlagOnLeafStdlibParser(t *testing.T) {
-	var out bytes.Buffer
-	var errOut bytes.Buffer
-	err := Run(context.Background(), []string{"rustic", "forget", "-y", "main", "--addr", "http://127.0.0.1:1", "--token", "secret"}, &out, &errOut)
-	if err == nil {
-		t.Fatalf("expected connection error")
-	}
-	for _, unexpected := range []string{"flag provided but not defined", "use --yes", "usage:"} {
-		if strings.Contains(err.Error(), unexpected) {
-			t.Fatalf("-y was not accepted on command path: %v", err)
+	for _, flag := range []string{"-y", "--y", "--yes"} {
+		warning.Reset()
+		client.request = nil
+		if err := a.execute("container", "main", "remove", flag, "demo", "--output=terse"); err != nil || client.request.GetContainerId() != "demo" || warning.Len() != 0 {
+			t.Fatalf("remove %s: %v %v %s", flag, client.request, err, warning.String())
 		}
 	}
 }
 
 func TestRusticMaintenanceRequiresDestructiveConfirmation(t *testing.T) {
+	restore := replaceStdin(t, "")
+	defer restore()
 	var errOut bytes.Buffer
-	application := &app{errOut: &errOut}
-	err := application.runRusticMaintenance("forget", []string{"main"})
+	application := &app{ctx: t.Context(), errOut: &errOut, client: &controllerClient{}}
+	err := application.execute("rustic", "forget", "main")
 	if err == nil || !strings.Contains(err.Error(), "use --yes") {
 		t.Fatalf("expected confirmation error, got %v", err)
 	}

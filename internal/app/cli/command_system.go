@@ -1,22 +1,15 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
 	"time"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"github.com/spf13/cobra"
 )
 
-func (application *app) runSystem(args []string) error {
-	if len(args) == 0 {
-		return errors.New("usage: composia system <status|config edit|reload|capabilities>")
-	}
-	switch args[0] {
-	case "status":
-		if err := requireArgs(args[1:], 0, "composia system status"); err != nil {
-			return err
-		}
+func (application *app) systemCommand() *cobra.Command {
+	status := command("status", "Show controller status", cobra.NoArgs)
+	status.RunE = func(_ *cobra.Command, _ []string) error {
 		response, err := application.client.system.GetSystemStatus(application.ctx, &controllerv1.GetSystemStatusRequest{})
 		if err != nil {
 			return err
@@ -25,10 +18,9 @@ func (application *app) runSystem(args []string) error {
 			return application.printMessage(response)
 		}
 		return application.printSystemStatus(response)
-	case "reload":
-		if err := requireArgs(args[1:], 0, "composia system reload"); err != nil {
-			return err
-		}
+	}
+	reload := command("reload", "Reload controller config", cobra.NoArgs)
+	reload.RunE = func(_ *cobra.Command, _ []string) error {
 		response, err := application.client.system.ReloadControllerConfig(application.ctx, &controllerv1.ReloadControllerConfigRequest{})
 		if err != nil {
 			return err
@@ -37,10 +29,9 @@ func (application *app) runSystem(args []string) error {
 			return application.printMessage(response)
 		}
 		return application.writeKV([][2]string{{"accepted", boolText(response.GetAccepted())}})
-	case "capabilities":
-		if err := requireArgs(args[1:], 0, "composia system capabilities"); err != nil {
-			return err
-		}
+	}
+	capabilities := command("capabilities", "Show controller capabilities", cobra.NoArgs)
+	capabilities.RunE = func(_ *cobra.Command, _ []string) error {
 		response, err := application.client.system.GetCapabilities(application.ctx, &controllerv1.GetCapabilitiesRequest{})
 		if err != nil {
 			return err
@@ -49,14 +40,10 @@ func (application *app) runSystem(args []string) error {
 			return application.printMessage(response)
 		}
 		return application.printSystemCapabilities(response)
-	case "config":
-		if len(args) != 2 || args[1] != "edit" {
-			return errors.New("usage: composia system config edit")
-		}
-		return application.runControllerConfigEdit()
-	default:
-		return fmt.Errorf("unknown system command %q", args[0])
 	}
+	edit := command("edit", "Edit the whitelist-only controller config", cobra.NoArgs)
+	edit.RunE = func(_ *cobra.Command, _ []string) error { return application.runControllerConfigEdit() }
+	return group("system", "Controller status, config editing, reload, and capability checks", status, reload, capabilities, group("config", edit.Short, edit))
 }
 
 func (application *app) runControllerConfigEdit() error {
