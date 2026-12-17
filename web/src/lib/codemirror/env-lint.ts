@@ -35,11 +35,15 @@ export function isEnvFilePath(filePath: string): boolean {
 
 export function envLinter(messages: EditorDiagnostics) {
   return (view: { state: { doc: { toString(): string } } }): Diagnostic[] => {
-    return collectEnvDefinitions(view.state.doc.toString(), messages).diagnostics;
+    return collectEnvDefinitions(view.state.doc.toString(), messages)
+      .diagnostics;
   };
 }
 
-export function collectEnvDefinitions(source: string, messages: EditorDiagnostics): EnvParseResult {
+export function collectEnvDefinitions(
+  source: string,
+  messages: EditorDiagnostics,
+): EnvParseResult {
   const parsedEnv = parseEnvFile(source);
   const diagnostics: Diagnostic[] = [];
   const definitions: EnvDefinition[] = [];
@@ -92,7 +96,11 @@ export function collectEnvDefinitions(source: string, messages: EditorDiagnostic
       seenKeys.set(rawKey, keyRange);
     }
 
-    const quoteIssue = quoteDiagnostic(parsedLine.value, parsedLine.valueStart, messages.envUnclosedQuote);
+    const quoteIssue = quoteDiagnostic(
+      parsedLine.value,
+      parsedLine.valueStart,
+      messages.envUnclosedQuote,
+    );
     if (quoteIssue) {
       diagnostics.push(quoteIssue);
     }
@@ -134,7 +142,11 @@ function parseEnvLine(line: string, offset: number): EnvLine | null {
   };
 }
 
-function quoteDiagnostic(value: string, offset: number, message: string): Diagnostic | null {
+function quoteDiagnostic(
+  value: string,
+  offset: number,
+  message: string,
+): Diagnostic | null {
   const trimmedStart = value.trimStart();
   const leadingWhitespace = value.length - trimmedStart.length;
 

@@ -36,7 +36,9 @@ export function normalizeServiceRelativePath(input: string) {
     return "";
   }
   if (parts.some((part) => part === "." || part === "..")) {
-    throw new RangeError("Path must stay inside the current service directory.");
+    throw new RangeError(
+      "Path must stay inside the current service directory.",
+    );
   }
   return parts.join("/");
 }

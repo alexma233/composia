@@ -117,8 +117,10 @@ export const de = {
       missingDnsIntegration: "DNS-Integration ist nicht konfiguriert.",
       missingSecretsConfig: "Secrets-Konfiguration ist unvollständig.",
       missingCaddyInfra: "Caddy-Infrastruktur-Dienst ist nicht deklariert.",
-      missingCloudflareTunnelIntegration: "Die Cloudflare-Tunnel-Integration ist nicht konfiguriert.",
-      serviceNotCloudflareTunnelManaged: "Dieser Dienst wird nicht von Cloudflare Tunnel verwaltet.",
+      missingCloudflareTunnelIntegration:
+        "Die Cloudflare-Tunnel-Integration ist nicht konfiguriert.",
+      serviceNotCloudflareTunnelManaged:
+        "Dieser Dienst wird nicht von Cloudflare Tunnel verwaltet.",
       missingServiceMeta:
         "`composia-meta.yaml` hinzufügen, bevor diese Aktion ausgeführt wird.",
       serviceNotDeclared: "Dieser Dienst ist noch nicht deklariert.",
@@ -153,8 +155,10 @@ export const de = {
   },
   error: {
     loadFailed: "Laden fehlgeschlagen",
-    sessionUnavailable: "Der Controller ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
-    filterOptionsUnavailable: "Einige Filteroptionen konnten nicht geladen werden. Ihre Filter bleiben unverändert.",
+    sessionUnavailable:
+      "Der Controller ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+    filterOptionsUnavailable:
+      "Einige Filteroptionen konnten nicht geladen werden. Ihre Filter bleiben unverändert.",
     parseFailed: "Parsen fehlgeschlagen",
     logoutFailed: "Abmeldung fehlgeschlagen. Erneut versuchen.",
     syncFailed: "Sync fehlgeschlagen",
@@ -169,8 +173,10 @@ export const de = {
     envEmptyName: "Der Name der Umgebungsvariablen darf nicht leer sein.",
     envDuplicate: "Doppelte Umgebungsvariable `{name}`.",
     envUnclosedQuote: "Das schließende Anführungszeichen fehlt.",
-    envInlineComment: "Ein Leerzeichen vor # setzen oder den Wert in Anführungszeichen setzen.",
-    composeMissingVariable: "Die Compose-Variable `{name}` ist in keiner geöffneten .env-Datei in diesem Verzeichnis definiert.",
+    envInlineComment:
+      "Ein Leerzeichen vor # setzen oder den Wert in Anführungszeichen setzen.",
+    composeMissingVariable:
+      "Die Compose-Variable `{name}` ist in keiner geöffneten .env-Datei in diesem Verzeichnis definiert.",
     yamlSyntax: "Ungültige YAML-Syntax.",
     missingProperty: "Pflichtfeld `{name}` fehlt.",
     unknownProperty: "Unbekannte Eigenschaft `{name}`.",
@@ -184,7 +190,8 @@ export const de = {
   },
   apiError: {
     authenticationRequired: "Authentifizierung erforderlich.",
-    restartConfigOnlyService: "Reine Konfigurationsdienste können nicht neu gestartet werden.",
+    restartConfigOnlyService:
+      "Reine Konfigurationsdienste können nicht neu gestartet werden.",
     unsupportedServiceAction: "Nicht unterstützte Dienst-Aktion.",
     invalidConfirmationDecision: "Ungültige Entscheidung.",
     serviceNotDeclared: "Dienst ist nicht deklariert.",
@@ -266,7 +273,8 @@ export const de = {
         menuLabel: "Prune-Befehl wählen",
         dialogTitle: "Docker-Prune ausführen?",
         confirmAction: "Prune ausführen",
-        imagesAllWarning: "Auf {nodeId} entfernt docker image prune -a -f alle Images, die von keinem Container verwendet werden, nicht nur ungetaggte Images.",
+        imagesAllWarning:
+          "Auf {nodeId} entfernt docker image prune -a -f alle Images, die von keinem Container verwendet werden, nicht nur ungetaggte Images.",
         containersWarning:
           "`docker container prune -f` auf Node {nodeId} ausführen? Entfernt alle gestoppten Container.",
         volumesWarning:
@@ -330,7 +338,8 @@ export const de = {
       desiredFingerprint: "Soll-Fingerabdruck",
       appliedFingerprint: "Angewendeter Fingerabdruck",
       availableActions: "Auf diesem Node verfügbar",
-      updateRequirement: "Für Updates müssen alle Ziel-Nodes aktuell sein. Neustart, Backup und Image-Prüfung verwenden die angewendete Konfiguration.",
+      updateRequirement:
+        "Für Updates müssen alle Ziel-Nodes aktuell sein. Neustart, Backup und Image-Prüfung verwenden die angewendete Konfiguration.",
     },
     noContainersOnNode:
       "Keine übereinstimmenden Container auf diesem Node gemeldet.",
@@ -346,7 +355,8 @@ export const de = {
       openFileFailed: "Öffnen der Datei fehlgeschlagen.",
       newFilePathPlaceholder: "config/neue-datei.yaml",
       newFolderPathPlaceholder: "config/snippets",
-      committedFilesRefreshFailed: "Änderungen wurden eingecheckt, aber offene Dateien konnten nicht aktualisiert werden.",
+      committedFilesRefreshFailed:
+        "Änderungen wurden eingecheckt, aber offene Dateien konnten nicht aktualisiert werden.",
       committedRefreshFailed:
         "Die Änderungen wurden übernommen, aber der Dateibaum konnte nicht aktualisiert werden.",
       missingAtLatestRevision: "Diese Datei fehlt in der aktuellen Revision.",
@@ -366,9 +376,11 @@ export const de = {
     },
     operations: {
       title: "Operationen",
-      unsavedDeploy: "Die gespeicherte Version wird bereitgestellt. Ungespeicherte Änderungen bleiben erhalten.",
+      unsavedDeploy:
+        "Die gespeicherte Version wird bereitgestellt. Ungespeicherte Änderungen bleiben erhalten.",
       deployAnyway: "Gespeicherte Version bereitstellen",
-      deployTargetChanged: "Der Dienst oder die Zielknoten haben sich geändert. Bitte vor der Bereitstellung erneut prüfen.",
+      deployTargetChanged:
+        "Der Dienst oder die Zielknoten haben sich geändert. Bitte vor der Bereitstellung erneut prüfen.",
       saveAllDeploy: "Alles speichern und bereitstellen",
       setImageTag: "Image-Tag festlegen",
       deploy: "Deploy (Up)",
@@ -409,7 +421,8 @@ export const de = {
       "Diese Datei wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     deleteFolderConfirm:
       "Diesen Ordner wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-    createNeedsRevision: "Repository-Revision nicht verfügbar. Dienste können nicht erstellt werden.",
+    createNeedsRevision:
+      "Repository-Revision nicht verfügbar. Dienste können nicht erstellt werden.",
     fileCreated: "Erstellt {path}",
     folderCreated: "Ordner erstellt {path}",
     pathRenamed: "Umbenannt in {path}",
@@ -531,9 +544,16 @@ export const de = {
     },
     executions: "Ausführungsverlauf",
     leaseDeadline: "Leasingfrist",
-    phases: { preparing: "Update wird vorbereitet", publishing: "Änderungen werden veröffentlicht" },
+    phases: {
+      preparing: "Update wird vorbereitet",
+      publishing: "Änderungen werden veröffentlicht",
+    },
     executionStates: {
-      offered: "Angeboten", accepted: "Angenommen", leaseLost: "Lease verloren", expired: "Angebot abgelaufen", completed: "Abgeschlossen",
+      offered: "Angeboten",
+      accepted: "Angenommen",
+      leaseLost: "Lease verloren",
+      expired: "Angebot abgelaufen",
+      completed: "Abgeschlossen",
     },
     taskSteps: "Task-Schritte",
     taskLogs: "Task-Logs",
@@ -557,27 +577,35 @@ export const de = {
     resolveConfirmationFailed: "Auflösen der Task-Bestätigung fehlgeschlagen.",
     retryPublication: "Nur Veröffentlichung und Git wiederholen",
     previousRevision: "Zuvor angewendete Revision",
-    verifyRestore: "Dienst und Daten zuerst prüfen. Kein Zeitlimit. Deployment, Update, Wiederherstellung und Migration bleiben gesperrt.",
-    startupWarning: "Start nach dem Wechsel fehlgeschlagen oder unterbrochen. Schreibzugriffe möglich. Kein automatisches Rollback. Status und Logs prüfen.",
-    sourceGuarded: "Quellstart gesperrt, um parallele Schreibzugriffe zu verhindern. Beide Kopien bis zum Abgleich von Ziel und Daten behalten.",
-    possibleWrites: "Schreibzugriffe am Ziel möglich. Vor Eingriffen beide Nodes prüfen.",
+    verifyRestore:
+      "Dienst und Daten zuerst prüfen. Kein Zeitlimit. Deployment, Update, Wiederherstellung und Migration bleiben gesperrt.",
+    startupWarning:
+      "Start nach dem Wechsel fehlgeschlagen oder unterbrochen. Schreibzugriffe möglich. Kein automatisches Rollback. Status und Logs prüfen.",
+    sourceGuarded:
+      "Quellstart gesperrt, um parallele Schreibzugriffe zu verhindern. Beide Kopien bis zum Abgleich von Ziel und Daten behalten.",
+    possibleWrites:
+      "Schreibzugriffe am Ziel möglich. Vor Eingriffen beide Nodes prüfen.",
     reconciledBy: "Abgleich bestätigt von",
     recovery: {
       approve: {
         label: "Wiederherstellung bestätigen",
-        warning: "Wiederhergestellten Zustand behalten und temporären Rücksetzpunkt löschen. Danach ist kein Rollback möglich.",
+        warning:
+          "Wiederhergestellten Zustand behalten und temporären Rücksetzpunkt löschen. Danach ist kein Rollback möglich.",
       },
       rollback: {
         label: "Wiederherstellung zurücksetzen",
-        warning: "Vorherigen Zustand wiederherstellen. Neue Schreibvorgänge gehen verloren.",
+        warning:
+          "Vorherigen Zustand wiederherstellen. Neue Schreibvorgänge gehen verloren.",
       },
       resume_source: {
         label: "Quelle wieder starten",
-        warning: "Unveränderte Quelle starten und eingehenden Verkehr erst bei Bereitschaft wiederherstellen. Das Ziel bleibt unverändert.",
+        warning:
+          "Unveränderte Quelle starten und eingehenden Verkehr erst bei Bereitschaft wiederherstellen. Das Ziel bleibt unverändert.",
       },
       acknowledge_migration_reconciled: {
         label: "Abgleich bestätigen",
-        warning: "Ich habe das Ziel gestoppt, beide Kopien abgeglichen und geprüft, dass Git die Quelle statt des Ziels auswählt. Nur Sperre aufheben, Quelle nicht starten.",
+        warning:
+          "Ich habe das Ziel gestoppt, beide Kopien abgeglichen und geprüft, dass Git die Quelle statt des Ziels auswählt. Nur Sperre aufheben, Quelle nicht starten.",
       },
     },
     restorePhases: {
@@ -632,11 +660,16 @@ export const de = {
     dataOnly: "Nur Daten · angewendete Konfiguration behalten",
     additionalItems: "Weitere Elemente desselben Laufs",
     newTarget: "Neues Ziel · keine angewendete Konfiguration",
-    mismatch: "Konfigurationen unterscheiden sich. Kompatiblen Modus ausdrücklich wählen.",
-    restoreWarning: "Die Wiederherstellung stoppt den Dienst und ersetzt die ausgewählten Daten. Ergebnis vor Bestätigung prüfen.",
-    unselectedWarning: "Nicht ausgewählte Daten werden nicht wiederhergestellt und sind eventuell mit der Backup-Konfiguration inkompatibel.",
-    batchWarning: "Snapshots eines Laufs garantieren keinen gemeinsamen Zeitpunkt.",
-    importWarning: "Einzelner PostgreSQL-Import mit dumpall/psql. Datenbank und Wiederherstellung selbst verwalten. Keine Atomarität oder Cluster-Koordination.",
+    mismatch:
+      "Konfigurationen unterscheiden sich. Kompatiblen Modus ausdrücklich wählen.",
+    restoreWarning:
+      "Die Wiederherstellung stoppt den Dienst und ersetzt die ausgewählten Daten. Ergebnis vor Bestätigung prüfen.",
+    unselectedWarning:
+      "Nicht ausgewählte Daten werden nicht wiederhergestellt und sind eventuell mit der Backup-Konfiguration inkompatibel.",
+    batchWarning:
+      "Snapshots eines Laufs garantieren keinen gemeinsamen Zeitpunkt.",
+    importWarning:
+      "Einzelner PostgreSQL-Import mit dumpall/psql. Datenbank und Wiederherstellung selbst verwalten. Keine Atomarität oder Cluster-Koordination.",
     noArtifact: "Keine Artifact-Ref für dieses Backup aufgezeichnet.",
     filters: {
       allDataNames: "Alle Datennamen",

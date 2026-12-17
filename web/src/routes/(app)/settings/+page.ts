@@ -18,14 +18,16 @@ export const load: PageLoad = async ({ depends, parent, route }) => {
     Promise.resolve(parentData.capabilities),
     loadCurrentConfig().catch(() => null),
     listRepoCommits(10).catch(() => null),
-  ]).then(([system, repoHead, capabilities, currentConfig, initialCommits]) => ({
-    partial: !system || !repoHead || !currentConfig || !initialCommits,
-    system,
-    repoHead,
-    capabilities,
-    currentConfig,
-    initialCommits,
-  }));
+  ]).then(
+    ([system, repoHead, capabilities, currentConfig, initialCommits]) => ({
+      partial: !system || !repoHead || !currentConfig || !initialCommits,
+      system,
+      repoHead,
+      capabilities,
+      currentConfig,
+      initialCommits,
+    }),
+  );
 
   return loadPageContent(route.id, content);
 };

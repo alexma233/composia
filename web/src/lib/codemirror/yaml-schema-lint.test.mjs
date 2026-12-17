@@ -24,17 +24,29 @@ Deno.test(
   },
 );
 
-Deno.test("YAML and .env diagnostics localize messages without changing literal names", () => {
-  const validate = new Ajv().compile({ type: "object", required: ["API_TOKEN"] });
-  assertEquals(
-    yamlSchemaDiagnostics("{}", validate, fr.editorDiagnostics).diagnostics[0].message,
-    "Propriété obligatoire `API_TOKEN` manquante.",
-  );
-  assertEquals(
-    yamlSchemaDiagnostics("key: [", validate, fr.editorDiagnostics).diagnostics[0].message,
-    "Syntaxe YAML non valide.",
-  );
-  const lint = envLinter(fr.editorDiagnostics);
-  assertEquals(lint({ state: { doc: { toString: () => "API_TOKEN=first\nAPI_TOKEN=second" } } })[0].message,
-    "Variable d’environnement `API_TOKEN` en double.");
-});
+Deno.test(
+  "YAML and .env diagnostics localize messages without changing literal names",
+  () => {
+    const validate = new Ajv().compile({
+      type: "object",
+      required: ["API_TOKEN"],
+    });
+    assertEquals(
+      yamlSchemaDiagnostics("{}", validate, fr.editorDiagnostics).diagnostics[0]
+        .message,
+      "Propriété obligatoire `API_TOKEN` manquante.",
+    );
+    assertEquals(
+      yamlSchemaDiagnostics("key: [", validate, fr.editorDiagnostics)
+        .diagnostics[0].message,
+      "Syntaxe YAML non valide.",
+    );
+    const lint = envLinter(fr.editorDiagnostics);
+    assertEquals(
+      lint({
+        state: { doc: { toString: () => "API_TOKEN=first\nAPI_TOKEN=second" } },
+      })[0].message,
+      "Variable d’environnement `API_TOKEN` en double.",
+    );
+  },
+);

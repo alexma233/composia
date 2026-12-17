@@ -161,7 +161,8 @@ export const zhHant = {
     envDuplicate: "環境變數 `{name}` 重複。",
     envUnclosedQuote: "加引號的值缺少結束引號。",
     envInlineComment: "請在 # 前加空格，或用引號括住該值。",
-    composeMissingVariable: "這個目錄中已開啟的 .env 檔案均未定義 Compose 變數 `{name}`。",
+    composeMissingVariable:
+      "這個目錄中已開啟的 .env 檔案均未定義 Compose 變數 `{name}`。",
     yamlSyntax: "YAML 語法無效。",
     missingProperty: "缺少必要屬性 `{name}`。",
     unknownProperty: "未知屬性 `{name}`。",
@@ -245,7 +246,8 @@ export const zhHant = {
         menuLabel: "選擇清理指令",
         dialogTitle: "執行 Docker 清理？",
         confirmAction: "執行清理",
-        imagesAllWarning: "在 {nodeId} 上，docker image prune -a -f 會移除所有未被容器使用的映像，不只是懸置映像。",
+        imagesAllWarning:
+          "在 {nodeId} 上，docker image prune -a -f 會移除所有未被容器使用的映像，不只是懸置映像。",
         containersWarning:
           "在節點 {nodeId} 上執行 `docker container prune -f`？這會刪除所有已停止的容器。",
         volumesWarning:
@@ -307,7 +309,8 @@ export const zhHant = {
       desiredFingerprint: "預期設定指紋",
       appliedFingerprint: "已套用設定指紋",
       availableActions: "此節點可執行",
-      updateRequirement: "更新要求所有目標節點均為最新。重新啟動、備份和映像檔檢查使用已套用的設定。",
+      updateRequirement:
+        "更新要求所有目標節點均為最新。重新啟動、備份和映像檔檢查使用已套用的設定。",
     },
     noContainersOnNode: "此節點上沒有匹配的容器。",
     files: {
@@ -504,7 +507,11 @@ export const zhHant = {
     leaseDeadline: "租約截止時間",
     phases: { preparing: "正在準備更新", publishing: "正在發佈變更" },
     executionStates: {
-      offered: "已派發", accepted: "已接受", leaseLost: "租約遺失", expired: "派發已過期", completed: "已完成",
+      offered: "已派發",
+      accepted: "已接受",
+      leaseLost: "租約遺失",
+      expired: "派發已過期",
+      completed: "已完成",
     },
     taskSteps: "任務步驟",
     taskLogs: "任務日誌",
@@ -527,9 +534,12 @@ export const zhHant = {
     resolveConfirmationFailed: "處理任務確認失敗。",
     retryPublication: "僅重試發佈和 Git 提交",
     previousRevision: "還原前已套用的版本",
-    verifyRestore: "請先檢查服務和資料。等待沒有逾時限制，期間無法部署、更新、再次還原或遷移。",
-    startupWarning: "切換後啟動失敗或中斷，可能已有寫入。系統不會自動復原，請核實執行狀態和日誌。",
-    sourceGuarded: "為防止雙寫，來源執行個體禁止啟動。請保留兩份資料，直到核實目標狀態並完成資料協調。",
+    verifyRestore:
+      "請先檢查服務和資料。等待沒有逾時限制，期間無法部署、更新、再次還原或遷移。",
+    startupWarning:
+      "切換後啟動失敗或中斷，可能已有寫入。系統不會自動復原，請核實執行狀態和日誌。",
+    sourceGuarded:
+      "為防止雙寫，來源執行個體禁止啟動。請保留兩份資料，直到核實目標狀態並完成資料協調。",
     possibleWrites: "目標可能已有寫入，操作前請檢查兩端。",
     reconciledBy: "人工協調確認人",
     recovery: {
@@ -543,11 +553,13 @@ export const zhHant = {
       },
       resume_source: {
         label: "恢復來源執行個體運作",
-        warning: "啟動未變更的來源執行個體，待其就緒後恢復入口流量。不會修改目標。",
+        warning:
+          "啟動未變更的來源執行個體，待其就緒後恢復入口流量。不會修改目標。",
       },
       acknowledge_migration_reconciled: {
         label: "確認已人工協調",
-        warning: "我已停止目標、協調兩份資料，並核實 Git 已選擇來源節點且不含目標節點。此操作僅解除保護，不啟動來源執行個體。",
+        warning:
+          "我已停止目標、協調兩份資料，並核實 Git 已選擇來源節點且不含目標節點。此操作僅解除保護，不啟動來源執行個體。",
       },
     },
     restorePhases: {
@@ -604,7 +616,8 @@ export const zhHant = {
     restoreWarning: "還原會停止服務並替換所選資料。請驗證結果後再確認。",
     unselectedWarning: "未選資料不會還原，可能與備份設定不相容。",
     batchWarning: "同批快照不保證時間點一致。",
-    importWarning: "單項 PostgreSQL dumpall/psql 匯入。資料庫和故障還原由你管理，不保證原子還原或叢集協調。",
+    importWarning:
+      "單項 PostgreSQL dumpall/psql 匯入。資料庫和故障還原由你管理，不保證原子還原或叢集協調。",
     noArtifact: "此備份沒有記錄 Artifact Ref。",
     filters: {
       allDataNames: "所有資料名稱",

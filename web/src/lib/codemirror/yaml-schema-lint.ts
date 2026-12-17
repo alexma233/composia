@@ -55,12 +55,7 @@ export function yamlSchemaDiagnostics(
   if (!valid && validator.errors) {
     for (const error of validator.errors) {
       diagnostics.push(
-        diagnosticFromSchemaError(
-          source,
-          document.contents,
-          error,
-          messages,
-        ),
+        diagnosticFromSchemaError(source, document.contents, error, messages),
       );
     }
   }
@@ -83,23 +78,45 @@ function diagnosticFromSchemaError(
   };
 }
 
-function formatSchemaError(error: ErrorObject, messages: Dictionary["editorDiagnostics"]) {
+function formatSchemaError(
+  error: ErrorObject,
+  messages: Dictionary["editorDiagnostics"],
+) {
   const { keyword, params, instancePath } = error;
   if (keyword === "required" && typeof params.missingProperty === "string") {
-    return messages.missingProperty.replace("{name}", () => params.missingProperty);
+    return messages.missingProperty.replace(
+      "{name}",
+      () => params.missingProperty,
+    );
   }
-  if (keyword === "additionalProperties" && typeof params.additionalProperty === "string") {
-    return messages.unknownProperty.replace("{name}", () => params.additionalProperty);
+  if (
+    keyword === "additionalProperties" &&
+    typeof params.additionalProperty === "string"
+  ) {
+    return messages.unknownProperty.replace(
+      "{name}",
+      () => params.additionalProperty,
+    );
   }
 
-  const message = keyword === "enum" && Array.isArray(params.allowedValues)
-    ? messages.allowedValues.replace("{values}", () => params.allowedValues.map((value: unknown) => `\`${String(value)}\``).join(", "))
-    : keyword === "minLength" && params.limit === 1 ? messages.notEmpty
-    : keyword === "minItems" && typeof params.limit === "number" ? messages.minItems.replace("{count}", String(params.limit))
-    : keyword === "uniqueItems" ? messages.uniqueItems
-    : keyword === "oneOf" ? messages.oneShape
-    : keyword === "type" && typeof params.type === "string" ? messages.expectedType.replace("{type}", () => params.type)
-    : messages.invalidValue;
+  const message =
+    keyword === "enum" && Array.isArray(params.allowedValues)
+      ? messages.allowedValues.replace("{values}", () =>
+          params.allowedValues
+            .map((value: unknown) => `\`${String(value)}\``)
+            .join(", "),
+        )
+      : keyword === "minLength" && params.limit === 1
+        ? messages.notEmpty
+        : keyword === "minItems" && typeof params.limit === "number"
+          ? messages.minItems.replace("{count}", String(params.limit))
+          : keyword === "uniqueItems"
+            ? messages.uniqueItems
+            : keyword === "oneOf"
+              ? messages.oneShape
+              : keyword === "type" && typeof params.type === "string"
+                ? messages.expectedType.replace("{type}", () => params.type)
+                : messages.invalidValue;
   return instancePath ? `${instancePath}: ${message}` : message;
 }
 

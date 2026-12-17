@@ -117,8 +117,10 @@ export const fr = {
       missingDnsIntegration: "L'intégration DNS n'est pas configurée.",
       missingSecretsConfig: "La configuration des secrets est incomplète.",
       missingCaddyInfra: "Le service d'infrastructure Caddy n'est pas déclaré.",
-      missingCloudflareTunnelIntegration: "L’intégration Cloudflare Tunnel n’est pas configurée.",
-      serviceNotCloudflareTunnelManaged: "Ce service n’est pas géré par Cloudflare Tunnel.",
+      missingCloudflareTunnelIntegration:
+        "L’intégration Cloudflare Tunnel n’est pas configurée.",
+      serviceNotCloudflareTunnelManaged:
+        "Ce service n’est pas géré par Cloudflare Tunnel.",
       missingServiceMeta:
         "Ajoutez `composia-meta.yaml` avant d'exécuter cette action.",
       serviceNotDeclared: "Ce service n'est pas encore déclaré.",
@@ -154,8 +156,10 @@ export const fr = {
   },
   error: {
     loadFailed: "Échec du chargement",
-    sessionUnavailable: "Impossible de joindre le contrôleur. Vérifiez votre connexion, puis réessayez.",
-    filterOptionsUnavailable: "Certaines options de filtre n’ont pas pu être chargées. Vos filtres sont inchangés.",
+    sessionUnavailable:
+      "Impossible de joindre le contrôleur. Vérifiez votre connexion, puis réessayez.",
+    filterOptionsUnavailable:
+      "Certaines options de filtre n’ont pas pu être chargées. Vos filtres sont inchangés.",
     parseFailed: "Échec de l'analyse",
     logoutFailed: "Impossible de se déconnecter. Réessayez.",
     syncFailed: "Échec de la synchronisation",
@@ -167,11 +171,14 @@ export const fr = {
   },
   editorDiagnostics: {
     envSyntax: "Utilisez KEY=VALUE ou KEY:VALUE.",
-    envEmptyName: "Le nom de la variable d’environnement ne peut pas être vide.",
+    envEmptyName:
+      "Le nom de la variable d’environnement ne peut pas être vide.",
     envDuplicate: "Variable d’environnement `{name}` en double.",
     envUnclosedQuote: "Il manque le guillemet fermant.",
-    envInlineComment: "Ajoutez une espace avant # ou mettez la valeur entre guillemets.",
-    composeMissingVariable: "La variable Compose `{name}` n’est définie dans aucun fichier .env ouvert de ce répertoire.",
+    envInlineComment:
+      "Ajoutez une espace avant # ou mettez la valeur entre guillemets.",
+    composeMissingVariable:
+      "La variable Compose `{name}` n’est définie dans aucun fichier .env ouvert de ce répertoire.",
     yamlSyntax: "Syntaxe YAML non valide.",
     missingProperty: "Propriété obligatoire `{name}` manquante.",
     unknownProperty: "Propriété inconnue `{name}`.",
@@ -185,7 +192,8 @@ export const fr = {
   },
   apiError: {
     authenticationRequired: "Authentification requise.",
-    restartConfigOnlyService: "Les services de configuration ne peuvent pas être redémarrés.",
+    restartConfigOnlyService:
+      "Les services de configuration ne peuvent pas être redémarrés.",
     unsupportedServiceAction: "Action de service non supportée.",
     invalidConfirmationDecision: "Décision non valide.",
     serviceNotDeclared: "Le service n'est pas déclaré.",
@@ -266,7 +274,8 @@ export const fr = {
         menuLabel: "Choisir la commande prune",
         dialogTitle: "Exécuter Docker prune ?",
         confirmAction: "Exécuter prune",
-        imagesAllWarning: "Sur {nodeId}, docker image prune -a -f supprime toutes les images inutilisées par les conteneurs, pas seulement celles sans étiquette.",
+        imagesAllWarning:
+          "Sur {nodeId}, docker image prune -a -f supprime toutes les images inutilisées par les conteneurs, pas seulement celles sans étiquette.",
         containersWarning:
           "Exécuter `docker container prune -f` sur le nœud {nodeId} ? Cela supprime tous les conteneurs arrêtés.",
         volumesWarning:
@@ -329,7 +338,8 @@ export const fr = {
       desiredFingerprint: "Empreinte souhaitée",
       appliedFingerprint: "Empreinte appliquée",
       availableActions: "Disponible sur ce nœud",
-      updateRequirement: "La mise à jour nécessite des nœuds cibles à jour. Le redémarrage, la sauvegarde et la vérification des images utilisent la configuration appliquée.",
+      updateRequirement:
+        "La mise à jour nécessite des nœuds cibles à jour. Le redémarrage, la sauvegarde et la vérification des images utilisent la configuration appliquée.",
     },
     noContainersOnNode: "Aucun conteneur correspondant signalé sur ce nœud.",
     files: {
@@ -340,11 +350,13 @@ export const fr = {
       singleView: "Vue unique",
       openInSplit: "Ouvrir dans le volet droit",
       openFileToEdit: "Ouvrez un fichier pour commencer l'édition.",
-      openFileToEditSplit: "Utilisez le menu du fichier pour l’ouvrir à droite.",
+      openFileToEditSplit:
+        "Utilisez le menu du fichier pour l’ouvrir à droite.",
       openFileFailed: "Échec de l'ouverture du fichier.",
       newFilePathPlaceholder: "config/nouveau-fichier.yaml",
       newFolderPathPlaceholder: "config/snippets",
-      committedFilesRefreshFailed: "Les modifications ont été enregistrées, mais les fichiers ouverts n’ont pas pu être actualisés.",
+      committedFilesRefreshFailed:
+        "Les modifications ont été enregistrées, mais les fichiers ouverts n’ont pas pu être actualisés.",
       committedRefreshFailed:
         "Les modifications ont été validées, mais l’arborescence n’a pas pu être actualisée.",
       missingAtLatestRevision: "Ce fichier est absent de la dernière révision.",
@@ -364,9 +376,11 @@ export const fr = {
     },
     operations: {
       title: "Opérations",
-      unsavedDeploy: "Le déploiement utilise la version enregistrée. Vos modifications restent ouvertes.",
+      unsavedDeploy:
+        "Le déploiement utilise la version enregistrée. Vos modifications restent ouvertes.",
       deployAnyway: "Déployer la version enregistrée",
-      deployTargetChanged: "Le service ou les nœuds cibles ont changé. Vérifiez-les avant de déployer.",
+      deployTargetChanged:
+        "Le service ou les nœuds cibles ont changé. Vérifiez-les avant de déployer.",
       saveAllDeploy: "Tout enregistrer et déployer",
       setImageTag: "Définir le tag de l’image",
       deploy: "Déployer (Up)",
@@ -407,7 +421,8 @@ export const fr = {
       "Êtes-vous sûr de vouloir supprimer ce fichier ? Cette action est irréversible.",
     deleteFolderConfirm:
       "Êtes-vous sûr de vouloir supprimer ce dossier ? Cette action est irréversible.",
-    createNeedsRevision: "Révision du dépôt indisponible. La création de services est désactivée.",
+    createNeedsRevision:
+      "Révision du dépôt indisponible. La création de services est désactivée.",
     fileCreated: "{path} créé",
     folderCreated: "Dossier {path} créé",
     pathRenamed: "Renommé en {path}",
@@ -427,7 +442,8 @@ export const fr = {
       updateAvailable: "Mise à jour disponible",
       noChecks: "Aucune vérification de mise à jour d'image pour l'instant.",
       checkNow: "Vérifier maintenant",
-      repoCommitted: "Mise à jour des images enregistrée dans le commit {revision}.",
+      repoCommitted:
+        "Mise à jour des images enregistrée dans le commit {revision}.",
       checkFailed: "Échec de la vérification",
       applyAllDetected: "Appliquer toutes les détectées",
       applyDetected: "Appliquer les détectées",
@@ -530,9 +546,16 @@ export const fr = {
     },
     executions: "Historique des exécutions",
     leaseDeadline: "Expiration du bail",
-    phases: { preparing: "Préparation de la mise à jour", publishing: "Publication des modifications" },
+    phases: {
+      preparing: "Préparation de la mise à jour",
+      publishing: "Publication des modifications",
+    },
     executionStates: {
-      offered: "Proposée", accepted: "Acceptée", leaseLost: "Bail perdu", expired: "Offre expirée", completed: "Terminée",
+      offered: "Proposée",
+      accepted: "Acceptée",
+      leaseLost: "Bail perdu",
+      expired: "Offre expirée",
+      completed: "Terminée",
     },
     taskSteps: "Étapes de la tâche",
     taskLogs: "Journaux de la tâche",
@@ -557,27 +580,35 @@ export const fr = {
       "Échec de la résolution de la confirmation de tâche.",
     retryPublication: "Réessayer la publication et Git uniquement",
     previousRevision: "Révision appliquée auparavant",
-    verifyRestore: "Vérifiez le service et les données. Aucun délai limite. Déploiement, mise à jour, restauration et migration restent bloqués.",
-    startupWarning: "Démarrage échoué ou interrompu après la bascule. Des écritures sont possibles. Aucun retour automatique. Vérifiez l’état et les journaux.",
-    sourceGuarded: "Démarrage de la source bloqué pour éviter les doubles écritures. Conservez les deux copies jusqu’à la vérification de la cible et à la réconciliation des données.",
-    possibleWrites: "Des écritures sur la cible sont possibles. Vérifiez les deux nœuds avant toute intervention.",
+    verifyRestore:
+      "Vérifiez le service et les données. Aucun délai limite. Déploiement, mise à jour, restauration et migration restent bloqués.",
+    startupWarning:
+      "Démarrage échoué ou interrompu après la bascule. Des écritures sont possibles. Aucun retour automatique. Vérifiez l’état et les journaux.",
+    sourceGuarded:
+      "Démarrage de la source bloqué pour éviter les doubles écritures. Conservez les deux copies jusqu’à la vérification de la cible et à la réconciliation des données.",
+    possibleWrites:
+      "Des écritures sur la cible sont possibles. Vérifiez les deux nœuds avant toute intervention.",
     reconciledBy: "Réconciliation confirmée par",
     recovery: {
       approve: {
         label: "Valider la restauration",
-        warning: "Conserver l’état restauré et supprimer le point de retour temporaire. Le retour sera ensuite impossible.",
+        warning:
+          "Conserver l’état restauré et supprimer le point de retour temporaire. Le retour sera ensuite impossible.",
       },
       rollback: {
         label: "Annuler la restauration",
-        warning: "Revenir à l’état précédent. Les nouvelles écritures sur les données restaurées seront perdues.",
+        warning:
+          "Revenir à l’état précédent. Les nouvelles écritures sur les données restaurées seront perdues.",
       },
       resume_source: {
         label: "Redémarrer la source",
-        warning: "Redémarrer la source inchangée et rétablir le trafic une fois prête. La cible ne sera pas modifiée.",
+        warning:
+          "Redémarrer la source inchangée et rétablir le trafic une fois prête. La cible ne sera pas modifiée.",
       },
       acknowledge_migration_reconciled: {
         label: "Confirmer la réconciliation",
-        warning: "J’ai arrêté la cible, réconcilié les deux copies et vérifié que Git sélectionne la source plutôt que la cible. Lever le verrou sans démarrer la source.",
+        warning:
+          "J’ai arrêté la cible, réconcilié les deux copies et vérifié que Git sélectionne la source plutôt que la cible. Lever le verrou sans démarrer la source.",
       },
     },
     restorePhases: {
@@ -632,11 +663,16 @@ export const fr = {
     dataOnly: "Données seules · conserver la configuration appliquée",
     additionalItems: "Autres éléments du même lot",
     newTarget: "Nouvelle cible · aucune configuration appliquée",
-    mismatch: "Les configurations diffèrent. Choisissez explicitement un mode compatible.",
-    restoreWarning: "La restauration arrête le service et remplace les données sélectionnées. Vérifiez le résultat avant de confirmer.",
-    unselectedWarning: "Les données non sélectionnées ne seront pas restaurées et peuvent être incompatibles avec la configuration de la sauvegarde.",
-    batchWarning: "Les instantanés d’un lot ne garantissent pas un même point dans le temps.",
-    importWarning: "Import PostgreSQL unique avec dumpall/psql. Gérez vous-même la base et la reprise. Ni atomicité ni coordination de cluster.",
+    mismatch:
+      "Les configurations diffèrent. Choisissez explicitement un mode compatible.",
+    restoreWarning:
+      "La restauration arrête le service et remplace les données sélectionnées. Vérifiez le résultat avant de confirmer.",
+    unselectedWarning:
+      "Les données non sélectionnées ne seront pas restaurées et peuvent être incompatibles avec la configuration de la sauvegarde.",
+    batchWarning:
+      "Les instantanés d’un lot ne garantissent pas un même point dans le temps.",
+    importWarning:
+      "Import PostgreSQL unique avec dumpall/psql. Gérez vous-même la base et la reprise. Ni atomicité ni coordination de cluster.",
     noArtifact: "Aucune réf. artefact enregistrée pour cette sauvegarde.",
     filters: {
       allDataNames: "Tous les noms de données",

@@ -9,11 +9,8 @@ const validator = createComposiaMetaValidator();
 
 export function composiaMetaLinter(messages: Dictionary["editorDiagnostics"]) {
   return (view: { state: { doc: { toString(): string } } }): Diagnostic[] => {
-    return yamlSchemaDiagnostics(
-      view.state.doc.toString(),
-      validator,
-      messages,
-    ).diagnostics;
+    return yamlSchemaDiagnostics(view.state.doc.toString(), validator, messages)
+      .diagnostics;
   };
 }
 

@@ -120,8 +120,10 @@ export const enUS = {
       missingDnsIntegration: "DNS integration is not configured.",
       missingSecretsConfig: "Secrets configuration is incomplete.",
       missingCaddyInfra: "Caddy infrastructure service is not declared.",
-      missingCloudflareTunnelIntegration: "Cloudflare Tunnel integration is not configured.",
-      serviceNotCloudflareTunnelManaged: "This service is not managed by Cloudflare Tunnel.",
+      missingCloudflareTunnelIntegration:
+        "Cloudflare Tunnel integration is not configured.",
+      serviceNotCloudflareTunnelManaged:
+        "This service is not managed by Cloudflare Tunnel.",
       missingServiceMeta:
         "Add `composia-meta.yaml` before running this action.",
       serviceNotDeclared: "This service is not declared yet.",
@@ -154,8 +156,10 @@ export const enUS = {
   },
   error: {
     loadFailed: "Load failed",
-    sessionUnavailable: "Cannot reach the controller. Check your connection and try again.",
-    filterOptionsUnavailable: "Some filter options could not be loaded. Your filters are unchanged.",
+    sessionUnavailable:
+      "Cannot reach the controller. Check your connection and try again.",
+    filterOptionsUnavailable:
+      "Some filter options could not be loaded. Your filters are unchanged.",
     parseFailed: "Parse failed",
     logoutFailed: "Could not log out. Try again.",
     syncFailed: "Sync failed",
@@ -171,7 +175,8 @@ export const enUS = {
     envDuplicate: "Duplicate environment variable `{name}`.",
     envUnclosedQuote: "Quoted value is missing a closing quote.",
     envInlineComment: "Add a space before # or quote the value.",
-    composeMissingVariable: "Compose variable `{name}` is not defined in any open .env file in this directory.",
+    composeMissingVariable:
+      "Compose variable `{name}` is not defined in any open .env file in this directory.",
     yamlSyntax: "Invalid YAML syntax.",
     missingProperty: "Missing required property `{name}`.",
     unknownProperty: "Unknown property `{name}`.",
@@ -265,7 +270,8 @@ export const enUS = {
         menuLabel: "Choose prune command",
         dialogTitle: "Run Docker prune?",
         confirmAction: "Run prune",
-        imagesAllWarning: "On {nodeId}, docker image prune -a -f removes all images unused by containers, not just dangling images.",
+        imagesAllWarning:
+          "On {nodeId}, docker image prune -a -f removes all images unused by containers, not just dangling images.",
         containersWarning:
           "Run `docker container prune -f` on node {nodeId}? This removes all stopped containers.",
         volumesWarning:
@@ -328,7 +334,8 @@ export const enUS = {
       desiredFingerprint: "Desired fingerprint",
       appliedFingerprint: "Applied fingerprint",
       availableActions: "Eligible on this node",
-      updateRequirement: "Update requires all target nodes to be up to date. Restart, backup, and image checks use the applied configuration.",
+      updateRequirement:
+        "Update requires all target nodes to be up to date. Restart, backup, and image checks use the applied configuration.",
     },
     noContainersOnNode: "No matching containers reported on this node.",
     files: {
@@ -343,7 +350,8 @@ export const enUS = {
       openFileFailed: "Failed to open file.",
       newFilePathPlaceholder: "config/new-file.yaml",
       newFolderPathPlaceholder: "config/snippets",
-      committedFilesRefreshFailed: "Changes were committed, but the open files could not be refreshed.",
+      committedFilesRefreshFailed:
+        "Changes were committed, but the open files could not be refreshed.",
       committedRefreshFailed:
         "Changes were committed, but the file tree could not be refreshed.",
       missingAtLatestRevision: "This file is missing from the latest revision.",
@@ -363,9 +371,11 @@ export const enUS = {
     },
     operations: {
       title: "Operations",
-      unsavedDeploy: "Deploying now uses the saved version. Your edits will stay open.",
+      unsavedDeploy:
+        "Deploying now uses the saved version. Your edits will stay open.",
       deployAnyway: "Deploy saved version",
-      deployTargetChanged: "The service or target nodes changed. Review them before deploying.",
+      deployTargetChanged:
+        "The service or target nodes changed. Review them before deploying.",
       saveAllDeploy: "Save all and deploy",
       setImageTag: "Set image tag",
       deploy: "Deploy (Up)",
@@ -406,7 +416,8 @@ export const enUS = {
       "Are you sure you want to delete this file? This action cannot be undone.",
     deleteFolderConfirm:
       "Are you sure you want to delete this folder? This action cannot be undone.",
-    createNeedsRevision: "Repository revision unavailable. Service creation is disabled.",
+    createNeedsRevision:
+      "Repository revision unavailable. Service creation is disabled.",
     fileCreated: "Created {path}",
     folderCreated: "Created folder {path}",
     pathRenamed: "Renamed to {path}",
@@ -530,7 +541,11 @@ export const enUS = {
     leaseDeadline: "Lease deadline",
     phases: { preparing: "Preparing update", publishing: "Publishing changes" },
     executionStates: {
-      offered: "Offered", accepted: "Accepted", leaseLost: "Lease lost", expired: "Offer expired", completed: "Completed",
+      offered: "Offered",
+      accepted: "Accepted",
+      leaseLost: "Lease lost",
+      expired: "Offer expired",
+      completed: "Completed",
     },
     taskSteps: "Task steps",
     taskLogs: "Task logs",
@@ -553,27 +568,35 @@ export const enUS = {
     resolveConfirmationFailed: "Failed to resolve task confirmation.",
     retryPublication: "Retry publication and Git only",
     previousRevision: "Previous applied revision",
-    verifyRestore: "Check the service and data before deciding. There is no timeout. Deploy, Update, Restore and Migrate stay blocked.",
-    startupWarning: "Startup failed or was interrupted after the switch. Writes are possible. No automatic rollback. Check runtime and logs.",
-    sourceGuarded: "Source startup is blocked to prevent writes on both nodes. Keep both copies until the target and data are reconciled.",
-    possibleWrites: "The target may have accepted writes. Check both nodes before intervening.",
+    verifyRestore:
+      "Check the service and data before deciding. There is no timeout. Deploy, Update, Restore and Migrate stay blocked.",
+    startupWarning:
+      "Startup failed or was interrupted after the switch. Writes are possible. No automatic rollback. Check runtime and logs.",
+    sourceGuarded:
+      "Source startup is blocked to prevent writes on both nodes. Keep both copies until the target and data are reconciled.",
+    possibleWrites:
+      "The target may have accepted writes. Check both nodes before intervening.",
     reconciledBy: "Reconciliation acknowledged by",
     recovery: {
       approve: {
         label: "Confirm restore",
-        warning: "Keep the restored state and remove the temporary rollback point. You cannot roll back afterward.",
+        warning:
+          "Keep the restored state and remove the temporary rollback point. You cannot roll back afterward.",
       },
       rollback: {
         label: "Roll back restore",
-        warning: "Return to the pre-restore state. New writes to the restored data will be lost.",
+        warning:
+          "Return to the pre-restore state. New writes to the restored data will be lost.",
       },
       resume_source: {
         label: "Resume source",
-        warning: "Start the unchanged source and restore ingress after it is ready. The target will not be modified.",
+        warning:
+          "Start the unchanged source and restore ingress after it is ready. The target will not be modified.",
       },
       acknowledge_migration_reconciled: {
         label: "Acknowledge reconciliation",
-        warning: "I stopped the target, reconciled both copies and verified that Git selects the source instead of the target. Only release the guard. Do not start the source.",
+        warning:
+          "I stopped the target, reconciled both copies and verified that Git selects the source instead of the target. Only release the guard. Do not start the source.",
       },
     },
     restorePhases: {
@@ -628,10 +651,14 @@ export const enUS = {
     additionalItems: "Additional items from this batch",
     newTarget: "New target · no applied configuration",
     mismatch: "The configurations differ. Choose a compatible mode explicitly.",
-    restoreWarning: "Restoring stops the service and replaces the selected data. Verify the result before confirming.",
-    unselectedWarning: "Unselected data is not restored and may be incompatible with the backup configuration.",
-    batchWarning: "Snapshots in a batch do not guarantee a consistent point in time.",
-    importWarning: "Single PostgreSQL dumpall/psql import. Manage the database and recovery yourself. No atomic restore or cluster coordination.",
+    restoreWarning:
+      "Restoring stops the service and replaces the selected data. Verify the result before confirming.",
+    unselectedWarning:
+      "Unselected data is not restored and may be incompatible with the backup configuration.",
+    batchWarning:
+      "Snapshots in a batch do not guarantee a consistent point in time.",
+    importWarning:
+      "Single PostgreSQL dumpall/psql import. Manage the database and recovery yourself. No atomic restore or cluster coordination.",
     noArtifact: "No Artifact Ref recorded for this backup.",
     filters: {
       allDataNames: "All data names",

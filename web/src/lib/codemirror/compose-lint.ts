@@ -29,11 +29,7 @@ function validateComposeDocument(
   relatedFiles: Record<string, string>,
   messages: Dictionary["editorDiagnostics"],
 ): Diagnostic[] {
-  const schemaResult = yamlSchemaDiagnostics(
-    source,
-    validator,
-    messages,
-  );
+  const schemaResult = yamlSchemaDiagnostics(source, validator, messages);
   const diagnostics = [...schemaResult.diagnostics];
 
   if (schemaResult.hasSyntaxErrors || !schemaResult.hasDocument) {
@@ -41,7 +37,12 @@ function validateComposeDocument(
   }
 
   diagnostics.push(
-    ...composeInterpolationDiagnostics(source, filePath, relatedFiles, messages),
+    ...composeInterpolationDiagnostics(
+      source,
+      filePath,
+      relatedFiles,
+      messages,
+    ),
   );
   return diagnostics;
 }
@@ -63,7 +64,11 @@ function composeInterpolationDiagnostics(
   relatedFiles: Record<string, string>,
   messages: Dictionary["editorDiagnostics"],
 ): Diagnostic[] {
-  const availableVariables = availableEnvVariables(filePath, relatedFiles, messages);
+  const availableVariables = availableEnvVariables(
+    filePath,
+    relatedFiles,
+    messages,
+  );
   if (availableVariables.size === 0) {
     return [];
   }
@@ -86,7 +91,10 @@ function composeInterpolationDiagnostics(
       from: index,
       to: index + match[0].length,
       severity: "warning",
-      message: messages.composeMissingVariable.replace("{name}", () => variableName),
+      message: messages.composeMissingVariable.replace(
+        "{name}",
+        () => variableName,
+      ),
     });
   }
 
@@ -109,7 +117,8 @@ function availableEnvVariables(
       continue;
     }
 
-    for (const definition of collectEnvDefinitions(content, messages).definitions) {
+    for (const definition of collectEnvDefinitions(content, messages)
+      .definitions) {
       variables.add(definition.key);
     }
   }

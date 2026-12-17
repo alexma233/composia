@@ -12,15 +12,17 @@ export const load: PageLoad = async ({ depends, url, parent, route }) => {
   const page = parsePageParam(url.searchParams);
   const filters = parseHistoryFilters(url.searchParams, "backups");
   const filterOptions = loadListFilterOptions();
-  const content = loadBackups(page, 20, filters).catch(() => null).then((result) => ({
-    ready: true,
-    error: result === null,
-    filterOptions,
-    backups: result?.items ?? [],
-    totalCount: result?.totalCount ?? null,
-    page,
-    filters,
-  }));
+  const content = loadBackups(page, 20, filters)
+    .catch(() => null)
+    .then((result) => ({
+      ready: true,
+      error: result === null,
+      filterOptions,
+      backups: result?.items ?? [],
+      totalCount: result?.totalCount ?? null,
+      page,
+      filters,
+    }));
 
   return loadPageContent(route.id, content);
 };

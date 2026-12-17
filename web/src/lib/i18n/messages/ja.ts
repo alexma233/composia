@@ -117,8 +117,10 @@ export const ja = {
       missingDnsIntegration: "DNS 統合が設定されていません。",
       missingSecretsConfig: "Secrets 設定が不完全です。",
       missingCaddyInfra: "Caddy インフラサービスが宣言されていません。",
-      missingCloudflareTunnelIntegration: "Cloudflare Tunnel 連携が設定されていません。",
-      serviceNotCloudflareTunnelManaged: "このサービスは Cloudflare Tunnel で管理されていません。",
+      missingCloudflareTunnelIntegration:
+        "Cloudflare Tunnel 連携が設定されていません。",
+      serviceNotCloudflareTunnelManaged:
+        "このサービスは Cloudflare Tunnel で管理されていません。",
       missingServiceMeta:
         "この操作を実行する前に `composia-meta.yaml` を追加してください。",
       serviceNotDeclared: "このサービスはまだ宣言されていません。",
@@ -152,8 +154,10 @@ export const ja = {
   },
   error: {
     loadFailed: "読み込みに失敗しました",
-    sessionUnavailable: "コントローラーに接続できません。接続を確認して再試行してください。",
-    filterOptionsUnavailable: "一部のフィルター候補を読み込めませんでした。フィルターは変更されていません。",
+    sessionUnavailable:
+      "コントローラーに接続できません。接続を確認して再試行してください。",
+    filterOptionsUnavailable:
+      "一部のフィルター候補を読み込めませんでした。フィルターは変更されていません。",
     parseFailed: "解析に失敗しました",
     logoutFailed: "ログアウトできませんでした。再試行してください。",
     syncFailed: "同期に失敗しました",
@@ -169,7 +173,8 @@ export const ja = {
     envDuplicate: "環境変数 `{name}` が重複しています。",
     envUnclosedQuote: "閉じる引用符がありません。",
     envInlineComment: "# の前に空白を入れるか、値を引用符で囲んでください。",
-    composeMissingVariable: "Compose 変数 `{name}` は、このディレクトリで開いている .env ファイルに定義されていません。",
+    composeMissingVariable:
+      "Compose 変数 `{name}` は、このディレクトリで開いている .env ファイルに定義されていません。",
     yamlSyntax: "YAML 構文が正しくありません。",
     missingProperty: "必須プロパティ `{name}` がありません。",
     unknownProperty: "不明なプロパティ `{name}`。",
@@ -264,7 +269,8 @@ export const ja = {
         menuLabel: "prune コマンドを選択",
         dialogTitle: "Docker prune を実行しますか？",
         confirmAction: "prune を実行",
-        imagesAllWarning: "{nodeId} で docker image prune -a -f を実行すると、タグのないイメージだけでなく、コンテナが使用していないすべてのイメージが削除されます。",
+        imagesAllWarning:
+          "{nodeId} で docker image prune -a -f を実行すると、タグのないイメージだけでなく、コンテナが使用していないすべてのイメージが削除されます。",
         containersWarning:
           "ノード {nodeId} で `docker container prune -f` を実行しますか？すべての停止済みコンテナが削除されます。",
         volumesWarning:
@@ -328,7 +334,8 @@ export const ja = {
       desiredFingerprint: "期待する設定のフィンガープリント",
       appliedFingerprint: "適用済み設定のフィンガープリント",
       availableActions: "このノードで利用可能",
-      updateRequirement: "更新にはすべての対象ノードが最新である必要があります。再起動、バックアップ、イメージチェックには適用済みの設定を使用します。",
+      updateRequirement:
+        "更新にはすべての対象ノードが最新である必要があります。再起動、バックアップ、イメージチェックには適用済みの設定を使用します。",
     },
     noContainersOnNode: "このノードには一致するコンテナがありません。",
     files: {
@@ -343,7 +350,8 @@ export const ja = {
       openFileFailed: "ファイルを開くのに失敗しました。",
       newFilePathPlaceholder: "config/new-file.yaml",
       newFolderPathPlaceholder: "config/snippets",
-      committedFilesRefreshFailed: "変更はコミットされましたが、開いているファイルを更新できませんでした。",
+      committedFilesRefreshFailed:
+        "変更はコミットされましたが、開いているファイルを更新できませんでした。",
       committedRefreshFailed:
         "変更はコミットされましたが、ファイルツリーを更新できませんでした。",
       missingAtLatestRevision: "最新リビジョンにこのファイルはありません。",
@@ -363,9 +371,11 @@ export const ja = {
     },
     operations: {
       title: "操作",
-      unsavedDeploy: "保存済みのバージョンをデプロイします。未保存の変更は残ります。",
+      unsavedDeploy:
+        "保存済みのバージョンをデプロイします。未保存の変更は残ります。",
       deployAnyway: "保存済みをデプロイ",
-      deployTargetChanged: "サービスまたは対象ノードが変更されました。デプロイ前に再確認してください。",
+      deployTargetChanged:
+        "サービスまたは対象ノードが変更されました。デプロイ前に再確認してください。",
       saveAllDeploy: "すべて保存してデプロイ",
       setImageTag: "イメージタグを指定",
       deploy: "デプロイ（Up）",
@@ -406,7 +416,8 @@ export const ja = {
       "このファイルを削除してもよろしいですか？この操作は元に戻せません。",
     deleteFolderConfirm:
       "このフォルダーを削除してもよろしいですか？この操作は元に戻せません。",
-    createNeedsRevision: "リポジトリのリビジョンを取得できないため、サービスを作成できません。",
+    createNeedsRevision:
+      "リポジトリのリビジョンを取得できないため、サービスを作成できません。",
     fileCreated: "{path} を作成しました",
     folderCreated: "フォルダー {path} を作成しました",
     pathRenamed: "{path} に名前変更しました",
@@ -531,7 +542,11 @@ export const ja = {
     leaseDeadline: "リース期限",
     phases: { preparing: "更新の準備中", publishing: "変更を公開中" },
     executionStates: {
-      offered: "割り当て済み", accepted: "受領済み", leaseLost: "リース喪失", expired: "受領期限切れ", completed: "完了",
+      offered: "割り当て済み",
+      accepted: "受領済み",
+      leaseLost: "リース喪失",
+      expired: "受領期限切れ",
+      completed: "完了",
     },
     taskSteps: "タスクステップ",
     taskLogs: "タスクログ",
@@ -554,15 +569,20 @@ export const ja = {
     resolveConfirmationFailed: "タスク確認の解決に失敗しました。",
     retryPublication: "公開と Git のみ再試行",
     previousRevision: "復元前の適用リビジョン",
-    verifyRestore: "サービスとデータを確認してください。期限はありません。デプロイ、更新、復元、移行は引き続きブロックされます。",
-    startupWarning: "切り替え後の起動に失敗したか中断されました。書き込みの可能性があります。自動では戻りません。状態とログを確認してください。",
-    sourceGuarded: "二重書き込み防止のため移行元の起動を禁止しています。移行先とデータの整合性を確認するまで両方のコピーを残してください。",
-    possibleWrites: "移行先に書き込みがあった可能性があります。操作前に両ノードを確認してください。",
+    verifyRestore:
+      "サービスとデータを確認してください。期限はありません。デプロイ、更新、復元、移行は引き続きブロックされます。",
+    startupWarning:
+      "切り替え後の起動に失敗したか中断されました。書き込みの可能性があります。自動では戻りません。状態とログを確認してください。",
+    sourceGuarded:
+      "二重書き込み防止のため移行元の起動を禁止しています。移行先とデータの整合性を確認するまで両方のコピーを残してください。",
+    possibleWrites:
+      "移行先に書き込みがあった可能性があります。操作前に両ノードを確認してください。",
     reconciledBy: "整合性の確認者",
     recovery: {
       approve: {
         label: "復元結果を確定",
-        warning: "復元した状態を保持し、一時的なロールバックポイントを削除します。以後は戻せません。",
+        warning:
+          "復元した状態を保持し、一時的なロールバックポイントを削除します。以後は戻せません。",
       },
       rollback: {
         label: "復元をロールバック",
@@ -570,11 +590,13 @@ export const ja = {
       },
       resume_source: {
         label: "移行元を再開",
-        warning: "変更のない移行元を起動し、準備完了後に流入経路を戻します。移行先は変更しません。",
+        warning:
+          "変更のない移行元を起動し、準備完了後に流入経路を戻します。移行先は変更しません。",
       },
       acknowledge_migration_reconciled: {
         label: "手動調整の完了を確認",
-        warning: "移行先を停止し、両方のデータを照合しました。Git で移行先ではなく移行元が選択されていることを確認しました。保護だけを解除し、移行元は起動しません。",
+        warning:
+          "移行先を停止し、両方のデータを照合しました。Git で移行先ではなく移行元が選択されていることを確認しました。保護だけを解除し、移行元は起動しません。",
       },
     },
     restorePhases: {
@@ -629,11 +651,16 @@ export const ja = {
     dataOnly: "データのみ · 適用済みの設定を維持",
     additionalItems: "同じバッチの追加項目",
     newTarget: "新規の復元先 · 適用済みの設定なし",
-    mismatch: "設定が異なります。互換性のあるモードを明示的に選択してください。",
-    restoreWarning: "サービスを停止し、選択したデータを置き換えます。結果を検証してから確定してください。",
-    unselectedWarning: "未選択のデータは復元されず、バックアップの設定と互換性がない場合があります。",
-    batchWarning: "同じバッチでもスナップショットの取得時点は一致するとは限りません。",
-    importWarning: "PostgreSQL dumpall/psql の単一インポートです。データベースと復旧はご自身で管理してください。原子的な復元やクラスタ連携は保証されません。",
+    mismatch:
+      "設定が異なります。互換性のあるモードを明示的に選択してください。",
+    restoreWarning:
+      "サービスを停止し、選択したデータを置き換えます。結果を検証してから確定してください。",
+    unselectedWarning:
+      "未選択のデータは復元されず、バックアップの設定と互換性がない場合があります。",
+    batchWarning:
+      "同じバッチでもスナップショットの取得時点は一致するとは限りません。",
+    importWarning:
+      "PostgreSQL dumpall/psql の単一インポートです。データベースと復旧はご自身で管理してください。原子的な復元やクラスタ連携は保証されません。",
     noArtifact:
       "このバックアップにはアーティファクト参照が記録されていません。",
     filters: {

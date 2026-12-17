@@ -161,7 +161,8 @@ export const zhHans = {
     envDuplicate: "环境变量 `{name}` 重复。",
     envUnclosedQuote: "带引号的值缺少结束引号。",
     envInlineComment: "请在 # 前加空格，或用引号括起该值。",
-    composeMissingVariable: "当前目录中已打开的 .env 文件均未定义 Compose 变量 `{name}`。",
+    composeMissingVariable:
+      "当前目录中已打开的 .env 文件均未定义 Compose 变量 `{name}`。",
     yamlSyntax: "YAML 语法无效。",
     missingProperty: "缺少必填属性 `{name}`。",
     unknownProperty: "未知属性 `{name}`。",
@@ -245,7 +246,8 @@ export const zhHans = {
         menuLabel: "选择清理命令",
         dialogTitle: "执行 Docker 清理？",
         confirmAction: "执行清理",
-        imagesAllWarning: "在 {nodeId} 上，docker image prune -a -f 会移除所有未被容器使用的镜像，不仅是悬空镜像。",
+        imagesAllWarning:
+          "在 {nodeId} 上，docker image prune -a -f 会移除所有未被容器使用的镜像，不仅是悬空镜像。",
         containersWarning:
           "在节点 {nodeId} 上执行 `docker container prune -f`？这会删除所有已停止的容器。",
         volumesWarning:
@@ -307,7 +309,8 @@ export const zhHans = {
       desiredFingerprint: "期望配置指纹",
       appliedFingerprint: "已应用配置指纹",
       availableActions: "此节点可执行",
-      updateRequirement: "更新要求所有目标节点均为最新。重启、备份和镜像检查使用已应用的配置。",
+      updateRequirement:
+        "更新要求所有目标节点均为最新。重启、备份和镜像检查使用已应用的配置。",
     },
     noContainersOnNode: "此节点上没有匹配的容器。",
     files: {
@@ -504,7 +507,11 @@ export const zhHans = {
     leaseDeadline: "租约截止时间",
     phases: { preparing: "正在准备更新", publishing: "正在发布变更" },
     executionStates: {
-      offered: "已派发", accepted: "已接受", leaseLost: "租约丢失", expired: "派发已过期", completed: "已完成",
+      offered: "已派发",
+      accepted: "已接受",
+      leaseLost: "租约丢失",
+      expired: "派发已过期",
+      completed: "已完成",
     },
     taskSteps: "任务步骤",
     taskLogs: "任务日志",
@@ -527,9 +534,12 @@ export const zhHans = {
     resolveConfirmationFailed: "处理任务确认失败。",
     retryPublication: "仅重试发布和 Git 提交",
     previousRevision: "恢复前的已应用版本",
-    verifyRestore: "请先检查服务和数据。等待没有超时限制，期间不能部署、更新、再次恢复或迁移。",
-    startupWarning: "切换后启动失败或中断，可能已有写入。系统不会自动回滚，请核实运行状态和日志。",
-    sourceGuarded: "为防止双写，源实例禁止启动。请保留两份数据，直至核实目标状态并完成数据协调。",
+    verifyRestore:
+      "请先检查服务和数据。等待没有超时限制，期间不能部署、更新、再次恢复或迁移。",
+    startupWarning:
+      "切换后启动失败或中断，可能已有写入。系统不会自动回滚，请核实运行状态和日志。",
+    sourceGuarded:
+      "为防止双写，源实例禁止启动。请保留两份数据，直至核实目标状态并完成数据协调。",
     possibleWrites: "目标可能已有写入，操作前请检查两端。",
     reconciledBy: "人工协调确认人",
     recovery: {
@@ -547,7 +557,8 @@ export const zhHans = {
       },
       acknowledge_migration_reconciled: {
         label: "确认已人工协调",
-        warning: "我已停止目标、协调两份数据，并核实 Git 已选择源节点且不含目标节点。此操作仅解除保护，不启动源实例。",
+        warning:
+          "我已停止目标、协调两份数据，并核实 Git 已选择源节点且不含目标节点。此操作仅解除保护，不启动源实例。",
       },
     },
     restorePhases: {
@@ -604,7 +615,8 @@ export const zhHans = {
     restoreWarning: "恢复会停止服务并替换所选数据。请验证结果后再确认。",
     unselectedWarning: "未选数据不会恢复，可能与备份配置不兼容。",
     batchWarning: "同批快照不保证时间点一致。",
-    importWarning: "单项 PostgreSQL dumpall/psql 导入。数据库和故障恢复由你管理，不保证原子恢复或集群协调。",
+    importWarning:
+      "单项 PostgreSQL dumpall/psql 导入。数据库和故障恢复由你管理，不保证原子恢复或集群协调。",
     noArtifact: "此备份没有记录 Artifact Ref。",
     filters: {
       allDataNames: "所有数据名称",
