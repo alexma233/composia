@@ -1,7 +1,9 @@
+services:
+
 # =============================================================================
 # Controller stack — keep these on your controller node
 # =============================================================================
-services:
+
   init-repo-controller:
     image: alpine/git:v2.54.1
     working_dir: /data/repo-controller
