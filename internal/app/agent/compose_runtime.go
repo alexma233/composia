@@ -40,8 +40,8 @@ type serviceDirBindMount struct {
 	Target  string
 }
 
-func runComposeUpForServiceTask(ctx context.Context, serviceDir string, compose composeCommandConfig, params controllerTaskParams, uploadLog func(string) error) error {
-	forceRecreate, err := resolveComposeForceRecreate(ctx, serviceDir, compose, params.ComposeRecreateMode, uploadLog)
+func runComposeUpForServiceTask(ctx context.Context, serviceDir string, compose composeCommandConfig, recreateMode string, uploadLog func(string) error) error {
+	forceRecreate, err := resolveComposeForceRecreate(ctx, serviceDir, compose, recreateMode, uploadLog)
 	if err != nil {
 		return err
 	}

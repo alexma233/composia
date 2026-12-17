@@ -7,11 +7,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	dockerclient "github.com/moby/moby/client"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestPaginateDockerList(t *testing.T) {
@@ -159,34 +162,32 @@ func TestDockerTaskStepName(t *testing.T) {
 func TestParseDockerTaskParamsRejectsMissingID(t *testing.T) {
 	t.Parallel()
 
-	_, err := parseDockerTaskParams(`{"id":""}`, agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_START)
+	_, err := parseDockerTaskParams(&agentv1.DockerMutationCommand{}, agentv1.AgentTaskType_AGENT_TASK_TYPE_DOCKER_START)
 	if err == nil || !strings.Contains(err.Error(), "id is required") {
 		t.Fatalf("expected missing id error, got %v", err)
 	}
 }
 
-func TestDockerQueryErrorCode(t *testing.T) {
+func TestNodeFailureCode(t *testing.T) {
 	t.Parallel()
+	for _, code := range []connect.Code{connect.CodeInvalidArgument, connect.CodeNotFound, connect.CodeFailedPrecondition, connect.CodePermissionDenied, connect.CodeDeadlineExceeded, connect.CodeUnavailable, connect.CodeInternal} {
+		if got := nodeFailure(connect.NewError(code, "test")).GetError(); int64(got.GetCode()) != int64(code) {
+			t.Fatalf("node error = %v, want %v", got, code)
+		}
+	}
+}
 
-	tests := map[connect.Code]string{
-		connect.CodeInvalidArgument:    "invalid_argument",
-		connect.CodeNotFound:           "not_found",
-		connect.CodeFailedPrecondition: "failed_precondition",
-		connect.CodePermissionDenied:   "permission_denied",
-		connect.CodeDeadlineExceeded:   "deadline_exceeded",
-		connect.CodeUnavailable:        "unavailable",
-		connect.CodeInternal:           "internal",
+func TestNodeRequestRejectsExpiredOrMisdirectedExec(t *testing.T) {
+	t.Parallel()
+	request := &agentv1.NodeRequest{
+		Deadline: timestamppb.New(time.Now().Add(-time.Second)),
+		Method:   &agentv1.NodeRequest_RunExec{RunExec: &controllerv1.RunContainerExecRequest{NodeId: "other", ContainerId: "ctr", Command: []string{"true"}}},
 	}
-	for code, want := range tests {
-		t.Run(code.String(), func(t *testing.T) {
-			t.Parallel()
-			if got := dockerQueryErrorCode(connect.NewError(code, "")); got != want {
-				t.Fatalf("dockerQueryErrorCode = %q, want %q", got, want)
-			}
-		})
+	if got := runNodeRequest(t.Context(), "main", request, nil, nil); got.GetError().GetCode() != agentv1.NodeError_CODE_DEADLINE_EXCEEDED {
+		t.Fatalf("expired command: %v", got)
 	}
-	if got := dockerQueryErrorCode(nil); got != "internal" {
-		t.Fatalf("nil error code = %q", got)
+	if _, err := (&dockerServer{}).executeDockerQuery(t.Context(), "main", request); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("wrong node command: %v", err)
 	}
 }
 
@@ -229,8 +230,8 @@ func TestListVolumesDistinguishesUnknownMetricsFromZero(t *testing.T) {
 				t.Fatal(err)
 			}
 			docker := &dockerServer{client: &DockerClient{cli: cli}}
-			defer docker.client.Close()
-			result, err := docker.ListVolumes(context.Background(), &agentv1.ListVolumesRequest{IncludeSizes: true})
+			defer func() { _ = docker.client.Close() }()
+			result, err := docker.ListVolumes(context.Background(), &controllerv1.ListNodeVolumesRequest{IncludeSizes: true})
 			if err != nil {
 				t.Fatal(err)
 			}

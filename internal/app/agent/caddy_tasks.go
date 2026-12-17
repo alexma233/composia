@@ -10,14 +10,13 @@ import (
 	"strings"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func (run *agentExecution) reloadCaddy(ctx context.Context) error {
-	if err := run.reloadCaddyStep(ctx, run.job.ServiceDir); err != nil {
+func (run *agentExecution) reloadCaddy(ctx context.Context, cmd *agentv1.ServiceDirectory) error {
+	if err := run.reloadCaddyStep(ctx, cmd.ServiceDir); err != nil {
 		return err
 	}
 	return uploadTaskLog(ctx, run.logs, "caddy reload task finished successfully\n")
@@ -39,9 +38,12 @@ func (run *agentExecution) reloadCaddyStep(ctx context.Context, dir string) erro
 	})
 }
 
-func (run *agentExecution) syncCaddy(ctx context.Context) error {
+func (run *agentExecution) syncCaddy(ctx context.Context, cmd *agentv1.CaddySyncCommand) error {
 	job := run.job
-	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting caddy sync task for service=%s node=%s repo_revision=%s full_rebuild=%t\n", job.ServiceName, job.NodeId, job.RepoRevision, run.params.FullRebuild)); err != nil {
+	if !cmd.FullRebuild && len(cmd.ServiceDirs) == 0 {
+		return errors.New("caddy sync requires service directories or a full rebuild")
+	}
+	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting caddy sync task for service=%s node=%s repo_revision=%s full_rebuild=%t\n", job.ServiceName, job.NodeId, job.RepoRevision, cmd.FullRebuild)); err != nil {
 		return err
 	}
 	if err := run.Step(task.StepRender, func() error {
@@ -50,7 +52,7 @@ func (run *agentExecution) syncCaddy(ctx context.Context) error {
 		return err
 	}
 	if err := run.Step(task.StepCaddySync, func() error {
-		return syncCaddyFilesForTask(ctx, run.bundles, run.reports, run.cfg, job, run.params, run.logs)
+		return run.syncCaddyFilesForTask(ctx, cmd)
 	}); err != nil {
 		return err
 	}
@@ -97,15 +99,13 @@ func runCaddyReload(ctx context.Context, serviceDir string, compose composeComma
 	return nil
 }
 
-func syncCaddyFilesForTask(ctx context.Context, bundleClient agentv1connect.BundleServiceClient, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulledTask *agentv1.ExecutionOffer, params controllerTaskParams, logUploader *taskLogUploader) error {
-	serviceDirs := append([]string(nil), params.ServiceDirs...)
-	if len(serviceDirs) == 0 && pulledTask.GetServiceDir() != "" {
-		serviceDirs = []string{pulledTask.GetServiceDir()}
-	}
+func (run *agentExecution) syncCaddyFilesForTask(ctx context.Context, params *agentv1.CaddySyncCommand) error {
+	cfg, logUploader := run.cfg, run.logs
+	serviceDirs := params.ServiceDirs
 	// Validate every source before a full rebuild removes any generated configuration.
 	roots := make([]string, 0, len(serviceDirs))
 	for _, dir := range serviceDirs {
-		root, err := checkTaskServiceFiles(ctx, bundleClient, client, cfg.RepoDir, pulledTask, dir)
+		root, err := run.checkTaskServiceFiles(ctx, run.job.RepoRevision, dir)
 		if err != nil {
 			return err
 		}

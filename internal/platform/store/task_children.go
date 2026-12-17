@@ -82,11 +82,13 @@ func (db *DB) QueuePreparedUpdates(ctx context.Context, records []task.Attempt, 
 				return errors.Join(ErrTaskExecutionConflict, err)
 			}
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE tasks SET repo_revision=?,result_revision=?,params_json=?
+
+		result, err := tx.ExecContext(ctx, `UPDATE tasks SET repo_revision=?,result_revision=?,prepared_fingerprint=?
 			WHERE task_id=? AND operation_id=? AND operation_round=? AND status='running' AND phase='preparing'
+			AND (?3!='' OR COALESCE(fingerprint,'')='')
 			AND EXISTS(SELECT 1 FROM operation_actions w WHERE w.task_id=tasks.task_id AND (w.kind='edit' OR
 				(w.kind='prepare' AND EXISTS(SELECT 1 FROM tasks child WHERE child.parent_task_id=tasks.task_id AND child.type='backup' AND child.status='succeeded'))))`,
-			revision, nullableString(resultRevision), record.ParamsJSON, record.TaskID, record.OperationID, record.Round)
+			revision, nullableString(resultRevision), record.Plan.Fingerprint, record.TaskID, record.OperationID, record.Round)
 		if err != nil {
 			return err
 		}
@@ -123,14 +125,16 @@ func (db *DB) FailPreparedUpdates(ctx context.Context, records []task.Attempt, a
 
 // A finalized migration only needs its terminal write. Never repeat an uncertain external change.
 func (db *DB) RecoverControllerAttempts(ctx context.Context, now time.Time) error {
-	interrupted, err := taskRecords(ctx, db.sql, `WHERE work_kind IN ('prepare','edit','advance') OR (work_kind='controller' AND type IN ('migrate','migrate_rollback'))`)
+	interrupted, err := taskRecords(ctx, db.sql, `WHERE work_kind IN ('prepare','edit','advance','controller')`)
 	if err != nil {
 		return err
 	}
 	for _, a := range interrupted {
 		var finalized bool
-		if err := db.sql.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_steps WHERE task_id=? AND step_name='finalize' AND status='succeeded')`, a.TaskID).Scan(&finalized); err != nil {
-			return err
+		if a.IsMigration() {
+			if err := db.sql.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM task_steps WHERE task_id=? AND step_name='finalize' AND status='succeeded')`, a.TaskID).Scan(&finalized); err != nil {
+				return err
+			}
 		}
 		reason := a.InterruptionReason(finalized)
 		if reason == "" {

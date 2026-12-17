@@ -96,7 +96,7 @@ func (collector *controllerMetricsCollector) collectNodes(ctx context.Context, c
 func (collector *controllerMetricsCollector) collectServices(ctx context.Context, ch chan<- prometheus.Metric) {
 	rows, err := collector.db.SQL().QueryContext(ctx, `
 		SELECT runtime_status, COUNT(*)
-		FROM services
+		FROM service_summary
 		WHERE is_declared = 1
 		GROUP BY runtime_status
 	`)

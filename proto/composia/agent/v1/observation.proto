@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+// Keep the public consistency type names stable without exporting private node RPCs.
+package composia.agent.v1;
+
+option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1;agentv1";
+
+// ServiceConsistencyOutcome is independent of runtime and image availability.
+message ServiceConsistencyOutcome {
+  // status is unknown, consistent, drifted, error, or not_applicable.
+  string status = 1;
+  repeated string reasons = 2;
+}
+
+// ServiceConsistencyCheck is the most recent check, not a live-state guarantee.
+message ServiceConsistencyCheck {
+  ServiceConsistencyOutcome files = 1;
+  ServiceConsistencyOutcome compose = 2;
+  string checked_at = 3;
+  string repo_revision = 4;
+  string attempt_id = 5;
+}

@@ -21,34 +21,8 @@ const gitDirName = ".git"
 
 var serviceMetaValidator = validator.New(validator.WithRequiredStructEnabled())
 
-func walkServiceMetaFiles(repoDir string, visit func(path string) error) error {
-	entries, err := os.ReadDir(repoDir)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == gitDirName {
-			continue
-		}
-		metaPath := filepath.Join(repoDir, entry.Name(), MetaFileName)
-		info, err := os.Stat(metaPath)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-		if info.IsDir() {
-			continue
-		}
-		if err := visit(metaPath); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type Service struct {
+	Commit      string
 	Name        string
 	Directory   string
 	MetaPath    string
@@ -320,137 +294,15 @@ type MigrateItem struct {
 	Enabled *bool  `yaml:"enabled"`
 }
 
-func DiscoverServices(repoDir string, availableNodeIDs map[string]struct{}) ([]Service, error) {
-	servicesByName := make(map[string]Service)
-	duplicateNames := make(map[string]struct{})
-
-	err := walkServiceMetaFiles(repoDir, func(path string) error {
-		service, err := strictServiceFromMetaPath(path, availableNodeIDs)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-
-		if _, duplicated := duplicateNames[service.Name]; duplicated {
-			return nil
-		}
-		if _, exists := servicesByName[service.Name]; exists {
-			delete(servicesByName, service.Name)
-			duplicateNames[service.Name] = struct{}{}
-			return nil
-		}
-		servicesByName[service.Name] = service
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("discover services in %q: %w", repoDir, err)
-	}
-
-	services := make([]Service, 0, len(servicesByName))
-	for _, service := range servicesByName {
-		services = append(services, service)
-	}
-	sort.Slice(services, func(left, right int) bool {
-		return services[left].Name < services[right].Name
-	})
-	return services, nil
-}
-
-func FindService(repoDir string, availableNodeIDs map[string]struct{}, serviceName string) (Service, error) {
-	var matched *Service
-	err := walkServiceMetaFiles(repoDir, func(path string) error {
-		meta, err := loadServiceMeta(path)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		if meta.Name != serviceName {
-			return nil
-		}
-		service, err := strictServiceFromMeta(path, meta, availableNodeIDs)
-		if err != nil {
-			return err
-		}
-		if matched != nil {
-			return fmt.Errorf("service %q is declared more than once: %s and %s", serviceName, matched.MetaPath, path)
-		}
-		matched = &service
-		return nil
-	})
-	if err != nil {
-		return Service{}, err
-	}
-	if matched != nil {
-		return *matched, nil
-	}
-	return Service{}, fmt.Errorf("service %q is not declared", serviceName)
-}
-
-func FindCaddyInfraService(repoDir string, availableNodeIDs map[string]struct{}) (Service, error) {
-	var matched *Service
-	err := walkServiceMetaFiles(repoDir, func(path string) error {
-		meta, err := loadServiceMeta(path)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		if meta.Infra == nil || meta.Infra.Caddy == nil {
-			return nil
-		}
-		service, err := strictServiceFromMeta(path, meta, availableNodeIDs)
-		if err != nil {
-			return err
-		}
-		if matched != nil {
-			return fmt.Errorf("caddy infra service is declared more than once: %s and %s", matched.MetaPath, path)
-		}
-		matched = &service
-		return nil
-	})
-	if err != nil {
-		return Service{}, err
-	}
-	if matched != nil {
-		return *matched, nil
-	}
-	return Service{}, errors.New("caddy infra service is not declared")
-}
-
-func FindRusticInfraService(repoDir string, availableNodeIDs map[string]struct{}) (Service, error) {
-	var matched *Service
-	err := walkServiceMetaFiles(repoDir, func(path string) error {
-		meta, err := loadServiceMeta(path)
-		if err != nil {
-			return nil //nolint:nilerr
-		}
-		if meta.Infra == nil || meta.Infra.Rustic == nil {
-			return nil
-		}
-		service, err := strictServiceFromMeta(path, meta, availableNodeIDs)
-		if err != nil {
-			return err
-		}
-		if matched != nil {
-			return fmt.Errorf("rustic infra service is declared more than once: %s and %s", matched.MetaPath, path)
-		}
-		matched = &service
-		return nil
-	})
-	if err != nil {
-		return Service{}, err
-	}
-	if matched != nil {
-		return *matched, nil
-	}
-	return Service{}, errors.New("rustic infra service is not declared")
-}
-
 func strictServiceFromMetaPath(path string, availableNodeIDs map[string]struct{}) (Service, error) {
 	meta, err := loadServiceMeta(path)
 	if err != nil {
 		return Service{}, err
 	}
-	return strictServiceFromMeta(path, meta, availableNodeIDs)
+	return ServiceFromMeta(path, meta, availableNodeIDs)
 }
 
-func strictServiceFromMeta(path string, meta ServiceMeta, availableNodeIDs map[string]struct{}) (Service, error) {
+func ServiceFromMeta(path string, meta ServiceMeta, availableNodeIDs map[string]struct{}) (Service, error) {
 	if err := validateServiceMeta(path, &meta, availableNodeIDs); err != nil {
 		return Service{}, err
 	}
@@ -1374,32 +1226,4 @@ func CaddySource(service Service) string {
 
 func CloudflareTunnelManaged(service Service) bool {
 	return service.Meta.Network != nil && service.Meta.Network.CloudflareTunnel != nil
-}
-
-func AffectedServicesFromChangedFiles(repoDir string, changedFiles []string) ([]string, error) {
-	affected := make(map[string]struct{})
-	for _, changedFile := range changedFiles {
-		dir := filepath.Dir(filepath.Join(repoDir, changedFile))
-		for {
-			metaPath := filepath.Join(dir, MetaFileName)
-			if _, err := os.Stat(metaPath); err == nil {
-				meta, err := loadServiceMeta(metaPath)
-				if err == nil && meta.Name != "" {
-					affected[meta.Name] = struct{}{}
-				}
-				break
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir || parent == repoDir {
-				break
-			}
-			dir = parent
-		}
-	}
-	names := make([]string, 0, len(affected))
-	for name := range affected {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names, nil
 }

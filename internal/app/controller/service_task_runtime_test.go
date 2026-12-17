@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -48,29 +47,22 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 	runGit(t, repoDir, "commit", "-m", "update rustic independently")
 	rusticRevision := currentRevision(t, repoDir)
 	rusticFP := seedAppliedService(t, db, repoDir, "backup")
-	params, err := json.Marshal(serviceTaskParams{AppliedRevision: revision, AppliedFingerprint: fp, Fingerprint: fp, ServiceDir: "demo", DataNames: []string{"data"}, RestoreItems: []restoreTaskItem{{DataName: "data", ArtifactRef: "snapshot"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	params := task.Plan{AppliedRevision: revision, AppliedFingerprint: fp, Fingerprint: fp, ServiceDir: "demo", DataNames: []string{"data"}, RestoreItems: []task.RestoreItem{{DataName: "data", ArtifactRef: "snapshot"}}}
 	templates := map[task.Type]task.Attempt{}
 	for _, kind := range []task.Type{task.TypeBackup, task.TypeRestore, task.TypeCaddySync, task.TypeStop, task.TypeRestart, task.TypeRusticInit, task.TypeRusticForget, task.TypeRusticPrune, task.TypeImageCheck, task.TypeDeploy, task.TypeUpdate} {
-		name, parameters := "demo", string(params)
+		name, parameters := "demo", params
 		if kind == task.TypeBackup || kind == task.TypeRestore {
-			pinned := mustTaskParams(t, parameters)
+			pinned := parameters
 			if kind == task.TypeRestore {
 				pinned.Restore = &backupcfg.RestorePlan{Mode: backupcfg.ModeDataOnly, Action: backupcfg.ActionApply, PreviousRevision: revision, PreviousFingerprint: fp}
 			}
 			pinned.RusticRevision, pinned.RusticFingerprint, pinned.RusticDir = rusticRevision, rusticFP, "backup"
-			encoded, err := json.Marshal(pinned)
-			if err != nil {
-				t.Fatal(err)
-			}
-			parameters = string(encoded)
+			parameters = pinned
 		}
 		if kind == task.TypeCaddySync {
-			name, parameters = "", `{"service_dirs":["demo","backup"],"full_rebuild":true}`
+			name, parameters = "", task.Plan{ServiceDirs: []string{"demo", "backup"}, FullRebuild: true}
 		}
-		templates[kind] = task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: name, NodeID: "main", RepoRevision: revision, ParamsJSON: parameters}
+		templates[kind] = task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: name, NodeID: "main", RepoRevision: revision, Plan: parameters}
 	}
 	active := ""
 	execution := ""
@@ -139,15 +131,16 @@ func TestLocalTaskContractsAndRelatedServiceAuthorization(t *testing.T) {
 		if response.GetRepoRevision() != revision || response.GetServiceDir() != "demo" {
 			t.Fatal("runtime provenance mismatch")
 		}
-		var runtime backupcfg.RestoreConfig
-		if err := json.Unmarshal([]byte(response.GetConfigJson()), &runtime); err != nil {
-			t.Fatal(err)
-		}
-		if runtime.Rustic.ServiceDir != "backup" || len(runtime.Items) != 1 {
-			t.Fatalf("invalid runtime config: %+v", runtime)
-		}
-		if kind == task.TypeRestore && runtime.Items[0].ArtifactRef != "snapshot" {
-			t.Fatal("restore artifact lost")
+		if kind == task.TypeBackup {
+			runtime := response.GetBackup()
+			if runtime.GetRustic().GetServiceDir() != "backup" || len(runtime.Items) != 1 || runtime.Items[0].Name != "data" {
+				t.Fatalf("invalid backup runtime config: %v", response)
+			}
+		} else {
+			runtime := response.GetRestore()
+			if runtime.GetRustic().GetServiceDir() != "backup" || len(runtime.Items) != 1 || runtime.Items[0].ArtifactRef != "snapshot" || runtime.GetPlan().GetPreviousRevision() != revision {
+				t.Fatalf("invalid restore runtime config: %v", response)
+			}
 		}
 	}
 	for _, req := range []*agentv1.GetServiceTaskRuntimeRequest{

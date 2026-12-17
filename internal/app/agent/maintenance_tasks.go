@@ -2,19 +2,25 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 
+	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
-func (run *agentExecution) prune(ctx context.Context) error {
-	params := parsePruneParams(run.job)
-	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting prune task: target=%s\n", params.Target)); err != nil {
+func (run *agentExecution) prune(ctx context.Context, cmd *agentv1.PruneCommand) error {
+	target := rpcutil.EnumName(cmd.Target, agentv1.PruneTarget_name)
+	if target == "" {
+		return errors.New("prune requires a valid target")
+	}
+	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting prune task: target=%s\n", target)); err != nil {
 		return err
 	}
 	if err := run.Step(task.StepPrune, func() error {
-		return runDockerPrune(ctx, params.Target, func(output string) error {
+		return runDockerPrune(ctx, target, func(output string) error {
 			return uploadTaskLog(ctx, run.logs, output)
 		})
 	}); err != nil {

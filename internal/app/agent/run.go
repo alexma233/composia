@@ -23,16 +23,15 @@ import (
 )
 
 const (
-	heartbeatInterval            = 15 * time.Second
-	heartbeatTimeout             = 10 * time.Second
-	pullNextTaskTimeout          = 30 * time.Second
-	taskReportTimeout            = 10 * time.Second
-	taskExecutionTimeout         = 6 * time.Hour
-	taskRetryAfterPollFail       = 1 * time.Second
-	dockerVolumeSizeQueryTimeout = 300 * time.Second
-	composeRecreateAuto          = "auto"
-	composeRecreateNo            = "no_recreate"
-	composeRecreateForce         = "force_recreate"
+	heartbeatInterval      = 15 * time.Second
+	heartbeatTimeout       = 10 * time.Second
+	pullNextTaskTimeout    = 30 * time.Second
+	taskReportTimeout      = 10 * time.Second
+	taskExecutionTimeout   = 6 * time.Hour
+	taskRetryAfterPollFail = 1 * time.Second
+	composeRecreateAuto    = "auto"
+	composeRecreateNo      = "no_recreate"
+	composeRecreateForce   = "force_recreate"
 )
 
 func Run(ctx context.Context, configPath string) error {
@@ -175,8 +174,11 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 		return reportDockerStats(runtimeCtx, reportClient, cfg)
 	})
 
-	startExecTunnelLoop(runtimeCtx, reportClient, cfg.NodeID)
-	startContainerLogTunnelLoop(runtimeCtx, reportClient, cfg.NodeID)
+	linkDone := make(chan struct{})
+	go func() {
+		defer close(linkDone)
+		runNodeLink(runtimeCtx, agentv1connect.NewNodeLinkServiceClient(client), cfg.NodeID)
+	}()
 
 	taskLoopDone := make(chan struct{})
 	go func() {
@@ -197,28 +199,9 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 		}
 	}()
 
-	dockerQueryLoopDone := make(chan struct{})
-	go func() {
-		defer close(dockerQueryLoopDone)
-		for {
-			if runtimeCtx.Err() != nil {
-				return
-			}
-			if err := pollAndRunDockerQuery(runtimeCtx, taskClient, reportClient, cfg); err != nil {
-				if runtimeCtx.Err() != nil {
-					return
-				}
-				log.Printf("docker query poll failed: %v", err)
-				if !sleepWithContext(runtimeCtx, taskRetryAfterPollFail) {
-					return
-				}
-			}
-		}
-	}()
-
 	<-runtimeCtx.Done()
 	<-taskLoopDone
-	<-dockerQueryLoopDone
+	<-linkDone
 	return nil
 }
 
@@ -374,49 +357,6 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	}
 	log.Printf("agent task finished: task_id=%s type=%s service=%s node=%s duration=%s", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration)
 	return nil
-}
-
-func pollAndRunDockerQuery(ctx context.Context, taskClient agentv1connect.AgentExecutionServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
-	callCtx, cancel := context.WithTimeout(ctx, pullNextTaskTimeout)
-	defer cancel()
-
-	response, err := taskClient.PullNextDockerQuery(callCtx, &agentv1.PullNextDockerQueryRequest{NodeId: cfg.NodeID})
-	if err != nil {
-		return fmt.Errorf("pull next docker query: %w", err)
-	}
-	if !response.GetHasQuery() || response.GetQuery() == nil {
-		return nil
-	}
-
-	query := response.GetQuery()
-	queryCtx, queryCancel := context.WithTimeout(ctx, dockerQueryTimeout(query))
-	defer queryCancel()
-
-	result, queryErr := executeDockerQuery(queryCtx, query)
-	reportRequest := &agentv1.ReportDockerQueryResultRequest{
-		QueryId: query.GetQueryId(),
-		NodeId:  cfg.NodeID,
-	}
-	if queryErr != nil {
-		reportRequest.ErrorMessage = queryErr.Error()
-		reportRequest.ErrorCode = protoDockerQueryErrorCode(queryErr)
-	} else {
-		applyDockerQueryResult(reportRequest, query, result)
-	}
-
-	reportCtx, reportCancel := context.WithTimeout(ctx, heartbeatTimeout)
-	defer reportCancel()
-	if _, err := reportClient.ReportDockerQueryResult(reportCtx, reportRequest); err != nil {
-		return fmt.Errorf("report docker query result: %w", err)
-	}
-	return nil
-}
-
-func dockerQueryTimeout(query *agentv1.DockerQueryTask) time.Duration {
-	if query.GetListVolumes().GetIncludeSizes() {
-		return dockerVolumeSizeQueryTimeout
-	}
-	return pullNextTaskTimeout
 }
 
 func sleepWithContext(ctx context.Context, duration time.Duration) bool {

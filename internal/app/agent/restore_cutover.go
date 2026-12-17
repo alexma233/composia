@@ -18,9 +18,9 @@ import (
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
 func (r *restoreRun) save(ctx context.Context) error {
@@ -120,7 +120,7 @@ func (r *restoreRun) execute(ctx context.Context, cfg *config.AgentConfig) error
 		return r.clean(ctx)
 	}
 	if r.Before.ProjectName == "" && r.After.ProjectName != "" {
-		r.reportRuntime(ctx, store.ServiceRuntimeStopped)
+		r.reportRuntime(ctx, observation.ServiceRuntimeStopped)
 	}
 	return r.resume(ctx, false)
 }
@@ -139,10 +139,10 @@ func (r *restoreRun) stop(ctx context.Context, compose composeCommandConfig) err
 			return err
 		}
 		if err := runComposeDown(ctx, r.Root, compose, func(line string) error { return uploadTaskLog(ctx, r.logs, line) }); err != nil {
-			r.reportRuntime(ctx, store.ServiceRuntimeError)
+			r.reportRuntime(ctx, observation.ServiceRuntimeError)
 			return err
 		}
-		r.reportRuntime(ctx, store.ServiceRuntimeStopped)
+		r.reportRuntime(ctx, observation.ServiceRuntimeStopped)
 	}
 	return r.exclusive(ctx, "")
 }
@@ -171,12 +171,12 @@ func (r *restoreRun) resume(ctx context.Context, previous bool) error {
 		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		if stopErr := r.stop(stopCtx, compose); stopErr != nil {
-			r.reportRuntime(stopCtx, store.ServiceRuntimeError)
+			r.reportRuntime(stopCtx, observation.ServiceRuntimeError)
 			return fmt.Errorf("restore startup failed; partial startup or writes possible, stop uncertain: %w", errors.Join(err, stopErr))
 		}
 		return fmt.Errorf("restore startup failed; stopped partial project; writes may have occurred: %w", err)
 	}
-	r.reportRuntime(ctx, store.ServiceRuntimeRunning)
+	r.reportRuntime(ctx, observation.ServiceRuntimeRunning)
 	return nil
 }
 
@@ -216,7 +216,7 @@ func (r *restoreRun) stage(ctx context.Context) error {
 		} else {
 			if t.Include != "" && !staged[t.Ref] {
 				dir := filepath.Dir(t.Stage)
-				if err := os.MkdirAll(dir, 0700); err != nil {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
 					return err
 				}
 				if err := r.stageSnapshot(ctx, dir+":/composia-stage", t.Ref, "/composia-stage"); err != nil {
@@ -239,7 +239,7 @@ func (r *restoreRun) stage(ctx context.Context) error {
 			}
 		}
 		if t.Include != "" {
-			p.Progress.Targets[t.Include] = "staged"
+			p.Progress.Targets[t.Include] = backup.TargetStaged
 			if err := r.checkpoint(ctx, backup.PhaseStaging); err != nil {
 				return err
 			}
@@ -385,7 +385,7 @@ func (r *restoreRun) rollback(ctx context.Context, automatic bool) error {
 			if err := t.inspectVolume(ctx, false); err != nil {
 				return err
 			}
-			if automatic && p.Progress.Targets[t.Include] != "staged" && p.Progress.Targets[t.Include] != backup.PhaseRecovered {
+			if automatic && p.Progress.Targets[t.Include] != backup.TargetStaged && p.Progress.Targets[t.Include] != backup.PhaseRecovered {
 				// A complete generation can be proven even if the final per-volume ACK was lost.
 				if err := r.diff(ctx, []string{"-v", t.Name + ":/composia-volume:ro,nocopy"}, t.Ref, "/composia-volume", "--glob", "!.composia-"+t.Token); err != nil {
 					return fmt.Errorf("cannot exclude subsequent writes to volume %q: %w", t.Name, err)
@@ -401,7 +401,7 @@ func (r *restoreRun) rollback(ctx context.Context, automatic bool) error {
 		}
 	}
 	for _, t := range r.Targets {
-		if t.IsVolume() && p.Progress.Targets[t.Include] != backup.PhaseRecovered && p.Progress.Targets[t.Include] != "staged" {
+		if t.IsVolume() && p.Progress.Targets[t.Include] != backup.PhaseRecovered && p.Progress.Targets[t.Include] != backup.TargetStaged {
 			if err := r.stageRollback(ctx, t); err != nil {
 				return err
 			}
@@ -415,7 +415,7 @@ func (r *restoreRun) rollback(ctx context.Context, automatic bool) error {
 			if p.Progress.Targets[t.Include] == backup.PhaseRecovered {
 				continue
 			}
-			if p.Progress.Targets[t.Include] != "staged" {
+			if p.Progress.Targets[t.Include] != backup.TargetStaged {
 				op := "rollback-remote"
 				if t.reuseOld {
 					op = "rollback-old"
@@ -525,12 +525,15 @@ func restoreDigest(path string, dir bool) (string, error) {
 		if !info.IsDir() && !info.Mode().IsRegular() || name == path && info.IsDir() != dir {
 			return fmt.Errorf("invalid restore entry %q", name)
 		}
-		st := info.Sys().(*syscall.Stat_t)
-		fmt.Fprintf(h, "%q:%d:%d:%d:%d:%d:%d:", name[len(path):], info.Mode(), info.Size(), info.ModTime().UnixNano(), st.Uid, st.Gid, st.Ino)
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok {
+			return fmt.Errorf("missing file identity for %q", name)
+		}
+		_, _ = fmt.Fprintf(h, "%q:%d:%d:%d:%d:%d:%d:", name[len(path):], info.Mode(), info.Size(), info.ModTime().UnixNano(), st.Uid, st.Gid, st.Ino)
 		if info.IsDir() {
 			return nil
 		}
-		f, err := os.Open(name)
+		f, err := os.Open(name) //nolint:gosec // The verified restore tree walk accepts only regular files.
 		if err != nil {
 			return err
 		}
@@ -556,10 +559,10 @@ func (r *restoreRun) move(from, to string) error {
 	if !filepath.IsLocal(src) || !filepath.IsLocal(dst) {
 		return errors.New("unsafe restore rename")
 	}
-	if err = repo.CheckNoSymlinks(base, src); err != nil {
+	if err := repo.CheckNoSymlinks(base, src); err != nil {
 		return err
 	}
-	if err = repo.CheckNoSymlinks(base, dst); err != nil {
+	if err := repo.CheckNoSymlinks(base, dst); err != nil {
 		return err
 	}
 	root, err := os.OpenRoot(base)
@@ -570,10 +573,10 @@ func (r *restoreRun) move(from, to string) error {
 	if _, err = root.Lstat(dst); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("restore destination %q is occupied", dst)
 	}
-	if err = root.MkdirAll(filepath.Dir(dst), 0750); err != nil {
+	if err := root.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 		return err
 	}
-	if err = root.Rename(src, dst); err != nil {
+	if err := root.Rename(src, dst); err != nil {
 		return err
 	}
 	for _, dir := range []string{filepath.Dir(src), filepath.Dir(dst)} {
@@ -581,7 +584,7 @@ func (r *restoreRun) move(from, to string) error {
 		if err != nil {
 			return err
 		}
-		if err = errors.Join(f.Sync(), f.Close()); err != nil {
+		if err := errors.Join(f.Sync(), f.Close()); err != nil {
 			return err
 		}
 	}

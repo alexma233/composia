@@ -10,9 +10,9 @@ import (
 func TestServiceInstanceMessages(t *testing.T) {
 	t.Parallel()
 
-	record := store.ServiceInstanceSnapshot{ServiceName: "app", NodeID: "main", RuntimeStatus: store.ServiceRuntimeRunning, UpdatedAt: "2026-05-31T04:05:00Z", IsDeclared: true, PendingDeployRevision: "rev-1"}
+	record := store.ServiceInstanceSnapshot{ServiceName: "app", NodeID: "main", RuntimeStatus: store.ServiceRuntimeRunning, UpdatedAt: "2026-05-31T04:05:00Z", IsDeclared: true}
 	summary := serviceInstanceSummaryMessage(record)
-	if summary.GetServiceName() != "app" || summary.GetNodeId() != "main" || summary.GetPendingDeployRevision() != "rev-1" {
+	if summary.GetServiceName() != "app" || summary.GetNodeId() != "main" || summary.GetPendingDeployRevision() != "" {
 		t.Fatalf("summary = %+v", summary)
 	}
 	detail := serviceInstanceDetailMessage(record, []*controllerv1.ServiceContainerSummary{{Name: "app-1"}})

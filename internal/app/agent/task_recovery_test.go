@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
@@ -62,7 +64,7 @@ func (r *recoveryClient) PullNextExecution(context.Context, *agentv1.PullNextExe
 	return &agentv1.PullNextExecutionResponse{}, nil
 }
 
-func lostGrant(t *testing.T, kind task.Type, params string) (*recoveryClient, task.Attempt) {
+func lostGrant(t *testing.T, kind task.Type, params task.Plan) (*recoveryClient, task.Attempt) {
 	t.Helper()
 	ctx := t.Context()
 	db, err := store.Open(t.TempDir())
@@ -73,10 +75,10 @@ func lostGrant(t *testing.T, kind task.Type, params string) (*recoveryClient, ta
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main"}, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.StartOperation(ctx, task.Operation{Type: kind, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{NodeID: "main", ParamsJSON: params}, store.TaskAdmissionConstraints{})
+	_, err = db.StartOperation(ctx, task.Operation{Type: kind, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{NodeID: "main", Plan: params}, store.TaskAdmissionConstraints{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestRecoveryAfterLostRestoreACK(t *testing.T) {
 	for _, action := range []string{"apply", "confirm", "rollback"} {
 		t.Run(action, func(t *testing.T) {
 			ctx := t.Context()
-			client, a := lostGrant(t, task.TypeRestore, `{"restore":{"mode":"data_only","action":"`+action+`"}}`)
+			client, a := lostGrant(t, task.TypeRestore, task.Plan{Restore: &backup.RestorePlan{Mode: backup.ModeDataOnly, Action: action}})
 			cfg := &config.AgentConfig{StateDir: t.TempDir(), NodeID: "main"}
 			path := taskExecutionStatePath(cfg.StateDir)
 			if err := persistTaskExecution(path, persistedTaskExecution{TaskID: a.TaskID, ExecutionID: a.ExecutionID}); err != nil {
@@ -134,7 +136,7 @@ func TestRecoveryAfterLostRestoreACK(t *testing.T) {
 func TestReconciledBackupArchivesResultsBeforePolling(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	client, a := lostGrant(t, task.TypeBackup, "{}")
+	client, a := lostGrant(t, task.TypeBackup, task.Plan{})
 	cfg := &config.AgentConfig{StateDir: t.TempDir(), NodeID: "main"}
 	path := taskExecutionStatePath(cfg.StateDir)
 	state := persistedTaskExecution{TaskID: a.TaskID, ExecutionID: a.ExecutionID, Acknowledged: true, BackupResults: []persistedBackupResult{{DataName: "db", ArtifactRef: "snapshot", Status: task.StatusSucceeded}}}
@@ -215,11 +217,11 @@ func TestConfigInstallRequiresReceiptBeforePublication(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = db.Close() }()
-			if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
+			if err := db.SyncControllerConfig(ctx, []string{"main"}, map[string][]string{"app": {"main"}}); err != nil {
 				t.Fatal(err)
 			}
-			params := `{"service_dir":"app","fingerprint":"fp","caddy_reload_dir":"missing"}`
-			_, err = db.StartOperation(ctx, task.Operation{Type: tc.kind, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{NodeID: "main", RepoRevision: "deadbeef", ParamsJSON: params}, store.TaskAdmissionConstraints{})
+			params := task.Plan{ServiceDir: "app", Fingerprint: "fp", CaddyReloadDir: "missing"}
+			_, err = db.StartOperation(ctx, task.Operation{Type: tc.kind, Source: task.SourceCLI, ServiceName: "app"}, task.Attempt{NodeID: "main", RepoRevision: "deadbeef", Plan: params}, store.TaskAdmissionConstraints{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -241,7 +243,7 @@ func TestConfigInstallRequiresReceiptBeforePublication(t *testing.T) {
 			reports := &installReceiptClient{recoveryClient: &recoveryClient{db: db}, permanent: tc.fail == ""}
 			cfg := &config.AgentConfig{NodeID: "main", RepoDir: t.TempDir(), StateDir: t.TempDir()}
 			rt := &taskExecutionRuntime{path: taskExecutionStatePath(cfg.StateDir), state: persistedTaskExecution{TaskID: a.TaskID, ExecutionID: a.ExecutionID, Acknowledged: true}}
-			job := &agentv1.ExecutionOffer{AttemptId: a.TaskID, ExecutionId: a.ExecutionID, Type: protoAgentTaskType(tc.kind), ServiceName: "app", ServiceDir: "app", NodeId: "main", RepoRevision: a.RepoRevision, ParamsJson: params}
+			job := &agentv1.ExecutionOffer{AttemptId: a.TaskID, ExecutionId: a.ExecutionID, Type: protoAgentTaskType(tc.kind), ServiceName: "app", NodeId: "main", RepoRevision: a.RepoRevision, Command: &agentv1.ExecutionOffer_Install{Install: &agentv1.InstallCommand{ServiceDir: "app", CaddyReloadDir: "missing"}}}
 			err = runAgentTask(withTaskExecution(ctx, rt), bundles, reports, cfg, job, nil, 0)
 			if err == nil || reports.installs != 1 || reports.published != tc.fail {
 				t.Fatalf("installation repeated or invalid publication: %d %s %v", reports.installs, reports.published, err)

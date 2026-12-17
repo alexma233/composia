@@ -39,7 +39,7 @@ func streamServiceTarWithExtras(ctx context.Context, repoDir, revision, serviceD
 	}
 	commandCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	command := exec.CommandContext(commandCtx, "git", "-C", repoDir, "archive", "--format=tar", revision, serviceDir) //nolint:gosec
+	command := exec.CommandContext(commandCtx, "git", "-C", repoDir, "--no-replace-objects", "--literal-pathspecs", "archive", "--format=tar", revision, "--", serviceDir) //nolint:gosec
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("create git archive pipe: %w", err)
@@ -203,7 +203,7 @@ func ServiceFingerprint(files []ServiceManifestFile) string {
 	slices.SortFunc(ordered, func(a, b ServiceManifestFile) int { return strings.Compare(a.Path, b.Path) })
 	h := sha256.New()
 	for _, file := range ordered {
-		fmt.Fprintf(h, "%q:%s:%o\n", file.Path, file.SHA256, file.Mode)
+		_, _ = fmt.Fprintf(h, "%q:%s:%o\n", file.Path, file.SHA256, file.Mode)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

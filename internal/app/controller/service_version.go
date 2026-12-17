@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
@@ -20,18 +21,6 @@ const (
 	versionCurrent     = "up_to_date"
 	versionPending     = "pending_deploy"
 )
-
-func serviceFingerprint(ctx context.Context, cfg *config.ControllerConfig, revision, dir string) (string, error) {
-	extras, err := persistentServiceExtraFiles(cfg, revision, dir)
-	if err != nil {
-		return "", err
-	}
-	files, err := repo.ServiceManifest(ctx, cfg.RepoDir, revision, dir, extras)
-	if err != nil {
-		return "", err
-	}
-	return repo.ServiceFingerprint(files), nil
-}
 
 type desiredVersion struct {
 	dir, fingerprint string
@@ -54,20 +43,6 @@ func serviceVersion(instance store.ServiceInstanceSnapshot, desired desiredVersi
 	return v
 }
 
-func appliedService(cfg *config.ControllerConfig, instance store.ServiceInstanceSnapshot) (repo.Service, error) {
-	if instance.ApplicationUnknown || instance.AppliedRevision == "" || instance.AppliedFingerprint == "" {
-		return repo.Service{}, fmt.Errorf("%s@%s has no trusted applied configuration; deploy first", instance.ServiceName, instance.NodeID)
-	}
-	service, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, instance.AppliedRevision, instance.AppliedServiceDir)
-	if err != nil {
-		return repo.Service{}, err
-	}
-	if service.Name != instance.ServiceName {
-		return repo.Service{}, fmt.Errorf("service %q does not match its applied configuration", instance.ServiceName)
-	}
-	return service, nil
-}
-
 func requireCurrentVersion(ctx context.Context, db *store.DB, name, node string, desired desiredVersion) (store.ServiceInstanceSnapshot, error) {
 	instance, err := db.GetServiceInstanceSnapshot(ctx, name, node)
 	if err != nil {
@@ -79,124 +54,136 @@ func requireCurrentVersion(ctx context.Context, db *store.DB, name, node string,
 	return instance, nil
 }
 
-// The worktree locates the directory only. Targets and policy must come from the same commit as the bundle.
-func savedService(cfg *config.ControllerConfig, nodes map[string]struct{}, name, revision string) (repo.Service, error) {
-	service, err := repo.FindService(cfg.RepoDir, nodes, name)
-	if err != nil {
-		return repo.Service{}, err
-	}
-	dir, err := filepath.Rel(cfg.RepoDir, service.Directory)
-	if err != nil {
-		return repo.Service{}, err
-	}
-	service, err = repo.FindServiceAtRevision(cfg.RepoDir, revision, dir, nodes)
-	if err != nil {
-		return repo.Service{}, err
-	}
-	if service.Name != name {
-		return repo.Service{}, fmt.Errorf("service %q does not match the requested revision", name)
-	}
-	return service, nil
-}
-
 // Rendering failure must not hide the service or turn its last application into a match.
 func desiredServiceVersion(ctx context.Context, cfg *config.ControllerConfig, service repo.Service) (string, desiredVersion) {
-	revision, err := repo.CurrentRevision(cfg.RepoDir)
+	revision := service.Commit
+	if revision == "" {
+		revision = "HEAD"
+	}
+	catalog, err := repo.CatalogAt(ctx, cfg.RepoDir, revision)
 	if err != nil {
 		return "", desiredVersion{}
 	}
-	dir := mustRelativeServiceDir(cfg.RepoDir, service.Directory)
-	fingerprint, err := serviceFingerprint(ctx, cfg, revision, dir)
-	if err != nil {
-		return revision, desiredVersion{}
+	version, err := catalog.Desired(ctx, service.Name, configuredNodeIDs(cfg), serviceDecryptor(cfg))
+	if err != nil || version.Directory != mustRelativeServiceDir(cfg.RepoDir, service.Directory) {
+		return catalog.Commit(), desiredVersion{}
 	}
-	return revision, desiredVersion{dir, fingerprint}
+	return version.Commit, desiredVersion{version.Directory, version.Fingerprint}
 }
 
-func instanceVersionActions(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, nodes map[string]store.NodeSnapshot, instance store.ServiceInstanceSnapshot, version *controllerv1.ServiceVersion) *controllerv1.ServiceActionCapabilities {
-	phase, err := db.WaitingRestorePhase(ctx, instance.ServiceName, instance.NodeID)
-	if err != nil || !instance.IsDeclared && phase != backup.PhaseSwitched {
-		return buildDisabledServiceActionCapabilities(reasonServiceNotDeclared)
-	}
-	local, err := appliedService(cfg, instance)
+func instanceVersionActions(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, nodes map[string]store.NodeSnapshot, service repo.Service, instance store.ServiceInstanceSnapshot, version *controllerv1.ServiceVersion) *controllerv1.ServiceActionCapabilities {
+	declared := instance.IsDeclared && slices.Contains(service.TargetNodes, instance.NodeID)
+	target, err := readServiceTarget(ctx, db, instance.ServiceName, instance.NodeID, declared)
 	if err != nil {
-		return buildDisabledServiceActionCapabilities("")
+		return buildDisabledServiceActionCapabilities(reasonNodeNotEligible)
 	}
-	local.TargetNodes = []string{instance.NodeID}
-	actions := buildServiceActionCapabilities(cfg, configuredNodeIDs(cfg), nodes, local)
-	actions.Update = &controllerv1.Capability{Enabled: version.Status == versionCurrent}
-	if actions.Update.Enabled {
-		actions.Update = taskTargetNodeCapability(cfg, nodes, instance.NodeID, task.TypeUpdate)
+	target.current = version.Status == versionCurrent
+	check := func(kind task.Type, definition repo.Service) *controllerv1.Capability {
+		if d := target.check(ctx, db, kind); d.err != nil {
+			return d.capability()
+		}
+		if d := serviceDefinitionDecision(cfg, definition, kind); d.err != nil {
+			return d.capability()
+		}
+		if kind == task.TypeMigrate {
+			// The controller owns the operation, but the source still needs an online agent.
+			kind = task.TypeBackup
+		}
+		return taskTargetNodeCapability(cfg, nodes, instance.NodeID, kind)
 	}
-	if actions.Restart.Enabled {
-		actions.Restart = taskTargetNodeCapability(cfg, nodes, instance.NodeID, task.TypeRestart)
+
+	actions := buildDisabledServiceActionCapabilities("")
+	if declared {
+		actions.DnsUpdate = check(task.TypeDNSUpdate, service)
+		actions.CaddySync = check(task.TypeCaddySync, service)
+		actions.CloudflareTunnelSync = cloudflareTunnelDecision(ctx, db, cfg, service).capability()
+	} else {
+		actions = buildDisabledServiceActionCapabilities(reasonServiceNotDeclared)
 	}
-	if actions.ImageCheck.Enabled {
-		actions.ImageCheck = taskTargetNodeCapability(cfg, nodes, instance.NodeID, task.TypeImageCheck)
+	applied, err := appliedRevision(ctx, cfg, instance)
+	if err != nil {
+		return actions
 	}
-	if phase != "" {
-		actions.Update, actions.Restore = disabledCapability(""), disabledCapability("")
+	local := applied.Definition
+	actions.Restart = check(task.TypeRestart, local)
+	actions.Backup = check(task.TypeBackup, local)
+	if _, err := repo.ValidateRequestedBackupDataNames(local, nil); err != nil {
+		actions.Backup = disabledCapability(reasonMissingBackupDefinition)
 	}
-	if guard, err := db.MigrationGuard(ctx, instance.ServiceName, instance.NodeID); err != nil || guard != "" {
-		actions.Update, actions.Restart, actions.Restore = disabledCapability(""), disabledCapability(""), disabledCapability("")
+	if declared {
+		actions.Update = check(task.TypeUpdate, local)
+		actions.ImageCheck = check(task.TypeImageCheck, local)
+		actions.Restore = check(task.TypeRestore, local)
+		if actions.Restore.Enabled {
+			actions.Restore = serviceRestoreCapability(cfg, configuredNodeIDs(cfg), local)
+		}
+		actions.Migrate = check(task.TypeMigrate, local)
+		if actions.Migrate.Enabled {
+			actions.Migrate = serviceMigrateCapability(local)
+		}
+		actions.MigrateConfigOnly = migrationConfigOnly(local)
+		if actions.Update.Enabled || actions.Migrate.Enabled {
+			if _, err := caddyReloadDir(cfg, configuredNodeIDs(cfg), service); err != nil {
+				actions.Update, actions.Migrate = disabledCapability(reasonMissingCaddyInfra), disabledCapability(reasonMissingCaddyInfra)
+			}
+		}
 	}
-	if blocked, err := db.MigrationBlocked(ctx, instance.ServiceName); err != nil || blocked || !actions.Update.Enabled {
-		actions.Migrate = disabledCapability("")
-	}
-	backupEnabled := len(repo.EnabledBackupDataNames(local)) != 0
-	migrateData := actions.Migrate.GetEnabled() && !actions.MigrateConfigOnly
-	if backupEnabled || migrateData {
-		if err := pinAppliedRustic(ctx, db, cfg, instance.NodeID, &serviceTaskParams{}); err != nil {
-			if backupEnabled {
+	migrateData := actions.Migrate.Enabled && !actions.MigrateConfigOnly
+	if actions.Backup.Enabled || actions.Restore.Enabled || migrateData {
+		if err := pinAppliedRustic(ctx, db, cfg, instance.NodeID, &task.Plan{}); err != nil {
+			if actions.Backup.Enabled {
 				actions.Backup = disabledCapability(reasonMissingBackupIntegration)
+			}
+			if actions.Restore.Enabled {
+				actions.Restore = disabledCapability(reasonMissingBackupIntegration)
 			}
 			if migrateData {
 				actions.Migrate = disabledCapability(reasonMissingBackupIntegration)
 			}
-		} else if backupEnabled {
-			actions.Backup = taskTargetNodeCapability(cfg, nodes, instance.NodeID, task.TypeBackup)
 		}
-	}
-	if phase != "" && phase != backup.PhaseSwitched {
-		actions.Backup, actions.Restart = disabledCapability(""), disabledCapability("")
-	}
-	if !instance.IsDeclared {
-		verification := buildDisabledServiceActionCapabilities(reasonServiceNotDeclared)
-		verification.Backup, verification.Restart = actions.Backup, actions.Restart
-		return verification
 	}
 	return actions
 }
 
+func migrationConfigOnly(service repo.Service) bool {
+	return service.Meta.DataProtect == nil || len(service.Meta.DataProtect.Data) == 0
+}
+
 func serviceVersionActions(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, available map[string]struct{}, nodes map[string]store.NodeSnapshot, service repo.Service, instances []store.ServiceInstanceSnapshot, desired desiredVersion) (*controllerv1.ServiceActionCapabilities, map[string]*controllerv1.ServiceActionCapabilities) {
-	actions := buildServiceActionCapabilities(cfg, available, nodes, service)
-	actions.Backup, actions.ImageCheck, actions.Restart, actions.Update = enabledCapability(), enabledCapability(), enabledCapability(), enabledCapability()
-	byNode := make(map[string]*controllerv1.ServiceActionCapabilities)
+	byNode := make(map[string]*controllerv1.ServiceActionCapabilities, len(instances))
+	canMigrate := false
 	for _, instance := range instances {
 		version := serviceVersion(instance, desired)
-		byNode[instance.NodeID] = instanceVersionActions(ctx, db, cfg, nodes, instance, version)
+		local := instanceVersionActions(ctx, db, cfg, nodes, service, instance, version)
+		byNode[instance.NodeID] = local
+		canMigrate = canMigrate || local.Migrate.Enabled
 	}
-	canMigrate := false
-	for _, node := range service.TargetNodes {
-		local := byNode[node]
-		if !local.GetBackup().GetEnabled() {
-			actions.Backup = local.GetBackup()
+	type actions = controllerv1.ServiceActionCapabilities
+	all := func(get func(*actions) *controllerv1.Capability) *controllerv1.Capability {
+		if len(service.TargetNodes) == 0 {
+			return disabledCapability(reasonNodeNotEligible)
 		}
-		if !local.GetImageCheck().GetEnabled() {
-			actions.ImageCheck = local.GetImageCheck()
+		for _, node := range service.TargetNodes {
+			if capability := get(byNode[node]); capability == nil {
+				return disabledCapability(reasonNodeNotEligible)
+			} else if !capability.Enabled {
+				return capability
+			}
 		}
-		if !local.GetRestart().GetEnabled() {
-			actions.Restart = local.GetRestart()
-		}
-		if !local.GetUpdate().GetEnabled() {
-			actions.Update = &controllerv1.Capability{}
-		}
-		canMigrate = canMigrate || local.GetMigrate().GetEnabled()
+		return enabledCapability()
+	}
+	result := &actions{
+		Update: all((*actions).GetUpdate), Restart: all((*actions).GetRestart),
+		ImageCheck: all((*actions).GetImageCheck), Backup: all((*actions).GetBackup),
+		CaddySync: all((*actions).GetCaddySync), DnsUpdate: all((*actions).GetDnsUpdate),
+		Restore: serviceRestoreCapability(cfg, available, service),
+		Migrate: serviceMigrateCapability(service), MigrateConfigOnly: migrationConfigOnly(service),
+		CloudflareTunnelSync: cloudflareTunnelDecision(ctx, db, cfg, service).capability(),
 	}
 	if !canMigrate {
-		actions.Migrate = disabledCapability("")
+		result.Migrate = disabledCapability("")
 	}
-	return actions, byNode
+	return result, byNode
 }
 
 func setInstanceVersion(detail *controllerv1.ServiceInstanceDetail, instance store.ServiceInstanceSnapshot, revision string, desired desiredVersion, actions *controllerv1.ServiceActionCapabilities) {
@@ -207,27 +194,24 @@ func setInstanceVersion(detail *controllerv1.ServiceInstanceDetail, instance sto
 	}
 }
 
-func pinAppliedRustic(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, node string, params *serviceTaskParams) error {
+func pinAppliedRustic(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, node string, params *task.Plan) error {
 	instance, err := db.AppliedRusticInstance(ctx, node)
 	if err != nil {
 		return err
 	}
-	rustic, err := appliedService(cfg, instance)
+	rustic, err := appliedRevision(ctx, cfg, instance)
 	if err != nil {
 		return err
 	}
-	if rustic.Meta.Infra == nil || rustic.Meta.Infra.Rustic == nil {
-		return fmt.Errorf("%s is not a rustic infra service", rustic.Name)
-	}
-	if err := validateRusticServiceTargetNode(rustic, node); err != nil {
+	if err := validateRusticServiceTargetNode(rustic.Definition, node); err != nil {
 		return err
 	}
-	params.RusticRevision, params.RusticFingerprint = instance.AppliedRevision, instance.AppliedFingerprint
-	params.RusticDir = instance.AppliedServiceDir
+	params.RusticRevision, params.RusticFingerprint = rustic.Commit, rustic.Fingerprint
+	params.RusticDir = rustic.Directory
 	return nil
 }
 
-func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.Attempt, params serviceTaskParams) error {
+func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.Attempt, params task.Plan) error {
 	if record.ParentTaskID != "" {
 		parent, err := db.GetTask(ctx, record.ParentTaskID)
 		if err != nil {
@@ -245,20 +229,29 @@ func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.A
 	switch record.Type {
 	case task.TypeDeploy:
 		if params.Fingerprint == "" || record.RepoRevision == "" {
-			return fmt.Errorf("deployment has no pinned configuration; start a new deployment")
+			return errors.New("deployment has no pinned configuration; start a new deployment")
 		}
 		return nil
 	case task.TypeRestore:
 		plan := params.Restore
 		if plan == nil || (record.ParentTaskID != "") != (plan.Action == backup.ActionMigration) || params.Fingerprint == "" || record.RepoRevision == "" || params.RusticRevision == "" {
-			return fmt.Errorf("restore requires a pinned restore plan")
+			return errors.New("restore requires a pinned restore plan")
+		}
+		if plan.Action != backup.ActionMigration {
+			revision, fingerprint := plan.SourceRevision, plan.SourceFingerprint
+			if plan.Mode == backup.ModeDataOnly {
+				revision, fingerprint = plan.PreviousRevision, plan.PreviousFingerprint
+			}
+			if record.RepoRevision != revision || params.Fingerprint != fingerprint {
+				return repo.ErrVersionMismatch
+			}
 		}
 		if (plan.Action == backup.ActionApply || plan.Action == backup.ActionImport || plan.Action == backup.ActionMigration) && (plan.Progress.Phase == "" || plan.Progress.Phase == backup.PhaseStaging) {
 			target, err := db.GetServiceInstanceSnapshot(ctx, record.ServiceName, record.NodeID)
 			if err != nil {
 				return err
 			}
-			if target.ApplicationUnknown || target.AppliedRevision != plan.PreviousRevision || target.AppliedFingerprint != plan.PreviousFingerprint {
+			if target.ApplicationUnknown || target.AppliedRevision != plan.PreviousRevision || target.AppliedFingerprint != plan.PreviousFingerprint || plan.PreviousRevision != "" && target.AppliedServiceDir != params.ServiceDir {
 				return store.ErrAppliedVersionChanged
 			}
 		}
@@ -275,7 +268,7 @@ func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.A
 	if record.Type == task.TypeUpdate {
 		revision, fingerprint = params.AppliedRevision, params.AppliedFingerprint
 	}
-	if params.Fingerprint == "" || record.RepoRevision == "" || fingerprint == "" || revision == "" || instance.ApplicationUnknown || instance.AppliedRevision != revision || instance.AppliedFingerprint != fingerprint {
+	if params.Fingerprint == "" || record.RepoRevision == "" || fingerprint == "" || revision == "" || instance.ApplicationUnknown || instance.AppliedRevision != revision || instance.AppliedFingerprint != fingerprint || instance.AppliedServiceDir != params.ServiceDir {
 		return store.ErrAppliedVersionChanged
 	}
 	if record.Type == task.TypeBackup {
@@ -284,7 +277,7 @@ func validateServiceTaskVersion(ctx context.Context, db *store.DB, record task.A
 	return nil
 }
 
-func validatePinnedRustic(ctx context.Context, db *store.DB, node string, params serviceTaskParams) error {
+func validatePinnedRustic(ctx context.Context, db *store.DB, node string, params task.Plan) error {
 	rustic, err := db.AppliedRusticInstance(ctx, node)
 	if err != nil {
 		return err

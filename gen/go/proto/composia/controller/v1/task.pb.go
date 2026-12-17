@@ -1691,8 +1691,10 @@ type RestoreState struct {
 	SourceRevision   string                 `protobuf:"bytes,6,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
 	PreviousRevision string                 `protobuf:"bytes,7,opt,name=previous_revision,json=previousRevision,proto3" json:"previous_revision,omitempty"`
 	WasRunning       bool                   `protobuf:"varint,8,opt,name=was_running,json=wasRunning,proto3" json:"was_running,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Only decisions valid at this checkpoint. Admission rechecks live constraints.
+	Decisions     []TaskConfirmationDecision `protobuf:"varint,9,rep,packed,name=decisions,proto3,enum=composia.controller.v1.TaskConfirmationDecision" json:"decisions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RestoreState) Reset() {
@@ -1779,6 +1781,13 @@ func (x *RestoreState) GetWasRunning() bool {
 		return x.WasRunning
 	}
 	return false
+}
+
+func (x *RestoreState) GetDecisions() []TaskConfirmationDecision {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
 }
 
 type FailLostExecutionRequest struct {
@@ -2249,7 +2258,7 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"\x0esource_guarded\x18\t \x01(\bR\rsourceGuarded\x12W\n" +
 	"\x15acknowledge_migration\x18\n" +
 	" \x01(\v2\".composia.controller.v1.CapabilityR\x14acknowledgeMigration\x12#\n" +
-	"\rreconciled_by\x18\v \x01(\tR\freconciledBy\"\xef\x02\n" +
+	"\rreconciled_by\x18\v \x01(\tR\freconciledBy\"\xbf\x03\n" +
 	"\fRestoreState\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x14\n" +
@@ -2260,7 +2269,8 @@ const file_proto_composia_controller_v1_task_proto_rawDesc = "" +
 	"\x0fsource_revision\x18\x06 \x01(\tR\x0esourceRevision\x12+\n" +
 	"\x11previous_revision\x18\a \x01(\tR\x10previousRevision\x12\x1f\n" +
 	"\vwas_running\x18\b \x01(\bR\n" +
-	"wasRunning\x1a:\n" +
+	"wasRunning\x12N\n" +
+	"\tdecisions\x18\t \x03(\x0e20.composia.controller.v1.TaskConfirmationDecisionR\tdecisions\x1a:\n" +
 	"\fTargetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"b\n" +
@@ -2469,26 +2479,27 @@ var file_proto_composia_controller_v1_task_proto_depIdxs = []int32{
 	26, // 43: composia.controller.v1.MigrationState.resume_source:type_name -> composia.controller.v1.Capability
 	26, // 44: composia.controller.v1.MigrationState.acknowledge_migration:type_name -> composia.controller.v1.Capability
 	24, // 45: composia.controller.v1.RestoreState.targets:type_name -> composia.controller.v1.RestoreState.TargetsEntry
-	4,  // 46: composia.controller.v1.ResolveOperationConfirmationRequest.decision:type_name -> composia.controller.v1.TaskConfirmationDecision
-	8,  // 47: composia.controller.v1.OperationService.ListOperations:input_type -> composia.controller.v1.ListOperationsRequest
-	11, // 48: composia.controller.v1.OperationService.GetOperation:input_type -> composia.controller.v1.GetOperationRequest
-	19, // 49: composia.controller.v1.OperationService.TailOperationLogs:input_type -> composia.controller.v1.TailOperationLogsRequest
-	21, // 50: composia.controller.v1.OperationService.RetryOperation:input_type -> composia.controller.v1.RetryOperationRequest
-	18, // 51: composia.controller.v1.OperationService.FailLostExecution:input_type -> composia.controller.v1.FailLostExecutionRequest
-	22, // 52: composia.controller.v1.OperationService.ResolveOperationConfirmation:input_type -> composia.controller.v1.ResolveOperationConfirmationRequest
-	23, // 53: composia.controller.v1.OperationService.CreateMigrationRollback:input_type -> composia.controller.v1.CreateMigrationRollbackRequest
-	10, // 54: composia.controller.v1.OperationService.ListOperations:output_type -> composia.controller.v1.ListOperationsResponse
-	12, // 55: composia.controller.v1.OperationService.GetOperation:output_type -> composia.controller.v1.Operation
-	20, // 56: composia.controller.v1.OperationService.TailOperationLogs:output_type -> composia.controller.v1.TailOperationLogsResponse
-	7,  // 57: composia.controller.v1.OperationService.RetryOperation:output_type -> composia.controller.v1.OperationActionResponse
-	7,  // 58: composia.controller.v1.OperationService.FailLostExecution:output_type -> composia.controller.v1.OperationActionResponse
-	7,  // 59: composia.controller.v1.OperationService.ResolveOperationConfirmation:output_type -> composia.controller.v1.OperationActionResponse
-	7,  // 60: composia.controller.v1.OperationService.CreateMigrationRollback:output_type -> composia.controller.v1.OperationActionResponse
-	54, // [54:61] is the sub-list for method output_type
-	47, // [47:54] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	4,  // 46: composia.controller.v1.RestoreState.decisions:type_name -> composia.controller.v1.TaskConfirmationDecision
+	4,  // 47: composia.controller.v1.ResolveOperationConfirmationRequest.decision:type_name -> composia.controller.v1.TaskConfirmationDecision
+	8,  // 48: composia.controller.v1.OperationService.ListOperations:input_type -> composia.controller.v1.ListOperationsRequest
+	11, // 49: composia.controller.v1.OperationService.GetOperation:input_type -> composia.controller.v1.GetOperationRequest
+	19, // 50: composia.controller.v1.OperationService.TailOperationLogs:input_type -> composia.controller.v1.TailOperationLogsRequest
+	21, // 51: composia.controller.v1.OperationService.RetryOperation:input_type -> composia.controller.v1.RetryOperationRequest
+	18, // 52: composia.controller.v1.OperationService.FailLostExecution:input_type -> composia.controller.v1.FailLostExecutionRequest
+	22, // 53: composia.controller.v1.OperationService.ResolveOperationConfirmation:input_type -> composia.controller.v1.ResolveOperationConfirmationRequest
+	23, // 54: composia.controller.v1.OperationService.CreateMigrationRollback:input_type -> composia.controller.v1.CreateMigrationRollbackRequest
+	10, // 55: composia.controller.v1.OperationService.ListOperations:output_type -> composia.controller.v1.ListOperationsResponse
+	12, // 56: composia.controller.v1.OperationService.GetOperation:output_type -> composia.controller.v1.Operation
+	20, // 57: composia.controller.v1.OperationService.TailOperationLogs:output_type -> composia.controller.v1.TailOperationLogsResponse
+	7,  // 58: composia.controller.v1.OperationService.RetryOperation:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 59: composia.controller.v1.OperationService.FailLostExecution:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 60: composia.controller.v1.OperationService.ResolveOperationConfirmation:output_type -> composia.controller.v1.OperationActionResponse
+	7,  // 61: composia.controller.v1.OperationService.CreateMigrationRollback:output_type -> composia.controller.v1.OperationActionResponse
+	55, // [55:62] is the sub-list for method output_type
+	48, // [48:55] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_controller_v1_task_proto_init() }

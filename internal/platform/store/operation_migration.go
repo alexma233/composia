@@ -1,12 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
@@ -77,6 +76,24 @@ var operationStateMigration = sqliteMigration{
 	backfill: backfillOperationState,
 }
 
+// v21 must decide whether publication can drain before the plan tables exist.
+func v21Attempts(ctx context.Context, tx *sql.Tx, filter string, args ...any) ([]task.Attempt, error) {
+	rows, err := tx.QueryContext(ctx, taskRecordColumns+" COALESCE(params_json,'')"+taskRecordFrom+filter, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var attempts []task.Attempt
+	for rows.Next() {
+		a, err := scanTaskFields(rows)
+		if err != nil {
+			return nil, err
+		}
+		attempts = append(attempts, a)
+	}
+	return attempts, rows.Err()
+}
+
 func backfillOperationState(ctx context.Context, tx *sql.Tx) error {
 	var blocked string
 	err := tx.QueryRowContext(ctx, `SELECT t.task_id FROM tasks t WHERE t.parent_task_id IS NULL AND (
@@ -100,7 +117,7 @@ func backfillOperationState(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	for _, id := range ids {
-		attempts, err := operationAttempts(ctx, tx, id, 0)
+		attempts, err := v21Attempts(ctx, tx, "WHERE operation_id=? AND parent_task_id IS NULL ORDER BY operation_round,rowid", id)
 		if err != nil {
 			return err
 		}
@@ -114,7 +131,7 @@ func backfillOperationState(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
-	active, err := taskRecords(ctx, tx, "WHERE status IN ('pending','running','awaiting_confirmation')")
+	active, err := v21Attempts(ctx, tx, "WHERE status IN ('pending','running','awaiting_confirmation')")
 	if err != nil {
 		return err
 	}
@@ -123,22 +140,46 @@ func backfillOperationState(ctx context.Context, tx *sql.Tx) error {
 		if err != nil {
 			return err
 		}
-		if a.Phase == task.PhasePreparing {
-			var p struct {
-				Backup bool `json:"update_backup"`
-			}
-			if err := json.Unmarshal([]byte(a.ParamsJSON), &p); err != nil {
-				return err
-			}
-			a.BackupBeforeUpdate = p.Backup
-		}
+
 		action, err := op.Next(a)
 		if err != nil {
 			return err
 		}
-		if err := saveAction(ctx, tx, a, action, time.Now().UTC()); err != nil {
+		// The v21 table has no scheduling columns. Publication is imported separately.
+		if action == "" || action == task.Publish {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO operation_actions(task_id,operation_id,target_id,kind) VALUES(?,?,?,?)`,
+			a.TaskID, a.OperationID, cmp.Or(a.ParentTaskID, a.TaskID), action); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// A publisher can have committed the terminal transition just before the old
+// consumer crashed. Retire those deliveries without repeating their effects.
+var operationPublicationMigration = sqliteMigration{
+	version: 23,
+	statements: []string{
+		`ALTER TABLE operation_actions RENAME TO previous_actions`,
+		`CREATE TABLE operation_actions(
+			task_id TEXT PRIMARY KEY REFERENCES tasks(task_id), operation_id TEXT NOT NULL, target_id TEXT NOT NULL,
+			kind TEXT NOT NULL CHECK(kind IN ('agent','controller','advance','prepare','edit','publish')),
+			created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, last_error TEXT,
+			FOREIGN KEY(operation_id,target_id) REFERENCES operation_targets(operation_id,task_id))`,
+		`INSERT INTO operation_actions(task_id,operation_id,target_id,kind,created_at,next_attempt_at)
+			SELECT w.task_id,w.operation_id,w.target_id,w.kind,t.created_at,t.created_at
+			FROM previous_actions w JOIN tasks t ON t.task_id=w.task_id ORDER BY w.rowid`,
+		`DROP TABLE previous_actions`,
+		`CREATE INDEX operation_ready ON operation_actions(kind,created_at)`,
+		`INSERT INTO operation_actions(task_id,operation_id,target_id,kind,created_at,attempts,next_attempt_at,last_error)
+			SELECT t.task_id,t.operation_id,t.task_id,'publish',COALESCE(e.created_at,t.created_at),
+				COALESCE(e.attempts,0),COALESCE(e.next_attempt_at,t.created_at),e.last_error
+			FROM tasks t LEFT JOIN task_outbox e ON e.task_id=t.task_id AND e.event_type='deploy_publication'
+			WHERE t.status='running' AND t.phase='publishing' AND e.processed_at IS NULL
+			ORDER BY e.created_at,e.rowid`,
+		`UPDATE task_outbox SET processed_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')
+			WHERE event_type='deploy_publication' AND processed_at IS NULL`,
+	},
 }

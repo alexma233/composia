@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -27,7 +26,7 @@ type taskServer struct {
 	cfg              *config.ControllerConfig
 	availableNodeIDs map[string]struct{}
 	taskQueue        *taskQueueNotifier
-	repoMu           *sync.Mutex
+	catalog          *catalogWorkspace
 }
 
 const (
@@ -267,10 +266,7 @@ func (server *taskServer) ResolveOperationConfirmation(ctx context.Context, req 
 		} else if decision != confirmationDecisionApprove {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "restore decision must be approve or rollback")
 		}
-		params, err := taskParams(record.ParamsJSON)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
+		params := record.Plan
 		if record.Status != task.StatusAwaitingConfirmation {
 			if params.Restore != nil && params.Restore.Action == action && (record.Status == task.StatusPending || record.Status == task.StatusRunning || record.Status == task.StatusSucceeded) {
 				return taskActionResponse(record), nil

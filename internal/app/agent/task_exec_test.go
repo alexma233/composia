@@ -165,13 +165,13 @@ func TestExecuteDeployTaskSkipsComposeForConfigInfraService(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "host-service", ParamsJson: `{"caddy_reload_dir":"edge"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-config", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "host-service", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Install{Install: &agentv1.InstallCommand{ServiceDir: "host-service", CaddyReloadDir: "edge"}}}
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute infra.config deploy task: %v", err)
 	}
 
 	commands, err := os.ReadFile(dockerLogFile) //nolint:gosec
-	if err != nil || strings.Count(string(commands), "\n") != 1 || !strings.Contains(string(commands), "--project-name proxy") || !strings.Contains(string(commands), "exec -T caddy caddy reload") {
+	if err != nil || strings.Count(string(commands), "\n") != 1 || !strings.Contains(string(commands), "--project-name proxy") || !strings.Contains(string(commands), strings.Join([]string{"exec", "-T", "caddy", "caddy", "reload"}, " ")) {
 		t.Fatalf("expected only Caddy reload, got %q, %v", commands, err)
 	}
 	generated, err := os.ReadFile(filepath.Join(cfg.CaddyGeneratedDir(), "host-service.caddy"))
@@ -272,7 +272,7 @@ func TestExecuteStopTaskDownloadsBundleAndRunsComposeDown(t *testing.T) {
 		ServiceName:  "demo",
 		NodeId:       "main",
 		RepoRevision: "deadbeef",
-		ServiceDir:   "demo",
+		Command:      &agentv1.ExecutionOffer_Stop{Stop: &agentv1.StopCommand{ServiceDir: "demo"}},
 	}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
@@ -339,9 +339,8 @@ func TestExecuteBackupTaskRunsRusticAndReportsSnapshot(t *testing.T) {
 		t.Fatalf("write backup meta: %v", err)
 	}
 	serviceBundle := buildBundleArchive(t, map[string]string{
-		"demo/composia-meta.yaml":    "name: demo\nnodes:\n  - main\n",
-		"demo/config/app.env":        "HELLO=world\n",
-		"demo/.composia-backup.json": `{"rustic":{"service_name":"backup","service_dir":"backup","compose_service":"rustic","profile":"prod","data_protect_dir":"/data-protect","node_id":"main"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"provider":"rustic","tags":["composia-service:demo","composia-data:config","composia-node:main"]}]}`,
+		"demo/composia-meta.yaml": "name: demo\nnodes:\n  - main\n",
+		"demo/config/app.env":     "HELLO=world\n",
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\n  - compose.backup.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    profile: prod\n    data_protect_dir: /data-protect\n",
@@ -354,7 +353,7 @@ func TestExecuteBackupTaskRunsRusticAndReportsSnapshot(t *testing.T) {
 		}
 		return "main", nil
 	}))
-	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup", runtime: backupTestRuntime("prod", &agentv1.BackupRuntimeItem{Name: "config", Strategy: "files.copy", Include: []string{"./config"}, Tags: []string{"composia-service:demo", "composia-data:config", "composia-node:main"}}), bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
 	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
@@ -375,7 +374,7 @@ func TestExecuteBackupTaskRunsRusticAndReportsSnapshot(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Backup{Backup: &agentv1.BackupCommand{ServiceDir: "demo", RusticRevision: "deadbeef", DataNames: []string{"config"}}}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
@@ -465,7 +464,7 @@ func TestExecuteCaddySyncTaskCopiesServiceCaddyFile(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-sync", Type: protoAgentTaskType(task.TypeCaddySync), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo"}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-sync", Type: protoAgentTaskType(task.TypeCaddySync), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_CaddySync{CaddySync: &agentv1.CaddySyncCommand{ServiceDirs: []string{"demo"}}}}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute caddy sync task: %v", err)
@@ -636,9 +635,8 @@ func TestExecuteBackupTaskStopsComposeForTarAfterStop(t *testing.T) {
 		t.Fatalf("write backup meta: %v", err)
 	}
 	serviceBundle := buildBundleArchive(t, map[string]string{
-		"demo/composia-meta.yaml":    "name: demo\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n",
-		"demo/config/app.env":        "HELLO=world\n",
-		"demo/.composia-backup.json": `{"rustic":{"service_name":"backup","service_dir":"backup","compose_service":"rustic","data_protect_dir":"/data-protect","node_id":"main"},"items":[{"name":"config","strategy":"files.copy_after_stop","include":["./config"],"provider":"rustic"}]}`,
+		"demo/composia-meta.yaml": "name: demo\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\n",
+		"demo/config/app.env":     "HELLO=world\n",
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\ncompose_files:\n  - compose.backup.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    data_protect_dir: /data-protect\n",
@@ -651,7 +649,7 @@ func TestExecuteBackupTaskStopsComposeForTarAfterStop(t *testing.T) {
 		}
 		return "main", nil
 	}))
-	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-tar", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-tar", runtime: backupTestRuntime("", &agentv1.BackupRuntimeItem{Name: "config", Strategy: "files.copy_after_stop", Include: []string{"./config"}}), bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
 	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
@@ -670,7 +668,7 @@ func TestExecuteBackupTaskStopsComposeForTarAfterStop(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-tar", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-tar", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Backup{Backup: &agentv1.BackupCommand{ServiceDir: "demo", RusticRevision: "deadbeef", DataNames: []string{"config"}}}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
@@ -722,8 +720,7 @@ func TestExecuteBackupTaskRunsPGDumpAll(t *testing.T) {
 		t.Fatalf("write backup meta: %v", err)
 	}
 	serviceBundle := buildBundleArchive(t, map[string]string{
-		"demo/composia-meta.yaml":    "name: demo\nnodes:\n  - main\n",
-		"demo/.composia-backup.json": `{"rustic":{"service_name":"backup","service_dir":"backup","compose_service":"rustic","data_protect_dir":"/data-protect","node_id":"main"},"items":[{"name":"db","strategy":"database.pgdumpall","service":"postgres","provider":"rustic"}]}`,
+		"demo/composia-meta.yaml": "name: demo\nnodes:\n  - main\n",
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    data_protect_dir: /data-protect\n",
@@ -736,7 +733,7 @@ func TestExecuteBackupTaskRunsPGDumpAll(t *testing.T) {
 		}
 		return "main", nil
 	}))
-	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-pg", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-pg", runtime: backupTestRuntime("", &agentv1.BackupRuntimeItem{Name: "db", Strategy: "database.pgdumpall", Service: "postgres"}), bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
 	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
@@ -755,7 +752,7 @@ func TestExecuteBackupTaskRunsPGDumpAll(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-pg", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"db"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-pg", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Backup{Backup: &agentv1.BackupCommand{ServiceDir: "demo", RusticRevision: "deadbeef", DataNames: []string{"db"}}}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
@@ -802,9 +799,8 @@ func TestExecuteBackupTaskReportsFailedBackupItem(t *testing.T) {
 		t.Fatalf("create state dir: %v", err)
 	}
 	serviceBundle := buildBundleArchive(t, map[string]string{
-		"demo/composia-meta.yaml":    "name: demo\nnodes:\n  - main\n",
-		"demo/config/app.env":        "HELLO=world\n",
-		"demo/.composia-backup.json": `{"rustic":{"service_name":"backup","service_dir":"backup","compose_service":"rustic","data_protect_dir":"/data-protect","node_id":"main"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"provider":"rustic"}]}`,
+		"demo/composia-meta.yaml": "name: demo\nnodes:\n  - main\n",
+		"demo/config/app.env":     "HELLO=world\n",
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"backup/composia-meta.yaml": "name: backup\nproject_name: infra-rustic\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n    data_protect_dir: /data-protect\n",
@@ -817,7 +813,7 @@ func TestExecuteBackupTaskReportsFailedBackupItem(t *testing.T) {
 		}
 		return "main", nil
 	}))
-	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup-fail", bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-backup-fail", runtime: backupTestRuntime("", &agentv1.BackupRuntimeItem{Name: "config", Strategy: "files.copy", Include: []string{"./config"}}), bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: serviceBundle, serviceName: "demo", relativeRoot: "demo"}, "backup": {bundle: rusticBundle, serviceName: "backup", relativeRoot: "backup"}}})
 	connecthttp.Mount(bundleMux, rpcBundleServer, connecthttp.WithReadMaxBytes(0))
 	bundleHTTPServer := httptest.NewServer(bundleMux)
 	defer bundleHTTPServer.Close()
@@ -836,7 +832,7 @@ func TestExecuteBackupTaskReportsFailedBackupItem(t *testing.T) {
 	defer reportHTTPServer.Close()
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup-fail", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", ServiceDir: "demo", DataNames: []string{"config"}}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-backup-fail", Type: protoAgentTaskType(task.TypeBackup), ServiceName: "demo", NodeId: "main", RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Backup{Backup: &agentv1.BackupCommand{ServiceDir: "demo", RusticRevision: "deadbeef", DataNames: []string{"config"}}}}
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)
 	seedLocalBundle(t, cfg.RepoDir, rusticBundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err == nil {
@@ -927,7 +923,7 @@ func TestExecuteCaddyReloadTaskRunsComposeExec(t *testing.T) {
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-reload", Type: protoAgentTaskType(task.TypeCaddyReload), ServiceName: "edge-proxy", NodeId: "main", ServiceDir: "caddy"}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-caddy-reload", Type: protoAgentTaskType(task.TypeCaddyReload), ServiceName: "edge-proxy", NodeId: "main", Command: &agentv1.ExecutionOffer_CaddyReload{CaddyReload: &agentv1.ServiceDirectory{ServiceDir: "caddy"}}}
 	if err := executePulledTaskWithTimeout(t.Context(), nil, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute caddy reload task: %v", err)
 	}
@@ -1016,7 +1012,7 @@ func TestExecuteRusticForgetTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-forget", Type: protoAgentTaskType(task.TypeRusticForget), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_name":"demo","data_name":"db","service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-forget", Type: protoAgentTaskType(task.TypeRusticForget), ServiceName: "backup", NodeId: "main", Command: &agentv1.ExecutionOffer_Rustic{Rustic: &agentv1.RusticCommand{ServiceDir: "backup", ServiceName: "demo", DataName: "db"}}}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic forget task: %v", err)
@@ -1105,7 +1101,7 @@ func TestExecuteRusticPruneTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-prune", Type: protoAgentTaskType(task.TypeRusticPrune), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-prune", Type: protoAgentTaskType(task.TypeRusticPrune), ServiceName: "backup", NodeId: "main", Command: &agentv1.ExecutionOffer_Rustic{Rustic: &agentv1.RusticCommand{ServiceDir: "backup"}}}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic prune task: %v", err)
@@ -1191,7 +1187,7 @@ func TestExecuteRusticInitTaskRunsComposeRun(t *testing.T) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-init", Type: protoAgentTaskType(task.TypeRusticInit), ServiceName: "backup", ServiceDir: "backup", NodeId: "main", ParamsJson: `{"service_dir":"backup"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-rustic-init", Type: protoAgentTaskType(task.TypeRusticInit), ServiceName: "backup", NodeId: "main", Command: &agentv1.ExecutionOffer_Rustic{Rustic: &agentv1.RusticCommand{ServiceDir: "backup"}}}
 	seedLocalBundle(t, cfg.RepoDir, bundle)
 	if err := executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0); err != nil {
 		t.Fatalf("execute rustic init task: %v", err)
@@ -1240,7 +1236,7 @@ func TestExecutePulledTaskWithTimeoutMarksTimedOutTaskFailed(t *testing.T) {
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-timeout", ExecutionId: "execution-timeout", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-timeout", ExecutionId: "execution-timeout", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", Command: &agentv1.ExecutionOffer_Prune{Prune: &agentv1.PruneCommand{Target: agentv1.PruneTarget_PRUNE_TARGET_IMAGES_ALL}}}
 	statePath := taskExecutionStatePath(t.TempDir())
 	runtime := &taskExecutionRuntime{path: statePath, state: persistedTaskExecution{TaskID: pulledTask.GetAttemptId(), ExecutionID: pulledTask.GetExecutionId(), Acknowledged: true}}
 	if err := persistTaskExecution(statePath, runtime.state); err != nil {
@@ -1286,7 +1282,7 @@ func TestExecutePulledTaskWithTimeoutDoesNotFailForLogTransportErrors(t *testing
 	defer reportHTTPServer.Close()
 
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-error", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", ParamsJson: `{"target":"images_all"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-error", Type: protoAgentTaskType(task.TypePrune), NodeId: "main", Command: &agentv1.ExecutionOffer_Prune{Prune: &agentv1.PruneCommand{Target: agentv1.PruneTarget_PRUNE_TARGET_IMAGES_ALL}}}
 	err := executePulledTaskWithTimeout(context.Background(), nil, reportClient, &config.AgentConfig{}, pulledTask, time.Hour)
 	if err != nil {
 		t.Fatalf("expected log transport error to be non-fatal, got %v", err)

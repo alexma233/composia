@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -10,7 +9,6 @@ import (
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
@@ -23,31 +21,48 @@ type agentExecution struct {
 	cfg     *config.AgentConfig
 	job     *agentv1.ExecutionOffer
 	logs    *taskLogUploader
-	params  controllerTaskParams
 }
 
-var agentWorkflows = map[task.Type]func(*agentExecution, context.Context) error{
-	task.TypeDeploy:                (*agentExecution).install,
-	task.TypeUpdate:                (*agentExecution).install,
-	task.TypeStop:                  (*agentExecution).stop,
-	task.TypeRestart:               (*agentExecution).restart,
-	task.TypeBackup:                (*agentExecution).backup,
-	task.TypeRestore:               (*agentExecution).restore,
-	task.TypeImageCheck:            (*agentExecution).checkImages,
-	task.TypeCaddySync:             (*agentExecution).syncCaddy,
-	task.TypeCaddyReload:           (*agentExecution).reloadCaddy,
-	task.TypePrune:                 (*agentExecution).prune,
-	task.TypeRusticInit:            (*agentExecution).rustic,
-	task.TypeRusticForget:          (*agentExecution).rustic,
-	task.TypeRusticPrune:           (*agentExecution).rustic,
-	task.TypeDockerStart:           (*agentExecution).docker,
-	task.TypeDockerStop:            (*agentExecution).docker,
-	task.TypeDockerRestart:         (*agentExecution).docker,
-	task.TypeDockerRemoveContainer: (*agentExecution).docker,
-	task.TypeDockerRemoveNetwork:   (*agentExecution).docker,
-	task.TypeDockerRemoveVolume:    (*agentExecution).docker,
-	task.TypeDockerRemoveImage:     (*agentExecution).docker,
+type agentWorkflow func(*agentExecution, context.Context) error
+
+// Reject a missing or mismatched oneof before even reporting the first step.
+func command[T any](get func(*agentv1.ExecutionOffer) *T, execute func(*agentExecution, context.Context, *T) error) agentWorkflow {
+	return func(run *agentExecution, ctx context.Context) error {
+		input := get(run.job)
+		if input == nil {
+			return fmt.Errorf("missing or mismatched command for %s", run.job.Type)
+		}
+		return execute(run, ctx, input)
+	}
 }
+
+var (
+	installWorkflow = command((*agentv1.ExecutionOffer).GetInstall, (*agentExecution).install)
+	rusticWorkflow  = command((*agentv1.ExecutionOffer).GetRustic, (*agentExecution).rustic)
+	dockerWorkflow  = command((*agentv1.ExecutionOffer).GetDocker, (*agentExecution).docker)
+	agentWorkflows  = map[task.Type]agentWorkflow{
+		task.TypeDeploy:                installWorkflow,
+		task.TypeUpdate:                installWorkflow,
+		task.TypeStop:                  command((*agentv1.ExecutionOffer).GetStop, (*agentExecution).stop),
+		task.TypeRestart:               command((*agentv1.ExecutionOffer).GetRestart, (*agentExecution).restart),
+		task.TypeBackup:                command((*agentv1.ExecutionOffer).GetBackup, (*agentExecution).backup),
+		task.TypeRestore:               command((*agentv1.ExecutionOffer).GetRestore, (*agentExecution).restore),
+		task.TypeImageCheck:            command((*agentv1.ExecutionOffer).GetImageCheck, (*agentExecution).checkImages),
+		task.TypeCaddySync:             command((*agentv1.ExecutionOffer).GetCaddySync, (*agentExecution).syncCaddy),
+		task.TypeCaddyReload:           command((*agentv1.ExecutionOffer).GetCaddyReload, (*agentExecution).reloadCaddy),
+		task.TypePrune:                 command((*agentv1.ExecutionOffer).GetPrune, (*agentExecution).prune),
+		task.TypeRusticInit:            rusticWorkflow,
+		task.TypeRusticForget:          rusticWorkflow,
+		task.TypeRusticPrune:           rusticWorkflow,
+		task.TypeDockerStart:           dockerWorkflow,
+		task.TypeDockerStop:            dockerWorkflow,
+		task.TypeDockerRestart:         dockerWorkflow,
+		task.TypeDockerRemoveContainer: dockerWorkflow,
+		task.TypeDockerRemoveNetwork:   dockerWorkflow,
+		task.TypeDockerRemoveVolume:    dockerWorkflow,
+		task.TypeDockerRemoveImage:     dockerWorkflow,
+	}
+)
 
 func executePulledTaskWithTimeout(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, job *agentv1.ExecutionOffer, timeout time.Duration) error {
 	logs := newTaskLogUploader(reports, job.GetAttemptId(), job.GetExecutionId())
@@ -95,92 +110,46 @@ func runAgentTask(ctx context.Context, bundles agentv1connect.BundleServiceClien
 }
 
 func (run *agentExecution) dispatch(ctx context.Context) error {
-	params, err := decodeTaskParams(run.job.ParamsJson)
-	if err != nil {
-		return err
+	job := run.job
+	kind := task.Type(rpcutil.EnumName(job.GetType(), agentv1.AgentTaskType_name))
+	if job.GetCommand() == nil {
+		return errors.New("missing execution command")
 	}
-	run.params = params
-	kind := task.Type(rpcutil.EnumName(run.job.Type, agentv1.AgentTaskType_name))
-	if params.Migration != nil {
-		switch kind {
-		case task.TypeMigrate, task.TypeStop, task.TypeRestart, task.TypeDeploy, task.TypeCaddySync:
-			return run.migrate(ctx)
-		case task.TypeBackup, task.TypeRestore:
-			// These keep their own data-protection checks while delegated.
-		default:
-			return fmt.Errorf("invalid migration task type %s", kind)
+	step := agentTaskStepNameToTask(job.ParentStep)
+	if cmd := job.GetMigration(); cmd != nil {
+		if job.ParentAttemptId == "" || cmd.Checks == nil || cmd.ServiceDir == "" || !migrationStepMatches(kind, step) {
+			return fmt.Errorf("invalid migration command for %s at %s", kind, step)
 		}
+		return run.migrate(ctx, cmd)
+	}
+	if job.ParentAttemptId != "" || job.ParentStep != 0 {
+		// Only data protection children reuse a regular workflow during delegation.
+		backup := kind == task.TypeBackup && step == task.StepBackup && job.GetBackup() != nil
+		restore := kind == task.TypeRestore && step == task.StepRestore && job.GetRestore().GetMigrationRepositoryId() != ""
+		if job.ParentAttemptId == "" || (!backup && !restore) {
+			return fmt.Errorf("invalid delegated command for %s at %s", kind, step)
+		}
+	} else if job.GetBackup().GetMigration() != nil || job.GetRestore().GetMigrationRepositoryId() != "" {
+		return errors.New("migration requires a delegated step")
 	}
 	workflow := agentWorkflows[kind]
 	if workflow == nil {
-		return fmt.Errorf("task type %s is not implemented", run.job.Type)
+		return fmt.Errorf("task type %s is not implemented", job.Type)
 	}
 	return workflow(run, ctx)
 }
 
-type pruneTaskParams struct {
-	Target string `json:"target"`
-}
-
-type rusticMaintenanceTaskParams struct {
-	ServiceDir  string `json:"service_dir,omitempty"`
-	ServiceName string `json:"service_name,omitempty"`
-	DataName    string `json:"data_name,omitempty"`
-	RepoWide    bool   `json:"repo_wide,omitempty"`
-}
-
-func parsePruneParams(pulledTask *agentv1.ExecutionOffer) pruneTaskParams {
-	paramsJSON := pulledTask.GetParamsJson()
-	if paramsJSON == "" {
-		return pruneTaskParams{Target: "all"}
+func migrationStepMatches(kind task.Type, step task.StepName) bool {
+	switch kind {
+	case task.TypeMigrate:
+		return step == task.StepInit || step == task.StepRender
+	case task.TypeStop:
+		return step == task.StepComposeDown
+	case task.TypeRestart, task.TypeDeploy:
+		return step == task.StepComposeUp
+	case task.TypeCaddySync:
+		return step == task.StepCaddySync || step == task.StepCaddyReload
+	default:
+		return false
 	}
-	var params pruneTaskParams
-	if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-		return pruneTaskParams{Target: "all"}
-	}
-	if params.Target == "" {
-		params.Target = "all"
-	}
-	return params
-}
-
-func parseRusticMaintenanceParams(pulledTask *agentv1.ExecutionOffer) (rusticMaintenanceTaskParams, error) {
-	paramsJSON := pulledTask.GetParamsJson()
-	if paramsJSON == "" {
-		return rusticMaintenanceTaskParams{}, nil
-	}
-	var params rusticMaintenanceTaskParams
-	if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-		return rusticMaintenanceTaskParams{}, fmt.Errorf("decode rustic maintenance task params: %w", err)
-	}
-	return params, nil
-}
-
-func decodeTaskParams(paramsJSON string) (controllerTaskParams, error) {
-	if paramsJSON == "" {
-		return controllerTaskParams{}, nil
-	}
-	var params controllerTaskParams
-	if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
-		return controllerTaskParams{}, fmt.Errorf("decode task params: %w", err)
-	}
-	return params, nil
-}
-
-type controllerTaskParams struct {
-	Migration             *backup.Migration              `json:"migration,omitempty"`
-	SourceNodeID          string                         `json:"source_node_id,omitempty"`
-	TargetNodeID          string                         `json:"target_node_id,omitempty"`
-	StopProject           string                         `json:"stop_project,omitempty"`
-	RusticRevision        string                         `json:"rustic_revision,omitempty"`
-	DiscoveryNodes        []string                       `json:"discovery_nodes,omitempty"`
-	ServiceDirs           []string                       `json:"service_dirs,omitempty"`
-	ImageNames            []string                       `json:"image_names,omitempty"`
-	ImageCheckBatchID     string                         `json:"image_check_batch_id,omitempty"`
-	SemverAllow           []string                       `json:"semver_allow,omitempty"`
-	ForgeCandidates       map[string][]string            `json:"forge_candidates,omitempty"`
-	ForgeCandidateSources map[string]map[string][]string `json:"forge_candidate_sources,omitempty"`
-	FullRebuild           bool                           `json:"full_rebuild,omitempty"`
-	ComposeRecreateMode   string                         `json:"compose_recreate_mode,omitempty"`
-	CaddyReloadDir        string                         `json:"caddy_reload_dir,omitempty"`
 }

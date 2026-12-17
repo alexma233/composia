@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"github.com/google/uuid"
 )
@@ -167,19 +166,6 @@ func (db *DB) AdmitOperation(ctx context.Context, op task.Operation, targets []t
 				return nil, err
 			}
 		}
-		// Admission and acknowledgement must survive a restart together.
-		if r.Source == task.SourceSchedule && (r.Type == task.TypeBackup || r.Type == task.TypeImageCheck) {
-			names := "$.data_names"
-			if r.Type == task.TypeImageCheck {
-				names = "$.image_names"
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE scheduled_items SET pending_since = NULL
-				WHERE service_name = ? AND type = ? AND node_id IN ('', ?) AND due_at <= ?
-				AND name IN (SELECT value FROM json_each(?, ?))`,
-				r.ServiceName, r.Type, r.NodeID, r.CreatedAt.Unix(), nullableString(r.ParamsJSON), names); err != nil {
-				return nil, err
-			}
-		}
 	}
 	if op.ImageUpdateReady() {
 		if err := enqueueTaskOutboxEvent(ctx, tx, op.ImageCheckID, "image_update_applied", op.CreatedAt); err != nil {
@@ -274,6 +260,8 @@ func ensureServiceInstancesTx(ctx context.Context, execer sqlTaskExecer, targets
 	return nil
 }
 
+var ErrNodeRetired = errors.New("target node is no longer configured")
+
 func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) error {
 	if record.OriginalRevision == "" && record.Round <= 1 {
 		record.OriginalRevision = record.RepoRevision
@@ -291,8 +279,35 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 			return errors.Join(ErrTaskExecutionConflict, err)
 		}
 	}
+	// A configuration reload may retire a node while a command is awaiting remote discovery.
+	if !record.Status.Terminal() {
+		var targets []string
+		switch {
+		case record.ParentTaskID == "" && record.IsMigration():
+			targets = []string{record.Plan.SourceNodeID, record.Plan.TargetNodeID}
+		case record.ParentTaskID != "" || task.RequiresOnlineNode(record.Type):
+			targets = []string{record.NodeID}
+		}
+		for _, node := range targets {
+			if node == "" {
+				continue
+			}
+			var configured bool
+			if err := execer.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM nodes WHERE node_id=? AND is_configured=1)", node).Scan(&configured); err != nil {
+				return err
+			}
+			if !configured {
+				return fmt.Errorf("%w: %q", ErrNodeRetired, node)
+			}
+		}
+	}
+	inputs := record.Plan
+	plan, err := encodeTaskPlan(inputs)
+	if err != nil {
+		return fmt.Errorf("encode plan for task %q: %w", record.TaskID, err)
+	}
 	if record.ServiceName != "" && record.ParentTaskID == "" {
-		if err := checkMigrationGuard(ctx, execer, record); err != nil {
+		if err := checkMigrationGuard(ctx, execer, record, inputs); err != nil {
 			return err
 		}
 		var busy bool
@@ -308,12 +323,12 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 			}
 		}
 	}
-	if record.ParamsJSON != "" && (record.Type == task.TypeBackup || record.Type == task.TypeUpdate || record.Type == task.TypeRestart || record.Type == task.TypeImageCheck || (record.Type == task.TypeMigrate && record.ParentTaskID == "") || record.Type == task.TypeMigrateRollback || (record.Type == task.TypeRestore && record.ParentTaskID == "")) {
-		if err := checkAppliedVersion(ctx, execer, record); err != nil {
+	if record.Type == task.TypeBackup || record.Type == task.TypeUpdate || record.Type == task.TypeRestart || record.Type == task.TypeImageCheck || (record.Type == task.TypeMigrate && record.ParentTaskID == "") || record.Type == task.TypeMigrateRollback || (record.Type == task.TypeRestore && record.ParentTaskID == "" && inputs.Restore != nil) {
+		if err := checkAppliedVersion(ctx, execer, record, inputs); err != nil {
 			return err
 		}
 	}
-	_, err := execer.ExecContext(ctx, `
+	_, err = execer.ExecContext(ctx, `
 		INSERT INTO tasks (
 			task_id,
 			type,
@@ -322,7 +337,7 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 			service_name,
 			node_id,
 			status,
-			params_json,
+			plan_json, service_dir, fingerprint, rustic_infra, stop_project, source_node_id, target_node_id, image_check_batch_id, docker_project,
 			log_path,
 			repo_revision,
 			result_revision,
@@ -336,7 +351,7 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 			operation_id, operation_round, original_revision,
 			phase, parent_step
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		record.TaskID,
 		string(record.Type),
@@ -345,7 +360,8 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 		nullableString(record.ServiceName),
 		nullableString(record.NodeID),
 		string(record.Status),
-		nullableString(record.ParamsJSON),
+		plan, nullableString(inputs.ServiceDir), nullableString(inputs.Fingerprint), inputs.RusticInfra, nullableString(inputs.StopProject),
+		nullableString(inputs.SourceNodeID), nullableString(inputs.TargetNodeID), nullableString(inputs.ImageCheckBatchID), nil,
 		nullableString(record.LogPath),
 		nullableString(record.RepoRevision),
 		nullableString(record.ResultRevision),
@@ -372,6 +388,12 @@ func insertTaskRecord(ctx context.Context, execer *sql.Tx, record task.Attempt) 
 			}
 		}
 		return fmt.Errorf("create task %q: %w", record.TaskID, err)
+	}
+	if err := saveCheckpoints(ctx, execer, record.TaskID, inputs); err != nil {
+		return err
+	}
+	if record.Source == task.SourceSchedule && record.ParentTaskID == "" {
+		return acknowledgeSchedule(ctx, execer, record, inputs)
 	}
 	return nil
 }
@@ -460,28 +482,6 @@ func (db *DB) DeferRestore(ctx context.Context, offer task.Attempt, reason strin
 		return err
 	}
 	return tx.Commit()
-}
-
-func (db *DB) UpdateTaskParamsJSON(ctx context.Context, taskID, paramsJSON string) error {
-	if taskID == "" {
-		return errors.New("task_id is required")
-	}
-	result, err := db.sql.ExecContext(ctx, `
-		UPDATE tasks
-		SET params_json = ?
-		WHERE task_id = ?
-	`, nullableString(paramsJSON), taskID)
-	if err != nil {
-		return fmt.Errorf("update params_json for task %q: %w", taskID, err)
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("read update params_json rows affected for task %q: %w", taskID, err)
-	}
-	if affected == 0 {
-		return ErrTaskNotFound
-	}
-	return nil
 }
 
 func (db *DB) CompleteTask(ctx context.Context, taskID string, status task.Status, finishedAt time.Time, errorSummary string) error {
@@ -585,8 +585,6 @@ func (db *DB) ValidateTaskExecution(ctx context.Context, taskID, executionID, no
 	return record, nil
 }
 
-const ServicePublicationEvent = string(task.Publish)
-
 func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID string, status task.Status, finishedAt time.Time, errorSummary string) error {
 	if !status.Terminal() {
 		return fmt.Errorf("invalid terminal task status %q", status)
@@ -616,18 +614,10 @@ func (db *DB) CompleteTaskExecution(ctx context.Context, taskID, executionID str
 		return ErrTaskExecutionMismatch
 	}
 	outcome := status
-	if attempt.Type == task.TypeRestore && attempt.ParamsJSON != "" {
-		var params struct {
-			Restore *backup.RestorePlan `json:"restore"`
-		}
-		if err := json.Unmarshal([]byte(attempt.ParamsJSON), &params); err != nil {
+	if plan := attempt.Plan.Restore; attempt.Type == task.TypeRestore && plan != nil {
+		outcome, err = finishRestore(ctx, tx, taskID, *plan, status, finishedAt)
+		if err != nil {
 			return err
-		}
-		if params.Restore != nil {
-			outcome, err = finishRestore(ctx, tx, taskID, *params.Restore, status, finishedAt)
-			if err != nil {
-				return err
-			}
 		}
 	}
 	if err := applyChange(ctx, tx, taskID, task.Change{Event: task.Reported, Status: outcome, At: finishedAt, ErrorSummary: errorSummary, ExecutionID: executionID}); err != nil {
@@ -657,7 +647,7 @@ func (db *DB) FailLostExecution(ctx context.Context, executionID string, finishe
 	var id string
 	err = tx.QueryRowContext(ctx, `SELECT task_id FROM tasks WHERE status='running' AND execution_id=?1 AND task_id=(
 			SELECT task_id FROM task_executions WHERE execution_id=?1 AND state='lease_lost')
-		AND NOT (type='restore' AND parent_task_id IS NULL AND COALESCE(params_json->>'$.restore.action','') IN ('apply','confirm','rollback'))`, executionID).Scan(&id)
+		AND NOT (type='restore' AND parent_task_id IS NULL AND EXISTS(SELECT 1 FROM task_restore_checkpoints r WHERE r.task_id=tasks.task_id AND r.action IN ('apply','confirm','rollback')))`, executionID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return task.Attempt{}, ErrTaskExecutionMismatch
 	}
@@ -703,7 +693,7 @@ func hasActiveServiceTask(ctx context.Context, queryer interface {
 // A recovery target may not be in Git yet. Its owner pins the stop identity.
 func (db *DB) RecoveryTarget(ctx context.Context, service, node string) (task.Attempt, error) {
 	r, err := scanTaskRecord(db.sql.QueryRowContext(ctx, selectTaskRecords+`WHERE service_name=?1 AND parent_task_id IS NULL AND (
- (node_id=?2 AND type='restore' AND status='awaiting_confirmation' AND params_json->>'$.restore.progress.phase'='switched') OR
+ (node_id=?2 AND type='restore' AND status='awaiting_confirmation' AND r.phase='switched') OR
  (type='migrate' AND operation_round=1 AND operation_id IN (SELECT operation_id FROM migration_guards WHERE service_name=?1 AND target_node=?2)))`, service, node))
 	if errors.Is(err, ErrTaskNotFound) {
 		return task.Attempt{}, nil
@@ -724,36 +714,35 @@ func hasActiveServiceInstanceTask(ctx context.Context, db sqlTaskExecer, service
 	verify := kind == task.TypeBackup || kind == task.TypeRestart
 	var active bool
 	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tasks WHERE service_name=? AND node_id=? AND status IN ('pending','running','awaiting_confirmation')
-    AND NOT (type='restore' AND status='awaiting_confirmation' AND (? OR (? AND COALESCE(params_json->>'$.restore.progress.phase','')='switched'))))`, serviceName, nodeID, inspect, verify).Scan(&active)
+    AND NOT (type='restore' AND status='awaiting_confirmation' AND (? OR (? AND EXISTS(SELECT 1 FROM task_restore_checkpoints r WHERE r.task_id=tasks.task_id AND r.phase='switched')))))`, serviceName, nodeID, inspect, verify).Scan(&active)
 	return active, err
 }
 
-func (db *DB) HasMatchingTaskInWindow(ctx context.Context, source task.Source, taskType task.Type, serviceName, nodeID, paramsJSON string, windowStart time.Time) (bool, error) {
-	windowEnd := windowStart.UTC().Add(time.Minute)
-	var count int
-	err := db.sql.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM tasks
-		WHERE source = ?
-		  AND type = ?
-		  AND COALESCE(service_name, '') = ?
-		  AND COALESCE(node_id, '') = ?
-		  AND COALESCE(params_json, '') = ?
-		  AND created_at >= ?
-		  AND created_at < ?
-	`,
-		string(source),
-		string(taskType),
-		serviceName,
-		nodeID,
-		paramsJSON,
-		windowStart.UTC().Format(time.RFC3339),
-		windowEnd.Format(time.RFC3339),
-	).Scan(&count)
+func (db *DB) HasMatchingTaskInWindow(ctx context.Context, source task.Source, taskType task.Type, serviceName, nodeID string, input task.Plan, windowStart time.Time) (bool, error) {
+	expected, err := encodeTaskPlan(input)
 	if err != nil {
-		return false, fmt.Errorf("count matching tasks in window: %w", err)
+		return false, err
 	}
-	return count > 0, nil
+	windowEnd := windowStart.UTC().Add(time.Minute)
+	rows, err := db.sql.QueryContext(ctx, `
+		SELECT COALESCE(plan_json, '') FROM tasks
+		WHERE source=? AND type=? AND service_name IS ? AND node_id IS ?
+		AND created_at>=? AND created_at<?`, source, taskType, nullableString(serviceName), nullableString(nodeID),
+		windowStart.UTC().Format(time.RFC3339), windowEnd.Format(time.RFC3339))
+	if err != nil {
+		return false, fmt.Errorf("find matching tasks in window: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var plan string
+		if err := rows.Scan(&plan); err != nil {
+			return false, err
+		}
+		if plan == expected {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 func (db *DB) TaskNodeID(ctx context.Context, taskID string) (string, error) {
@@ -1009,24 +998,47 @@ func finishRunningSteps(ctx context.Context, tx *sql.Tx, taskID string, status t
 	return nil
 }
 
-const selectTaskRecords = `
+const taskRecordColumns = `
 		SELECT task_id, type, source, COALESCE(triggered_by, ''), COALESCE(service_name, ''), COALESCE(node_id, ''),
-		       status, COALESCE(params_json, ''), COALESCE(log_path, ''), COALESCE(repo_revision, ''),
+		       status, COALESCE(log_path, ''), COALESCE(repo_revision, ''),
 		       COALESCE(result_revision, ''), COALESCE(attempt_of_task_id, ''), created_at,
 		       COALESCE(started_at, ''), COALESCE(finished_at, ''), COALESCE(error_summary, ''),
 		       COALESCE(execution_id, ''), COALESCE(execution_state, ''), COALESCE(lease_expires_at, ''),
-		       COALESCE(execution_accepted_at, ''), COALESCE(execution_heartbeat_at, ''), COALESCE(parent_task_id, ''), COALESCE(operation_id,owner_id,''), COALESCE(owner_round,operation_round), COALESCE(original_revision,''),COALESCE(phase,''),COALESCE(parent_step,''),COALESCE(work_kind='prepare',0),
-		       COALESCE(result,''),COALESCE(result_error,'')
+		       COALESCE(execution_accepted_at, ''), COALESCE(execution_heartbeat_at, ''), COALESCE(parent_task_id, ''), COALESCE(operation_id,owner_id,''), COALESCE(owner_round,operation_round), COALESCE(original_revision,''),COALESCE(tasks_current.phase,''),COALESCE(parent_step,''),
+		       COALESCE(result,''),COALESCE(result_error,''),`
+
+const taskRecordFrom = `
 		FROM (SELECT t.*,t.rowid AS rowid,w.kind AS work_kind,p.operation_id AS owner_id,p.operation_round AS owner_round,e.state AS execution_state,e.lease_expires_at,e.result,e.result_error,
 			e.accepted_at AS execution_accepted_at,e.heartbeat_at AS execution_heartbeat_at
 			FROM tasks t LEFT JOIN tasks p ON t.parent_task_id=p.task_id LEFT JOIN operation_actions w ON w.task_id=t.task_id LEFT JOIN task_executions e ON e.execution_id=t.execution_id) AS tasks_current `
+
+const selectTaskRecords = taskRecordColumns + `
+		COALESCE(plan_json,''), prepared_fingerprint, r.action, r.progress_json,
+		m.source_json, m.target_digest, m.restore_items_json, m.evidence_json, m.reconciled_by` +
+	taskRecordFrom + `
+		LEFT JOIN task_restore_checkpoints r USING(task_id)
+		LEFT JOIN task_migration_checkpoints m USING(task_id) `
 
 func (db *DB) getTaskRecord(ctx context.Context, taskID string) (task.Attempt, error) {
 	return scanTaskRecord(db.sql.QueryRowContext(ctx, selectTaskRecords+`WHERE task_id = ?`, taskID))
 }
 
 func scanTaskRecord(row interface{ Scan(...any) error }) (task.Attempt, error) {
+	var c taskCheckpoints
+	record, err := scanTaskFields(row, &c.preparedFingerprint, &c.action, &c.progress,
+		&c.source, &c.targetDigest, &c.items, &c.evidence, &c.reconciledBy)
+	if err != nil {
+		return task.Attempt{}, err
+	}
+	if err := c.apply(&record); err != nil {
+		return task.Attempt{}, fmt.Errorf("read checkpoints for %q: %w", record.TaskID, err)
+	}
+	return record, nil
+}
+
+func scanTaskFields(row interface{ Scan(...any) error }, extra ...any) (task.Attempt, error) {
 	var record task.Attempt
+	var rawPlan []byte
 	var rawType string
 	var rawSource string
 	var rawStatus string
@@ -1034,7 +1046,7 @@ func scanTaskRecord(row interface{ Scan(...any) error }) (task.Attempt, error) {
 	var startedAt string
 	var finishedAt string
 	var leaseExpiresAt, executionAcceptedAt, executionHeartbeatAt string
-	if err := row.Scan(
+	if err := row.Scan(append([]any{
 		&record.TaskID,
 		&rawType,
 		&rawSource,
@@ -1042,7 +1054,6 @@ func scanTaskRecord(row interface{ Scan(...any) error }) (task.Attempt, error) {
 		&record.ServiceName,
 		&record.NodeID,
 		&rawStatus,
-		&record.ParamsJSON,
 		&record.LogPath,
 		&record.RepoRevision,
 		&record.ResultRevision,
@@ -1056,14 +1067,20 @@ func scanTaskRecord(row interface{ Scan(...any) error }) (task.Attempt, error) {
 		&leaseExpiresAt,
 		&executionAcceptedAt,
 		&executionHeartbeatAt,
-		&record.ParentTaskID, &record.OperationID, &record.Round, &record.OriginalRevision, &record.Phase, &record.ParentStep, &record.BackupBeforeUpdate, &record.Result, &record.ResultError,
-	); err != nil {
+		&record.ParentTaskID, &record.OperationID, &record.Round, &record.OriginalRevision, &record.Phase, &record.ParentStep, &record.Result, &record.ResultError,
+		&rawPlan,
+	}, extra...)...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return task.Attempt{}, ErrTaskNotFound
 		}
 		return task.Attempt{}, fmt.Errorf("get task %q: %w", record.TaskID, err)
 	}
 
+	if len(rawPlan) > 0 {
+		if err := json.Unmarshal(rawPlan, &record.Plan); err != nil {
+			return task.Attempt{}, fmt.Errorf("decode plan for task %q: %w", record.TaskID, err)
+		}
+	}
 	parsedCreatedAt, err := time.Parse(time.RFC3339, createdAt)
 	if err != nil {
 		return task.Attempt{}, fmt.Errorf("parse task %q created_at: %w", record.TaskID, err)
@@ -1112,10 +1129,6 @@ func nullableTime(value *time.Time) any {
 	return value.UTC().Format(time.RFC3339)
 }
 
-func timePtr(value time.Time) *time.Time {
-	return &value
-}
-
 func parseNullableRFC3339(value, label string) (*time.Time, error) {
 	if value == "" {
 		return nil, nil //nolint:nilnil
@@ -1128,7 +1141,7 @@ func parseNullableRFC3339(value, label string) (*time.Time, error) {
 	return &parsed, nil
 }
 
-func finalizeTaskOutcome(ctx context.Context, tx *sql.Tx, taskID string, status task.Status, finishedAt time.Time) error {
+func finalizeTaskOutcome(ctx context.Context, tx *sql.Tx, taskID string, finishedAt time.Time) error {
 	var serviceName, nodeID, parentID string
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(service_name, ''), COALESCE(node_id, ''), COALESCE(parent_task_id, '') FROM tasks WHERE task_id = ?`, taskID).Scan(&serviceName, &nodeID, &parentID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1138,16 +1151,6 @@ func finalizeTaskOutcome(ctx context.Context, tx *sql.Tx, taskID string, status 
 	}
 	if serviceName == "" || parentID != "" {
 		return nil
-	}
-	if status == task.StatusSucceeded && nodeID != "" {
-		// An older completion must not acknowledge a newer pull, or another node's deployment.
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE service_instances SET pending_deploy_revision = NULL
-			WHERE service_name = ? AND node_id = ? AND pending_deploy_revision = (
-				SELECT repo_revision FROM tasks WHERE task_id = ? AND type IN ('deploy', 'update')
-			)`, serviceName, nodeID, taskID); err != nil {
-			return fmt.Errorf("acknowledge pending deployment: %w", err)
-		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE services
@@ -1163,9 +1166,6 @@ func finalizeTaskOutcome(ctx context.Context, tx *sql.Tx, taskID string, status 
 			WHERE service_name = ? AND node_id = ?
 		`, taskID, finishedAt.UTC().Format(time.RFC3339), serviceName, nodeID); err != nil {
 			return fmt.Errorf("update service instance summary for %q@%q: %w", serviceName, nodeID, err)
-		}
-		if err := refreshServiceAggregateStatusTx(ctx, tx, serviceName); err != nil {
-			return err
 		}
 	}
 	return nil

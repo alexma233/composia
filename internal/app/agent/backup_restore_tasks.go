@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,39 +11,42 @@ import (
 	"time"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
-func (run *agentExecution) backup(ctx context.Context) error {
-	pulledTask, cfg, params := run.job, run.cfg, run.params
-	bundleClient, client, logUploader := run.bundles, run.reports, run.logs
-	if len(pulledTask.GetDataNames()) == 0 {
+func (run *agentExecution) backup(ctx context.Context, params *agentv1.BackupCommand) error {
+	pulledTask, cfg := run.job, run.cfg
+	client, logUploader := run.reports, run.logs
+	if len(params.DataNames) == 0 {
 		return errors.New("backup task is missing data_names")
 	}
 	var serviceRoot, rusticRoot string
 	var runtimeConfig *backupcfg.RuntimeConfig
 	if err := run.Step(task.StepRender, func() error {
-		payload, err := getServiceTaskRuntime(ctx, bundleClient, pulledTask)
+		payload, err := run.getServiceTaskRuntime(ctx, params.ServiceDir)
 		if err != nil {
 			return err
 		}
-		runtimeConfig, err = parseBackupRuntimeConfig(payload)
+		runtimeConfig, err = parseBackupRuntimeConfig(payload.GetBackup())
 		if err != nil {
 			return err
 		}
-		serviceRoot, rusticRoot, err = run.checkBackupFiles(ctx, runtimeConfig.Rustic.ServiceDir)
+		if runtimeConfig.Rustic.NodeID != pulledTask.NodeId {
+			return errors.New("backup provider does not match the task node")
+		}
+		serviceRoot, rusticRoot, err = run.checkBackupFiles(ctx, params.ServiceDir, params.RusticRevision, runtimeConfig.Rustic.ServiceDir)
 		if err != nil {
 			return err
 		}
 		if m := params.Migration; m != nil {
-			if len(runtimeConfig.Items) != len(m.Items) || m.Source.Digest == "" {
+			if len(runtimeConfig.Items) != len(m.Items) || m.Source.GetDigest() == "" {
 				return errors.New("incomplete migration backup plan")
 			}
-			r, err := inspectMigration(ctx, bundleClient, client, cfg, pulledTask, params, logUploader)
+			r, err := run.inspectMigration(ctx, params.ServiceDir, params.RusticRevision, m)
 			if err != nil {
 				return err
 			}
@@ -53,7 +55,7 @@ func (run *agentExecution) backup(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if id, err := r.migrationRepository(ctx); err != nil || id != m.Source.RepositoryID {
+			if id, err := r.migrationRepository(ctx); err != nil || id != m.Source.RepositoryId {
 				return errors.New("migration backup repository changed")
 			}
 			for i, item := range runtimeConfig.Items {
@@ -68,7 +70,7 @@ func (run *agentExecution) backup(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote backup task for service=%s data_names=%s\n", pulledTask.GetServiceName(), strings.Join(pulledTask.GetDataNames(), ","))); err != nil {
+	if err := uploadTaskLog(ctx, logUploader, fmt.Sprintf("starting remote backup task for service=%s data_names=%s\n", pulledTask.GetServiceName(), strings.Join(params.DataNames, ","))); err != nil {
 		return err
 	}
 	if err := run.Step(task.StepBackup, func() error {
@@ -92,21 +94,21 @@ func (run *agentExecution) backup(ctx context.Context) error {
 	return uploadTaskLog(ctx, logUploader, "backup task finished successfully\n")
 }
 
-func (run *agentExecution) restore(ctx context.Context) error {
+func (run *agentExecution) restore(ctx context.Context, cmd *agentv1.RestoreCommand) error {
 	var restore *restoreRun
 	if err := run.Step(task.StepRender, func() error {
-		payload, err := getServiceTaskRuntime(ctx, run.bundles, run.job)
+		payload, err := run.getServiceTaskRuntime(ctx, cmd.ServiceDir)
 		if err != nil {
 			return err
 		}
-		rc, err := parseRestoreRuntimeConfig(payload)
+		rc, err := parseRestoreRuntimeConfig(payload.GetRestore())
 		if err != nil {
 			return err
 		}
-		if rc.Plan == nil {
-			return errors.New("restore requires a pinned restore plan")
+		if (rc.Plan.Action == backupcfg.ActionMigration) != (run.job.ParentAttemptId != "") {
+			return errors.New("restore plan does not match migration delegation")
 		}
-		restore, err = run.prepareRestore(ctx, rc)
+		restore, err = run.prepareRestore(ctx, cmd, rc)
 		return err
 	}); err != nil {
 		return err
@@ -116,67 +118,103 @@ func (run *agentExecution) restore(ctx context.Context) error {
 	})
 }
 
-func parseBackupRuntimeConfig(content string) (*backupcfg.RuntimeConfig, error) {
-	var cfg backupcfg.RuntimeConfig
-	if err := json.Unmarshal([]byte(content), &cfg); err != nil {
-		return nil, fmt.Errorf("decode backup runtime config: %w", err)
+func rusticConfig(provider *agentv1.RusticRuntime) (*backupcfg.RusticConfig, error) {
+	if provider == nil {
+		return nil, errors.New("runtime config is missing rustic provider")
 	}
-	if cfg.Rustic == nil {
-		return nil, errors.New("backup runtime config is missing rustic provider")
+	if provider.ServiceDir == "" {
+		return nil, errors.New("runtime config is missing rustic service_dir")
 	}
-	if cfg.Rustic.ServiceDir == "" {
-		return nil, errors.New("backup runtime config is missing rustic service_dir")
+	if provider.NodeId == "" {
+		return nil, errors.New("runtime config is missing rustic node_id")
 	}
-	if cfg.Rustic.NodeID == "" {
-		return nil, errors.New("backup runtime config is missing rustic node_id")
+	return &backupcfg.RusticConfig{
+		ServiceName: provider.ServiceName, ServiceDir: provider.ServiceDir, NodeID: provider.NodeId,
+		ComposeService: provider.ComposeService, Profile: provider.Profile, DataProtectDir: provider.DataProtectDir,
+	}, nil
+}
+
+func parseBackupRuntimeConfig(runtime *agentv1.BackupRuntime) (*backupcfg.RuntimeConfig, error) {
+	rustic, err := rusticConfig(runtime.GetRustic())
+	if err != nil {
+		return nil, err
 	}
-	if len(cfg.Items) == 0 {
+	if len(runtime.Items) == 0 {
 		return nil, errors.New("backup runtime config did not include any items")
 	}
-	return &cfg, nil
+	cfg := &backupcfg.RuntimeConfig{Rustic: rustic}
+	for _, item := range runtime.Items {
+		if item.GetName() == "" {
+			return nil, errors.New("backup runtime item is missing a name")
+		}
+		cfg.Items = append(cfg.Items, backupcfg.RuntimeItem{
+			Name: item.Name, Strategy: item.Strategy, Service: item.Service, User: item.User, Include: item.Include,
+			Provider: item.Provider, Tags: item.Tags, RestartBlocked: runtime.RestartBlocked,
+		})
+	}
+	return cfg, nil
 }
 
-func parseRestoreRuntimeConfig(content string) (*backupcfg.RestoreConfig, error) {
-	var cfg backupcfg.RestoreConfig
-	if err := json.Unmarshal([]byte(content), &cfg); err != nil {
-		return nil, fmt.Errorf("decode restore runtime config: %w", err)
+func parseRestoreRuntimeConfig(runtime *agentv1.RestoreRuntime) (*backupcfg.RestoreConfig, error) {
+	rustic, err := rusticConfig(runtime.GetRustic())
+	if err != nil {
+		return nil, err
 	}
-	if cfg.Rustic == nil {
-		return nil, errors.New("restore runtime config is missing rustic provider")
-	}
-	if cfg.Rustic.ServiceDir == "" {
-		return nil, errors.New("restore runtime config is missing rustic service_dir")
-	}
-	if len(cfg.Items) == 0 {
+	if len(runtime.Items) == 0 {
 		return nil, errors.New("restore runtime config did not include any items")
 	}
-	return &cfg, nil
+	plan := runtime.Plan
+	mode := rpcutil.EnumName(plan.GetMode(), agentv1.RestoreMode_name)
+	action := rpcutil.EnumName(plan.GetAction(), agentv1.RestoreAction_name)
+	if mode == "" || action == "" {
+		return nil, errors.New("restore requires a pinned restore plan")
+	}
+	progress := plan.Progress
+	cfg := &backupcfg.RestoreConfig{Rustic: rustic, Plan: &backupcfg.RestorePlan{
+		Mode: mode, Action: action, SourceNodeID: plan.SourceNodeId, PreviousRevision: plan.PreviousRevision, Includes: plan.Includes,
+		Progress: backupcfg.RestoreProgress{
+			Sequence: progress.GetSequence(), Phase: progress.GetPhase(), WasRunning: progress.GetWasRunning(),
+			Targets: progress.GetTargets(), RollbackRefs: progress.GetRollbackRefs(), ExistingVolumes: progress.GetExistingVolumes(),
+		},
+	}}
+	for _, item := range runtime.Items {
+		if item.GetName() == "" {
+			return nil, errors.New("restore runtime item is missing a name")
+		}
+		cfg.Items = append(cfg.Items, backupcfg.RestoreItem{
+			Name: item.Name, Strategy: item.Strategy, Service: item.Service, User: item.User, Include: item.Include,
+			Provider: item.Provider, ArtifactRef: item.ArtifactRef,
+		})
+	}
+	return cfg, nil
 }
 
-func getServiceTaskRuntime(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.ExecutionOffer) (string, error) {
-	response, err := client.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx)})
+func (run *agentExecution) getServiceTaskRuntime(ctx context.Context, serviceDir string) (*agentv1.GetServiceTaskRuntimeResponse, error) {
+	if serviceDir == "" || run.job.RepoRevision == "" {
+		return nil, errors.New("runtime parameters require a pinned revision and directory")
+	}
+	response, err := run.bundles.GetServiceTaskRuntime(ctx, &agentv1.GetServiceTaskRuntimeRequest{AttemptId: run.TaskID, ExecutionId: taskExecutionID(ctx)})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if response.GetRepoRevision() != pulledTask.GetRepoRevision() || response.GetServiceDir() != pulledTask.GetServiceDir() {
-		return "", errors.New("runtime parameters do not match the task revision and directory")
+	if response.GetRepoRevision() != run.job.RepoRevision || response.GetServiceDir() != serviceDir {
+		return nil, errors.New("runtime parameters do not match the task revision and directory")
 	}
-	return response.GetConfigJson(), nil
+	return response, nil
 }
 
-func (run *agentExecution) checkBackupFiles(ctx context.Context, rusticDir string) (string, string, error) {
-	pulledTask := run.job
-	root, err := checkTaskServiceFiles(ctx, run.bundles, run.reports, run.cfg.RepoDir, pulledTask, pulledTask.GetServiceDir())
+func (run *agentExecution) checkBackupFiles(ctx context.Context, serviceDir, rusticRevision, rusticDir string) (string, string, error) {
+	root, err := run.checkTaskServiceFiles(ctx, run.job.RepoRevision, serviceDir)
 	if err != nil {
 		return "", "", err
 	}
-	if rusticDir == pulledTask.GetServiceDir() {
+	if rusticDir == serviceDir {
 		return root, root, nil
 	}
-	if run.params.RusticRevision != "" {
-		pulledTask = &agentv1.ExecutionOffer{AttemptId: pulledTask.GetAttemptId(), RepoRevision: run.params.RusticRevision}
+	if rusticRevision == "" {
+		rusticRevision = run.job.RepoRevision
 	}
-	rusticRoot, err := checkTaskServiceFiles(ctx, run.bundles, run.reports, run.cfg.RepoDir, pulledTask, rusticDir)
+	rusticRoot, err := run.checkTaskServiceFiles(ctx, rusticRevision, rusticDir)
 	return root, rusticRoot, err
 }
 

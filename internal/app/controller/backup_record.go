@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -80,13 +79,13 @@ func (server *backupServer) GetBackup(ctx context.Context, req *controllerv1.Get
 	case server.cfg == nil:
 		response.Actions.Restore = disabledCapability(reasonMissingBackupIntegration)
 	default:
-		source, err := server.restoreSource(ctx, backup)
+		source, err := backupSource(ctx, server.cfg, backup)
 		if err != nil {
 			response.Actions.Restore = disabledCapability(reasonMissingRestoreDefinition)
 			break
 		}
 		var batch []store.BackupDetail
-		if action := restoreData(source, backup.DataName).Backup; action != nil {
+		if action := restoreData(source.Definition, backup.DataName).Backup; action != nil {
 			response.SourceStrategy = action.Strategy
 			if strings.HasPrefix(action.Strategy, "files.") {
 				batch, err = server.db.ListBackupsForTask(ctx, backup.TaskID)
@@ -96,7 +95,7 @@ func (server *backupServer) GetBackup(ctx context.Context, req *controllerv1.Get
 			}
 		}
 		for _, node := range server.cfg.Nodes {
-			target, _, err := server.restoreTarget(ctx, backup, source, node.ID, batch)
+			target, _, _, err := server.restoreTarget(ctx, backup, source, node.ID, batch)
 			if err == nil {
 				response.RestoreTargets = append(response.RestoreTargets, target)
 				response.Actions.Restore = enabledCapability()
@@ -120,11 +119,11 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 		}
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	source, err := server.restoreSource(ctx, backup)
+	source, err := backupSource(ctx, server.cfg, backup)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	target, params, err := server.restoreTarget(ctx, backup, source, req.NodeId, nil)
+	target, params, applied, err := server.restoreTarget(ctx, backup, source, req.NodeId, nil)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
@@ -140,16 +139,12 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 	}
 	plan := params.Restore
 	plan.Mode = mode
-	revision := backup.SourceRevision
 	selected := source
 	if mode == backupcfg.ModeDataOnly {
-		revision, params.Fingerprint = target.AppliedRevision, target.AppliedFingerprint
-		selected, err = repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, revision, params.ServiceDir)
-		if err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
-		}
+		selected = applied
 	}
-	params.StopProject = repo.ComposeProjectName(selected.Meta.ProjectName, selected.Name)
+	params.Fingerprint = selected.Fingerprint
+	params.StopProject = repo.ComposeProjectName(selected.Definition.Meta.ProjectName, selected.Name)
 	for _, id := range append([]string{backup.BackupID}, req.AdditionalBackupIds...) {
 		item := backup
 		if id != backup.BackupID {
@@ -161,7 +156,7 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 		if !sameRestoreBatch(backup, item) || slices.Contains(params.DataNames, item.DataName) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, "select distinct successful items from the same backup task")
 		}
-		includes, pg, err := restoreIncludes(source, selected, item.DataName)
+		includes, pg, err := restoreIncludes(source.Definition, selected.Definition, item.DataName)
 		if err != nil {
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
@@ -171,21 +166,18 @@ func (server *backupServer) RestoreBackup(ctx context.Context, req *controllerv1
 		plan.Includes = append(plan.Includes, includes...)
 		plan.BackupIDs = append(plan.BackupIDs, id)
 		params.DataNames = append(params.DataNames, item.DataName)
-		params.RestoreItems = append(params.RestoreItems, restoreTaskItem{DataName: item.DataName, ArtifactRef: item.ArtifactRef, SourceTaskID: item.TaskID})
+		params.RestoreItems = append(params.RestoreItems, task.RestoreItem{DataName: item.DataName, ArtifactRef: item.ArtifactRef, SourceTaskID: item.TaskID})
 	}
 	if err := checkRestoreOverlap(plan.Includes); err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	encoded, err := json.Marshal(params)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
+
 	targetInstance := store.ServiceInstanceTarget{ServiceName: backup.ServiceName, NodeID: req.NodeId}
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	id := uuid.NewString()
 	logPath := filepath.Join(server.cfg.LogDir, "tasks", id+".log")
 	createdTask, err := startOperation(ctx, server.db, task.Operation{OperationID: id, Type: task.TypeRestore, Source: requestTaskSource(ctx), TriggeredBy: triggeredBy, ServiceName: backup.ServiceName}, task.Attempt{
-		TaskID: id, NodeID: req.NodeId, ParamsJSON: string(encoded), RepoRevision: revision, LogPath: logPath,
+		TaskID: id, NodeID: req.NodeId, Plan: params, RepoRevision: selected.Commit, LogPath: logPath,
 	}, store.TaskAdmissionConstraints{
 		EnsureServiceInstances: []store.ServiceInstanceTarget{targetInstance},
 	})
@@ -211,80 +203,62 @@ func backupSummaryMessage(backup store.BackupSummary) *controllerv1.BackupSummar
 	}
 }
 
-func (server *backupServer) restoreSource(ctx context.Context, b store.BackupDetail) (repo.Service, error) {
-	if b.Status != string(task.StatusSucceeded) || strings.TrimSpace(b.ArtifactRef) == "" {
-		return repo.Service{}, fmt.Errorf("backup %q has no successful artifact", b.BackupID)
-	}
-	if b.SourceRevision == "" || b.SourceFingerprint == "" || b.SourceDir == "" {
-		return repo.Service{}, errors.New("backup has no verifiable applied configuration")
-	}
-	source, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, b.SourceRevision, b.SourceDir)
-	if err != nil {
-		return repo.Service{}, err
-	}
-	fp, err := serviceFingerprint(ctx, server.cfg, b.SourceRevision, b.SourceDir)
-	if err != nil || fp != b.SourceFingerprint || source.Name != b.ServiceName {
-		return repo.Service{}, errors.New("backup configuration no longer matches its pinned version")
-	}
-	return source, nil
-}
-
-func (server *backupServer) restoreTarget(ctx context.Context, b store.BackupDetail, source repo.Service, node string, batch []store.BackupDetail) (*controllerv1.RestoreTarget, serviceTaskParams, error) {
-	params := serviceTaskParams{ServiceDir: b.SourceDir, Fingerprint: b.SourceFingerprint}
+func (server *backupServer) restoreTarget(ctx context.Context, b store.BackupDetail, source repo.ServiceRevision, node string, batch []store.BackupDetail) (*controllerv1.RestoreTarget, task.Plan, repo.ServiceRevision, error) {
+	var applied repo.ServiceRevision
+	params := task.Plan{ServiceDir: source.Directory, Fingerprint: source.Fingerprint}
 	if guard, err := server.db.MigrationGuard(ctx, b.ServiceName, node); err != nil || guard != "" {
-		return nil, params, store.ErrMigrationGuarded
+		return nil, params, applied, store.ErrMigrationGuarded
 	}
 	if err := validateTaskTargetNode(ctx, server.db, server.cfg, node, task.TypeRestore); err != nil {
-		return nil, params, err
+		return nil, params, applied, err
 	}
 	if err := pinAppliedRustic(ctx, server.db, server.cfg, node, &params); err != nil {
-		return nil, params, err
+		return nil, params, applied, err
 	}
 	if params.RusticDir == params.ServiceDir {
-		return nil, params, errors.New("restore target cannot be its own Rustic provider")
+		return nil, params, applied, errors.New("restore target cannot be its own Rustic provider")
 	}
 	active, err := server.db.HasActiveServiceInstanceTask(ctx, b.ServiceName, node)
 	if err != nil {
-		return nil, params, err
+		return nil, params, applied, err
 	}
 	if active {
-		return nil, params, store.ActiveServiceInstanceTaskError{ServiceName: b.ServiceName, NodeID: node}
+		return nil, params, applied, store.ActiveServiceInstanceTaskError{ServiceName: b.ServiceName, NodeID: node}
 	}
 	instance, err := server.db.GetServiceInstanceSnapshot(ctx, b.ServiceName, node)
 	if err != nil && !errors.Is(err, store.ErrServiceNotFound) {
-		return nil, params, err
+		return nil, params, applied, err
 	}
 	if instance.ApplicationUnknown || (instance.Consistency != nil && instance.Consistency.RepoRevision == instance.AppliedRevision && instance.Consistency.Files.Status == store.ConsistencyDrifted) {
-		return nil, params, errors.New("target applied configuration is unknown or drifted")
+		return nil, params, applied, errors.New("target applied configuration is unknown or drifted")
 	}
 	target := &controllerv1.RestoreTarget{NodeId: node, AppliedRevision: instance.AppliedRevision, AppliedFingerprint: instance.AppliedFingerprint}
 	params.AppliedRevision, params.AppliedFingerprint = instance.AppliedRevision, instance.AppliedFingerprint
-	plan := &backupcfg.RestorePlan{Action: backupcfg.ActionApply, SourceRevision: b.SourceRevision, SourceFingerprint: b.SourceFingerprint, SourceNodeID: b.NodeID, PreviousRevision: instance.AppliedRevision, PreviousFingerprint: instance.AppliedFingerprint}
+	plan := &backupcfg.RestorePlan{Action: backupcfg.ActionApply, SourceRevision: source.Commit, SourceFingerprint: source.Fingerprint, SourceNodeID: b.NodeID, PreviousRevision: instance.AppliedRevision, PreviousFingerprint: instance.AppliedFingerprint}
 	params.Restore = plan
-	var local repo.Service
 	if instance.AppliedRevision != "" {
-		local, err = appliedService(server.cfg, instance)
+		applied, err = appliedRevision(ctx, server.cfg, instance)
 		if err != nil {
-			return nil, params, err
+			return nil, params, applied, err
 		}
-		if instance.AppliedServiceDir != b.SourceDir {
-			return nil, params, errors.New("backup and target service directories differ")
+		if instance.AppliedServiceDir != source.Directory {
+			return nil, params, applied, errors.New("backup and target service directories differ")
 		}
-		if _, pg, err := restoreIncludes(source, local, b.DataName); err == nil {
+		if _, pg, err := restoreIncludes(source.Definition, applied.Definition, b.DataName); err == nil {
 			target.Modes = append(target.Modes, backupcfg.ModeDataOnly)
 			if pg {
 				plan.Action = backupcfg.ActionImport
 			}
 		}
-		target.ModeRequired = plan.Action != backupcfg.ActionImport && instance.AppliedFingerprint != b.SourceFingerprint
+		target.ModeRequired = plan.Action != backupcfg.ActionImport && instance.AppliedFingerprint != source.Fingerprint
 	}
-	if _, pg, err := restoreIncludes(source, source, b.DataName); err == nil && !pg {
+	if _, pg, err := restoreIncludes(source.Definition, source.Definition, b.DataName); err == nil && !pg {
 		target.Modes = append(target.Modes, backupcfg.ModeBackupConfig)
 	}
 	if len(target.Modes) == 0 {
-		return nil, params, fmt.Errorf("no compatible restore definition for %q on %q", b.DataName, node)
+		return nil, params, applied, fmt.Errorf("no compatible restore definition for %q on %q", b.DataName, node)
 	}
-	if primary := restoreData(source, b.DataName).Backup; primary != nil && len(batch) > 1 {
+	if primary := restoreData(source.Definition, b.DataName).Backup; primary != nil && len(batch) > 1 {
 		for _, item := range batch {
 			if item.DataName == b.DataName || !sameRestoreBatch(b, item) {
 				continue
@@ -293,9 +267,9 @@ func (server *backupServer) restoreTarget(ctx context.Context, b store.BackupDet
 			for _, mode := range target.Modes {
 				selected := source
 				if mode == backupcfg.ModeDataOnly {
-					selected = local
+					selected = applied
 				}
-				includes, pg, err := restoreIncludes(source, selected, item.DataName)
+				includes, pg, err := restoreIncludes(source.Definition, selected.Definition, item.DataName)
 				if err == nil && !pg && checkRestoreOverlap(slices.Concat(primary.Include, includes)) == nil {
 					choice.Modes = append(choice.Modes, mode)
 				}
@@ -305,7 +279,7 @@ func (server *backupServer) restoreTarget(ctx context.Context, b store.BackupDet
 			}
 		}
 	}
-	return target, params, nil
+	return target, params, applied, nil
 }
 
 func sameRestoreBatch(b, item store.BackupDetail) bool {

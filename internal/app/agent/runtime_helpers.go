@@ -15,8 +15,8 @@ import (
 )
 
 type composeCommandConfig struct {
-	ProjectName string
-	Files       []string
+	ProjectName string   `json:"ProjectName"`
+	Files       []string `json:"Files"`
 }
 
 func buildComposeArgs(config composeCommandConfig, commandArgs ...string) []string {

@@ -20,7 +20,6 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
@@ -297,8 +296,7 @@ func TestLocalServiceRootRejectsEscapingServiceDir(t *testing.T) {
 		t.Fatalf("write outside meta: %v", err)
 	}
 
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-1", Type: protoAgentTaskType(task.TypeDeploy), ServiceName: "outside", ServiceDir: "../outside"}
-	if _, err := localServiceRoot(repoDir, pulledTask, nil); err == nil || !strings.Contains(err.Error(), "escapes repo root") {
+	if _, err := localServiceRoot(repoDir, "outside", "../outside"); err == nil || !strings.Contains(err.Error(), "escapes repo root") {
 		t.Fatalf("expected escaping service_dir error, got %v", err)
 	}
 }
@@ -327,6 +325,7 @@ type bundleTestServer struct {
 	agentv1connect.UnimplementedBundleServiceHandler
 	bundle               []byte
 	bundlesByServiceDir  map[string]bundleTestResponse
+	runtime              *agentv1.GetServiceTaskRuntimeResponse
 	expectedTaskID       string
 	expectedServiceDir   string
 	responseServiceName  string
@@ -383,9 +382,6 @@ func seedLocalBundle(t *testing.T, repoDir string, data []byte) {
 		t.Fatal(err)
 	}
 	for path, content := range entries {
-		if strings.HasSuffix(path, "/.composia-backup.json") || strings.HasSuffix(path, "/.composia-restore.json") {
-			continue
-		}
 		writeAgentTestFile(t, filepath.Join(repoDir, path), content)
 	}
 }
@@ -398,25 +394,38 @@ func (server bundleTestServer) GetServiceManifest(_ context.Context, req *agentv
 	response := &agentv1.GetServiceManifestResponse{RepoRevision: "deadbeef", RelativeRoot: req.GetServiceDir()}
 	for path, content := range entries {
 		name := strings.TrimPrefix(path, req.GetServiceDir()+"/")
-		if name == ".composia-backup.json" || name == ".composia-restore.json" {
-			continue
-		}
 		response.Files = append(response.Files, testManifestFile(name, content, 0o600))
 	}
 	return response, nil
 }
 
 func (server bundleTestServer) GetServiceTaskRuntime(context.Context, *agentv1.GetServiceTaskRuntimeRequest) (*agentv1.GetServiceTaskRuntimeResponse, error) {
-	entries, err := bundleTestEntries(server.testArchive(""))
-	if err != nil {
-		return nil, err
+	if server.runtime == nil {
+		return nil, errString("missing runtime fixture")
 	}
-	for path, content := range entries {
-		if strings.HasSuffix(path, "/.composia-backup.json") || strings.HasSuffix(path, "/.composia-restore.json") {
-			return &agentv1.GetServiceTaskRuntimeResponse{RepoRevision: "deadbeef", ServiceDir: filepath.Dir(path), ConfigJson: content}, nil
-		}
+	return server.runtime, nil
+}
+
+func backupTestRuntime(profile string, item *agentv1.BackupRuntimeItem) *agentv1.GetServiceTaskRuntimeResponse {
+	item.Provider = "rustic"
+	return &agentv1.GetServiceTaskRuntimeResponse{
+		RepoRevision: "deadbeef", ServiceDir: "demo",
+		Runtime: &agentv1.GetServiceTaskRuntimeResponse_Backup{Backup: &agentv1.BackupRuntime{
+			Rustic: &agentv1.RusticRuntime{ServiceName: "backup", ServiceDir: "backup", ComposeService: "rustic", Profile: profile, DataProtectDir: "/data-protect", NodeId: "main"},
+			Items:  []*agentv1.BackupRuntimeItem{item},
+		}},
 	}
-	return nil, errString("missing runtime fixture")
+}
+
+func restoreTestRuntime(serviceDir, rusticDir string) *agentv1.GetServiceTaskRuntimeResponse {
+	return &agentv1.GetServiceTaskRuntimeResponse{
+		RepoRevision: "deadbeef", ServiceDir: serviceDir,
+		Runtime: &agentv1.GetServiceTaskRuntimeResponse_Restore{Restore: &agentv1.RestoreRuntime{
+			Plan:   &agentv1.RestoreRuntimePlan{Mode: agentv1.RestoreMode_RESTORE_MODE_DATA_ONLY, Action: agentv1.RestoreAction_RESTORE_ACTION_APPLY, SourceNodeId: "main", PreviousRevision: "deadbeef", Includes: []string{"./config"}},
+			Rustic: &agentv1.RusticRuntime{ServiceName: rusticDir, ServiceDir: rusticDir, ComposeService: "rustic", NodeId: "main"},
+			Items:  []*agentv1.RestoreRuntimeItem{{Name: "config", Strategy: "files.copy", Include: []string{"./config"}, ArtifactRef: "fa123456"}},
+		}},
+	}
 }
 
 func (server bundleTestServer) GetServiceBundle(_ context.Context, req *agentv1.GetServiceBundleRequest, stream agentv1connect.BundleServiceGetServiceBundleServerStream) error {

@@ -32,7 +32,7 @@ func TestRepoQueryServiceValidateRepoReturnsStructuredErrors(t *testing.T) {
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}})
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)

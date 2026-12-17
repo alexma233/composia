@@ -26,7 +26,7 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge", "west"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main", "edge", "west"}, map[string][]string{"app": {"main", "edge", "west"}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -35,8 +35,9 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
-	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	catalog := newCatalogWorkspace(db, cfg)
+	commands := newServiceCommandServer(catalog, nil)
+	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog}
 	action := &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY}
 	created, err := commands.RunServiceAction(ctx, action)
 	if err != nil || len(created.GetAttempts()) != 3 {
@@ -138,7 +139,7 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 	list(0)
 	reject(id)
 	var outcomes, channels int
-	reports := &agentReportServer{db: db}
+	executor := &controllerTaskExecutor{db: db}
 	for range 4 {
 		event, err := db.NextTaskOutboxEvent(ctx, now.Add(time.Minute))
 		if err != nil {
@@ -150,7 +151,7 @@ func TestOperationRetryPreservesAttemptsAndRoundOutcomes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			n, err := reports.outcomeNotification(ctx, exec.Record)
+			n, err := executor.outcomeNotification(ctx, exec.Record)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -198,8 +199,9 @@ func TestStopSupersedesFailedStartup(t *testing.T) {
 	t.Parallel()
 	db, cfg := newMigrateAdmissionFixture(t)
 	ctx := t.Context()
-	cmd := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
-	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	catalog := newCatalogWorkspace(db, cfg)
+	cmd := newServiceCommands(catalog, nil)
+	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog}
 	for _, kind := range []task.Type{task.TypeDeploy, task.TypeUpdate} {
 		failed, err := cmd.createServiceTaskWithOptions(ctx, "app", nil, kind, nil, serviceTaskCreateOptions{})
 		if err != nil {

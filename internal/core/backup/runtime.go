@@ -13,6 +13,7 @@ const (
 	ActionRollback   = "rollback"
 	ActionImport     = "import"
 	ActionMigration  = "migration"
+	TargetStaged     = "staged"
 	PhaseStaging     = "staging"
 	PhaseCutover     = "cutover"
 	PhaseSwitched    = "switched"
@@ -24,7 +25,7 @@ const (
 // The task revision is the configuration selected for the result, not necessarily the source.
 type RestorePlan struct {
 	Mode                string          `json:"mode"`
-	Action              string          `json:"action"`
+	Action              string          `json:"action,omitempty"`
 	BackupIDs           []string        `json:"backup_ids,omitempty"`
 	SourceRevision      string          `json:"source_revision,omitempty"`
 	SourceFingerprint   string          `json:"source_fingerprint,omitempty"`
@@ -32,7 +33,27 @@ type RestorePlan struct {
 	PreviousRevision    string          `json:"previous_revision,omitempty"`
 	PreviousFingerprint string          `json:"previous_fingerprint,omitempty"`
 	Includes            []string        `json:"includes,omitempty"`
-	Progress            RestoreProgress `json:"progress"`
+	Progress            RestoreProgress `json:"progress,omitzero"`
+}
+
+// Decisions are checkpoint-specific; starting cleanup makes the selected outcome irreversible.
+func (p RestorePlan) Decisions() []string {
+	switch p.Action {
+	case ActionApply, ActionConfirm, ActionRollback:
+	default:
+		return nil
+	}
+	switch p.Progress.Phase {
+	case PhaseSwitched:
+		return []string{ActionRollback, ActionConfirm}
+	case PhaseCutover, PhaseRollingBack, PhaseRecovered:
+		return []string{ActionRollback}
+	case PhaseCleaning:
+		if p.Action == ActionConfirm || p.Action == ActionRollback {
+			return []string{p.Action}
+		}
+	}
+	return nil
 }
 
 type RestoreProgress struct {
@@ -89,7 +110,7 @@ type Migration struct {
 	PreviousRevision    string            `json:"previous_revision,omitempty"`
 	PreviousFingerprint string            `json:"previous_fingerprint,omitempty"`
 	Items               []RestoreItem     `json:"items,omitempty"`
-	Source              MigrationEvidence `json:"source"`
+	Source              MigrationEvidence `json:"source,omitzero"`
 	TargetDigest        string            `json:"target_digest,omitempty"`
 }
 

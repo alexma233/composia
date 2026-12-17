@@ -9,11 +9,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/connect/v2/connectproto"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -22,6 +22,22 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
+
+func TestStaleRevisionHasStableWireReason(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	createGitRepoWithService(t, root, "demo", "main")
+	client := newRepoCommandServiceClient(t, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: root})})
+	_, err := client.UpdateRepoFile(t.Context(), &controllerv1.UpdateRepoFileRequest{Path: "demo/test", Content: "changed", BaseRevision: "stale"})
+	var rejection *connect.Error
+	if !errors.As(err, &rejection) || rejection.Code() != connect.CodeFailedPrecondition || len(rejection.Details()) != 1 {
+		t.Fatalf("expected one error detail, got %v", err)
+	}
+	detail, err := connectproto.UnmarshalErrorDetail(rejection.Details()[0])
+	if cause, ok := detail.(*controllerv1.EditError); err != nil || !ok || cause.GetReasonCode() != "EDIT_STALE_REVISION" {
+		t.Fatalf("unexpected rejection: %v %v", detail, err)
+	}
+}
 
 func TestRepoQueryServiceGetRepoHeadReturnsMinimalSummary(t *testing.T) {
 	t.Parallel()
@@ -37,7 +53,7 @@ func TestRepoQueryServiceGetRepoHeadReturnsMinimalSummary(t *testing.T) {
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -79,7 +95,7 @@ func TestRepoQueryServiceListRepoFilesAndGetRepoFile(t *testing.T) {
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -135,7 +151,7 @@ func TestRepoQueryServiceListRepoFilesAndGetRepoFile(t *testing.T) {
 }
 
 func TestRepoCommandRejectsEncryptedStorageBoundaryChanges(t *testing.T) {
-	server := &repoCommandServer{}
+	server := &repoServer{}
 	_, err := server.MoveRepoPath(context.Background(), &controllerv1.MoveRepoPathRequest{
 		SourcePath:      "secret.env",
 		DestinationPath: "secret.env.enc",
@@ -177,8 +193,9 @@ func TestRepoCommandServiceSyncRepoFastForwardsConfiguredRemote(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}}, repoMu: &sync.Mutex{}})
-	commandClient := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}})}
+	queryClient := newRepoQueryServiceClient(t, api)
+	commandClient := newRepoCommandServiceClient(t, api)
 	response, err := commandClient.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{})
 	if err != nil {
 		t.Fatalf("sync repo: %v", err)
@@ -226,7 +243,7 @@ func TestRepoQueryServiceListRepoCommitsReturnsPagedSummaries(t *testing.T) {
 		return "test-client", nil //nolint:goconst
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoQueryServer{cfg: &config.ControllerConfig{RepoDir: repoDir}})
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -281,13 +298,14 @@ func TestRepoCommandServiceUpdateRepoFileCommitsAndKeepsWorktreeClean(t *testing
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir})}
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, api)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	queryClient := newRepoQueryServiceClient(t, api)
 	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
@@ -347,8 +365,9 @@ func TestRepoCommandServiceCreateRepoDirectoryCommitsPlaceholder(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir})}
+	queryClient := newRepoQueryServiceClient(t, api)
+	client := newRepoCommandServiceClient(t, api)
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
@@ -391,8 +410,9 @@ func TestRepoCommandServiceMoveRepoPathRenamesTrackedFile(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir})}
+	queryClient := newRepoQueryServiceClient(t, api)
+	client := newRepoCommandServiceClient(t, api)
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
@@ -432,8 +452,9 @@ func TestRepoCommandServiceDeleteRepoPathRemovesTrackedFile(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir})}
+	queryClient := newRepoQueryServiceClient(t, api)
+	client := newRepoCommandServiceClient(t, api)
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
@@ -477,10 +498,13 @@ func TestRepoCommandServiceUpdateRepoFileReturnsPushFailureWithoutRollback(t *te
 	}
 	defer func() { _ = db.Close() }()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch}}, repoMu: &sync.Mutex{}})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch, LocalFirst: boolPtr(false)}}, repoMu: &sync.Mutex{}, pushCurrentBranch: func(repoDir, remoteURL, branch, authUsername, authToken string) error {
+	catalog := newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: originDir, Branch: branch, LocalFirst: boolPtr(false)}})
+	catalog.pushCurrentBranch = func(repoDir, remoteURL, branch, authUsername, authToken string) error {
 		return pushErr
-	}})
+	}
+	api := &repoServer{catalog: catalog}
+	queryClient := newRepoQueryServiceClient(t, api)
+	client := newRepoCommandServiceClient(t, api)
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
 		t.Fatalf("get repo head: %v", err)
@@ -551,13 +575,14 @@ func TestRepoCommandServiceUpdateRepoFileAllowsInvalidMetaDraft(t *testing.T) {
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}})}
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, api)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
+	queryClient := newRepoQueryServiceClient(t, api)
 	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
@@ -627,13 +652,14 @@ func TestRepoCommandServiceUpdateRepoFileRejectsServiceWithActiveTask(t *testing
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}})}
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, api)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: &sync.Mutex{}})
+	queryClient := newRepoQueryServiceClient(t, api)
 	client := controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 	head, err := queryClient.GetRepoHead(context.Background(), &controllerv1.GetRepoHeadRequest{})
 	if err != nil {
@@ -663,7 +689,7 @@ func TestRepoCommandServiceUpdateRepoFileRejectsServiceWithActiveTask(t *testing
 	}
 }
 
-func newRepoCommandServiceClient(t *testing.T, server *repoCommandServer) controllerv1connect.RepoCommandServiceClient {
+func newRepoCommandServiceClient(t *testing.T, server *repoServer) controllerv1connect.RepoCommandServiceClient {
 	t.Helper()
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != testAccessToken {
@@ -680,7 +706,7 @@ func newRepoCommandServiceClient(t *testing.T, server *repoCommandServer) contro
 	return controllerv1connect.NewRepoCommandServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
 }
 
-func newRepoQueryServiceClient(t *testing.T, server *repoQueryServer) controllerv1connect.RepoQueryServiceClient {
+func newRepoQueryServiceClient(t *testing.T, server *repoServer) controllerv1connect.RepoQueryServiceClient {
 	t.Helper()
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != testAccessToken {
@@ -728,7 +754,7 @@ func TestUpdateRepoFileBatch(t *testing.T) {
 	dir := t.TempDir()
 	createGitRepoWithContent(t, dir, map[string]string{"app/a": "old", ".gitignore": "blocked\n"})
 	cfg := &config.ControllerConfig{RepoDir: dir, Secrets: writeAgeTestConfig(t, t.TempDir())}
-	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: cfg, repoMu: &sync.Mutex{}})
+	client := newRepoCommandServiceClient(t, &repoServer{catalog: newCatalogWorkspace(nil, cfg)})
 	base := mustCurrentRevision(t, dir)
 	write := &controllerv1.UpdateRepoFileRequest{BaseRevision: base, Files: []*controllerv1.RepoFileUpdate{
 		{Path: "app/a", Content: "changed"}, {Path: "app/b.enc", Content: "value"},
@@ -777,7 +803,7 @@ func TestBatchRollbackRemovesOnlyNewDirectories(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	server := &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: dir}}
+	server := &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: dir})}
 	base := mustCurrentRevision(t, dir)
 	for _, last := range []string{"ghost", "ignored.txt"} {
 		_, err := server.UpdateRepoFile(t.Context(), &controllerv1.UpdateRepoFileRequest{
@@ -803,7 +829,7 @@ func TestCreateRepoFileDoesNotOverwrite(t *testing.T) {
 	t.Parallel()
 	repoDir := filepath.Join(t.TempDir(), "repo")
 	createGitRepoWithContent(t, repoDir, map[string]string{"alpha/config.yaml": "keep\n"})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	client := newRepoCommandServiceClient(t, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir})})
 	ctx := context.Background()
 	base := mustCurrentRevision(t, repoDir)
 	for _, path := range []string{"alpha/config.yaml", "alpha"} {
@@ -830,7 +856,7 @@ func TestCreateRepoServiceFolderCommitsBothFilesOrNeither(t *testing.T) {
 		"existing/README.md":        "keep\n",
 		".gitignore":                "blocked/composia-meta.yaml\n",
 	})
-	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir}, repoMu: &sync.Mutex{}})
+	client := newRepoCommandServiceClient(t, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir})})
 	ctx := context.Background()
 	base := mustCurrentRevision(t, repoDir)
 	for _, path := range []string{"alpha", "existing", "blocked", "nested/rejected", ".git"} {
@@ -853,9 +879,9 @@ func TestCreateRepoServiceFolderCommitsBothFilesOrNeither(t *testing.T) {
 	if err != nil || created.GetCommitId() != mustCurrentRevision(t, repoDir) {
 		t.Fatalf("create beta scaffold: %+v, %v", created, err)
 	}
-	cmd := exec.Command("git", "-C", repoDir, "rev-parse", "HEAD^")
-	if output, err := cmd.Output(); err != nil || strings.TrimSpace(string(output)) != base {
-		t.Fatalf("scaffold did not create exactly one commit: %q, %v", output, err)
+	parent, err := repo.CatalogAt(ctx, repoDir, "HEAD^")
+	if err != nil || parent.Commit() != base {
+		t.Fatalf("scaffold did not create exactly one commit: %v", err)
 	}
 	for _, path := range []string{"beta/docker-compose.yaml", "beta/composia-meta.yaml"} {
 		if content, err := repo.ReadFileAtRevision(repoDir, created.GetCommitId(), path); err != nil || content != "" {

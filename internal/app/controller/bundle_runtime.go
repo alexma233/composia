@@ -1,113 +1,73 @@
 package controller
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
 
-	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
+
+	"connectrpc.com/connect/v2"
+
+	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
-	secretutil "forgejo.alexma.top/alexma233/composia/internal/platform/secret"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-// persistentServiceExtraFiles renders deployment secrets without task-specific filtering or temporary payloads.
-func persistentServiceExtraFiles(cfg *config.ControllerConfig, revision, serviceDir string) (map[string]string, error) {
-	encFiles, err := listEncryptedFiles(cfg.RepoDir, revision, serviceDir)
+func serviceRuntimePayload(ctx context.Context, cfg *config.ControllerConfig, record task.Attempt, params task.Plan) (*agentv1.GetServiceTaskRuntimeResponse, error) {
+	primary, err := taskServiceRevision(ctx, cfg, record, params, "", false)
 	if err != nil {
 		return nil, err
 	}
-	return renderServiceSecrets(cfg, revision, serviceDir, encFiles)
-}
-
-func renderServiceSecrets(cfg *config.ControllerConfig, revision, serviceDir string, encFiles []string) (map[string]string, error) {
-	extraFiles := map[string]string{}
-	if len(encFiles) > 0 && cfg.Secrets == nil {
-		return nil, errSecretsNotConfigured
+	if primary.Definition.Meta.DataProtect == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "service does not declare data protection")
 	}
-	if cfg.Secrets != nil {
-		for _, encFile := range encFiles {
-			fullPath := filepath.ToSlash(filepath.Join(serviceDir, encFile))
-			decrypted, err := decryptFileAtRevision(cfg, revision, fullPath)
-			if err != nil {
-				return nil, err
-			}
-			decryptedPath := repo.RuntimeFilePath(encFile)
-			extraFiles[filepath.ToSlash(filepath.Join(serviceDir, decryptedPath))] = decrypted
+	provider := primary
+	if params.RusticDir == primary.Directory && record.Type == task.TypeBackup && params.Migration == nil {
+		if params.RusticRevision != primary.Commit || params.RusticFingerprint != primary.Fingerprint {
+			return nil, rpcError(connect.CodeFailedPrecondition, repo.ErrVersionMismatch)
+		}
+		if err := validateRusticServiceTargetNode(primary.Definition, record.NodeID); err != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		}
+	} else {
+		if params.RusticDir == "" || params.RusticDir == primary.Directory {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, "runtime requires a separate Rustic provider")
+		}
+		provider, err = taskServiceRevision(ctx, cfg, record, params, params.RusticDir, false)
+		if err != nil {
+			return nil, err
 		}
 	}
-	return extraFiles, nil
-}
-
-func listEncryptedFiles(repoDir, revision, serviceDir string) ([]string, error) {
-	files, err := repo.ListFilesAtRevision(repoDir, revision, serviceDir)
-	if err != nil {
-		if isMissingRevisionPathError(err) {
-			return nil, nil
+	meta := provider.Definition.Meta
+	rustic := &agentv1.RusticRuntime{
+		ServiceName: provider.Name, ServiceDir: provider.Directory, NodeId: record.NodeID,
+		ComposeService: meta.RusticComposeService(), Profile: meta.RusticProfile(), DataProtectDir: meta.RusticDataProtectDir(),
+	}
+	response := &agentv1.GetServiceTaskRuntimeResponse{RepoRevision: primary.Commit, ServiceDir: primary.Directory}
+	if record.Type == task.TypeRestore {
+		restore, e := buildRestoreRuntime(primary.Definition, rustic, params)
+		if e != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, e)
 		}
-		return nil, err
-	}
-	var encFiles []string
-	for _, f := range files {
-		if repo.IsEncryptedFilePath(f) {
-			if !repo.IsValidEncryptedFilePath(f) {
-				return nil, fmt.Errorf("invalid encrypted file path %q", f)
-			}
-			encFiles = append(encFiles, f)
+		response.Runtime = &agentv1.GetServiceTaskRuntimeResponse_Restore{Restore: restore}
+	} else {
+		backup, e := buildBackupRuntime(primary.Definition, rustic, params)
+		if e != nil {
+			return nil, rpcError(connect.CodeFailedPrecondition, e)
 		}
+		response.Runtime = &agentv1.GetServiceTaskRuntimeResponse_Backup{Backup: backup}
 	}
-	return encFiles, nil
+	return response, nil
 }
 
-func decryptFileAtRevision(cfg *config.ControllerConfig, revision, encFilePath string) (string, error) {
-	secretContent, err := repo.ReadFileAtRevision(cfg.RepoDir, revision, encFilePath)
-	if err != nil {
-		if isMissingRevisionPathError(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	plaintext, err := secretutil.Decrypt([]byte(secretContent), cfg.Secrets)
-	if err != nil {
-		return "", err
-	}
-	return plaintext, nil
-}
-
-func isMissingRevisionPathError(err error) bool {
-	message := err.Error()
-	return strings.Contains(message, "does not exist") || strings.Contains(message, "exists on disk, but not in") || strings.Contains(message, "pathspec") || strings.Contains(message, "invalid object name") || strings.Contains(message, "not found")
-}
-
-func buildBackupRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeID, revision string, params serviceTaskParams) (string, error) {
-	if params.ServiceDir == "" {
-		return "", errors.New("backup runtime payload requires service_dir")
-	}
-	service, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir)
-	if err != nil {
-		return "", err
-	}
-	rusticService, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, params.RusticRevision, params.RusticDir)
-	if err == nil && (rusticService.Meta.Infra == nil || rusticService.Meta.Infra.Rustic == nil) {
-		return "", errors.New("not a rustic infra service")
-	}
-	if err != nil {
-		return "", err
-	}
-	if err := validateRusticServiceTargetNode(rusticService, nodeID); err != nil {
-		return "", err
-	}
-	rusticServiceDir, err := filepath.Rel(cfg.RepoDir, rusticService.Directory)
-	if err != nil {
-		return "", fmt.Errorf("resolve rustic service directory: %w", err)
-	}
+func buildBackupRuntime(service repo.Service, rustic *agentv1.RusticRuntime, params task.Plan) (*agentv1.BackupRuntime, error) {
 	selected := make(map[string]struct{}, len(params.DataNames))
 	for _, name := range params.DataNames {
 		selected[name] = struct{}{}
 	}
-	items := make([]backupcfg.RuntimeItem, 0, len(params.DataNames))
+	runtime := &agentv1.BackupRuntime{Rustic: rustic}
 	for _, data := range service.Meta.DataProtect.Data {
 		if _, ok := selected[data.Name]; !ok || data.Backup == nil {
 			continue
@@ -124,36 +84,35 @@ func buildBackupRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeID
 			}
 		}
 		if provider != backupProviderRustic {
-			return "", fmt.Errorf("backup provider %q is not implemented", provider)
+			return nil, fmt.Errorf("backup provider %q is not implemented", provider)
 		}
-		items = append(items, backupcfg.RuntimeItem{RestartBlocked: params.RestartBlocked, Name: data.Name, Strategy: data.Backup.Strategy, Service: data.Backup.Service, User: data.Backup.User, Include: append([]string(nil), data.Backup.Include...), Provider: provider, Tags: []string{"composia-service:" + serviceName, "composia-data:" + data.Name}})
+		runtime.Items = append(runtime.Items, &agentv1.BackupRuntimeItem{
+			Name: data.Name, Strategy: data.Backup.Strategy, Service: data.Backup.Service, User: data.Backup.User,
+			Include: data.Backup.Include, Provider: provider, Tags: []string{"composia-service:" + service.Name, "composia-data:" + data.Name},
+		})
 	}
-	payload, err := json.Marshal(backupcfg.RuntimeConfig{Rustic: &backupcfg.RusticConfig{ServiceName: rusticService.Name, ServiceDir: rusticServiceDir, ComposeService: rusticService.Meta.RusticComposeService(), Profile: rusticService.Meta.RusticProfile(), DataProtectDir: rusticService.Meta.RusticDataProtectDir(), NodeID: nodeID}, Items: items})
-	if err != nil {
-		return "", fmt.Errorf("marshal backup runtime config for %s at %s: %w", serviceName, revision, err)
-	}
-	return string(payload), nil
+	return runtime, nil
 }
 
-func buildRestoreRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeID, revision string, params serviceTaskParams) (string, error) {
-	if params.ServiceDir == "" {
-		return "", errors.New("restore runtime payload requires service_dir")
+var (
+	protoRestoreMode   = rpcutil.EnumEncoder[string, agentv1.RestoreMode](agentv1.RestoreMode_name)
+	protoRestoreAction = rpcutil.EnumEncoder[string, agentv1.RestoreAction](agentv1.RestoreAction_name)
+)
+
+func buildRestoreRuntime(service repo.Service, rustic *agentv1.RusticRuntime, params task.Plan) (*agentv1.RestoreRuntime, error) {
+	plan := params.Restore
+	if plan == nil || protoRestoreMode(plan.Mode) == 0 || protoRestoreAction(plan.Action) == 0 {
+		return nil, errors.New("restore requires a pinned restore plan")
 	}
-	service, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, revision, params.ServiceDir)
-	if err != nil {
-		return "", err
-	}
-	rusticService, err := repo.FindHistoricalServiceAtRevision(cfg.RepoDir, params.RusticRevision, params.RusticDir)
-	if err != nil {
-		return "", err
-	}
-	if err := validateRusticServiceTargetNode(rusticService, nodeID); err != nil {
-		return "", err
-	}
-	rusticServiceDir, err := filepath.Rel(cfg.RepoDir, rusticService.Directory)
-	if err != nil {
-		return "", fmt.Errorf("resolve rustic service directory: %w", err)
-	}
+	progress := plan.Progress
+	runtime := &agentv1.RestoreRuntime{Rustic: rustic, Plan: &agentv1.RestoreRuntimePlan{
+		Mode: protoRestoreMode(plan.Mode), Action: protoRestoreAction(plan.Action),
+		SourceNodeId: plan.SourceNodeID, PreviousRevision: plan.PreviousRevision, Includes: plan.Includes,
+		Progress: &agentv1.RestoreProgress{
+			Sequence: progress.Sequence, Phase: progress.Phase, WasRunning: progress.WasRunning,
+			Targets: progress.Targets, RollbackRefs: progress.RollbackRefs, ExistingVolumes: progress.ExistingVolumes,
+		},
+	}}
 	artifactsByName := make(map[string]string, len(params.RestoreItems))
 	for _, item := range params.RestoreItems {
 		if item.DataName == "" || item.ArtifactRef == "" {
@@ -161,28 +120,18 @@ func buildRestoreRuntimePayload(cfg *config.ControllerConfig, serviceName, nodeI
 		}
 		artifactsByName[item.DataName] = item.ArtifactRef
 	}
-	items := make([]backupcfg.RestoreItem, 0, len(params.RestoreItems))
 	for _, data := range service.Meta.DataProtect.Data {
 		artifactRef, ok := artifactsByName[data.Name]
 		if !ok || data.Restore == nil {
 			continue
 		}
-		items = append(items, backupcfg.RestoreItem{
-			Name:        data.Name,
-			Strategy:    data.Restore.Strategy,
-			Service:     data.Restore.Service,
-			User:        data.Restore.User,
-			Include:     append([]string(nil), data.Restore.Include...),
-			Provider:    backupProviderRustic,
-			ArtifactRef: artifactRef,
+		runtime.Items = append(runtime.Items, &agentv1.RestoreRuntimeItem{
+			Name: data.Name, Strategy: data.Restore.Strategy, Service: data.Restore.Service, User: data.Restore.User,
+			Include: data.Restore.Include, Provider: backupProviderRustic, ArtifactRef: artifactRef,
 		})
 	}
-	if len(items) == 0 || len(items) != len(params.RestoreItems) {
-		return "", errors.New("restore requires a compatible definition for every selected item")
+	if len(runtime.Items) == 0 || len(runtime.Items) != len(params.RestoreItems) {
+		return nil, errors.New("restore requires a compatible definition for every selected item")
 	}
-	payload, err := json.Marshal(backupcfg.RestoreConfig{Plan: params.Restore, Rustic: &backupcfg.RusticConfig{ServiceName: rusticService.Name, ServiceDir: rusticServiceDir, ComposeService: rusticService.Meta.RusticComposeService(), Profile: rusticService.Meta.RusticProfile(), DataProtectDir: rusticService.Meta.RusticDataProtectDir(), NodeID: nodeID}, Items: items})
-	if err != nil {
-		return "", fmt.Errorf("marshal restore runtime config for %s at %s: %w", serviceName, revision, err)
-	}
-	return string(payload), nil
+	return runtime, nil
 }

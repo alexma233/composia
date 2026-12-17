@@ -148,6 +148,7 @@ weight: 10
     - [CreateRepoFileRequest](#composia-controller-v1-CreateRepoFileRequest)
     - [CreateRepoServiceFolderRequest](#composia-controller-v1-CreateRepoServiceFolderRequest)
     - [DeleteRepoPathRequest](#composia-controller-v1-DeleteRepoPathRequest)
+    - [EditError](#composia-controller-v1-EditError)
     - [GetRepoFileRequest](#composia-controller-v1-GetRepoFileRequest)
     - [GetRepoFileResponse](#composia-controller-v1-GetRepoFileResponse)
     - [GetRepoHeadRequest](#composia-controller-v1-GetRepoHeadRequest)
@@ -197,7 +198,10 @@ weight: 10
     - [ServiceInstanceSummary](#composia-controller-v1-ServiceInstanceSummary)
     - [ServiceSummary](#composia-controller-v1-ServiceSummary)
     - [ServiceVersion](#composia-controller-v1-ServiceVersion)
+    - [ServiceWorkspaceSnapshot](#composia-controller-v1-ServiceWorkspaceSnapshot)
     - [ServiceWorkspaceSummary](#composia-controller-v1-ServiceWorkspaceSummary)
+    - [WorkspaceIndex](#composia-controller-v1-WorkspaceIndex)
+    - [WorkspaceLink](#composia-controller-v1-WorkspaceLink)
 
     - [ComposeRecreateMode](#composia-controller-v1-ComposeRecreateMode)
     - [ServiceAction](#composia-controller-v1-ServiceAction)
@@ -811,6 +815,7 @@ ResolveOperationConfirmationRequest resolves a task in awaiting_confirmation sta
 | source_revision | [string](#string) |  |  |
 | previous_revision | [string](#string) |  |  |
 | was_running | [bool](#bool) |  |  |
+| decisions | [TaskConfirmationDecision](#composia-controller-v1-TaskConfirmationDecision) | repeated | Only decisions valid at this checkpoint. Admission rechecks live constraints. |
 
 
 
@@ -2405,6 +2410,21 @@ DeleteRepoPathRequest deletes one repo-relative path.
 
 
 
+<a name="composia-controller-v1-EditError"></a>
+
+### EditError
+EditError classifies a rejected change independently of the diagnostic message.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| reason_code | [string](#string) |  |  |
+
+
+
+
+
+
 <a name="composia-controller-v1-GetRepoFileRequest"></a>
 
 ### GetRepoFileRequest
@@ -2864,6 +2884,8 @@ GetServiceWorkspaceRequest identifies one top-level service workspace folder.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | folder | [string](#string) |  |  |
+| include_snapshot | [bool](#bool) |  | include_snapshot loads the workspace panels without querying Docker. |
+| include_index | [bool](#bool) |  | include_index also loads the navigation list on the initial read. |
 
 
 
@@ -2879,6 +2901,7 @@ GetServiceWorkspaceResponse returns one top-level repo service workspace.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | workspace | [ServiceWorkspaceSummary](#composia-controller-v1-ServiceWorkspaceSummary) |  |  |
+| snapshot | [ServiceWorkspaceSnapshot](#composia-controller-v1-ServiceWorkspaceSnapshot) |  |  |
 
 
 
@@ -3208,6 +3231,28 @@ ServiceVersion compares the saved rendered configuration to the last trusted app
 
 
 
+<a name="composia-controller-v1-ServiceWorkspaceSnapshot"></a>
+
+### ServiceWorkspaceSnapshot
+A missing panel indicates a read failure, not an empty collection.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| head | [GetRepoHeadResponse](#composia-controller-v1-GetRepoHeadResponse) |  |  |
+| index | [WorkspaceIndex](#composia-controller-v1-WorkspaceIndex) |  |  |
+| files | [ListRepoFilesResponse](#composia-controller-v1-ListRepoFilesResponse) |  |  |
+| instances | [ListServiceInstancesResponse](#composia-controller-v1-ListServiceInstancesResponse) |  |  |
+| history | [ListOperationsResponse](#composia-controller-v1-ListOperationsResponse) |  |  |
+| actionable | [ListOperationsResponse](#composia-controller-v1-ListOperationsResponse) |  |  |
+| backups | [ListBackupsResponse](#composia-controller-v1-ListBackupsResponse) |  |  |
+| images | [GetServiceImageUpdateChecksResponse](#composia-controller-v1-GetServiceImageUpdateChecksResponse) |  |  |
+
+
+
+
+
+
 <a name="composia-controller-v1-ServiceWorkspaceSummary"></a>
 
 ### ServiceWorkspaceSummary
@@ -3226,6 +3271,37 @@ ServiceWorkspaceSummary describes one top-level repo workspace and any merged se
 | nodes | [string](#string) | repeated | nodes lists declared target nodes when the workspace meta is parseable. |
 | enabled | [bool](#bool) |  | enabled reports the desired-state enabled flag when the workspace meta is parseable. |
 | actions | [ServiceActionCapabilities](#composia-controller-v1-ServiceActionCapabilities) |  | actions describes whether service-scoped actions may currently run. |
+
+
+
+
+
+
+<a name="composia-controller-v1-WorkspaceIndex"></a>
+
+### WorkspaceIndex
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| workspaces | [WorkspaceLink](#composia-controller-v1-WorkspaceLink) | repeated |  |
+
+
+
+
+
+
+<a name="composia-controller-v1-WorkspaceLink"></a>
+
+### WorkspaceLink
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| folder | [string](#string) |  |  |
+| display_name | [string](#string) |  |  |
 
 
 

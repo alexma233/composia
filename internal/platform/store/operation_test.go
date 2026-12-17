@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
+
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
@@ -84,7 +86,7 @@ func TestOperationTransactionsRollback(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeUpdate, Source: task.SourceCLI, Status: task.StatusRunning, Phase: task.PhasePreparing, NodeID: "main", BackupBeforeUpdate: true})
+	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeUpdate, Source: task.SourceCLI, Status: task.StatusRunning, Phase: task.PhasePreparing, NodeID: "main", Plan: task.Plan{UpdateBackup: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +143,7 @@ func TestV20PublicationDrainIsRequiredAndAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	restoreV21PlanColumns(t, db)
 	_, err = db.sql.ExecContext(ctx, `
 		DROP TABLE operation_actions;
 		DROP TABLE operation_targets;
@@ -203,10 +206,15 @@ func TestPreparedUpdateCommitAndDeliveryAreAtomic(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
 		t.Fatal(err)
 	}
+	plan := task.Plan{ServiceDir: "app", Fingerprint: "before", Preparation: &task.Update{CommitMessage: "controller only"}}
+	orig, err := encodeTaskPlan(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
 	intent := task.Operation{OperationID: "edit", Type: task.TypeUpdate, Source: task.SourceCLI}
 	updates, err := db.AdmitOperation(ctx, intent, []task.Attempt{
-		{TaskID: "a", NodeID: "main", Status: task.StatusRunning, Phase: task.PhasePreparing, RepoRevision: "old", ParamsJSON: "{}"},
-		{TaskID: "b", NodeID: "edge", Status: task.StatusRunning, Phase: task.PhasePreparing, RepoRevision: "old", ParamsJSON: "{}"},
+		{TaskID: "a", NodeID: "main", Status: task.StatusRunning, Phase: task.PhasePreparing, RepoRevision: "old", Plan: plan},
+		{TaskID: "b", NodeID: "edge", Status: task.StatusRunning, Phase: task.PhasePreparing, RepoRevision: "old", Plan: plan},
 	}, TaskAdmissionConstraints{})
 	if err != nil {
 		t.Fatal(err)
@@ -217,6 +225,9 @@ func TestPreparedUpdateCommitAndDeliveryAreAtomic(t *testing.T) {
 	if _, err = db.sql.ExecContext(ctx, `CREATE TRIGGER reject_second BEFORE INSERT ON operation_actions
 		WHEN NEW.task_id='b' AND NEW.kind='agent' BEGIN SELECT RAISE(ABORT,'failed dispatch'); END;`); err != nil {
 		t.Fatal(err)
+	}
+	for i := range updates {
+		updates[i].Plan = task.Plan{ServiceDir: "changed", Fingerprint: "after"}
 	}
 	if err := db.QueuePreparedUpdates(ctx, updates, "new", "new", true); err == nil || !strings.Contains(err.Error(), "failed dispatch") {
 		t.Fatalf("expected dispatch failure: %v", err)
@@ -232,7 +243,13 @@ func TestPreparedUpdateCommitAndDeliveryAreAtomic(t *testing.T) {
 			if err != nil || a.RepoRevision != revision || a.Status != status || len(steps) != 1 || steps[0].Status != step {
 				t.Fatalf("split commit: %+v %+v %v", a, steps, err)
 			}
-			var actual string
+			var original, actual string
+			if err := db.sql.QueryRowContext(ctx, "SELECT plan_json FROM tasks WHERE task_id=?", a.TaskID).Scan(&original); err != nil || original != orig {
+				t.Fatalf("changed admission plan: %s %v", original, err)
+			}
+			if a.Plan.ServiceDir != "app" || (action == "edit" && (a.Plan.Fingerprint != "before" || a.Plan.Preparation == nil)) || (action == "agent" && (a.Plan.Fingerprint != "after" || a.Plan.Preparation != nil)) {
+				t.Fatalf("unexpected %s delivery: %+v", action, a.Plan)
+			}
 			if err := db.sql.QueryRowContext(ctx, "SELECT kind FROM operation_actions WHERE task_id=?", a.TaskID).Scan(&actual); err != nil || actual != action {
 				t.Fatalf("action: %s %v", actual, err)
 			}
@@ -259,7 +276,7 @@ func TestMigrationEvidenceAndStepCommitTogether(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeMigrate, Status: task.StatusRunning, Source: task.SourceCLI, ParamsJSON: "{}"})
+	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeMigrate, Status: task.StatusRunning, Source: task.SourceCLI, Plan: task.Plan{Migration: &backup.Migration{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,12 +292,27 @@ func TestMigrationEvidenceAndStepCommitTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := task.Step{TaskID: parent.TaskID, StepName: task.StepInit, Status: task.StatusSucceeded}
-	if err := db.SaveMigrationCheckpoint(ctx, step, `{"verified":true}`); err == nil {
+	if err := db.SaveMigrationCheckpoint(ctx, step, task.Plan{Migration: &backup.Migration{Source: backup.MigrationEvidence{WasRunning: true}}}); err == nil || !strings.Contains(err.Error(), "checkpoint failed") {
 		t.Fatal("expected failed checkpoint")
 	}
 	detail, err := db.GetTask(ctx, parent.TaskID)
-	if err != nil || detail.Record.ParamsJSON != "{}" || detail.Steps[0].Status != task.StatusRunning {
+	if err != nil || detail.Record.Plan.Migration.Source.WasRunning || detail.Steps[0].Status != task.StatusRunning {
 		t.Fatalf("partial checkpoint: %+v %v", detail, err)
+	}
+	if _, err := db.sql.ExecContext(ctx, "DROP TRIGGER reject_evidence"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := db.SaveMigrationCheckpoint(ctx, step, task.Plan{Migration: &backup.Migration{Source: backup.MigrationEvidence{WasRunning: true}, TargetDigest: "unrelated"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.SaveMigrationCheckpoint(ctx, step, task.Plan{Migration: &backup.Migration{Source: backup.MigrationEvidence{WasRunning: false}}}); !errors.Is(err, ErrTaskExecutionConflict) {
+		t.Fatalf("stale checkpoint replaced evidence: %v", err)
+	}
+	detail, err = db.GetTask(ctx, parent.TaskID)
+	if err != nil || !detail.Record.Plan.Migration.Source.WasRunning || detail.Record.Plan.Migration.TargetDigest != "" || detail.Steps[0].Status != task.StatusSucceeded {
+		t.Fatalf("checkpoint changed unrelated fields: %+v %v", detail, err)
 	}
 }
 
@@ -336,6 +368,11 @@ func TestAdmissionAndRetryBindExactlyOneCurrentTarget(t *testing.T) {
 	if _, err := db.StartOperation(ctx, op, retry, TaskAdmissionConstraints{}); !errors.Is(err, ErrRetrySuperseded) {
 		t.Fatalf("concurrent retry: %v", err)
 	}
+	for round, want := range map[uint32]bool{1: true, 2: false} {
+		if changed, err := db.OperationRoundsChanged(ctx, map[string]uint32{"rollout": round}); err != nil || changed != want {
+			t.Fatalf("round %d changed=%v: %v", round, changed, err)
+		}
+	}
 	current, err := db.CurrentOperation(ctx, "second")
 	if err != nil || current.Round != 2 || current.Status != task.StatusRunning || len(current.Attempts) != 0 || len(current.Latest) != 2 || current.Latest[1].TaskID != "third" || current.Succeeded != 1 {
 		t.Fatalf("current targets: %+v %v", current, err)
@@ -366,7 +403,7 @@ func TestOperationHistoryAndRetryTargetsUseReadSnapshot(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatal(err)
 	}
-	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeUpdate, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", Phase: task.PhasePreparing, BackupBeforeUpdate: true, Status: task.StatusRunning})
+	parent, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeUpdate, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", Phase: task.PhasePreparing, Plan: task.Plan{UpdateBackup: true}, Status: task.StatusRunning})
 	if err != nil {
 		t.Fatal(err)
 	}

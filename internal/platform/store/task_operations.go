@@ -1,9 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -195,7 +195,7 @@ func applyChange(ctx context.Context, tx *sql.Tx, id string, change task.Change)
 		}
 	}
 	if a.Status.Terminal() {
-		return finalizeTaskOutcome(ctx, tx, id, a.Status, change.At)
+		return finalizeTaskOutcome(ctx, tx, id, change.At)
 	}
 	return nil
 }
@@ -207,18 +207,33 @@ func saveAction(ctx context.Context, tx *sql.Tx, a task.Attempt, action task.Act
 	switch action {
 	case "":
 		return nil
-	case task.Publish, task.Complete:
+	case task.Complete:
 		return enqueueTaskOutboxEvent(ctx, tx, a.TaskID, string(action), at)
-	case task.Offer, task.Claim, task.Advance, task.Prepare, task.Edit:
-		target := a.TaskID
-		if a.ParentTaskID != "" {
-			target = a.ParentTaskID
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO operation_actions(task_id,operation_id,target_id,kind) VALUES(?,?,?,?)`, a.TaskID, a.OperationID, target, action)
+	case task.Offer, task.Claim, task.Advance, task.Prepare, task.Edit, task.Publish:
+		_, err := tx.ExecContext(ctx, `INSERT INTO operation_actions(task_id,operation_id,target_id,kind,created_at,next_attempt_at)
+			VALUES(?1,?2,?3,?4,?5,?5)`, a.TaskID, a.OperationID, cmp.Or(a.ParentTaskID, a.TaskID), action, at.UTC().Format(time.RFC3339))
 		return err
 	default:
 		return fmt.Errorf("invalid operation action %q", action)
 	}
+}
+
+// The serial controller worker leaves the action in place until the terminal write commits.
+func (db *DB) NextPublication(ctx context.Context, now time.Time) (string, int, error) {
+	var id string
+	var attempts int
+	err := db.sql.QueryRowContext(ctx, `SELECT task_id,attempts FROM operation_actions
+		WHERE kind='publish' AND next_attempt_at<=? ORDER BY created_at,rowid LIMIT 1`, now.UTC().Format(time.RFC3339)).Scan(&id, &attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, ErrNoPendingTask
+	}
+	return id, attempts, err
+}
+
+func (db *DB) RetryPublication(ctx context.Context, id string, attempts int, next time.Time, cause error) error {
+	_, err := db.sql.ExecContext(ctx, `UPDATE operation_actions SET attempts=?,next_attempt_at=?,last_error=?
+		WHERE task_id=? AND kind='publish'`, attempts, next.UTC().Format(time.RFC3339), cause.Error(), id)
+	return err
 }
 
 // Only asynchronous preparations are owned by the worker. Edits without backups return their commit in the RPC.
@@ -252,14 +267,23 @@ func (db *DB) OperationRoundsChanged(ctx context.Context, rounds map[string]uint
 	if len(rounds) == 0 {
 		return false, nil
 	}
-	raw, err := json.Marshal(rounds)
+	tx, err := db.sql.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return false, err
 	}
-	var changed bool
-	err = db.sql.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM json_each(?) AS snapshot
-		JOIN operations o ON o.operation_id=snapshot.key WHERE o.round!=snapshot.value)`, string(raw)).Scan(&changed)
-	return changed, err
+	defer func() { _ = tx.Rollback() }()
+	check, err := tx.PrepareContext(ctx, `SELECT EXISTS(SELECT 1 FROM operations WHERE operation_id=? AND round!=?)`)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = check.Close() }()
+	for id, round := range rounds {
+		var changed bool
+		if err := check.QueryRowContext(ctx, id, round).Scan(&changed); err != nil || changed {
+			return changed, err
+		}
+	}
+	return false, nil
 }
 
 func (db *DB) ValidateRetryTarget(ctx context.Context, record task.Attempt) error {

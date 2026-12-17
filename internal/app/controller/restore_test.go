@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
@@ -57,14 +59,14 @@ backup:
 `,
 		"rustic/composia-meta.yaml": "name: rustic\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\n",
 	})
-	must(db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}, "rustic": {"main"}}))
+	must(db.SyncControllerConfig(ctx, []string{"main"}, map[string][]string{"app": {"main"}, "rustic": {"main"}}))
 	now := time.Now().UTC()
 	must(db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: now}))
 	v1 := currentRevision(t, cfg.RepoDir)
 	fp := seedAppliedService(t, db, cfg.RepoDir, "app")
 	seedAppliedService(t, db, cfg.RepoDir, "rustic")
 	nodes := configuredNodeIDs(cfg)
-	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: nodes}
+	commands := &serviceCommands{db: db, cfg: cfg, availableNodeIDs: nodes}
 	api := &backupServer{db: db, cfg: cfg, availableNodeIDs: nodes}
 	tasks := &taskServer{db: db, cfg: cfg}
 	rpc := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(string) (string, error) { return "main", nil }))
@@ -100,10 +102,11 @@ backup:
 		must(os.WriteFile(filepath.Join(cfg.RepoDir, "app", "README.md"), []byte(content), 0o600))
 		runGit(t, cfg.RepoDir, "commit", "-am", content)
 	}
-	meta := filepath.Join(cfg.RepoDir, "app", "composia-meta.yaml")
-	content, err := os.ReadFile(meta)
+	const meta = "app/composia-meta.yaml"
+	content, err := repo.ReadFile(cfg.RepoDir, meta)
 	must(err)
-	must(os.WriteFile(meta, []byte(strings.ReplaceAll(string(content), "media", "photos")+"project_name: replacement\n"), 0o600))
+	_, err = repo.WriteFile(cfg.RepoDir, meta, strings.ReplaceAll(content.Content, "media", "photos")+"project_name: replacement\n")
+	must(err)
 	commit("v2")
 	info, err := api.GetBackup(ctx, &controllerv1.GetBackupRequest{BackupId: req.BackupId})
 	must(err)
@@ -156,15 +159,15 @@ backup:
 		must(err)
 		id := created.AttemptId
 		exec = claim(id)
-		reportStep := func(execution string, name agentv1.AgentTaskStepName, status agentv1.AgentTaskStatus) error {
+		reportStep := func(execution string, name controllerv1.TaskStepName, status controllerv1.TaskStatus) error {
 			_, err := reports.ReportStep(ctx, &agentv1.ReportStepRequest{AttemptId: id, ExecutionId: execution, StepName: name, Status: status})
 			return err
 		}
 		startExecution := func() {
 			t.Helper()
-			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING))
-			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED))
-			must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING))
+			must(reportStep(exec, controllerv1.TaskStepName_TASK_STEP_NAME_RENDER, controllerv1.TaskStatus_TASK_STATUS_RUNNING))
+			must(reportStep(exec, controllerv1.TaskStepName_TASK_STEP_NAME_RENDER, controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED))
+			must(reportStep(exec, controllerv1.TaskStepName_TASK_STEP_NAME_RESTORE, controllerv1.TaskStatus_TASK_STATUS_RUNNING))
 		}
 		startExecution()
 		for _, previous := range []bool{true, false} {
@@ -190,7 +193,7 @@ backup:
 		progress := &agentv1.RestoreProgress{ExistingVolumes: []string{"vol"}, WasRunning: true}
 		checkpoint := func(sequence uint32, phase, state string) error {
 			progress.Sequence, progress.Phase, progress.Targets = sequence, phase, map[string]string{"vol": state, "./dir": state, "media": state}
-			_, err := reports.ReportStep(ctx, &agentv1.ReportStepRequest{AttemptId: id, ExecutionId: exec, StepName: agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, Status: agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING, RestoreProgress: progress})
+			_, err := reports.ReportStep(ctx, &agentv1.ReportStepRequest{AttemptId: id, ExecutionId: exec, StepName: controllerv1.TaskStepName_TASK_STEP_NAME_RESTORE, Status: controllerv1.TaskStatus_TASK_STATUS_RUNNING, RestoreProgress: progress})
 			return err
 		}
 		must(checkpoint(1, "staging", "pending"))
@@ -217,6 +220,9 @@ backup:
 		if detail.Status != controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION || detail.ErrorSummary != summary || detail.GetRestore().GetPhase() != "switched" {
 			t.Fatal("restore did not retain pending state")
 		}
+		if decisions := detail.GetRestore().GetDecisions(); len(decisions) != 2 || decisions[0] != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK || decisions[1] != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE {
+			t.Fatalf("switched restore decisions: %v", decisions)
+		}
 		snapshot, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
 		must(err)
 		if rollback && snapshot.AppliedRevision != v1 || !rollback && !snapshot.ApplicationUnknown {
@@ -225,7 +231,7 @@ backup:
 		if !rollback {
 			stop, err := commands.planServiceTasks(ctx, "app", nil, task.TypeStop, nil, serviceTaskCreateOptions{})
 			must(err)
-			if len(stop) != 1 || stop[0].RepoRevision != v1 || mustTaskParams(t, stop[0].ParamsJSON).StopProject != "app" {
+			if len(stop) != 1 || stop[0].RepoRevision != v1 || stop[0].Plan.StopProject != "app" {
 				t.Fatal("stop after failed restore startup must target the switched project, not Git")
 			}
 		}
@@ -261,7 +267,7 @@ backup:
 		}
 		oldExecution := exec
 		exec = claim(id)
-		if reportStep(oldExecution, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING) == nil {
+		if reportStep(oldExecution, controllerv1.TaskStepName_TASK_STEP_NAME_RESTORE, controllerv1.TaskStatus_TASK_STATUS_RUNNING) == nil {
 			t.Fatal("accepted previous restore execution")
 		}
 		startExecution()
@@ -282,6 +288,11 @@ backup:
 		} else {
 			must(checkpoint(4, "cleaning", "switched"))
 			must(db.CompleteTaskExecution(ctx, id, exec, task.StatusFailed, now, "cleanup interrupted"))
+			detail, err := tasks.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: id})
+			must(err)
+			if decisions := detail.GetRestore().GetDecisions(); len(decisions) != 1 || decisions[0] != controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE {
+				t.Fatalf("cleanup retry decisions: %v", decisions)
+			}
 			decision = controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK
 			if resolve() == nil {
 				t.Fatal("rollback after cleanup started")
@@ -291,7 +302,7 @@ backup:
 			exec = claim(id)
 			startExecution()
 		}
-		must(reportStep(exec, agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED))
+		must(reportStep(exec, controllerv1.TaskStepName_TASK_STEP_NAME_RESTORE, controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED))
 		must(db.CompleteTaskExecution(ctx, id, exec, task.StatusSucceeded, now, ""))
 		op, err := tasks.GetOperation(ctx, &controllerv1.GetOperationRequest{Id: id})
 		must(err)
@@ -319,11 +330,11 @@ func TestInterruptedRestoreFencesPartialData(t *testing.T) {
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
 	ctx := t.Context()
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"cutover", "rolling_back"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"cutover", "rolling_back"}, map[string][]string{"app": {"cutover", "rolling_back"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, phase := range []string{"cutover", "rolling_back"} {
-		_, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeRestore, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, ServiceName: "app", NodeID: phase, ParamsJSON: `{"restore":{"mode":"data_only","progress":{"phase":"` + phase + `"}}}`})
+		_, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeRestore, Source: task.SourceCLI, Status: task.StatusAwaitingConfirmation, ServiceName: "app", NodeID: phase, Plan: mustTaskParams(t, `{"restore":{"mode":"data_only","progress":{"phase":"`+phase+`"}}}`)})
 		if err != nil {
 			t.Fatal(err)
 		}

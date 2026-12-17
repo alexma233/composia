@@ -4,7 +4,9 @@ plugins:
   - plugin: go
     out: gen/go
     opt:
-      - paths=source_relative
+      - module=forgejo.alexma.top/alexma233/composia/gen/go
+      # The original public names live in agent.v1, but neither client needs the node transport.
+      - Mproto/composia/agent/v1/observation.proto=forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/common/v1;commonv1
   - plugin: connect-go
     out: gen/go
     opt:
@@ -13,3 +15,4 @@ plugins:
     out: web/src/lib/gen
     opt:
       - target=ts
+      - import_extension=ts

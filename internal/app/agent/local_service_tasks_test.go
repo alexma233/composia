@@ -57,11 +57,10 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				root := t.TempDir()
 				cfg := &config.AgentConfig{RepoDir: filepath.Join(root, "repo"), StateDir: root, NodeID: "main"}
 				primary := buildBundleArchive(t, map[string]string{
-					"demo/composia-meta.yaml":    "name: demo\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\nnetwork:\n  caddy:\n    enabled: true\n    source: Caddyfile\n",
-					"demo/docker-compose.yaml":   "services: {}\n",
-					"demo/settings.conf":         "managed config\n",
-					"demo/Caddyfile":             "demo.local { respond ok }\n",
-					"demo/.composia-backup.json": `{"rustic":{"service_dir":"backup","service_name":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"data","strategy":"files.copy","include":["demo-data"],"artifact_ref":"snapshot"}]}`,
+					"demo/composia-meta.yaml":  "name: demo\nnodes: [main]\ninfra:\n  rustic:\n    compose_service: rustic\nnetwork:\n  caddy:\n    enabled: true\n    source: Caddyfile\n",
+					"demo/docker-compose.yaml": "services: {}\n",
+					"demo/settings.conf":       "managed config\n",
+					"demo/Caddyfile":           "demo.local { respond ok }\n",
 				})
 				if operation.kind == task.TypeRestore {
 					meta := "name: demo\nnodes: [main]\n"
@@ -69,9 +68,8 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 						meta += "infra:\n  config: {}\n"
 					}
 					primary = buildBundleArchive(t, map[string]string{
-						"demo/composia-meta.yaml":     meta,
-						"demo/settings.conf":          "managed config\n",
-						"demo/.composia-restore.json": `{"plan":{"mode":"data_only","action":"apply","source_node_id":"main","previous_revision":"deadbeef","includes":["./config"]},"rustic":{"service_dir":"backup","compose_service":"rustic","node_id":"main"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"fa123456"}]}`,
+						"demo/composia-meta.yaml": meta,
+						"demo/settings.conf":      "managed config\n",
 					})
 					writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "demo", "config", "old.txt"), "old")
 				}
@@ -110,6 +108,24 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				writeAgentTestFile(t, generated, "existing generated config\n")
 				logFile := installFakeDockerScript(t, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$TEST_DOCKER_LOG_FILE\"\nprintf 'snapshot abc12345 saved.\\n'\n")
 				bundles := localTaskBundleServer{t: t, bundleTestServer: bundleTestServer{bundlesByServiceDir: map[string]bundleTestResponse{"": {bundle: primary}, "backup": {bundle: related}}}}
+				pulled := &agentv1.ExecutionOffer{AttemptId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", RepoRevision: "deadbeef", NodeId: "main"}
+				switch operation.kind {
+				case task.TypeBackup:
+					bundles.runtime = backupTestRuntime("", &agentv1.BackupRuntimeItem{Name: "data", Strategy: "files.copy", Include: []string{"demo-data"}})
+					pulled.Command = &agentv1.ExecutionOffer_Backup{Backup: &agentv1.BackupCommand{ServiceDir: "demo", RusticRevision: "deadbeef", DataNames: []string{"data"}}}
+				case task.TypeRestore:
+					bundles.runtime = restoreTestRuntime("demo", "backup")
+					logFile = installRestoreDocker(t)
+					pulled.Command = &agentv1.ExecutionOffer_Restore{Restore: &agentv1.RestoreCommand{ServiceDir: "demo", RusticRevision: "deadbeef"}}
+				case task.TypeCaddySync:
+					pulled.Command = &agentv1.ExecutionOffer_CaddySync{CaddySync: &agentv1.CaddySyncCommand{ServiceDirs: []string{"demo", "backup"}, FullRebuild: true}}
+				case task.TypeStop:
+					pulled.Command = &agentv1.ExecutionOffer_Stop{Stop: &agentv1.StopCommand{ServiceDir: "demo"}}
+				case task.TypeRestart:
+					pulled.Command = &agentv1.ExecutionOffer_Restart{Restart: &agentv1.ServiceDirectory{ServiceDir: "demo"}}
+				default:
+					pulled.Command = &agentv1.ExecutionOffer_Rustic{Rustic: &agentv1.RusticCommand{ServiceDir: "demo"}}
+				}
 				reports := &imageCheckReportServer{}
 				mux := http.NewServeMux()
 				rpcServer := connect.NewServer()
@@ -122,14 +138,6 @@ func TestNonDeploymentTasksPreserveLocalFiles(t *testing.T) {
 				defer server.Close()
 				bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
 				reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithReadMaxBytes(0))))
-				pulled := &agentv1.ExecutionOffer{AttemptId: "check", Type: protoAgentTaskType(operation.kind), ServiceName: "demo", ServiceDir: "demo", RepoRevision: "deadbeef", NodeId: "main", DataNames: []string{"data"}}
-				if operation.kind == task.TypeRestore {
-					logFile = installRestoreDocker(t)
-					pulled.ParamsJson = `{"rustic_revision":"deadbeef"}`
-				}
-				if operation.kind == task.TypeCaddySync {
-					pulled.ParamsJson = `{"service_dirs":["demo","backup"],"full_rebuild":true}`
-				}
 				err = runAgentTask(t.Context(), bundleClient, reportClient, cfg, pulled, nil, 0)
 				wantFailure := scenario == "missing" || (operation.checkFiles && scenario != "match" && scenario != "running")
 				if (err != nil) != wantFailure {

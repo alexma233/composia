@@ -29,18 +29,38 @@ const (
 func TestLoadRestoreRuntimeConfig(t *testing.T) {
 	t.Parallel()
 
-	serviceRoot := t.TempDir()
-	writeAgentTestFile(t, filepath.Join(serviceRoot, ".composia-restore.json"), `{
-  "rustic": {"service_dir": "infra/rustic", "node_id": "`+agentTestMainNodeID+`"},
-  "items": [{"name": "config", "strategy": "files.copy", "artifact_ref": "snap:config"}]
-}`)
-
-	cfg, err := parseRestoreRuntimeConfig(readAgentTestFile(t, filepath.Join(serviceRoot, ".composia-restore.json")))
+	runtime := restoreTestRuntime("demo", "infra/rustic").GetRestore()
+	runtime.Plan.Progress = &agentv1.RestoreProgress{Sequence: 4, Phase: "switched", WasRunning: true, Targets: map[string]string{"./config": "switched"}, RollbackRefs: map[string]string{"db": "abc123"}, ExistingVolumes: []string{"db"}}
+	cfg, err := parseRestoreRuntimeConfig(runtime)
 	if err != nil {
 		t.Fatalf("loadRestoreRuntimeConfig returned error: %v", err)
 	}
-	if cfg.Rustic.ServiceDir != "infra/rustic" || len(cfg.Items) != 1 || cfg.Items[0].ArtifactRef != "snap:config" {
+	if cfg.Rustic.ServiceDir != "infra/rustic" || len(cfg.Items) != 1 || cfg.Items[0].ArtifactRef != "fa123456" || cfg.Plan.Mode != backupcfg.ModeDataOnly || cfg.Plan.Action != backupcfg.ActionApply {
 		t.Fatalf("unexpected restore config: %+v", cfg)
+	}
+	if p := cfg.Plan.Progress; p.Sequence != 4 || p.Phase != "switched" || !p.WasRunning || p.Targets["./config"] != "switched" || p.RollbackRefs["db"] != "abc123" || len(p.ExistingVolumes) != 1 || p.ExistingVolumes[0] != "db" {
+		t.Fatalf("lost restore checkpoint: %+v", p)
+	}
+}
+
+func TestRuntimeKindAndMigrationGuard(t *testing.T) {
+	t.Parallel()
+	payload := backupTestRuntime("", &agentv1.BackupRuntimeItem{Name: "data", Strategy: backupStrategyFilesCopyAfterStop})
+	payload.GetBackup().RestartBlocked = true
+	cfg, err := parseBackupRuntimeConfig(payload.GetBackup())
+	if err != nil || !cfg.Items[0].RestartBlocked {
+		t.Fatalf("missing migration restart guard: %+v, %v", cfg, err)
+	}
+	if _, err := parseRestoreRuntimeConfig(payload.GetRestore()); err == nil {
+		t.Fatal("backup runtime accepted for restore")
+	}
+	restore := restoreTestRuntime("demo", "backup")
+	if _, err := parseBackupRuntimeConfig(restore.GetBackup()); err == nil {
+		t.Fatal("restore runtime accepted for backup")
+	}
+	restore.GetRestore().Plan.Action = 999
+	if _, err := parseRestoreRuntimeConfig(restore.GetRestore()); err == nil {
+		t.Fatal("unknown restore action accepted")
 	}
 }
 
@@ -153,10 +173,9 @@ exit 0
 func TestLoadRestoreRuntimeConfigRejectsMissingItems(t *testing.T) {
 	t.Parallel()
 
-	serviceRoot := t.TempDir()
-	writeAgentTestFile(t, filepath.Join(serviceRoot, ".composia-restore.json"), `{"rustic":{"service_dir":"infra/rustic"},"items":[]}`)
-
-	_, err := parseRestoreRuntimeConfig(readAgentTestFile(t, filepath.Join(serviceRoot, ".composia-restore.json")))
+	runtime := restoreTestRuntime("demo", "infra/rustic").GetRestore()
+	runtime.Items = nil
+	_, err := parseRestoreRuntimeConfig(runtime)
 	if err == nil || !strings.Contains(err.Error(), "did not include any items") {
 		t.Fatalf("expected missing items error, got %v", err)
 	}
@@ -254,8 +273,6 @@ func testExecuteRestoreTask(t *testing.T, shutdown bool) {
 	logFile := installRestoreDocker(t)
 	serviceBundle := buildBundleArchive(t, map[string]string{
 		"app/composia-meta.yaml": "name: app\nnodes:\n  - main\n",
-
-		"app/.composia-restore.json": `{"plan":{"mode":"data_only","action":"apply","source_node_id":"main","previous_revision":"deadbeef","includes":["./config"]},"rustic":{"service_name":"rustic","service_dir":"rustic","compose_service":"rustic","node_id":"` + agentTestMainNodeID + `"},"items":[{"name":"config","strategy":"files.copy","include":["./config"],"artifact_ref":"fa123456"}]}`,
 	})
 	rusticBundle := buildBundleArchive(t, map[string]string{
 		"rustic/composia-meta.yaml": "name: rustic\nproject_name: infra-rustic\ncompose_files:\n  - compose.yaml\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n",
@@ -268,7 +285,7 @@ func testExecuteRestoreTask(t *testing.T, shutdown bool) {
 		}
 		return agentTestMainNodeID, nil
 	}))
-	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-restore", bundlesByServiceDir: map[string]bundleTestResponse{
+	agentv1connect.RegisterBundleServiceHandler(rpcBundleServer, bundleTestServer{expectedTaskID: "task-restore", runtime: restoreTestRuntime("app", "rustic"), bundlesByServiceDir: map[string]bundleTestResponse{
 		"":       {bundle: serviceBundle, serviceName: "app", relativeRoot: "app"},
 		"rustic": {bundle: rusticBundle, serviceName: "rustic", relativeRoot: "rustic"},
 	}})
@@ -293,7 +310,7 @@ func testExecuteRestoreTask(t *testing.T, shutdown bool) {
 
 	bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "app", ParamsJson: `{"rustic_revision":"deadbeef"}`}
+	pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-restore", Type: protoAgentTaskType(task.TypeRestore), ServiceName: "app", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_Restore{Restore: &agentv1.RestoreCommand{ServiceDir: "app", RusticRevision: "deadbeef"}}}
 
 	writeAgentTestFile(t, filepath.Join(cfg.RepoDir, "app", "config", "old.txt"), "old")
 	seedLocalBundle(t, cfg.RepoDir, serviceBundle)

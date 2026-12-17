@@ -15,35 +15,33 @@ import (
 	"strings"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
-	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func (run *agentExecution) migrate(ctx context.Context) error {
-	pulled, p, cfg := run.job, run.params, run.cfg
-	bundles, reports, logs := run.bundles, run.reports, run.logs
-	step := task.StepName(p.Migration.Step)
+func (run *agentExecution) migrate(ctx context.Context, cmd *agentv1.MigrationCommand) error {
+	pulled, cfg := run.job, run.cfg
+	reports, logs := run.reports, run.logs
+	step := agentTaskStepNameToTask(pulled.ParentStep)
 	if pulled.Type == agentv1.AgentTaskType_AGENT_TASK_TYPE_CADDY_SYNC {
 		if err := run.Step(task.StepCaddySync, func() error {
-			root, err := localServiceRoot(cfg.RepoDir, pulled, nil)
+			root, err := localServiceRoot(cfg.RepoDir, pulled.ServiceName, cmd.ServiceDir)
 			if err != nil {
 				return err
 			}
-			if err := checkServiceFiles(ctx, bundles, pulled, root); err != nil {
+			if err := run.checkServiceFiles(ctx, pulled.RepoRevision, cmd.ServiceDir, root); err != nil {
 				return err
 			}
 			upload := func(line string) error { return uploadTaskLog(ctx, logs, line) }
 			if step == task.StepCaddyReload {
-				return removeServiceCaddyFile(ctx, cfg, pulled.ServiceDir, upload)
+				return removeServiceCaddyFile(ctx, cfg, cmd.ServiceDir, upload)
 			}
-			return syncServiceCaddyFile(ctx, cfg, pulled.ServiceDir, root, upload)
+			return syncServiceCaddyFile(ctx, cfg, cmd.ServiceDir, root, upload)
 		}); err != nil {
 			return err
 		}
-		return run.finishService(ctx)
+		return run.finishService(ctx, cmd.Checks.CaddyReloadDir)
 	}
 	var r *restoreRun
 	render := task.StepRender
@@ -52,7 +50,7 @@ func (run *agentExecution) migrate(ctx context.Context) error {
 	}
 	if err := run.Step(render, func() error {
 		var err error
-		r, err = inspectMigration(ctx, bundles, reports, cfg, pulled, p, logs)
+		r, err = run.inspectMigration(ctx, cmd.ServiceDir, cmd.RusticRevision, cmd.Checks)
 		return err
 	}); err != nil {
 		return err
@@ -64,7 +62,8 @@ func (run *agentExecution) migrate(ctx context.Context) error {
 				if err != nil {
 					return err
 				}
-				if running != p.Migration.Source.WasRunning {
+				source := cmd.Checks.Source
+				if source == nil || running != source.WasRunning {
 					return errors.New("source running state changed since preflight")
 				}
 				if err := runComposeDown(ctx, r.Root, r.After, func(line string) error { return uploadTaskLog(ctx, logs, line) }); err != nil {
@@ -74,8 +73,7 @@ func (run *agentExecution) migrate(ctx context.Context) error {
 				if err != nil {
 					return err
 				}
-				evidence := p.Migration.Source
-				evidence.Digest = digest
+				evidence := backup.MigrationEvidence{WasRunning: source.WasRunning, RepositoryID: source.RepositoryId, VolumeBytes: source.VolumeBytes, Digest: digest}
 				return r.reportMigration(ctx, step, evidence)
 			}
 			if err := verifyServiceFiles(r.Root, r.Selected); err != nil {
@@ -84,7 +82,7 @@ func (run *agentExecution) migrate(ctx context.Context) error {
 			if err := r.exclusive(ctx, ""); err != nil {
 				return err
 			}
-			cmd := exec.CommandContext(ctx, "docker", buildComposeArgs(r.After, "up", "-d", "--wait", "--wait-timeout", "300")...)
+			cmd := exec.CommandContext(ctx, "docker", buildComposeArgs(r.After, "up", "-d", "--wait", "--wait-timeout", "300")...) //nolint:gosec // Only a verified Compose project is eligible for startup.
 			cmd.Dir = r.Root
 			if err := runCommandWithPTYLiveLogs(cmd, func(line string) error { return uploadTaskLog(ctx, logs, line) }); err != nil {
 				return fmt.Errorf("migration startup or readiness failed; partial startup and writes possible: %w", err)
@@ -141,7 +139,7 @@ func (r *restoreRun) migrationDigest(ctx context.Context) (string, error) {
 		if len(sum) != 64 || !snapshotID.MatchString(sum) {
 			return "", errors.New("invalid volume digest")
 		}
-		fmt.Fprintf(h, "%q:%q:%s\n", t.Name, t.Volume.CreatedAt, sum)
+		_, _ = fmt.Fprintf(h, "%q:%q:%s\n", t.Name, t.Volume.CreatedAt, sum)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -175,22 +173,24 @@ func checkMigrationDirectory(root string, files []*agentv1.ServiceManifestFile) 
 	})
 }
 
-func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig, pulled *agentv1.ExecutionOffer, p controllerTaskParams, logs *taskLogUploader) (*restoreRun, error) {
-	m := p.Migration
-	source := p.SourceNodeID == pulled.NodeId
-	step := task.StepName(m.Step)
-	root, rel, err := resolveRepoRelativePath(cfg.RepoDir, pulled.ServiceDir, "service_dir")
+func (run *agentExecution) inspectMigration(ctx context.Context, serviceDir, rusticRevision string, m *agentv1.MigrationChecks) (*restoreRun, error) {
+	pulled, cfg := run.job, run.cfg
+	bundles, reports, logs := run.bundles, run.reports, run.logs
+	step := agentTaskStepNameToTask(pulled.ParentStep)
+	source := step == task.StepInit || step == task.StepComposeDown || step == task.StepBackup || pulled.Type == agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTART
+	root, rel, err := resolveRepoRelativePath(cfg.RepoDir, serviceDir, "service_dir")
 	if err != nil {
 		return nil, err
 	}
 	if err := repo.CheckNoSymlinks(cfg.RepoDir, rel); err != nil {
 		return nil, err
 	}
-	rc := &backup.RestoreConfig{Items: m.Items, Plan: &backup.RestorePlan{Action: backup.ActionMigration, Mode: backup.ModeDataOnly}}
+	rc := &backup.RestoreConfig{Plan: &backup.RestorePlan{Action: backup.ActionMigration, Mode: backup.ModeDataOnly}}
 	for _, item := range m.Items {
-		if !restoreName.MatchString(item.Name) {
-			return nil, fmt.Errorf("invalid migration restore item name %q", item.Name)
+		if !restoreName.MatchString(item.GetName()) {
+			return nil, fmt.Errorf("invalid migration restore item name %q", item.GetName())
 		}
+		rc.Items = append(rc.Items, backup.RestoreItem{Name: item.Name, Strategy: item.Strategy, Include: item.Include})
 		rc.Plan.Includes = append(rc.Plan.Includes, item.Include...)
 	}
 	r := &restoreRun{restoreJournal: &restoreJournal{ID: pulled.AttemptId, Service: pulled.ServiceName, Root: root, Config: rc}, logs: logs, reports: reports}
@@ -226,7 +226,7 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 				return nil, err
 			}
 		}
-		if err := os.MkdirAll(filepath.Dir(root), 0750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(root), 0o750); err != nil {
 			return nil, err
 		}
 		stage, err = os.MkdirTemp(filepath.Dir(root), ".migration-*")
@@ -263,12 +263,12 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 	if err := r.inspectCompose(ctx, dir); err != nil {
 		return nil, err
 	}
-	if p.CaddyReloadDir != "" {
-		caddy, _, err := resolveRepoRelativePath(cfg.RepoDir, p.CaddyReloadDir, "caddy service_dir")
+	if m.CaddyReloadDir != "" {
+		caddy, _, err := resolveRepoRelativePath(cfg.RepoDir, m.CaddyReloadDir, "caddy service_dir")
 		if err != nil {
 			return nil, err
 		}
-		if err = repo.CheckNoSymlinks(cfg.RepoDir, p.CaddyReloadDir); err != nil {
+		if err := repo.CheckNoSymlinks(cfg.RepoDir, m.CaddyReloadDir); err != nil {
 			return nil, err
 		}
 		if _, err = loadCaddyInfraMeta(caddy); err != nil {
@@ -300,11 +300,11 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 	preflight := (step == task.StepInit || step == task.StepRender) && !m.Resume
 	var evidence backup.MigrationEvidence
 	if preflight && len(m.Items) > 0 {
-		payload, err := getServiceTaskRuntime(ctx, bundles, pulled)
+		payload, err := run.getServiceTaskRuntime(ctx, serviceDir)
 		if err != nil {
 			return nil, err
 		}
-		runtime, err := parseBackupRuntimeConfig(payload)
+		runtime, err := parseBackupRuntimeConfig(payload.GetBackup())
 		if err != nil {
 			return nil, err
 		}
@@ -312,7 +312,7 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 			return nil, errors.New("invalid migration storage provider or items")
 		}
 		rc.Rustic = runtime.Rustic
-		r.RusticRoot, err = checkTaskServiceFiles(ctx, bundles, reports, cfg.RepoDir, &agentv1.ExecutionOffer{AttemptId: r.ID, RepoRevision: p.RusticRevision}, rc.Rustic.ServiceDir)
+		r.RusticRoot, err = run.checkTaskServiceFiles(ctx, rusticRevision, rc.Rustic.ServiceDir)
 		if err != nil {
 			return nil, err
 		}
@@ -330,7 +330,7 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 		if err != nil {
 			return nil, err
 		}
-		if !source && m.Source.RepositoryID != evidence.RepositoryID {
+		if !source && m.Source.GetRepositoryId() != evidence.RepositoryID {
 			return nil, errors.New("source and target Rustic repositories differ")
 		}
 	}
@@ -381,7 +381,7 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 				return nil, fmt.Errorf("migration requires an empty target volume %q: %w", t.Name, err)
 			}
 			if preflight {
-				n := m.Source.VolumeBytes[t.Name]
+				n := m.Source.GetVolumeBytes()[t.Name]
 				if n == 0 {
 					return nil, fmt.Errorf("missing source size for %q", t.Name)
 				}
@@ -399,7 +399,7 @@ func inspectMigration(ctx context.Context, bundles agentv1connect.BundleServiceC
 	}
 	want := m.TargetDigest
 	if source {
-		want = m.Source.Digest
+		want = m.Source.GetDigest()
 	}
 	if want != "" {
 		digest, err := r.migrationDigest(ctx)

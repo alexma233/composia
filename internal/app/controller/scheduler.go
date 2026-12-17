@@ -2,11 +2,9 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"path/filepath"
 	"slices"
-	"sync"
 	"time"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -18,33 +16,29 @@ import (
 
 const schedulerTickInterval = 15 * time.Second
 
-func runScheduledTasks(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, repoMu *sync.Mutex) {
-	if db == nil || cfg == nil || repoMu == nil {
-		return
-	}
+func runScheduledTasks(ctx context.Context, runtime *controllerRuntime) {
 	ticker := time.NewTicker(schedulerTickInterval)
 	defer ticker.Stop()
 
-	runPass := func() {
-		repoMu.Lock()
-		defer repoMu.Unlock()
-		if err := runScheduledTasksPass(ctx, db, cfg, availableNodeIDs, taskQueue, time.Now().UTC()); err != nil {
+	for ctx.Err() == nil {
+		generation := runtime.current.Load()
+		err := runScheduledTasksPass(ctx, generation.catalog, runtime.taskQueue, time.Now().UTC())
+		if err != nil {
 			log.Printf("scheduler pass failed: %v", err)
 		}
-	}
-
-	runPass()
-	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-generation.changed:
 		case <-ticker.C:
-			runPass()
 		}
 	}
 }
 
-func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, taskQueue *taskQueueNotifier, now time.Time) error {
+func runScheduledTasksPass(ctx context.Context, catalog *catalogWorkspace, taskQueue *taskQueueNotifier, now time.Time) error {
+	release := catalog.beginRead()
+	defer release()
+	db, cfg, availableNodeIDs := catalog.db, catalog.cfg, catalog.availableNodeIDs
 	services, err := repo.DiscoverServices(cfg.RepoDir, availableNodeIDs)
 	if err != nil {
 		return err
@@ -79,7 +73,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 			if instance.AppliedFingerprint == "" {
 				continue
 			}
-			local, err := appliedService(cfg, instance)
+			local, err := appliedDefinition(ctx, cfg, instance)
 			if err != nil {
 				log.Printf("scheduler: read applied configuration for %s@%s: %v", service.Name, node, err)
 				continue
@@ -111,7 +105,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 	if err != nil {
 		return err
 	}
-	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: availableNodeIDs, taskQueue: taskQueue}
+	commands := newServiceCommands(catalog, taskQueue)
 	// Pending work belongs to each node. Only share discovery for identical Applied and due images.
 	images := make(map[store.ScheduleTarget][]string)
 	for _, batch := range batches {
@@ -120,7 +114,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		}
 	}
 	var order []store.ScheduleTarget
-	pending := make(map[store.ScheduleTarget][]task.Attempt)
+	pending := make(map[store.ScheduleTarget][]serviceTaskPlan)
 	for _, batch := range batches {
 		options := serviceTaskCreateOptions{Source: task.SourceSchedule, CreatedAt: &windowStart}
 		var nodes, data []string
@@ -139,11 +133,10 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 				continue
 			}
 			options.ImageNames = batch.Names
-			options.SemverAllow = effectiveControllerSemverAllow(cfg)
 		} else {
 			nodes, data = []string{batch.Node}, batch.Names
 		}
-		records, err := server.planServiceTasks(ctx, batch.Service, nodes, batch.Type, data, options)
+		records, err := commands.prepareServiceTasks(ctx, batch.Service, nodes, batch.Type, data, options)
 		if err != nil {
 			log.Printf("scheduler deferred %s for %s: %v", batch.Type, batch.Service, err)
 			continue
@@ -155,7 +148,7 @@ func runScheduledTasksPass(ctx context.Context, db *store.DB, cfg *config.Contro
 		pending[key] = append(pending[key], records...)
 	}
 	for _, key := range order {
-		if _, err := server.admitServiceTasks(ctx, task.Operation{Type: key.Type, ServiceName: key.Service}, pending[key], ""); err != nil {
+		if _, err := commands.admitServiceTasks(ctx, task.Operation{Type: key.Type, ServiceName: key.Service}, pending[key], ""); err != nil {
 			log.Printf("scheduler deferred %s for %s: %v", key.Type, key.Service, err)
 		}
 	}
@@ -254,20 +247,17 @@ func scheduleRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *confi
 	if err != nil {
 		return err
 	}
-	paramsJSONBytes, err := json.Marshal(rusticMaintenanceTaskParams{ServiceDir: serviceDir, RepoWide: true})
+	plan := task.Plan{ServiceDir: serviceDir, RusticScope: task.RusticScope{RepoWide: true}}
+	exists, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, taskType, rusticService.Name, nodeID, plan, now)
 	if err != nil {
 		return err
 	}
-	paramsJSON := string(paramsJSONBytes)
-	exists, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, taskType, rusticService.Name, nodeID, paramsJSON, now)
-	if err != nil {
-		return err
-	}
+
 	if exists {
 		return nil
 	}
 	createdAt := now
-	if _, err := createNodeRusticMaintenanceTask(ctx, db, cfg, availableNodeIDs, nodeID, taskType, rusticMaintenanceTaskParams{ServiceDir: serviceDir, RepoWide: true}, task.SourceSchedule, &createdAt); err != nil {
+	if _, err := createNodeRusticMaintenanceTask(ctx, db, cfg, availableNodeIDs, nodeID, taskType, plan.RusticScope, task.SourceSchedule, &createdAt); err != nil {
 		return err
 	}
 	taskQueue.Notify()
@@ -275,20 +265,7 @@ func scheduleRusticMaintenanceTask(ctx context.Context, db *store.DB, cfg *confi
 }
 
 func chooseScheduledRusticMainNode(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, rusticService repo.Service, taskType task.Type) (string, error) {
-	candidates := append([]string(nil), rusticService.TargetNodes...)
-	if cfg.Rustic != nil && len(cfg.Rustic.MainNodes) > 0 {
-		allowed := make(map[string]struct{}, len(cfg.Rustic.MainNodes))
-		for _, nodeID := range cfg.Rustic.MainNodes {
-			allowed[nodeID] = struct{}{}
-		}
-		filtered := make([]string, 0, len(candidates))
-		for _, nodeID := range candidates {
-			if _, ok := allowed[nodeID]; ok {
-				filtered = append(filtered, nodeID)
-			}
-		}
-		candidates = filtered
-	}
+	candidates := rusticMainNodes(cfg, rusticService)
 	if len(candidates) == 0 {
 		return "", errNoEligibleRusticNode(taskType)
 	}

@@ -18,6 +18,11 @@ service RepoQueryService {
   rpc ValidateRepo(ValidateRepoRequest) returns (ValidateRepoResponse);
 }
 
+// EditError classifies a rejected change independently of the diagnostic message.
+message EditError {
+  string reason_code = 1;
+}
+
 // RepoCommandService applies changes to the controller Git repo.
 service RepoCommandService {
   // UpdateRepoFile commits one or more files together, encrypting plaintext for .enc files.

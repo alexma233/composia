@@ -7,7 +7,7 @@
 package controllerv1
 
 import (
-	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	v1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -1071,8 +1071,12 @@ func (x *ListServiceWorkspacesResponse) GetWorkspaces() []*ServiceWorkspaceSumma
 
 // GetServiceWorkspaceRequest identifies one top-level service workspace folder.
 type GetServiceWorkspaceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Folder        string                 `protobuf:"bytes,1,opt,name=folder,proto3" json:"folder,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Folder string                 `protobuf:"bytes,1,opt,name=folder,proto3" json:"folder,omitempty"`
+	// include_snapshot loads the workspace panels without querying Docker.
+	IncludeSnapshot bool `protobuf:"varint,2,opt,name=include_snapshot,json=includeSnapshot,proto3" json:"include_snapshot,omitempty"`
+	// include_index also loads the navigation list on the initial read.
+	IncludeIndex  bool `protobuf:"varint,3,opt,name=include_index,json=includeIndex,proto3" json:"include_index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1114,10 +1118,25 @@ func (x *GetServiceWorkspaceRequest) GetFolder() string {
 	return ""
 }
 
+func (x *GetServiceWorkspaceRequest) GetIncludeSnapshot() bool {
+	if x != nil {
+		return x.IncludeSnapshot
+	}
+	return false
+}
+
+func (x *GetServiceWorkspaceRequest) GetIncludeIndex() bool {
+	if x != nil {
+		return x.IncludeIndex
+	}
+	return false
+}
+
 // GetServiceWorkspaceResponse returns one top-level repo service workspace.
 type GetServiceWorkspaceResponse struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Workspace     *ServiceWorkspaceSummary `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Workspace     *ServiceWorkspaceSummary  `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	Snapshot      *ServiceWorkspaceSnapshot `protobuf:"bytes,2,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1159,6 +1178,210 @@ func (x *GetServiceWorkspaceResponse) GetWorkspace() *ServiceWorkspaceSummary {
 	return nil
 }
 
+func (x *GetServiceWorkspaceResponse) GetSnapshot() *ServiceWorkspaceSnapshot {
+	if x != nil {
+		return x.Snapshot
+	}
+	return nil
+}
+
+// A missing panel indicates a read failure, not an empty collection.
+type ServiceWorkspaceSnapshot struct {
+	state         protoimpl.MessageState               `protogen:"open.v1"`
+	Head          *GetRepoHeadResponse                 `protobuf:"bytes,1,opt,name=head,proto3" json:"head,omitempty"`
+	Index         *WorkspaceIndex                      `protobuf:"bytes,2,opt,name=index,proto3" json:"index,omitempty"`
+	Files         *ListRepoFilesResponse               `protobuf:"bytes,3,opt,name=files,proto3" json:"files,omitempty"`
+	Instances     *ListServiceInstancesResponse        `protobuf:"bytes,4,opt,name=instances,proto3" json:"instances,omitempty"`
+	History       *ListOperationsResponse              `protobuf:"bytes,5,opt,name=history,proto3" json:"history,omitempty"`
+	Actionable    *ListOperationsResponse              `protobuf:"bytes,6,opt,name=actionable,proto3" json:"actionable,omitempty"`
+	Backups       *ListBackupsResponse                 `protobuf:"bytes,7,opt,name=backups,proto3" json:"backups,omitempty"`
+	Images        *GetServiceImageUpdateChecksResponse `protobuf:"bytes,8,opt,name=images,proto3" json:"images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceWorkspaceSnapshot) Reset() {
+	*x = ServiceWorkspaceSnapshot{}
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceWorkspaceSnapshot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceWorkspaceSnapshot) ProtoMessage() {}
+
+func (x *ServiceWorkspaceSnapshot) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceWorkspaceSnapshot.ProtoReflect.Descriptor instead.
+func (*ServiceWorkspaceSnapshot) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ServiceWorkspaceSnapshot) GetHead() *GetRepoHeadResponse {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetIndex() *WorkspaceIndex {
+	if x != nil {
+		return x.Index
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetFiles() *ListRepoFilesResponse {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetInstances() *ListServiceInstancesResponse {
+	if x != nil {
+		return x.Instances
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetHistory() *ListOperationsResponse {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetActionable() *ListOperationsResponse {
+	if x != nil {
+		return x.Actionable
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetBackups() *ListBackupsResponse {
+	if x != nil {
+		return x.Backups
+	}
+	return nil
+}
+
+func (x *ServiceWorkspaceSnapshot) GetImages() *GetServiceImageUpdateChecksResponse {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+type WorkspaceIndex struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Workspaces    []*WorkspaceLink       `protobuf:"bytes,1,rep,name=workspaces,proto3" json:"workspaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkspaceIndex) Reset() {
+	*x = WorkspaceIndex{}
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceIndex) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceIndex) ProtoMessage() {}
+
+func (x *WorkspaceIndex) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceIndex.ProtoReflect.Descriptor instead.
+func (*WorkspaceIndex) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *WorkspaceIndex) GetWorkspaces() []*WorkspaceLink {
+	if x != nil {
+		return x.Workspaces
+	}
+	return nil
+}
+
+type WorkspaceLink struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Folder        string                 `protobuf:"bytes,1,opt,name=folder,proto3" json:"folder,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkspaceLink) Reset() {
+	*x = WorkspaceLink{}
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceLink) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceLink) ProtoMessage() {}
+
+func (x *WorkspaceLink) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceLink.ProtoReflect.Descriptor instead.
+func (*WorkspaceLink) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *WorkspaceLink) GetFolder() string {
+	if x != nil {
+		return x.Folder
+	}
+	return ""
+}
+
+func (x *WorkspaceLink) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
 // ListServiceInstancesRequest addresses one service by logical name.
 type ListServiceInstancesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1170,7 +1393,7 @@ type ListServiceInstancesRequest struct {
 
 func (x *ListServiceInstancesRequest) Reset() {
 	*x = ListServiceInstancesRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[12]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1405,7 @@ func (x *ListServiceInstancesRequest) String() string {
 func (*ListServiceInstancesRequest) ProtoMessage() {}
 
 func (x *ListServiceInstancesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[12]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1418,7 @@ func (x *ListServiceInstancesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceInstancesRequest.ProtoReflect.Descriptor instead.
 func (*ListServiceInstancesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{12}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListServiceInstancesRequest) GetServiceName() string {
@@ -1215,7 +1438,7 @@ type ListServiceInstancesResponse struct {
 
 func (x *ListServiceInstancesResponse) Reset() {
 	*x = ListServiceInstancesResponse{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1227,7 +1450,7 @@ func (x *ListServiceInstancesResponse) String() string {
 func (*ListServiceInstancesResponse) ProtoMessage() {}
 
 func (x *ListServiceInstancesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1240,7 +1463,7 @@ func (x *ListServiceInstancesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServiceInstancesResponse.ProtoReflect.Descriptor instead.
 func (*ListServiceInstancesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{13}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListServiceInstancesResponse) GetInstances() []*ServiceInstanceSummary {
@@ -1265,7 +1488,7 @@ type GetServiceInstanceRequest struct {
 
 func (x *GetServiceInstanceRequest) Reset() {
 	*x = GetServiceInstanceRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[14]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1277,7 +1500,7 @@ func (x *GetServiceInstanceRequest) String() string {
 func (*GetServiceInstanceRequest) ProtoMessage() {}
 
 func (x *GetServiceInstanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[14]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1290,7 +1513,7 @@ func (x *GetServiceInstanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceInstanceRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceInstanceRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{14}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetServiceInstanceRequest) GetServiceName() string {
@@ -1326,7 +1549,7 @@ type GetServiceInstanceResponse struct {
 
 func (x *GetServiceInstanceResponse) Reset() {
 	*x = GetServiceInstanceResponse{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1338,7 +1561,7 @@ func (x *GetServiceInstanceResponse) String() string {
 func (*GetServiceInstanceResponse) ProtoMessage() {}
 
 func (x *GetServiceInstanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1351,7 +1574,7 @@ func (x *GetServiceInstanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceInstanceResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceInstanceResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{15}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetServiceInstanceResponse) GetInstance() *ServiceInstanceDetail {
@@ -1372,7 +1595,7 @@ type GetServiceImageUpdateChecksRequest struct {
 
 func (x *GetServiceImageUpdateChecksRequest) Reset() {
 	*x = GetServiceImageUpdateChecksRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[16]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1384,7 +1607,7 @@ func (x *GetServiceImageUpdateChecksRequest) String() string {
 func (*GetServiceImageUpdateChecksRequest) ProtoMessage() {}
 
 func (x *GetServiceImageUpdateChecksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[16]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1397,7 +1620,7 @@ func (x *GetServiceImageUpdateChecksRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetServiceImageUpdateChecksRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceImageUpdateChecksRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{16}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetServiceImageUpdateChecksRequest) GetServiceName() string {
@@ -1438,7 +1661,7 @@ type ServiceImageUpdateCheckSummary struct {
 
 func (x *ServiceImageUpdateCheckSummary) Reset() {
 	*x = ServiceImageUpdateCheckSummary{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1450,7 +1673,7 @@ func (x *ServiceImageUpdateCheckSummary) String() string {
 func (*ServiceImageUpdateCheckSummary) ProtoMessage() {}
 
 func (x *ServiceImageUpdateCheckSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1463,7 +1686,7 @@ func (x *ServiceImageUpdateCheckSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceImageUpdateCheckSummary.ProtoReflect.Descriptor instead.
 func (*ServiceImageUpdateCheckSummary) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{17}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ServiceImageUpdateCheckSummary) GetServiceName() string {
@@ -1581,7 +1804,7 @@ type GetServiceImageUpdateChecksResponse struct {
 
 func (x *GetServiceImageUpdateChecksResponse) Reset() {
 	*x = GetServiceImageUpdateChecksResponse{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[18]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1816,7 @@ func (x *GetServiceImageUpdateChecksResponse) String() string {
 func (*GetServiceImageUpdateChecksResponse) ProtoMessage() {}
 
 func (x *GetServiceImageUpdateChecksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[18]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1829,7 @@ func (x *GetServiceImageUpdateChecksResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetServiceImageUpdateChecksResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceImageUpdateChecksResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{18}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetServiceImageUpdateChecksResponse) GetChecks() []*ServiceImageUpdateCheckSummary {
@@ -1627,7 +1850,7 @@ type RunServiceActionResponse struct {
 
 func (x *RunServiceActionResponse) Reset() {
 	*x = RunServiceActionResponse{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1639,7 +1862,7 @@ func (x *RunServiceActionResponse) String() string {
 func (*RunServiceActionResponse) ProtoMessage() {}
 
 func (x *RunServiceActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1652,7 +1875,7 @@ func (x *RunServiceActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunServiceActionResponse.ProtoReflect.Descriptor instead.
 func (*RunServiceActionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{19}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RunServiceActionResponse) GetAttempts() []*OperationActionResponse {
@@ -1683,7 +1906,7 @@ type MigrateServiceRequest struct {
 
 func (x *MigrateServiceRequest) Reset() {
 	*x = MigrateServiceRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[20]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1695,7 +1918,7 @@ func (x *MigrateServiceRequest) String() string {
 func (*MigrateServiceRequest) ProtoMessage() {}
 
 func (x *MigrateServiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[20]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1708,7 +1931,7 @@ func (x *MigrateServiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrateServiceRequest.ProtoReflect.Descriptor instead.
 func (*MigrateServiceRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{20}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *MigrateServiceRequest) GetServiceName() string {
@@ -1761,7 +1984,7 @@ type RunServiceActionRequest struct {
 
 func (x *RunServiceActionRequest) Reset() {
 	*x = RunServiceActionRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1773,7 +1996,7 @@ func (x *RunServiceActionRequest) String() string {
 func (*RunServiceActionRequest) ProtoMessage() {}
 
 func (x *RunServiceActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1786,7 +2009,7 @@ func (x *RunServiceActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunServiceActionRequest.ProtoReflect.Descriptor instead.
 func (*RunServiceActionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{21}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RunServiceActionRequest) GetServiceName() string {
@@ -1871,7 +2094,7 @@ type ImageUpdateSelection struct {
 
 func (x *ImageUpdateSelection) Reset() {
 	*x = ImageUpdateSelection{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1883,7 +2106,7 @@ func (x *ImageUpdateSelection) String() string {
 func (*ImageUpdateSelection) ProtoMessage() {}
 
 func (x *ImageUpdateSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1896,7 +2119,7 @@ func (x *ImageUpdateSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdateSelection.ProtoReflect.Descriptor instead.
 func (*ImageUpdateSelection) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{22}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ImageUpdateSelection) GetImageName() string {
@@ -1935,7 +2158,7 @@ type ListServicesRequest struct {
 
 func (x *ListServicesRequest) Reset() {
 	*x = ListServicesRequest{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[23]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1947,7 +2170,7 @@ func (x *ListServicesRequest) String() string {
 func (*ListServicesRequest) ProtoMessage() {}
 
 func (x *ListServicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[23]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1960,7 +2183,7 @@ func (x *ListServicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServicesRequest.ProtoReflect.Descriptor instead.
 func (*ListServicesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{23}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListServicesRequest) GetRuntimeStatus() string {
@@ -2007,7 +2230,7 @@ type ServiceSummary struct {
 
 func (x *ServiceSummary) Reset() {
 	*x = ServiceSummary{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[24]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2019,7 +2242,7 @@ func (x *ServiceSummary) String() string {
 func (*ServiceSummary) ProtoMessage() {}
 
 func (x *ServiceSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[24]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2032,7 +2255,7 @@ func (x *ServiceSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceSummary.ProtoReflect.Descriptor instead.
 func (*ServiceSummary) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{24}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ServiceSummary) GetName() string {
@@ -2096,7 +2319,7 @@ type ListServicesResponse struct {
 
 func (x *ListServicesResponse) Reset() {
 	*x = ListServicesResponse{}
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[25]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2108,7 +2331,7 @@ func (x *ListServicesResponse) String() string {
 func (*ListServicesResponse) ProtoMessage() {}
 
 func (x *ListServicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[25]
+	mi := &file_proto_composia_controller_v1_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2121,7 +2344,7 @@ func (x *ListServicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServicesResponse.ProtoReflect.Descriptor instead.
 func (*ListServicesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{25}
+	return file_proto_composia_controller_v1_service_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListServicesResponse) GetServices() []*ServiceSummary {
@@ -2142,7 +2365,7 @@ var File_proto_composia_controller_v1_service_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"\n" +
-	"*proto/composia/controller/v1/service.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a#proto/composia/agent/v1/agent.proto\x1a)proto/composia/controller/v1/system.proto\x1a'proto/composia/controller/v1/repo.proto\"\xb5\x01\n" +
+	"*proto/composia/controller/v1/service.proto\x12\x16composia.controller.v1\x1a'proto/composia/controller/v1/task.proto\x1a)proto/composia/agent/v1/observation.proto\x1a)proto/composia/controller/v1/backup.proto\x1a)proto/composia/controller/v1/system.proto\x1a'proto/composia/controller/v1/repo.proto\"\xb5\x01\n" +
 	"\x0eServiceVersion\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12/\n" +
 	"\x13desired_fingerprint\x18\x02 \x01(\tR\x12desiredFingerprint\x12/\n" +
@@ -2231,11 +2454,32 @@ const file_proto_composia_controller_v1_service_proto_rawDesc = "" +
 	"\x1dListServiceWorkspacesResponse\x12O\n" +
 	"\n" +
 	"workspaces\x18\x01 \x03(\v2/.composia.controller.v1.ServiceWorkspaceSummaryR\n" +
-	"workspaces\"4\n" +
+	"workspaces\"\x84\x01\n" +
 	"\x1aGetServiceWorkspaceRequest\x12\x16\n" +
-	"\x06folder\x18\x01 \x01(\tR\x06folder\"l\n" +
+	"\x06folder\x18\x01 \x01(\tR\x06folder\x12)\n" +
+	"\x10include_snapshot\x18\x02 \x01(\bR\x0fincludeSnapshot\x12#\n" +
+	"\rinclude_index\x18\x03 \x01(\bR\fincludeIndex\"\xba\x01\n" +
 	"\x1bGetServiceWorkspaceResponse\x12M\n" +
-	"\tworkspace\x18\x01 \x01(\v2/.composia.controller.v1.ServiceWorkspaceSummaryR\tworkspace\"@\n" +
+	"\tworkspace\x18\x01 \x01(\v2/.composia.controller.v1.ServiceWorkspaceSummaryR\tworkspace\x12L\n" +
+	"\bsnapshot\x18\x02 \x01(\v20.composia.controller.v1.ServiceWorkspaceSnapshotR\bsnapshot\"\xe8\x04\n" +
+	"\x18ServiceWorkspaceSnapshot\x12?\n" +
+	"\x04head\x18\x01 \x01(\v2+.composia.controller.v1.GetRepoHeadResponseR\x04head\x12<\n" +
+	"\x05index\x18\x02 \x01(\v2&.composia.controller.v1.WorkspaceIndexR\x05index\x12C\n" +
+	"\x05files\x18\x03 \x01(\v2-.composia.controller.v1.ListRepoFilesResponseR\x05files\x12R\n" +
+	"\tinstances\x18\x04 \x01(\v24.composia.controller.v1.ListServiceInstancesResponseR\tinstances\x12H\n" +
+	"\ahistory\x18\x05 \x01(\v2..composia.controller.v1.ListOperationsResponseR\ahistory\x12N\n" +
+	"\n" +
+	"actionable\x18\x06 \x01(\v2..composia.controller.v1.ListOperationsResponseR\n" +
+	"actionable\x12E\n" +
+	"\abackups\x18\a \x01(\v2+.composia.controller.v1.ListBackupsResponseR\abackups\x12S\n" +
+	"\x06images\x18\b \x01(\v2;.composia.controller.v1.GetServiceImageUpdateChecksResponseR\x06images\"W\n" +
+	"\x0eWorkspaceIndex\x12E\n" +
+	"\n" +
+	"workspaces\x18\x01 \x03(\v2%.composia.controller.v1.WorkspaceLinkR\n" +
+	"workspaces\"J\n" +
+	"\rWorkspaceLink\x12\x16\n" +
+	"\x06folder\x18\x01 \x01(\tR\x06folder\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"@\n" +
 	"\x1bListServiceInstancesRequest\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"l\n" +
 	"\x1cListServiceInstancesResponse\x12L\n" +
@@ -2361,7 +2605,7 @@ func file_proto_composia_controller_v1_service_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_composia_controller_v1_service_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_proto_composia_controller_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_proto_composia_controller_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_proto_composia_controller_v1_service_proto_goTypes = []any{
 	(ServiceAction)(0),                          // 0: composia.controller.v1.ServiceAction
 	(ComposeRecreateMode)(0),                    // 1: composia.controller.v1.ComposeRecreateMode
@@ -2377,79 +2621,96 @@ var file_proto_composia_controller_v1_service_proto_goTypes = []any{
 	(*ListServiceWorkspacesResponse)(nil),       // 11: composia.controller.v1.ListServiceWorkspacesResponse
 	(*GetServiceWorkspaceRequest)(nil),          // 12: composia.controller.v1.GetServiceWorkspaceRequest
 	(*GetServiceWorkspaceResponse)(nil),         // 13: composia.controller.v1.GetServiceWorkspaceResponse
-	(*ListServiceInstancesRequest)(nil),         // 14: composia.controller.v1.ListServiceInstancesRequest
-	(*ListServiceInstancesResponse)(nil),        // 15: composia.controller.v1.ListServiceInstancesResponse
-	(*GetServiceInstanceRequest)(nil),           // 16: composia.controller.v1.GetServiceInstanceRequest
-	(*GetServiceInstanceResponse)(nil),          // 17: composia.controller.v1.GetServiceInstanceResponse
-	(*GetServiceImageUpdateChecksRequest)(nil),  // 18: composia.controller.v1.GetServiceImageUpdateChecksRequest
-	(*ServiceImageUpdateCheckSummary)(nil),      // 19: composia.controller.v1.ServiceImageUpdateCheckSummary
-	(*GetServiceImageUpdateChecksResponse)(nil), // 20: composia.controller.v1.GetServiceImageUpdateChecksResponse
-	(*RunServiceActionResponse)(nil),            // 21: composia.controller.v1.RunServiceActionResponse
-	(*MigrateServiceRequest)(nil),               // 22: composia.controller.v1.MigrateServiceRequest
-	(*RunServiceActionRequest)(nil),             // 23: composia.controller.v1.RunServiceActionRequest
-	(*ImageUpdateSelection)(nil),                // 24: composia.controller.v1.ImageUpdateSelection
-	(*ListServicesRequest)(nil),                 // 25: composia.controller.v1.ListServicesRequest
-	(*ServiceSummary)(nil),                      // 26: composia.controller.v1.ServiceSummary
-	(*ListServicesResponse)(nil),                // 27: composia.controller.v1.ListServicesResponse
-	(*v1.ServiceConsistencyCheck)(nil),          // 28: composia.agent.v1.ServiceConsistencyCheck
-	(*Capability)(nil),                          // 29: composia.controller.v1.Capability
-	(*OperationActionResponse)(nil),             // 30: composia.controller.v1.OperationActionResponse
-	(*RepoWriteResult)(nil),                     // 31: composia.controller.v1.RepoWriteResult
+	(*ServiceWorkspaceSnapshot)(nil),            // 14: composia.controller.v1.ServiceWorkspaceSnapshot
+	(*WorkspaceIndex)(nil),                      // 15: composia.controller.v1.WorkspaceIndex
+	(*WorkspaceLink)(nil),                       // 16: composia.controller.v1.WorkspaceLink
+	(*ListServiceInstancesRequest)(nil),         // 17: composia.controller.v1.ListServiceInstancesRequest
+	(*ListServiceInstancesResponse)(nil),        // 18: composia.controller.v1.ListServiceInstancesResponse
+	(*GetServiceInstanceRequest)(nil),           // 19: composia.controller.v1.GetServiceInstanceRequest
+	(*GetServiceInstanceResponse)(nil),          // 20: composia.controller.v1.GetServiceInstanceResponse
+	(*GetServiceImageUpdateChecksRequest)(nil),  // 21: composia.controller.v1.GetServiceImageUpdateChecksRequest
+	(*ServiceImageUpdateCheckSummary)(nil),      // 22: composia.controller.v1.ServiceImageUpdateCheckSummary
+	(*GetServiceImageUpdateChecksResponse)(nil), // 23: composia.controller.v1.GetServiceImageUpdateChecksResponse
+	(*RunServiceActionResponse)(nil),            // 24: composia.controller.v1.RunServiceActionResponse
+	(*MigrateServiceRequest)(nil),               // 25: composia.controller.v1.MigrateServiceRequest
+	(*RunServiceActionRequest)(nil),             // 26: composia.controller.v1.RunServiceActionRequest
+	(*ImageUpdateSelection)(nil),                // 27: composia.controller.v1.ImageUpdateSelection
+	(*ListServicesRequest)(nil),                 // 28: composia.controller.v1.ListServicesRequest
+	(*ServiceSummary)(nil),                      // 29: composia.controller.v1.ServiceSummary
+	(*ListServicesResponse)(nil),                // 30: composia.controller.v1.ListServicesResponse
+	(*v1.ServiceConsistencyCheck)(nil),          // 31: composia.agent.v1.ServiceConsistencyCheck
+	(*Capability)(nil),                          // 32: composia.controller.v1.Capability
+	(*GetRepoHeadResponse)(nil),                 // 33: composia.controller.v1.GetRepoHeadResponse
+	(*ListRepoFilesResponse)(nil),               // 34: composia.controller.v1.ListRepoFilesResponse
+	(*ListOperationsResponse)(nil),              // 35: composia.controller.v1.ListOperationsResponse
+	(*ListBackupsResponse)(nil),                 // 36: composia.controller.v1.ListBackupsResponse
+	(*OperationActionResponse)(nil),             // 37: composia.controller.v1.OperationActionResponse
+	(*RepoWriteResult)(nil),                     // 38: composia.controller.v1.RepoWriteResult
 }
 var file_proto_composia_controller_v1_service_proto_depIdxs = []int32{
-	28, // 0: composia.controller.v1.ServiceInstanceSummary.consistency:type_name -> composia.agent.v1.ServiceConsistencyCheck
+	31, // 0: composia.controller.v1.ServiceInstanceSummary.consistency:type_name -> composia.agent.v1.ServiceConsistencyCheck
 	2,  // 1: composia.controller.v1.ServiceInstanceSummary.version:type_name -> composia.controller.v1.ServiceVersion
 	6,  // 2: composia.controller.v1.ServiceInstanceSummary.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
 	4,  // 3: composia.controller.v1.ServiceInstanceDetail.containers:type_name -> composia.controller.v1.ServiceContainerSummary
-	28, // 4: composia.controller.v1.ServiceInstanceDetail.consistency:type_name -> composia.agent.v1.ServiceConsistencyCheck
+	31, // 4: composia.controller.v1.ServiceInstanceDetail.consistency:type_name -> composia.agent.v1.ServiceConsistencyCheck
 	2,  // 5: composia.controller.v1.ServiceInstanceDetail.version:type_name -> composia.controller.v1.ServiceVersion
 	6,  // 6: composia.controller.v1.ServiceInstanceDetail.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
-	29, // 7: composia.controller.v1.ServiceActionCapabilities.backup:type_name -> composia.controller.v1.Capability
-	29, // 8: composia.controller.v1.ServiceActionCapabilities.restore:type_name -> composia.controller.v1.Capability
-	29, // 9: composia.controller.v1.ServiceActionCapabilities.migrate:type_name -> composia.controller.v1.Capability
-	29, // 10: composia.controller.v1.ServiceActionCapabilities.dns_update:type_name -> composia.controller.v1.Capability
-	29, // 11: composia.controller.v1.ServiceActionCapabilities.caddy_sync:type_name -> composia.controller.v1.Capability
-	29, // 12: composia.controller.v1.ServiceActionCapabilities.cloudflare_tunnel_sync:type_name -> composia.controller.v1.Capability
-	29, // 13: composia.controller.v1.ServiceActionCapabilities.restart:type_name -> composia.controller.v1.Capability
-	29, // 14: composia.controller.v1.ServiceActionCapabilities.image_check:type_name -> composia.controller.v1.Capability
-	29, // 15: composia.controller.v1.ServiceActionCapabilities.update:type_name -> composia.controller.v1.Capability
+	32, // 7: composia.controller.v1.ServiceActionCapabilities.backup:type_name -> composia.controller.v1.Capability
+	32, // 8: composia.controller.v1.ServiceActionCapabilities.restore:type_name -> composia.controller.v1.Capability
+	32, // 9: composia.controller.v1.ServiceActionCapabilities.migrate:type_name -> composia.controller.v1.Capability
+	32, // 10: composia.controller.v1.ServiceActionCapabilities.dns_update:type_name -> composia.controller.v1.Capability
+	32, // 11: composia.controller.v1.ServiceActionCapabilities.caddy_sync:type_name -> composia.controller.v1.Capability
+	32, // 12: composia.controller.v1.ServiceActionCapabilities.cloudflare_tunnel_sync:type_name -> composia.controller.v1.Capability
+	32, // 13: composia.controller.v1.ServiceActionCapabilities.restart:type_name -> composia.controller.v1.Capability
+	32, // 14: composia.controller.v1.ServiceActionCapabilities.image_check:type_name -> composia.controller.v1.Capability
+	32, // 15: composia.controller.v1.ServiceActionCapabilities.update:type_name -> composia.controller.v1.Capability
 	5,  // 16: composia.controller.v1.GetServiceResponse.instances:type_name -> composia.controller.v1.ServiceInstanceDetail
 	6,  // 17: composia.controller.v1.GetServiceResponse.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
 	6,  // 18: composia.controller.v1.ServiceWorkspaceSummary.actions:type_name -> composia.controller.v1.ServiceActionCapabilities
 	9,  // 19: composia.controller.v1.ListServiceWorkspacesResponse.workspaces:type_name -> composia.controller.v1.ServiceWorkspaceSummary
 	9,  // 20: composia.controller.v1.GetServiceWorkspaceResponse.workspace:type_name -> composia.controller.v1.ServiceWorkspaceSummary
-	3,  // 21: composia.controller.v1.ListServiceInstancesResponse.instances:type_name -> composia.controller.v1.ServiceInstanceSummary
-	5,  // 22: composia.controller.v1.GetServiceInstanceResponse.instance:type_name -> composia.controller.v1.ServiceInstanceDetail
-	19, // 23: composia.controller.v1.GetServiceImageUpdateChecksResponse.checks:type_name -> composia.controller.v1.ServiceImageUpdateCheckSummary
-	30, // 24: composia.controller.v1.RunServiceActionResponse.attempts:type_name -> composia.controller.v1.OperationActionResponse
-	31, // 25: composia.controller.v1.RunServiceActionResponse.repo_write:type_name -> composia.controller.v1.RepoWriteResult
-	0,  // 26: composia.controller.v1.RunServiceActionRequest.action:type_name -> composia.controller.v1.ServiceAction
-	1,  // 27: composia.controller.v1.RunServiceActionRequest.compose_recreate_mode:type_name -> composia.controller.v1.ComposeRecreateMode
-	24, // 28: composia.controller.v1.RunServiceActionRequest.image_updates:type_name -> composia.controller.v1.ImageUpdateSelection
-	26, // 29: composia.controller.v1.ListServicesResponse.services:type_name -> composia.controller.v1.ServiceSummary
-	25, // 30: composia.controller.v1.ServiceQueryService.ListServices:input_type -> composia.controller.v1.ListServicesRequest
-	10, // 31: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:input_type -> composia.controller.v1.ListServiceWorkspacesRequest
-	7,  // 32: composia.controller.v1.ServiceQueryService.GetService:input_type -> composia.controller.v1.GetServiceRequest
-	12, // 33: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:input_type -> composia.controller.v1.GetServiceWorkspaceRequest
-	18, // 34: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:input_type -> composia.controller.v1.GetServiceImageUpdateChecksRequest
-	23, // 35: composia.controller.v1.ServiceCommandService.RunServiceAction:input_type -> composia.controller.v1.RunServiceActionRequest
-	22, // 36: composia.controller.v1.ServiceCommandService.MigrateService:input_type -> composia.controller.v1.MigrateServiceRequest
-	14, // 37: composia.controller.v1.ServiceInstanceService.ListServiceInstances:input_type -> composia.controller.v1.ListServiceInstancesRequest
-	16, // 38: composia.controller.v1.ServiceInstanceService.GetServiceInstance:input_type -> composia.controller.v1.GetServiceInstanceRequest
-	27, // 39: composia.controller.v1.ServiceQueryService.ListServices:output_type -> composia.controller.v1.ListServicesResponse
-	11, // 40: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:output_type -> composia.controller.v1.ListServiceWorkspacesResponse
-	8,  // 41: composia.controller.v1.ServiceQueryService.GetService:output_type -> composia.controller.v1.GetServiceResponse
-	13, // 42: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:output_type -> composia.controller.v1.GetServiceWorkspaceResponse
-	20, // 43: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:output_type -> composia.controller.v1.GetServiceImageUpdateChecksResponse
-	21, // 44: composia.controller.v1.ServiceCommandService.RunServiceAction:output_type -> composia.controller.v1.RunServiceActionResponse
-	30, // 45: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.OperationActionResponse
-	15, // 46: composia.controller.v1.ServiceInstanceService.ListServiceInstances:output_type -> composia.controller.v1.ListServiceInstancesResponse
-	17, // 47: composia.controller.v1.ServiceInstanceService.GetServiceInstance:output_type -> composia.controller.v1.GetServiceInstanceResponse
-	39, // [39:48] is the sub-list for method output_type
-	30, // [30:39] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	14, // 21: composia.controller.v1.GetServiceWorkspaceResponse.snapshot:type_name -> composia.controller.v1.ServiceWorkspaceSnapshot
+	33, // 22: composia.controller.v1.ServiceWorkspaceSnapshot.head:type_name -> composia.controller.v1.GetRepoHeadResponse
+	15, // 23: composia.controller.v1.ServiceWorkspaceSnapshot.index:type_name -> composia.controller.v1.WorkspaceIndex
+	34, // 24: composia.controller.v1.ServiceWorkspaceSnapshot.files:type_name -> composia.controller.v1.ListRepoFilesResponse
+	18, // 25: composia.controller.v1.ServiceWorkspaceSnapshot.instances:type_name -> composia.controller.v1.ListServiceInstancesResponse
+	35, // 26: composia.controller.v1.ServiceWorkspaceSnapshot.history:type_name -> composia.controller.v1.ListOperationsResponse
+	35, // 27: composia.controller.v1.ServiceWorkspaceSnapshot.actionable:type_name -> composia.controller.v1.ListOperationsResponse
+	36, // 28: composia.controller.v1.ServiceWorkspaceSnapshot.backups:type_name -> composia.controller.v1.ListBackupsResponse
+	23, // 29: composia.controller.v1.ServiceWorkspaceSnapshot.images:type_name -> composia.controller.v1.GetServiceImageUpdateChecksResponse
+	16, // 30: composia.controller.v1.WorkspaceIndex.workspaces:type_name -> composia.controller.v1.WorkspaceLink
+	3,  // 31: composia.controller.v1.ListServiceInstancesResponse.instances:type_name -> composia.controller.v1.ServiceInstanceSummary
+	5,  // 32: composia.controller.v1.GetServiceInstanceResponse.instance:type_name -> composia.controller.v1.ServiceInstanceDetail
+	22, // 33: composia.controller.v1.GetServiceImageUpdateChecksResponse.checks:type_name -> composia.controller.v1.ServiceImageUpdateCheckSummary
+	37, // 34: composia.controller.v1.RunServiceActionResponse.attempts:type_name -> composia.controller.v1.OperationActionResponse
+	38, // 35: composia.controller.v1.RunServiceActionResponse.repo_write:type_name -> composia.controller.v1.RepoWriteResult
+	0,  // 36: composia.controller.v1.RunServiceActionRequest.action:type_name -> composia.controller.v1.ServiceAction
+	1,  // 37: composia.controller.v1.RunServiceActionRequest.compose_recreate_mode:type_name -> composia.controller.v1.ComposeRecreateMode
+	27, // 38: composia.controller.v1.RunServiceActionRequest.image_updates:type_name -> composia.controller.v1.ImageUpdateSelection
+	29, // 39: composia.controller.v1.ListServicesResponse.services:type_name -> composia.controller.v1.ServiceSummary
+	28, // 40: composia.controller.v1.ServiceQueryService.ListServices:input_type -> composia.controller.v1.ListServicesRequest
+	10, // 41: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:input_type -> composia.controller.v1.ListServiceWorkspacesRequest
+	7,  // 42: composia.controller.v1.ServiceQueryService.GetService:input_type -> composia.controller.v1.GetServiceRequest
+	12, // 43: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:input_type -> composia.controller.v1.GetServiceWorkspaceRequest
+	21, // 44: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:input_type -> composia.controller.v1.GetServiceImageUpdateChecksRequest
+	26, // 45: composia.controller.v1.ServiceCommandService.RunServiceAction:input_type -> composia.controller.v1.RunServiceActionRequest
+	25, // 46: composia.controller.v1.ServiceCommandService.MigrateService:input_type -> composia.controller.v1.MigrateServiceRequest
+	17, // 47: composia.controller.v1.ServiceInstanceService.ListServiceInstances:input_type -> composia.controller.v1.ListServiceInstancesRequest
+	19, // 48: composia.controller.v1.ServiceInstanceService.GetServiceInstance:input_type -> composia.controller.v1.GetServiceInstanceRequest
+	30, // 49: composia.controller.v1.ServiceQueryService.ListServices:output_type -> composia.controller.v1.ListServicesResponse
+	11, // 50: composia.controller.v1.ServiceQueryService.ListServiceWorkspaces:output_type -> composia.controller.v1.ListServiceWorkspacesResponse
+	8,  // 51: composia.controller.v1.ServiceQueryService.GetService:output_type -> composia.controller.v1.GetServiceResponse
+	13, // 52: composia.controller.v1.ServiceQueryService.GetServiceWorkspace:output_type -> composia.controller.v1.GetServiceWorkspaceResponse
+	23, // 53: composia.controller.v1.ServiceQueryService.GetServiceImageUpdateChecks:output_type -> composia.controller.v1.GetServiceImageUpdateChecksResponse
+	24, // 54: composia.controller.v1.ServiceCommandService.RunServiceAction:output_type -> composia.controller.v1.RunServiceActionResponse
+	37, // 55: composia.controller.v1.ServiceCommandService.MigrateService:output_type -> composia.controller.v1.OperationActionResponse
+	18, // 56: composia.controller.v1.ServiceInstanceService.ListServiceInstances:output_type -> composia.controller.v1.ListServiceInstancesResponse
+	20, // 57: composia.controller.v1.ServiceInstanceService.GetServiceInstance:output_type -> composia.controller.v1.GetServiceInstanceResponse
+	49, // [49:58] is the sub-list for method output_type
+	40, // [40:49] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_controller_v1_service_proto_init() }
@@ -2458,16 +2719,17 @@ func file_proto_composia_controller_v1_service_proto_init() {
 		return
 	}
 	file_proto_composia_controller_v1_task_proto_init()
+	file_proto_composia_controller_v1_backup_proto_init()
 	file_proto_composia_controller_v1_system_proto_init()
 	file_proto_composia_controller_v1_repo_proto_init()
-	file_proto_composia_controller_v1_service_proto_msgTypes[21].OneofWrappers = []any{}
+	file_proto_composia_controller_v1_service_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_controller_v1_service_proto_rawDesc), len(file_proto_composia_controller_v1_service_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   26,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

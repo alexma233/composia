@@ -3,11 +3,12 @@ package agent
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
@@ -56,12 +57,12 @@ func testRestore(t *testing.T) (*restoreRun, *restoreReports) {
 	base := t.TempDir()
 	root := filepath.Join(base, "service")
 	work := filepath.Join(base, ".composia-restore-test")
-	if err := os.Mkdir(work, 0700); err != nil {
+	if err := os.Mkdir(work, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeAgentTestFile(t, filepath.Join(root, "composia-meta.yaml"), "name: app\nnodes: [main]\n")
 	writeAgentTestFile(t, filepath.Join(root, "config", "old.txt"), "old")
-	files := []*agentv1.ServiceManifestFile{testManifestFile(repo.MetaFileName, "name: app\nnodes: [main]\n", 0600)}
+	files := []*agentv1.ServiceManifestFile{testManifestFile(repo.MetaFileName, "name: app\nnodes: [main]\n", 0o600)}
 	reports := &restoreReports{}
 	plan := &backup.RestorePlan{Action: backup.ActionApply, Mode: backup.ModeDataOnly, PreviousRevision: "deadbeef", SourceNodeID: "main", Includes: []string{"./config"}}
 	r := &restoreRun{reports: reports, restoreJournal: &restoreJournal{Root: root, Service: "app", ID: "test", Work: work, RusticRoot: root, ProviderFiles: files, Selected: files, Previous: files, Config: &backup.RestoreConfig{Plan: plan, Rustic: &backup.RusticConfig{ComposeService: "rustic", NodeID: "main"}, Items: []backup.RestoreItem{{Name: "config", Include: plan.Includes, ArtifactRef: "fa123456", Strategy: "files.copy_after_stop"}}}}}
@@ -177,7 +178,7 @@ func TestVolumeScriptPreservesRootAndHiddenEntries(t *testing.T) {
 	run := func(op string, attrs ...string) error {
 		script := strings.Replace(volumeScript, "cd /target", "cd .", 1)
 		script = strings.Replace(script, "  sync", "  :", 1)
-		cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", script, "sh", "id", "owner", op}, attrs...)...)
+		cmd := exec.CommandContext(t.Context(), "sh", append([]string{"-c", script, "sh", "id", "owner", op}, attrs...)...) //nolint:gosec // This fixture runs the embedded volume script in its own temp directory.
 		cmd.Dir = root
 		return cmd.Run()
 	}
@@ -192,7 +193,15 @@ func TestVolumeScriptPreservesRootAndHiddenEntries(t *testing.T) {
 	if err := run("switch-empty"); err == nil {
 		t.Fatal("migration replaced pre-existing volume data")
 	}
-	uid, gid, mode := uint32(os.Getuid()), uint32(os.Getgid()), uint32(os.ModeDir|0750)
+	info, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatal("missing test directory owner")
+	}
+	uid, gid, mode := stat.Uid, stat.Gid, uint32(os.ModeDir|0o750)
 	attrs, err := snapshotRoot([]rusticEntry{{Path: "vol", Type: "dir", UID: &uid, GID: &gid, Mode: &mode}}, "vol")
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +212,7 @@ func TestVolumeScriptPreservesRootAndHiddenEntries(t *testing.T) {
 	if readAgentTestFile(t, filepath.Join(stage, "old", ".original")) != "old" || readAgentTestFile(t, filepath.Join(root, ".restored")) != "new" {
 		t.Fatal("wrong volume generation")
 	}
-	if st, err := os.Stat(root); err != nil || st.Mode().Perm() != 0750 {
+	if st, err := os.Stat(root); err != nil || st.Mode().Perm() != 0o750 {
 		t.Fatal("volume root mode not installed")
 	}
 	if err := run("rollback-stage"); err != nil {
@@ -212,10 +221,10 @@ func TestVolumeScriptPreservesRootAndHiddenEntries(t *testing.T) {
 	if readAgentTestFile(t, filepath.Join(stage, "old/.original")) != "old" {
 		t.Fatal("lost old generation during rollback staging")
 	}
-	if err := run("rollback-old", fmt.Sprint(uid), fmt.Sprint(gid), "700"); err != nil {
+	if err := run("rollback-old", strconv.FormatUint(uint64(uid), 10), strconv.FormatUint(uint64(gid), 10), "700"); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(root); err != nil || st.Mode().Perm() != 0700 || readAgentTestFile(t, filepath.Join(root, ".original")) != "old" {
+	if st, err := os.Stat(root); err != nil || st.Mode().Perm() != 0o700 || readAgentTestFile(t, filepath.Join(root, ".original")) != "old" {
 		t.Fatal("volume root not restored")
 	}
 	if err := run("clean"); err != nil {
@@ -240,8 +249,8 @@ func TestRestoreBackupConfigRollsBackOnlyManagedFiles(t *testing.T) {
 	writeAgentTestFile(t, filepath.Join(r.Root, "removed"), "removed")
 	writeAgentTestFile(t, filepath.Join(r.Root, "unselected"), "preserved")
 	r.Config.Plan.Mode = backup.ModeBackupConfig
-	r.Selected = []*agentv1.ServiceManifestFile{testManifestFile(repo.MetaFileName, replacement, 0600), testManifestFile("added", "added", 0600)}
-	r.Previous = append(r.Previous, testManifestFile("removed", "removed", 0600))
+	r.Selected = []*agentv1.ServiceManifestFile{testManifestFile(repo.MetaFileName, replacement, 0o600), testManifestFile("added", "added", 0o600)}
+	r.Previous = append(r.Previous, testManifestFile("removed", "removed", 0o600))
 	if err := r.planPaths(selected); err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +403,7 @@ func TestRestoreConfigInfraSkipsCompose(t *testing.T) {
 	r, _ := testRestore(t)
 	meta := "name: app\nnodes: [main]\ninfra:\n  config: {}\n"
 	writeAgentTestFile(t, filepath.Join(r.Root, repo.MetaFileName), meta)
-	r.Selected[0] = testManifestFile(repo.MetaFileName, meta, 0600)
+	r.Selected[0] = testManifestFile(repo.MetaFileName, meta, 0o600)
 	r.Config.Items[0].Strategy = "files.copy"
 	log := installRestoreDocker(t)
 	if err := r.preflight(t.Context(), nil, nil, "service"); err != nil {
@@ -436,13 +445,13 @@ func TestRestoreCleanupKeepsJournalUntilLast(t *testing.T) {
 	}
 	old := filepath.Join(r.Work, "old")
 	writeAgentTestFile(t, filepath.Join(old, "protected"), "old")
-	if err := os.Chmod(old, 0500); err != nil {
+	if err := os.Chmod(old, 0o500); err != nil { //nolint:gosec // A read-only directory needs search permission.
 		t.Fatal(err)
 	}
 	if err := r.clean(t.Context()); err == nil {
 		t.Fatal("cleanup ignored undeletable material")
 	}
-	if err := os.Chmod(old, 0700); err != nil {
+	if err := os.Chmod(old, 0o700); err != nil { //nolint:gosec // Restore owner access for cleanup.
 		t.Fatal(err)
 	}
 	if err := r.load(); err != nil {

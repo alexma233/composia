@@ -20,10 +20,8 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *cont
 	if !req.DeploySource || req.RollbackDns || req.StopTarget || req.CleanupTarget {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "only explicit source resume (deploy_source alone) is supported; automatic rollback and target changes are unsafe")
 	}
-	if server.repoMu != nil {
-		server.repoMu.Lock()
-		defer server.repoMu.Unlock()
-	}
+	release := server.catalog.beginRead()
+	defer release()
 	record, err := server.currentMigration(ctx, req.OperationId)
 	if err != nil {
 		return nil, err
@@ -32,7 +30,11 @@ func (server *taskServer) CreateMigrationRollback(ctx context.Context, req *cont
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	return server.serviceCommands().admitMigration(ctx, task.Operation{Type: task.TypeMigrateRollback, ServiceName: next.ServiceName}, next, "")
+	created, err := server.serviceCommands().admitMigration(ctx, task.Operation{Type: task.TypeMigrateRollback, ServiceName: next.ServiceName}, next, "")
+	if err != nil {
+		return nil, err
+	}
+	return taskActionResponse(created), nil
 }
 
 func (server *taskServer) currentMigration(ctx context.Context, id string) (task.Attempt, error) {
@@ -57,8 +59,8 @@ func (server *taskServer) migrationAction(ctx context.Context, r task.Attempt, r
 	if err := server.db.ValidateMigrationAction(ctx, r.TaskID); err != nil {
 		return next, err
 	}
-	p, err := taskParams(r.ParamsJSON)
-	if err != nil || p.Migration == nil || p.Fingerprint == "" || p.AppliedRevision == "" {
+	p := r.Plan
+	if p.Migration == nil || p.Fingerprint == "" || p.AppliedRevision == "" {
 		return next, errors.New("no pinned migration evidence")
 	}
 	if resume {
@@ -68,7 +70,7 @@ func (server *taskServer) migrationAction(ctx context.Context, r task.Attempt, r
 	} else if err := verifyMigrationPublication(ctx, server.db, server.cfg, r, p, true); err != nil {
 		return next, err
 	}
-	if fp, err := migrationFingerprint(ctx, server.cfg, r.RepoRevision, p); err != nil || fp != p.Fingerprint {
+	if candidate, err := migrationCandidate(ctx, server.cfg, r.RepoRevision, p); err != nil || candidate.Name != r.ServiceName {
 		return next, store.ErrAppliedVersionChanged
 	}
 	source, err := requireCurrentVersion(ctx, server.db, r.ServiceName, p.SourceNodeID, desiredVersion{p.ServiceDir, p.AppliedFingerprint})
@@ -83,7 +85,7 @@ func (server *taskServer) migrationAction(ctx context.Context, r task.Attempt, r
 			return next, err
 		}
 	}
-	next = task.Attempt{Type: task.TypeMigrate, ServiceName: r.ServiceName, AttemptOfTaskID: r.TaskID, RepoRevision: r.RepoRevision, OriginalRevision: r.OriginalRevision, ParamsJSON: r.ParamsJSON}
+	next = task.Attempt{Type: task.TypeMigrate, ServiceName: r.ServiceName, AttemptOfTaskID: r.TaskID, RepoRevision: r.RepoRevision, OriginalRevision: r.OriginalRevision, Plan: r.Plan}
 	if resume {
 		if r.Round != 1 || !p.Migration.Source.WasRunning || p.Migration.Source.Digest == "" {
 			return task.Attempt{}, errors.New("source was not running or stopped data cannot be verified")
@@ -97,8 +99,8 @@ func (server *taskServer) migrationAction(ctx context.Context, r task.Attempt, r
 		}
 		restore, err := server.db.GetTaskChild(ctx, r.TaskID, task.TypeRestore)
 		if err == nil {
-			cp, err := taskParams(restore.ParamsJSON)
-			if err != nil || cp.Restore == nil || restore.ExecutionState != task.ExecutionCompleted {
+			cp := restore.Plan
+			if cp.Restore == nil || restore.ExecutionState != task.ExecutionCompleted {
 				return task.Attempt{}, errors.New("target restore outcome uncertain")
 			}
 			if cp.Restore.Progress.Phase != "" && cp.Restore.Progress.Phase != "staging" && (restore.Status != task.StatusSucceeded || p.Migration.TargetDigest == "") {
@@ -123,8 +125,8 @@ func (server *taskServer) migrationAction(ctx context.Context, r task.Attempt, r
 }
 
 func (server *taskServer) migrationState(ctx context.Context, r task.Attempt) *controllerv1.MigrationState {
-	p, err := taskParams(r.ParamsJSON)
-	if err != nil || p.Migration == nil {
+	p := r.Plan
+	if p.Migration == nil {
 		return nil
 	}
 	state := &controllerv1.MigrationState{SourceNodeId: p.SourceNodeID, TargetNodeId: p.TargetNodeID, SourceWasRunning: p.Migration.Source.WasRunning, ConfigOnly: len(p.Migration.Items) == 0, ResumeSource: disabledCapability("")}
@@ -134,7 +136,7 @@ func (server *taskServer) migrationState(ctx context.Context, r task.Attempt) *c
 	if target, err := server.db.GetServiceInstanceSnapshot(ctx, r.ServiceName, p.TargetNodeID); err == nil {
 		state.TargetRuntime = target.RuntimeStatus
 	}
-	state.ReconciledBy = p.ReconciledBy
+	state.ReconciledBy = r.ReconciledBy
 	if guard, err := server.db.MigrationGuard(ctx, r.ServiceName, p.SourceNodeID); err == nil && guard != "" && guard == r.OperationID {
 		state.SourceGuarded = true
 		if ok, _ := server.db.CanAcknowledgeMigration(ctx, r.TaskID); ok && server.sourceSelected(r, p) {
@@ -153,7 +155,7 @@ func (server *taskServer) migrationState(ctx context.Context, r task.Attempt) *c
 	return state
 }
 
-func (server *taskServer) sourceSelected(r task.Attempt, p serviceTaskParams) bool {
+func (server *taskServer) sourceSelected(r task.Attempt, p task.Plan) bool {
 	if server.cfg == nil {
 		return false
 	}
@@ -170,16 +172,14 @@ func (server *taskServer) acknowledgeMigration(ctx context.Context, id string) (
 	if !ok || actor == "" {
 		return nil, connect.NewError(connect.CodeUnauthenticated, "an authenticated operator is required")
 	}
-	if server.repoMu != nil {
-		server.repoMu.Lock()
-		defer server.repoMu.Unlock()
-	}
+	release := server.catalog.beginRead()
+	defer release()
 	r, err := server.currentMigration(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	p, err := taskParams(r.ParamsJSON)
-	if err != nil || r.Type != task.TypeMigrate || r.Status != task.StatusFailed || p.Migration == nil || !server.sourceSelected(r, p) {
+	p := r.Plan
+	if r.Type != task.TypeMigrate || r.Status != task.StatusFailed || p.Migration == nil || !server.sourceSelected(r, p) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "Git must declare the source and exclude the target of this failed migration")
 	}
 	if err := server.db.AcknowledgeMigration(ctx, r.TaskID, actor); err != nil {

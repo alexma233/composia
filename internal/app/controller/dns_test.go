@@ -123,7 +123,7 @@ func TestExecuteDNSUpdateTaskSyncsDualStackRecords(t *testing.T) {
 		ServiceName:  "demo",
 		NodeID:       "main",
 		RepoRevision: currentRevision(t, repoDir),
-		ParamsJSON:   `{"service_dir":"demo"}`,
+		Plan:         task.Plan{ServiceDir: "demo"},
 		LogPath:      filepath.Join(logDir, "tasks", "task-dns.log"),
 		CreatedAt:    time.Date(2026, 4, 5, 10, 0, 0, 0, time.UTC),
 	}); err != nil {
@@ -200,8 +200,8 @@ func TestFailControllerTaskNotifiesWaiters(t *testing.T) {
 	notifier := newTaskQueueNotifier()
 	waitCh := notifier.Subscribe()
 	defer notifier.Unsubscribe(waitCh)
-	executor := &controllerTaskExecutor{db: db, taskQueue: notifier}
-	if err := executor.runControllerTask(ctx, task.Attempt{TaskID: "task-controller", Type: task.TypeDNSUpdate, LogPath: logPath, ParamsJSON: "{"}); err == nil {
+	executor := &controllerTaskExecutor{db: db, cfg: &config.ControllerConfig{}, taskQueue: notifier}
+	if err := executor.runControllerTask(ctx, task.Attempt{TaskID: "task-controller", Type: task.TypeDNSUpdate, LogPath: logPath}); err == nil {
 		t.Fatal("expected task failure error")
 	}
 

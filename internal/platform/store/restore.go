@@ -24,7 +24,7 @@ func (db *DB) WaitingRestore(ctx context.Context, service, node string) (bool, e
 
 func (db *DB) WaitingRestorePhase(ctx context.Context, service, node string) (string, error) {
 	var phase string
-	err := db.sql.QueryRowContext(ctx, `SELECT COALESCE((SELECT params_json->>'$.restore.progress.phase' FROM tasks WHERE service_name=? AND node_id=? AND type='restore' AND status='awaiting_confirmation'),'')`, service, node).Scan(&phase)
+	err := db.sql.QueryRowContext(ctx, `SELECT COALESCE((SELECT r.phase FROM tasks JOIN task_restore_checkpoints r USING(task_id) WHERE service_name=? AND node_id=? AND type='restore' AND status='awaiting_confirmation'),'')`, service, node).Scan(&phase)
 	return phase, err
 }
 
@@ -35,24 +35,16 @@ func (db *DB) RecordRestoreProgress(ctx context.Context, taskID, executionID, no
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var raw string
-	err = tx.QueryRowContext(ctx, `SELECT params_json FROM tasks WHERE task_id=? AND execution_id=? AND node_id=? AND type='restore' AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted')`, taskID, executionID, node).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) || executionID == "" {
+	attempt, err := scanTaskRecord(tx.QueryRowContext(ctx, selectTaskRecords+`
+		WHERE task_id=? AND execution_id=? AND node_id=? AND type='restore' AND status='running' AND execution_state='accepted'`,
+		taskID, executionID, node))
+	if errors.Is(err, ErrTaskNotFound) || executionID == "" {
 		return ErrTaskExecutionMismatch
 	}
 	if err != nil {
 		return err
 	}
-	var params struct {
-		Restore *backup.RestorePlan `json:"restore"`
-		Items   []struct {
-			Artifact string `json:"artifact_ref"`
-		} `json:"restore_items"`
-	}
-	if err := json.Unmarshal([]byte(raw), &params); err != nil {
-		return err
-	}
-	plan := params.Restore
+	plan := attempt.Plan.Restore
 	if plan == nil || plan.Action == backup.ActionImport || next.Sequence == 0 {
 		return ErrTaskExecutionMismatch
 	}
@@ -75,8 +67,8 @@ func (db *DB) RecordRestoreProgress(ctx context.Context, taskID, executionID, no
 		if !slices.Contains(next.ExistingVolumes, key) || strings.TrimSpace(ref) == "" {
 			return ErrTaskExecutionConflict
 		}
-		for _, item := range params.Items {
-			if item.Artifact == ref {
+		for _, item := range attempt.Plan.RestoreItems {
+			if item.ArtifactRef == ref {
 				return errors.New("source snapshot cannot be a rollback snapshot")
 			}
 		}
@@ -101,7 +93,7 @@ func (db *DB) RecordRestoreProgress(ctx context.Context, taskID, executionID, no
 	if next.Phase == backup.PhaseSwitched || next.Phase == backup.PhaseRecovered || (next.Phase == backup.PhaseCutover && prev.Phase == backup.PhaseStaging) {
 		required := next.Phase
 		if required == backup.PhaseCutover {
-			required = "staged"
+			required = backup.TargetStaged
 		}
 		for _, state := range next.Targets {
 			if state != required {
@@ -113,14 +105,18 @@ func (db *DB) RecordRestoreProgress(ctx context.Context, taskID, executionID, no
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.restore.progress',json(?)) WHERE task_id=?`, string(encoded), taskID); err != nil {
+	startMutation := plan.Mode == backup.ModeBackupConfig && next.Phase != prev.Phase &&
+		(next.Phase == backup.PhaseCutover || next.Phase == backup.PhaseRollingBack)
+	written, err := tx.ExecContext(ctx, `UPDATE task_restore_checkpoints SET phase=?, sequence=?, progress_json=?,
+		mutation_id=CASE WHEN ? THEN ? ELSE mutation_id END WHERE task_id=? AND sequence=?`,
+		next.Phase, next.Sequence, string(encoded), startMutation, executionID, taskID, prev.Sequence)
+	if err != nil {
 		return err
 	}
-	startMutation := next.Phase != prev.Phase && (next.Phase == backup.PhaseCutover || next.Phase == backup.PhaseRollingBack)
-	if startMutation && plan.Mode == backup.ModeBackupConfig {
-		if _, err = tx.ExecContext(ctx, `UPDATE tasks SET params_json=json_set(params_json,'$.restore_mutation_id',execution_id) WHERE task_id=?`, taskID); err != nil {
-			return err
-		}
+	if n, err := written.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(ErrTaskExecutionConflict, err)
+	}
+	if startMutation {
 		result, err := tx.ExecContext(ctx, `UPDATE service_instances AS s SET application_unknown=1,applied_revision='',applied_fingerprint='',applied_service_dir='',applied_rustic=0,consistency_json=NULL,mutation_execution_id=?
         FROM tasks t WHERE t.task_id=? AND s.service_name=t.service_name AND s.node_id=t.node_id`, executionID, taskID)
 		if err != nil {
@@ -154,26 +150,30 @@ func validRestoreTransition(action, from, to string) bool {
 
 // Reuse the task and journal but never the execution ID. A concurrent Backup or Stop must finish first.
 func (db *DB) ResolveRestore(ctx context.Context, record task.Attempt, action, actor string) error {
-	if action != backup.ActionRollback && action != backup.ActionConfirm {
-		return ErrTaskExecutionConflict
-	}
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `UPDATE tasks SET log_confirmed_seq=0,
-        params_json=json_set(params_json,'$.restore.action',?1,'$.restore_actor',?2),error_summary=NULL
-        WHERE task_id=?3 AND execution_id=?4 AND type='restore' AND parent_task_id IS NULL AND status='awaiting_confirmation'
-        AND (params_json->>'$.restore.progress.phase'='switched'
-        OR (?1='rollback' AND params_json->>'$.restore.progress.phase' IN ('cutover','rolling_back','recovered'))
-        OR (params_json->>'$.restore.progress.phase'='cleaning' AND params_json->>'$.restore.action'=?1))
-        AND NOT EXISTS(SELECT 1 FROM tasks busy WHERE busy.service_name=tasks.service_name AND busy.node_id=tasks.node_id AND busy.status IN ('pending','running'))`, action, actor, record.TaskID, record.ExecutionID)
+	var plan backup.RestorePlan
+	err = tx.QueryRowContext(ctx, `SELECT r.action, r.phase FROM task_restore_checkpoints r JOIN tasks t USING(task_id)
+		WHERE t.task_id=? AND t.execution_id=? AND t.type='restore' AND t.parent_task_id IS NULL AND t.status='awaiting_confirmation'
+		AND NOT EXISTS(SELECT 1 FROM tasks busy WHERE busy.service_name=t.service_name AND busy.node_id=t.node_id AND busy.status IN ('pending','running'))`,
+		record.TaskID, record.ExecutionID).Scan(&plan.Action, &plan.Progress.Phase)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTaskExecutionConflict
+	}
 	if err != nil {
 		return err
 	}
-	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return errors.Join(ErrTaskExecutionConflict, err)
+	if !slices.Contains(plan.Decisions(), action) {
+		return ErrTaskExecutionConflict
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE task_restore_checkpoints SET action=?,actor=? WHERE task_id=?`, action, actor, record.TaskID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET log_confirmed_seq=0,error_summary=NULL WHERE task_id=?`, record.TaskID); err != nil {
+		return err
 	}
 	if err := applyChange(ctx, tx, record.TaskID, task.Change{Event: task.Confirmed, At: time.Now().UTC()}); err != nil {
 		return err
@@ -184,8 +184,7 @@ func (db *DB) ResolveRestore(ctx context.Context, record task.Attempt, action, a
 func finishRestore(ctx context.Context, tx *sql.Tx, id string, plan backup.RestorePlan, status task.Status, now time.Time) (task.Status, error) {
 	phase := plan.Progress.Phase
 	success := status == task.StatusSucceeded
-	waiting := false
-	previous := false
+	var waiting, previous bool
 	switch plan.Action {
 	case backup.ActionMigration:
 		if success && phase != backup.PhaseSwitched {
@@ -210,7 +209,7 @@ func finishRestore(ctx context.Context, tx *sql.Tx, id string, plan backup.Resto
 	if plan.Mode == backup.ModeBackupConfig && (success || previous) {
 		var alreadyApplied bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM service_instances s JOIN tasks t ON s.service_name=t.service_name AND s.node_id=t.node_id
-        WHERE t.task_id=? AND s.application_unknown=0 AND s.applied_revision=t.repo_revision AND s.applied_fingerprint=t.params_json->>'fingerprint')`, id).Scan(&alreadyApplied); err != nil {
+        WHERE t.task_id=? AND s.application_unknown=0 AND s.applied_revision=t.repo_revision AND s.applied_fingerprint=t.fingerprint)`, id).Scan(&alreadyApplied); err != nil {
 			return "", err
 		}
 		if !alreadyApplied || previous {
@@ -220,9 +219,9 @@ func finishRestore(ctx context.Context, tx *sql.Tx, id string, plan backup.Resto
 			}
 			result, err := tx.ExecContext(ctx, `UPDATE service_instances AS s SET application_unknown=0,mutation_execution_id=NULL,consistency_json=NULL,
             applied_revision=CASE WHEN ?1 THEN ?2 ELSE t.repo_revision END,
-            applied_fingerprint=CASE WHEN ?1 THEN ?3 ELSE t.params_json->>'fingerprint' END,
-            applied_service_dir=CASE WHEN ?1 AND ?2='' THEN '' ELSE t.params_json->>'service_dir' END
-            FROM tasks t WHERE t.task_id=?4 AND s.service_name=t.service_name AND s.node_id=t.node_id AND s.mutation_execution_id=t.params_json->>'restore_mutation_id'`, previous, plan.PreviousRevision, plan.PreviousFingerprint, id)
+            applied_fingerprint=CASE WHEN ?1 THEN ?3 ELSE t.fingerprint END,
+            applied_service_dir=CASE WHEN ?1 AND ?2='' THEN '' ELSE t.service_dir END
+            FROM tasks t JOIN task_restore_checkpoints r USING(task_id) WHERE t.task_id=?4 AND s.service_name=t.service_name AND s.node_id=t.node_id AND s.mutation_execution_id=r.mutation_id`, previous, plan.PreviousRevision, plan.PreviousFingerprint, id)
 			if err != nil {
 				return "", err
 			}

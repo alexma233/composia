@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -277,7 +276,7 @@ func TestNodeMaintenanceServiceSyncNodeCaddyFilesCreatesSyncTask(t *testing.T) {
 	if detail.Record.Type != task.TypeCaddySync {
 		t.Fatalf("expected caddy_sync task type, got %q", detail.Record.Type)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if params.ServiceDir != "demo" || len(params.ServiceDirs) != 1 || params.ServiceDirs[0] != "demo" || params.FullRebuild { //nolint:goconst
 		t.Fatalf("unexpected caddy sync params: %+v", params)
 	}
@@ -345,7 +344,7 @@ func TestNodeMaintenanceServiceSyncNodeCaddyFilesFullRebuildCreatesMultiServiceT
 	if detail.Record.Type != task.TypeCaddySync {
 		t.Fatalf("expected caddy_sync task type, got %q", detail.Record.Type)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if params.ServiceDir != "" || !params.FullRebuild || len(params.ServiceDirs) != 2 || params.ServiceDirs[0] != "alpha" || params.ServiceDirs[1] != "bravo" {
 		t.Fatalf("unexpected full rebuild caddy sync params: %+v", params)
 	}
@@ -417,8 +416,8 @@ func TestNodeMaintenanceServicePruneNodeDockerCreatesTaskLogAndNotifiesQueue(t *
 	default:
 		t.Fatalf("expected prune task creation to notify task queue")
 	}
-	if detail.Record.ParamsJSON != `{"target":"images_all"}` {
-		t.Fatalf("unexpected prune params %q", detail.Record.ParamsJSON)
+	if detail.Record.Plan.PruneTarget != "images_all" {
+		t.Fatalf("unexpected prune params %+v", detail.Record.Plan)
 	}
 }
 
@@ -494,8 +493,8 @@ func TestNodeMaintenanceServicePruneNodeRusticCreatesRusticPruneTask(t *testing.
 	if detail.Record.RepoRevision == "" {
 		t.Fatalf("expected repo revision on rustic prune task, got %+v", detail.Record)
 	}
-	if !strings.Contains(detail.Record.ParamsJSON, `"service_dir":"backup"`) || !strings.Contains(detail.Record.ParamsJSON, `"service_name":"demo"`) || !strings.Contains(detail.Record.ParamsJSON, `"data_name":"db"`) {
-		t.Fatalf("unexpected rustic prune params %q", detail.Record.ParamsJSON)
+	if detail.Record.Plan.ServiceDir != "backup" || detail.Record.Plan.ServiceName != "demo" || detail.Record.Plan.DataName != "db" {
+		t.Fatalf("unexpected rustic prune params %+v", detail.Record.Plan)
 	}
 }
 
@@ -556,8 +555,8 @@ func TestNodeMaintenanceServiceInitNodeRusticCreatesRusticInitTask(t *testing.T)
 	if detail.Record.RepoRevision == "" {
 		t.Fatalf("expected repo revision on rustic init task, got %+v", detail.Record)
 	}
-	if !strings.Contains(detail.Record.ParamsJSON, `"service_dir":"backup"`) {
-		t.Fatalf("unexpected rustic init params %q", detail.Record.ParamsJSON)
+	if detail.Record.Plan.ServiceDir != "backup" {
+		t.Fatalf("unexpected rustic init params %+v", detail.Record.Plan)
 	}
 }
 
@@ -618,8 +617,8 @@ func TestNodeMaintenanceServiceForgetNodeRusticCreatesRusticForgetTask(t *testin
 	if detail.Record.RepoRevision == "" {
 		t.Fatalf("expected repo revision on rustic forget task, got %+v", detail.Record)
 	}
-	if !strings.Contains(detail.Record.ParamsJSON, `"service_dir":"backup"`) || !strings.Contains(detail.Record.ParamsJSON, `"service_name":"demo"`) || !strings.Contains(detail.Record.ParamsJSON, `"data_name":"db"`) {
-		t.Fatalf("unexpected rustic forget params %q", detail.Record.ParamsJSON)
+	if detail.Record.Plan.ServiceDir != "backup" || detail.Record.Plan.ServiceName != "demo" || detail.Record.Plan.DataName != "db" {
+		t.Fatalf("unexpected rustic forget params %+v", detail.Record.Plan)
 	}
 }
 
@@ -661,7 +660,7 @@ func TestCaddySyncAdmissionMatchesAcrossRPCs(t *testing.T) {
 			if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now()}); err != nil {
 				t.Fatal(err)
 			}
-			_, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeRestore, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusAwaitingConfirmation, ParamsJSON: `{"restore":{"mode":"data_only","progress":{"phase":"` + phase + `"}}}`})
+			_, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeRestore, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusAwaitingConfirmation, Plan: mustTaskParams(t, `{"restore":{"mode":"data_only","progress":{"phase":"`+phase+`"}}}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

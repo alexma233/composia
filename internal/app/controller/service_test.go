@@ -196,11 +196,20 @@ func TestServiceQueryServiceGetServiceWorkspaceReturnsOneWorkspace(t *testing.T)
 	defer httpServer.Close()
 
 	client := controllerv1connect.NewServiceQueryServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
+	// An unrelated malformed workspace must not affect a single-folder read.
+	if err := os.MkdirAll(filepath.Join(repoDir, "broken", "composia-meta.yaml"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"..", ".", ".git", "alpha/../alpha", "alpha/composia-meta.yaml", "missing"} {
+		if _, err := client.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: folder}); connect.CodeOf(err) != connect.CodeNotFound {
+			t.Fatalf("unexpected workspace %q: %v", folder, err)
+		}
+	}
 	response, err := client.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"})
 	if err != nil {
 		t.Fatalf("get service workspace: %v", err)
 	}
-	if response.GetWorkspace().GetFolder() != "alpha" || response.GetWorkspace().GetServiceName() != "alpha" {
+	if response.GetSnapshot() != nil || response.GetWorkspace().GetFolder() != "alpha" || response.GetWorkspace().GetServiceName() != "alpha" {
 		t.Fatalf("unexpected service workspace: %+v", response.GetWorkspace())
 	}
 }
@@ -344,13 +353,7 @@ func TestServiceCommandServiceDeployCreatesPendingTask(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
-		db:  db,
-		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-		availableNodeIDs: map[string]struct{}{
-			"main": {},
-		},
-	})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -438,7 +441,7 @@ func TestServiceCommandServiceImageCheckCreatesPendingTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get image check task: %v", err)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if detail.Record.Type != task.TypeImageCheck || detail.Record.Source != task.SourceCLI || params.ImageCheckBatchID == "" || len(params.ImageNames) != 0 || strings.Join(params.SemverAllow, ",") != "patch,minor" {
 		t.Fatalf("unexpected image check task: record=%+v params=%+v", detail.Record, params)
 	}
@@ -492,13 +495,7 @@ func TestServiceCommandServiceDeployIgnoresUnrelatedInvalidDraft(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
-		db:  db,
-		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-		availableNodeIDs: map[string]struct{}{
-			"main": {},
-		},
-	})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -564,7 +561,7 @@ func TestServiceCommandServiceDeployReturnsAllQueuedTasks(t *testing.T) {
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -636,13 +633,7 @@ func TestServiceCommandServiceDeployUsesWebSourceHeader(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
-		db:  db,
-		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-		availableNodeIDs: map[string]struct{}{
-			"main": {},
-		},
-	})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -715,13 +706,7 @@ func TestServiceCommandServiceDeployUsesOthersSourceHeader(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{
-		db:  db,
-		cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}},
-		availableNodeIDs: map[string]struct{}{
-			"main": {},
-		},
-	})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -818,7 +803,7 @@ func TestServiceCommandServiceCaddySyncCreatesPendingTask(t *testing.T) {
 	if detail.Record.Type != task.TypeCaddySync {
 		t.Fatalf("expected caddy_sync task type, got %q", detail.Record.Type)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if params.ServiceDir != "demo" || len(params.ServiceDirs) != 0 || params.FullRebuild {
 		t.Fatalf("unexpected caddy sync params: %+v", params)
 	}
@@ -863,7 +848,7 @@ func TestServiceCommandServiceDeployRejectsOfflineOrDisabledNode(t *testing.T) {
 
 	makeClient := func(nodes []config.NodeConfig) controllerv1connect.ServiceCommandServiceClient {
 		rpcServer := connect.NewServer(interceptor)
-		controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: nodes}, availableNodeIDs: map[string]struct{}{"main": {}}})
+		controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: nodes}), nil))
 		mux := http.NewServeMux()
 		connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 		httpServer := httptest.NewServer(mux)
@@ -1157,7 +1142,7 @@ func TestServiceCommandServiceUpdateWithImageSelectionsReturnsRepoWriteResult(t 
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -1356,7 +1341,7 @@ func TestServiceCommandServiceBackupCreatesPendingTaskWithDefaultDataNames(t *te
 	if err != nil {
 		t.Fatalf("get backup task: %v", err)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if len(params.DataNames) != 1 || params.DataNames[0] != "config" {
 		t.Fatalf("unexpected backup task params: %+v", params)
 	}
@@ -1391,7 +1376,7 @@ func TestServiceCommandServiceBackupRejectsNodeWithoutRusticInfra(t *testing.T) 
 		t.Fatal(err)
 	}
 	seedAppliedService(t, db, repoDir, "alpha")
-	server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}}
+	server := &serviceCommands{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}}
 	_, err := server.createServiceTasksWithOptions(ctx, "alpha", []string{"edge"}, task.TypeBackup, []string{"config"}, serviceTaskCreateOptions{Source: task.SourceCLI})
 	if err == nil {
 		t.Fatal("expected backup on node without rustic infra to fail")
@@ -1447,7 +1432,7 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 		return "test-client", nil
 	})
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}, availableNodeIDs: map[string]struct{}{"main": {}, "edge": {}}})
+	controllerv1connect.RegisterServiceCommandServiceHandler(rpcServer, newServiceCommandServer(newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}), nil))
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -1475,7 +1460,7 @@ func TestServiceCommandServiceMigrateCreatesPendingControllerTask(t *testing.T) 
 	if detail.Record.Source != task.SourceWeb {
 		t.Fatalf("expected migrate task source web, got %q", detail.Record.Source)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if params.SourceNodeID != "main" || params.TargetNodeID != "edge" {
 		t.Fatalf("unexpected migrate params: %+v", params)
 	}
@@ -1526,7 +1511,7 @@ func TestPlanRequestedServiceImageUpdatesIncludesMutableAllDetected(t *testing.T
 			},
 		}}},
 	}
-	server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{}}
+	server := &serviceCommands{db: db, cfg: &config.ControllerConfig{}}
 	planned, err := server.planRequestedServiceImageUpdates(ctx, service, []string{"main"}, nil, true)
 	if err != nil {
 		t.Fatalf("plan image updates: %v", err)
@@ -1563,7 +1548,7 @@ func TestPlanRequestedServiceImageUpdatesRejectsEmptyAllDetected(t *testing.T) {
 			},
 		}}},
 	}
-	server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{}}
+	server := &serviceCommands{db: db, cfg: &config.ControllerConfig{}}
 	_, err := server.planRequestedServiceImageUpdates(ctx, service, []string{"main"}, nil, true)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected failed precondition, got %v", err)
@@ -1595,11 +1580,11 @@ func TestPlanRequestedServiceImageUpdatesRejectsNonOKCandidates(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("upsert image update checks: %v", err)
 	}
-	server := &serviceCommandServer{db: db}
+	server := &serviceCommands{db: db}
 	if planned, err := server.planRequestedServiceImageUpdates(ctx, service, service.TargetNodes, nil, true); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("plan all detected candidates: got %+v, %v; want failed precondition", planned, err)
 	}
-	if planned, err := server.planRequestedServiceImageUpdates(ctx, service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if planned, err := server.planRequestedServiceImageUpdates(ctx, service, service.TargetNodes, []imageUpdateSelection{{ImageName: "api", UseDetected: true}}, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("plan explicitly detected candidate: got %+v, %v; want failed precondition", planned, err)
 	}
 }
@@ -1608,18 +1593,18 @@ func TestPlanRequestedServiceImageUpdatesValidatesManualDockerTag(t *testing.T) 
 	t.Parallel()
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
-	server := &serviceCommandServer{db: db}
+	server := &serviceCommands{db: db}
 	service := repo.Service{
 		Name: "app", TargetNodes: []string{"main"},
 		Meta: repo.ServiceMeta{Update: &repo.UpdateConfig{Images: map[string]repo.ImageUpdateConfig{"api": {}}}},
 	}
 	for _, tag := range []string{"has space", "sha:tag", ".bad", strings.Repeat("x", 129)} {
-		_, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: tag}}, false)
+		_, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []imageUpdateSelection{{ImageName: "api", TargetTag: tag}}, false)
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("plan manual tag %q: %v", tag, err)
 		}
 	}
-	planned, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "release-2.0_rc1"}}, false)
+	planned, err := server.planRequestedServiceImageUpdates(context.Background(), service, service.TargetNodes, []imageUpdateSelection{{ImageName: "api", TargetTag: "release-2.0_rc1"}}, false)
 	if err != nil || len(planned) != 1 || planned[0].Tag != "release-2.0_rc1" {
 		t.Fatalf("plan valid manual tag: %+v, %v", planned, err)
 	}
@@ -1627,9 +1612,9 @@ func TestPlanRequestedServiceImageUpdatesValidatesManualDockerTag(t *testing.T) 
 
 func TestRunServiceUpdateRejectsAllDetectedForTargetSubset(t *testing.T) {
 	t.Parallel()
-	server := &serviceCommandServer{}
+	server := &serviceCommands{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, nil, true, nil, "", "", "", task.SourceCLI, "", "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, serviceTaskCreateOptions{}, serviceUpdate{useAllDetected: true})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected all-detected subset rejection, got %v", err)
 	}
@@ -1637,9 +1622,9 @@ func TestRunServiceUpdateRejectsAllDetectedForTargetSubset(t *testing.T) {
 
 func TestRunServiceUpdateRejectsDetectedSelectionForTargetSubset(t *testing.T) {
 	t.Parallel()
-	server := &serviceCommandServer{}
+	server := &serviceCommands{}
 	service := repo.Service{Name: "app", TargetNodes: []string{"main", "edge"}}
-	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, []*controllerv1.ImageUpdateSelection{{ImageName: "api", UseDetected: true}}, false, nil, "", "", "", task.SourceCLI, "", "", "")
+	_, _, err := server.runServiceUpdateWithImageSelections(context.Background(), service, []string{"main"}, serviceTaskCreateOptions{}, serviceUpdate{selections: []imageUpdateSelection{{ImageName: "api", UseDetected: true}}})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected detected subset rejection, got %v", err)
 	}

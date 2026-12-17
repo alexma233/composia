@@ -69,13 +69,15 @@ type desiredCloudflareTunnelService struct {
 	Config    repo.CloudflareTunnelConfig
 }
 
-func (executor *controllerTaskExecutor) syncTunnel(ctx context.Context, record task.Attempt, params serviceTaskParams) error {
+func (executor *controllerTaskExecutor) syncTunnel(ctx context.Context, record task.Attempt, params task.Plan) error {
 	return executor.syncTaskCloudflareTunnels(ctx, record, params.ExcludedServiceDir, nil)
 }
 
 func (executor *controllerTaskExecutor) syncTaskCloudflareTunnels(ctx context.Context, record task.Attempt, excludedServiceDir string, targetNodes []string) error {
-	executor.networkMu.Lock()
-	defer executor.networkMu.Unlock()
+	if executor.networkMu != nil {
+		executor.networkMu.Lock()
+		defer executor.networkMu.Unlock()
+	}
 
 	client, dnsClient, err := newCloudflareTunnelClients(executor.cfg)
 	if err != nil {
@@ -180,15 +182,14 @@ func cloudflareTunnelServicesAtRevision(cfg *config.ControllerConfig, availableN
 	if cfg == nil || cfg.CloudflareTunnel == nil {
 		return nil, errors.New("controller cloudflare_tunnel is not configured")
 	}
-	paths, err := repo.ListServiceMetaFilesAtRevision(cfg.RepoDir, revision)
+	catalog, err := repo.CatalogAt(context.Background(), cfg.RepoDir, revision)
 	if err != nil {
 		return nil, err
 	}
 	services := make([]desiredCloudflareTunnelService, 0)
 	seenRoutes := make(map[string]string)
-	for _, path := range paths {
-		serviceDir := filepath.ToSlash(filepath.Dir(path))
-		service, err := repo.FindServiceAtRevision(cfg.RepoDir, revision, serviceDir, availableNodeIDs)
+	for _, serviceDir := range catalog.Directories() {
+		service, err := catalog.ByDirectory(serviceDir, availableNodeIDs)
 		if err != nil {
 			return nil, err
 		}

@@ -157,7 +157,7 @@ esac
 			defer reportHTTPServer.Close()
 			bundleClient := agentv1connect.NewBundleServiceClient(connect.NewClient(connecthttp.NewTransport(bundleHTTPServer.Client(), bundleHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
 			reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(reportHTTPServer.Client(), reportHTTPServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(agentTestMainToken)))
-			pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-image-check", Type: protoAgentTaskType(task.TypeImageCheck), ServiceName: "demo", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", ServiceDir: "demo"}
+			pulledTask := &agentv1.ExecutionOffer{AttemptId: "task-image-check", Type: protoAgentTaskType(task.TypeImageCheck), ServiceName: "demo", NodeId: agentTestMainNodeID, RepoRevision: "deadbeef", Command: &agentv1.ExecutionOffer_ImageCheck{ImageCheck: &agentv1.ImageCheckCommand{ServiceDir: "demo"}}}
 			err = executePulledTaskWithTimeout(t.Context(), bundleClient, reportClient, cfg, pulledTask, 0)
 			wantSuccess := scenario == "config-infra" || scenario == "running" || scenario == "registry-error"
 			if wantSuccess != (err == nil) {

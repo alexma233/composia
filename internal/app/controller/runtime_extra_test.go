@@ -61,7 +61,8 @@ func TestAutoPullFetchAndFastForwardReturnsLocalOnlyForDirtyWorktree(t *testing.
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
 
-	state, err := autoPullFetchAndFastForward(context.Background(), &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: "https://example.com/repo.git", Branch: "main"}}, db)
+	catalog := newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: "https://example.com/repo.git", Branch: "main", LocalFirst: boolPtr(false)}})
+	state, err := catalog.pullLocked(t.Context(), true)
 	if err != nil {
 		t.Fatalf("auto pull dirty worktree: %v", err)
 	}

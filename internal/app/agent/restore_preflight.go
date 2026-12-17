@@ -18,32 +18,50 @@ import (
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/google/uuid"
 )
 
 var restoreName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 
+// Persist the original field names so interrupted restores survive the protocol upgrade.
 type restoreTarget struct {
-	Include, Name, Token, Owner      string
-	Volume                           restoreVolume
-	HadOld, Directory                bool
-	OldRoot, NewRoot                 string
-	reuseOld                         bool
-	Ref, Stage, OldDigest, NewDigest string
+	Include   string        `json:"Include"`
+	Name      string        `json:"Name"`
+	Token     string        `json:"Token"`
+	Owner     string        `json:"Owner"`
+	Volume    restoreVolume `json:"Volume"`
+	HadOld    bool          `json:"HadOld"`
+	Directory bool          `json:"Directory"`
+	OldRoot   string        `json:"OldRoot"`
+	NewRoot   string        `json:"NewRoot"`
+	reuseOld  bool
+	Ref       string `json:"Ref"`
+	Stage     string `json:"Stage"`
+	OldDigest string `json:"OldDigest"`
+	NewDigest string `json:"NewDigest"`
 }
 
 func (t *restoreTarget) IsVolume() bool { return t.Volume.Name != "" }
 
 type restoreJournal struct {
-	ID, Service, Root, Work, RusticRoot string
-	Config                              *backup.RestoreConfig
-	Provider, Before, After             composeCommandConfig
-	Previous, Selected, ProviderFiles   []*agentv1.ServiceManifestFile
-	Targets                             []*restoreTarget
-	EntryCounts                         map[string]int
-	Stopped, Starting                   bool
+	ID            string                         `json:"ID"`
+	Service       string                         `json:"Service"`
+	Root          string                         `json:"Root"`
+	Work          string                         `json:"Work"`
+	RusticRoot    string                         `json:"RusticRoot"`
+	Config        *backup.RestoreConfig          `json:"Config"`
+	Provider      composeCommandConfig           `json:"Provider"`
+	Before        composeCommandConfig           `json:"Before"`
+	After         composeCommandConfig           `json:"After"`
+	Previous      []*agentv1.ServiceManifestFile `json:"Previous"`
+	Selected      []*agentv1.ServiceManifestFile `json:"Selected"`
+	ProviderFiles []*agentv1.ServiceManifestFile `json:"ProviderFiles"`
+	Targets       []*restoreTarget               `json:"Targets"`
+	EntryCounts   map[string]int                 `json:"EntryCounts"`
+	Stopped       bool                           `json:"Stopped"`
+	Starting      bool                           `json:"Starting"`
 }
 
 type restoreRun struct {
@@ -52,11 +70,11 @@ type restoreRun struct {
 	logs    *taskLogUploader
 }
 
-func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.RestoreConfig) (*restoreRun, error) {
-	cfg, pulled, params := run.cfg, run.job, run.params
+func (run *agentExecution) prepareRestore(ctx context.Context, params *agentv1.RestoreCommand, rc *backup.RestoreConfig) (*restoreRun, error) {
+	cfg, pulled := run.cfg, run.job
 	bundles, reports, logs := run.bundles, run.reports, run.logs
 	plan := rc.Plan
-	if !restoreName.MatchString(pulled.AttemptId) || rc.Rustic.ServiceDir == pulled.ServiceDir || rc.Rustic.NodeID != pulled.NodeId {
+	if !restoreName.MatchString(pulled.AttemptId) || rc.Rustic.ServiceDir == params.ServiceDir || rc.Rustic.NodeID != pulled.NodeId {
 		return nil, errors.New("invalid restore identity or provider")
 	}
 	for _, item := range rc.Items {
@@ -64,17 +82,17 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 			return nil, errors.New("invalid restore item name or snapshot ID")
 		}
 	}
-	root, rel, err := resolveRepoRelativePath(cfg.RepoDir, pulled.ServiceDir, "service_dir")
+	root, rel, err := resolveRepoRelativePath(cfg.RepoDir, params.ServiceDir, "service_dir")
 	if err != nil {
 		return nil, err
 	}
-	if err = repo.CheckNoSymlinks(cfg.RepoDir, rel); err != nil {
+	if err := repo.CheckNoSymlinks(cfg.RepoDir, rel); err != nil {
 		return nil, err
 	}
 	work := filepath.Join(filepath.Dir(root), ".composia-restore-"+pulled.AttemptId)
 	r := &restoreRun{restoreJournal: &restoreJournal{Root: root, Work: work, ID: pulled.AttemptId, Service: pulled.ServiceName, Config: rc}, reports: reports, logs: logs}
 	if plan.Action == backup.ActionImport {
-		r.Root, r.RusticRoot, err = run.checkBackupFiles(ctx, rc.Rustic.ServiceDir)
+		r.Root, r.RusticRoot, err = run.checkBackupFiles(ctx, params.ServiceDir, params.RusticRevision, rc.Rustic.ServiceDir)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +110,7 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 	}
 	check := func(path, dir string, files []*agentv1.ServiceManifestFile) error {
 		err := verifyServiceFiles(path, files)
-		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}})
+		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{AttemptId: r.ID, ExecutionId: taskExecutionID(ctx), ServiceDir: dir, Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: observation.ConsistencyUnknown}})
 		return errors.Join(err, reportErr)
 	}
 	fresh := plan.Action == backup.ActionApply || plan.Action == backup.ActionMigration
@@ -101,7 +119,7 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 		if err != nil {
 			return nil, err
 		}
-		if err = check(root, rel, r.Previous); err != nil {
+		if err := check(root, rel, r.Previous); err != nil {
 			return nil, err
 		}
 	}
@@ -113,14 +131,14 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 	if pathInside(root, r.RusticRoot) || pathInside(r.RusticRoot, root) {
 		return nil, errors.New("restore and Rustic directories overlap")
 	}
-	if err = repo.CheckNoSymlinks(cfg.RepoDir, dir); err != nil {
+	if err := repo.CheckNoSymlinks(cfg.RepoDir, dir); err != nil {
 		return nil, err
 	}
 	r.ProviderFiles, err = manifest(dir, params.RusticRevision, false)
 	if err != nil {
 		return nil, err
 	}
-	if err = check(r.RusticRoot, dir, r.ProviderFiles); err != nil {
+	if err := check(r.RusticRoot, dir, r.ProviderFiles); err != nil {
 		return nil, err
 	}
 	r.Provider, _, err = loadComposeCommandConfig(r.RusticRoot)
@@ -128,10 +146,10 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 		return nil, err
 	}
 	if plan.Action == backup.ActionMigration {
-		if params.Migration == nil || params.Migration.Source.RepositoryID == "" {
+		if params.MigrationRepositoryId == "" {
 			return nil, errors.New("migration requires a verified provider")
 		}
-		if id, err := r.migrationRepository(ctx); err != nil || id != params.Migration.Source.RepositoryID {
+		if id, err := r.migrationRepository(ctx); err != nil || id != params.MigrationRepositoryId {
 			return nil, errors.New("migration restore repository changed")
 		}
 		if err := checkMigrationDirectory(root, r.Previous); err != nil {
@@ -161,14 +179,14 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 				return r, nil
 			}
 		}
-		if err = r.load(); err != nil {
+		if err := r.load(); err != nil {
 			return nil, err
 		}
 		if plan.Progress.Phase == backup.PhaseCleaning && plan.Action == backup.ActionRollback && plan.PreviousRevision != "" {
 			return r, verifyServiceFiles(root, r.Previous)
 		}
 		if plan.Progress.Phase == backup.PhaseSwitched || plan.Progress.Phase == backup.PhaseCleaning && plan.Action == backup.ActionConfirm {
-			if err = verifyServiceFiles(root, r.Selected); err != nil {
+			if err := verifyServiceFiles(root, r.Selected); err != nil {
 				return nil, err
 			}
 		}
@@ -180,10 +198,10 @@ func (run *agentExecution) prepareRestore(ctx context.Context, rc *backup.Restor
 	if strings.Contains(work, ":") {
 		return nil, errors.New("invalid restore mount path")
 	}
-	if err = os.MkdirAll(filepath.Dir(root), 0750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(root), 0o750); err != nil {
 		return nil, err
 	}
-	if err = os.Mkdir(work, 0700); err != nil {
+	if err := os.Mkdir(work, 0o700); err != nil {
 		return nil, err
 	}
 	if err = r.preflight(ctx, cfg, bundles, rel); err != nil {
@@ -202,7 +220,7 @@ func (r *restoreRun) load() error {
 		return err
 	}
 	var j restoreJournal
-	if err = json.Unmarshal(data, &j); err != nil {
+	if err := json.Unmarshal(data, &j); err != nil {
 		return err
 	}
 	if j.ID != r.ID || j.Service != r.Service || j.Work != r.Work || j.Root != r.Root || j.RusticRoot != r.RusticRoot || j.Config == nil || j.Config.Plan == nil || !slices.Equal(j.Config.Plan.Includes, r.Config.Plan.Includes) {
@@ -269,19 +287,19 @@ func (r *restoreRun) preflight(ctx context.Context, cfg *config.AgentConfig, bun
 			return errors.New("new restore target already has a local .env")
 		}
 	}
-	if err = r.planPaths(selectedRoot); err != nil {
+	if err := r.planPaths(selectedRoot); err != nil {
 		return err
 	}
-	if err = r.inspectCompose(ctx, selectedRoot); err != nil {
+	if err := r.inspectCompose(ctx, selectedRoot); err != nil {
 		return err
 	}
-	if err = r.checkSnapshots(ctx); err != nil {
+	if err := r.checkSnapshots(ctx); err != nil {
 		return err
 	}
 	if plan.Action == backup.ActionMigration {
 		return r.exclusive(ctx, "")
 	}
-	if err = r.exclusive(ctx, r.Before.ProjectName); err != nil {
+	if err := r.exclusive(ctx, r.Before.ProjectName); err != nil {
 		return err
 	}
 	if r.Before.ProjectName != "" {
@@ -304,11 +322,12 @@ func (r *restoreRun) inspectCompose(ctx context.Context, dir string) error {
 		return fmt.Errorf("resolve restore compose: %w", err)
 	}
 	var cfg struct {
-		Services map[string]composeConfigService
+		Services map[string]composeConfigService `json:"services"`
 		Volumes  map[string]struct {
-			Name, Driver string
-			DriverOpts   map[string]string `json:"driver_opts"`
-		}
+			Name       string            `json:"name"`
+			Driver     string            `json:"driver"`
+			DriverOpts map[string]string `json:"driver_opts"`
+		} `json:"volumes"`
 	}
 	if json.Unmarshal(out, &cfg) != nil || len(cfg.Services) == 0 {
 		return errors.New("invalid restore compose configuration")
@@ -433,7 +452,8 @@ func (r *restoreRun) planPaths(selectedRoot string) error {
 						if err != nil {
 							return err
 						}
-						if !info.Mode().IsRegular() || info.Sys().(*syscall.Stat_t).Nlink != 1 {
+						stat, ok := info.Sys().(*syscall.Stat_t)
+						if !ok || !info.Mode().IsRegular() || stat.Nlink != 1 {
 							return fmt.Errorf("linked or unsupported restore target entry %q", path)
 						}
 						return nil
@@ -458,7 +478,7 @@ func (r *restoreRun) planPaths(selectedRoot string) error {
 	}
 	if p.Mode == backup.ModeBackupConfig {
 		for _, t := range managed {
-			if err = repo.CheckNoSymlinks(filepath.Dir(r.Root), filepath.Join(filepath.Base(r.Root), t.Name)); err != nil {
+			if err := repo.CheckNoSymlinks(filepath.Dir(r.Root), filepath.Join(filepath.Base(r.Root), t.Name)); err != nil {
 				return err
 			}
 			if !t.HadOld {
@@ -478,6 +498,9 @@ func (r *restoreRun) checkSnapshots(ctx context.Context) error {
 	var stat syscall.Stat_t
 	if err := syscall.Statfs(r.Work, &fs); err != nil {
 		return err
+	}
+	if fs.Bsize <= 0 || fs.Bavail > ^uint64(0)/uint64(fs.Bsize) {
+		return errors.New("invalid restore filesystem capacity")
 	}
 	if err := syscall.Stat(r.Work, &stat); err != nil {
 		return err
@@ -512,13 +535,13 @@ func (r *restoreRun) checkSnapshots(ctx context.Context) error {
 			if t.Include == "" || !slices.Contains(item.Include, t.Include) {
 				continue
 			}
-			dev, free := uint64(stat.Dev), uint64(fs.Bavail)*uint64(fs.Bsize)
+			dev, free := stat.Dev, fs.Bavail*uint64(fs.Bsize)
 			root := filepath.Join(item.Name, "paths", sanitizeStagePath(t.Name))
 			t.Ref = snaps[0].ID + ":" + item.Name + "/paths"
 			if t.IsVolume() {
 				root = filepath.Join(item.Name, "volumes", t.Name)
 				t.Ref = snaps[0].ID + ":" + root
-				if err = t.inspectVolume(ctx, true); err != nil {
+				if err := t.inspectVolume(ctx, true); err != nil {
 					return err
 				}
 				if r.Config.Plan.Action == backup.ActionMigration {
@@ -582,7 +605,7 @@ func (t *restoreTarget) probeVolume(ctx context.Context, op string) (uint64, uin
 	}
 	var dev, free uint64
 	var uid, gid, mode uint32
-	if _, err = fmt.Sscanf(strings.Join(strings.Fields(out), " "), "%d %d %d %d %o", &dev, &free, &uid, &gid, &mode); err != nil || mode > 07777 || free > math.MaxUint64/1024 {
+	if _, err = fmt.Sscanf(strings.Join(strings.Fields(out), " "), "%d %d %d %d %o", &dev, &free, &uid, &gid, &mode); err != nil || mode > 0o7777 || free > math.MaxUint64/1024 {
 		return 0, 0, errors.New("invalid volume capacity or root metadata")
 	}
 	if t.NewRoot != "" && op == "probe" {
@@ -605,7 +628,7 @@ func (r *restoreRun) preflightRollback(ctx context.Context, automatic bool) erro
 			return err
 		}
 		state := r.Config.Plan.Progress.Targets[t.Include]
-		if !t.HadOld || state == "staged" || state == backup.PhaseRecovered {
+		if !t.HadOld || state == backup.TargetStaged || state == backup.PhaseRecovered {
 			continue
 		}
 		ref := r.Config.Plan.Progress.RollbackRefs[t.Include]

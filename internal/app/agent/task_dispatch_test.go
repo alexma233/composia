@@ -33,9 +33,27 @@ func TestTaskWorkflowCoverage(t *testing.T) {
 	}
 }
 
+func TestExecutionRejectsInvalidCommandsBeforeWork(t *testing.T) {
+	t.Parallel()
+	migration := &agentv1.ExecutionOffer_Migration{Migration: &agentv1.MigrationCommand{ServiceDir: "app", Checks: &agentv1.MigrationChecks{}}}
+	for _, job := range []*agentv1.ExecutionOffer{
+		{Type: protoAgentTaskType(task.TypeRusticForget)},
+		{Type: protoAgentTaskType(task.TypeStop), Command: &agentv1.ExecutionOffer_Rustic{Rustic: &agentv1.RusticCommand{ServiceDir: "backup"}}},
+		{Type: protoAgentTaskType(task.TypePrune), Command: &agentv1.ExecutionOffer_Prune{Prune: &agentv1.PruneCommand{Target: 999}}},
+		{Type: protoAgentTaskType(task.TypeMigrate), Command: migration},
+		{Type: protoAgentTaskType(task.TypeDeploy), ParentAttemptId: "parent", ParentStep: protoAgentTaskStepName(task.StepComposeDown), Command: migration},
+		{Type: protoAgentTaskType(task.TypeRestore), ParentAttemptId: "parent", ParentStep: protoAgentTaskStepName(task.StepRestore), Command: &agentv1.ExecutionOffer_Restore{Restore: &agentv1.RestoreCommand{ServiceDir: "app"}}},
+	} {
+		run := &agentExecution{job: job}
+		if err := run.dispatch(t.Context()); err == nil {
+			t.Fatalf("accepted invalid command: %v", job)
+		}
+	}
+}
+
 type lostAckReports struct {
 	agentv1connect.AgentReportServiceClient
-	results []agentv1.AgentTaskStatus
+	results []controllerv1.TaskStatus
 }
 
 func (r *lostAckReports) ReportStep(context.Context, *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
@@ -53,15 +71,15 @@ func (r *lostAckReports) ReportExecution(_ context.Context, req *agentv1.ReportE
 func TestAgentReplaysOutcomeNotWork(t *testing.T) {
 	logFile := installFakeDocker(t)
 	for _, tc := range []struct {
-		params string
+		target agentv1.PruneTarget
 		status task.Status
 	}{
-		{`{"target":"images_all"}`, task.StatusSucceeded},
-		{"{", task.StatusFailed},
+		{agentv1.PruneTarget_PRUNE_TARGET_IMAGES_ALL, task.StatusSucceeded},
+		{agentv1.PruneTarget_PRUNE_TARGET_UNSPECIFIED, task.StatusFailed},
 	} {
 		t.Run(string(tc.status), func(t *testing.T) {
 			cfg := &config.AgentConfig{StateDir: t.TempDir()}
-			job := &agentv1.ExecutionOffer{AttemptId: "prune", ExecutionId: "one", Type: protoAgentTaskType(task.TypePrune), ParamsJson: tc.params}
+			job := &agentv1.ExecutionOffer{AttemptId: "prune", ExecutionId: "one", Type: protoAgentTaskType(task.TypePrune), Command: &agentv1.ExecutionOffer_Prune{Prune: &agentv1.PruneCommand{Target: tc.target}}}
 			rt := &taskExecutionRuntime{path: taskExecutionStatePath(cfg.StateDir), state: persistedTaskExecution{TaskID: job.AttemptId, ExecutionID: job.ExecutionId, Acknowledged: true}}
 			reports := &lostAckReports{}
 			err := runAgentTask(withTaskExecution(t.Context(), rt), nil, reports, cfg, job, nil, 0)

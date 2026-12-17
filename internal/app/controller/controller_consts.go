@@ -21,28 +21,6 @@ const (
 	dnsRecordTypeAAAA  = "AAAA"
 	dnsRecordTypeCNAME = "CNAME"
 
-	dockerActionList    = "list"
-	dockerActionInspect = "inspect"
-	dockerActionLogs    = "logs"
-	dockerActionExec    = "exec"
-	dockerActionRemove  = "remove"
-	dockerActionStart   = "start"
-	dockerActionStop    = "stop"
-	dockerActionRestart = "restart"
-
-	dockerParamAction   = "action"
-	dockerParamResource = "resource"
-	dockerParamID       = "id"
-
-	dockerResourceContainer  = "container"
-	dockerResourceContainers = "containers"
-	dockerResourceNetwork    = "network"
-	dockerResourceNetworks   = "networks"
-	dockerResourceVolume     = "volume"
-	dockerResourceVolumes    = "volumes"
-	dockerResourceImage      = "image"
-	dockerResourceImages     = "images"
-
 	imageUpdateDiscoveryAuto    = "auto"
 	imageUpdateDiscoveryGitHub  = "github"
 	imageUpdateDiscoveryGitLab  = "gitlab"

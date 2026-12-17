@@ -64,7 +64,8 @@ func TestProtoAgentTaskType(t *testing.T) {
 		{task.TypeBackup, agentv1.AgentTaskType_AGENT_TASK_TYPE_BACKUP},
 		{task.TypeRestore, agentv1.AgentTaskType_AGENT_TASK_TYPE_RESTORE},
 		{task.TypeMigrate, agentv1.AgentTaskType_AGENT_TASK_TYPE_MIGRATE},
-		{task.TypeDNSUpdate, agentv1.AgentTaskType_AGENT_TASK_TYPE_DNS_UPDATE},
+		{task.TypeDNSUpdate, agentv1.AgentTaskType_AGENT_TASK_TYPE_UNSPECIFIED},
+		{task.TypeCloudflareTunnelSync, agentv1.AgentTaskType_AGENT_TASK_TYPE_UNSPECIFIED},
 		{task.TypeCaddySync, agentv1.AgentTaskType_AGENT_TASK_TYPE_CADDY_SYNC},
 		{task.TypeCaddyReload, agentv1.AgentTaskType_AGENT_TASK_TYPE_CADDY_RELOAD},
 		{task.TypeImageCheck, agentv1.AgentTaskType_AGENT_TASK_TYPE_IMAGE_CHECK},
@@ -94,37 +95,37 @@ func TestTaskStepNameFromAgentProto(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		proto agentv1.AgentTaskStepName
+		proto controllerv1.TaskStepName
 		want  task.StepName
 	}{
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RENDER, task.StepRender},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_PULL, task.StepPull},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_BACKUP, task.StepBackup},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_COMPOSE_DOWN, task.StepComposeDown},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_COMPOSE_UP, task.StepComposeUp},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_TRANSFER, task.StepTransfer},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_RESTORE, task.StepRestore},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_DNS_UPDATE, task.StepDNSUpdate},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_SYNC, task.StepCaddySync},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_CADDY_RELOAD, task.StepCaddyReload},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_IMAGE_CHECK, task.StepImageCheck},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_INIT, task.StepInit},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_PRUNE, task.StepPrune},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_AWAITING_CONFIRMATION, task.StepAwaitingConfirmation},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_PERSIST_REPO, task.StepPersistRepo},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_FINALIZE, task.StepFinalize},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_DOCKER_START, task.StepDockerStart},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_DOCKER_STOP, task.StepDockerStop},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_DOCKER_RESTART, task.StepDockerRestart},
-		{agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_DOCKER_REMOVE, task.StepDockerRemove},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_RENDER, task.StepRender},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_PULL, task.StepPull},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_BACKUP, task.StepBackup},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_COMPOSE_DOWN, task.StepComposeDown},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_COMPOSE_UP, task.StepComposeUp},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_TRANSFER, task.StepTransfer},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_RESTORE, task.StepRestore},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_DNS_UPDATE, task.StepDNSUpdate},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_CADDY_SYNC, task.StepCaddySync},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_CADDY_RELOAD, task.StepCaddyReload},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_IMAGE_CHECK, task.StepImageCheck},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_INIT, task.StepInit},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_PRUNE, task.StepPrune},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_AWAITING_CONFIRMATION, task.StepAwaitingConfirmation},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_PERSIST_REPO, task.StepPersistRepo},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_FINALIZE, task.StepFinalize},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_DOCKER_START, task.StepDockerStart},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_DOCKER_STOP, task.StepDockerStop},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_DOCKER_RESTART, task.StepDockerRestart},
+		{controllerv1.TaskStepName_TASK_STEP_NAME_DOCKER_REMOVE, task.StepDockerRemove},
 	}
 	for _, tc := range cases {
-		got, ok := taskStepNameFromAgentProto(tc.proto)
+		got, ok := taskStepNameFromProto(tc.proto)
 		if !ok || got != tc.want {
-			t.Fatalf("taskStepNameFromAgentProto(%v) = %q, %v", tc.proto, got, ok)
+			t.Fatalf("taskStepNameFromProto(%v) = %q, %v", tc.proto, got, ok)
 		}
 	}
-	if got, ok := taskStepNameFromAgentProto(agentv1.AgentTaskStepName_AGENT_TASK_STEP_NAME_UNSPECIFIED); ok || got != "" {
+	if got, ok := taskStepNameFromProto(controllerv1.TaskStepName_TASK_STEP_NAME_UNSPECIFIED); ok || got != "" {
 		t.Fatalf("unspecified step name = %q, %v", got, ok)
 	}
 }
@@ -133,23 +134,23 @@ func TestTaskStatusFromAgentProto(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		proto agentv1.AgentTaskStatus
+		proto controllerv1.TaskStatus
 		want  task.Status
 	}{
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_PENDING, task.StatusPending},
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_RUNNING, task.StatusRunning},
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_AWAITING_CONFIRMATION, task.StatusAwaitingConfirmation},
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_SUCCEEDED, task.StatusSucceeded},
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_FAILED, task.StatusFailed},
-		{agentv1.AgentTaskStatus_AGENT_TASK_STATUS_CANCELLED, task.StatusCancelled},
+		{controllerv1.TaskStatus_TASK_STATUS_PENDING, task.StatusPending},
+		{controllerv1.TaskStatus_TASK_STATUS_RUNNING, task.StatusRunning},
+		{controllerv1.TaskStatus_TASK_STATUS_AWAITING_CONFIRMATION, task.StatusAwaitingConfirmation},
+		{controllerv1.TaskStatus_TASK_STATUS_SUCCEEDED, task.StatusSucceeded},
+		{controllerv1.TaskStatus_TASK_STATUS_FAILED, task.StatusFailed},
+		{controllerv1.TaskStatus_TASK_STATUS_CANCELLED, task.StatusCancelled},
 	}
 	for _, tc := range cases {
-		got, ok := taskStatusFromAgentProto(tc.proto)
+		got, ok := taskStatusFromProto(tc.proto)
 		if !ok || got != tc.want {
-			t.Fatalf("taskStatusFromAgentProto(%v) = %q, %v", tc.proto, got, ok)
+			t.Fatalf("taskStatusFromProto(%v) = %q, %v", tc.proto, got, ok)
 		}
 	}
-	if got, ok := taskStatusFromAgentProto(agentv1.AgentTaskStatus_AGENT_TASK_STATUS_UNSPECIFIED); ok || got != "" {
+	if got, ok := taskStatusFromProto(controllerv1.TaskStatus_TASK_STATUS_UNSPECIFIED); ok || got != "" {
 		t.Fatalf("unspecified agent status = %q, %v", got, ok)
 	}
 }

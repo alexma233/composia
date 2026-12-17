@@ -19,23 +19,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func TestExecSessionDeliverAndCloseAreConcurrentSafe(t *testing.T) {
-	t.Parallel()
-	for range 100 {
-		manager := newExecTunnelManager()
-		session := &execSession{id: "session", nodeID: "main", incoming: make(chan *agentv1.OpenExecTunnelRequest, 1)}
-		manager.sessions[session.id] = session
-		done := make(chan struct{}, 2)
-		go func() {
-			manager.deliverFromAgent(&agentv1.OpenExecTunnelRequest{SessionId: session.id, Kind: execKindOutput})
-			done <- struct{}{}
-		}()
-		go func() { manager.closeSession(session.id); done <- struct{}{} }()
-		<-done
-		<-done
-	}
-}
-
 func TestContainerExecRequiresWebOriginHeader(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +34,8 @@ func TestContainerExecRequiresWebOriginHeader(t *testing.T) {
 	}
 
 	execManager := newExecTunnelManager()
-	execManager.registerTunnel("main")
+	links := &nodeLinks{}
+	links.node("main").connect(t.Context())
 
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != testAccessToken {
@@ -66,6 +50,7 @@ func TestContainerExecRequiresWebOriginHeader(t *testing.T) {
 		db:          db,
 		cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
 		execManager: execManager,
+		links:       links,
 	})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
@@ -106,7 +91,8 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 	}
 
 	execManager := newExecTunnelManager()
-	execManager.registerTunnel("main")
+	links := &nodeLinks{}
+	links.node("main").connect(t.Context())
 
 	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
 		if token != testAccessToken {
@@ -121,6 +107,7 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 		db:          db,
 		cfg:         &config.ControllerConfig{Nodes: []config.NodeConfig{{ID: "main"}}},
 		execManager: execManager,
+		links:       links,
 	})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
@@ -149,6 +136,11 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 		t.Fatalf("websocket path = %q, want prefix %q", response.GetWebsocketPath(), rpcutil.ControllerExecWSPath)
 	}
 
+	call, _, err := links.node("main").next(ctx, links.node("main").stream, nil)
+	if err != nil || call.id != response.GetSessionId() || call.request.GetOpenExec().GetCommand()[0] != defaultExecShell {
+		t.Fatalf("session not offered: %v, %v", call, err)
+	}
+
 	wsURL := websocketURL(httpServer.URL, response.GetWebsocketPath())
 	biddenHeader := http.Header{}
 	biddenHeader.Set("Origin", "https://evil.example.test")
@@ -170,6 +162,7 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 	}
 	defer func() { _ = conn.Close() }()
 
+	call.incoming <- &agentv1.NodeResult{Value: &agentv1.NodeResult_Ready{Ready: true}}
 	var ready execWSEvent
 	if err := conn.ReadJSON(&ready); err != nil {
 		t.Fatalf("read ready event: %v", err)
@@ -187,118 +180,92 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 	} else if dialResponse != nil && dialResponse.Body != nil {
 		_ = dialResponse.Body.Close()
 	}
+	if err := conn.WriteMessage(websocket.BinaryMessage, []byte("input")); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.WriteJSON(execWSControlMessage{Type: execKindResize, Rows: 24, Cols: 80}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		select {
+		case input := <-call.input:
+			if i == 0 && string(input.GetStdin()) != "input" || i == 1 && (input.GetResize().GetRows() != 24 || input.GetResize().GetCols() != 80) {
+				t.Fatalf("unexpected terminal frame %v", input)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing terminal frame")
+		}
+	}
+	call.incoming <- &agentv1.NodeResult{Value: &agentv1.NodeResult_Output{Output: []byte("output")}}
+	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if kind, data, err := conn.ReadMessage(); err != nil || kind != websocket.BinaryMessage || string(data) != "output" {
+		t.Fatalf("terminal output %q (%d): %v", data, kind, err)
+	}
 	_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "done"))
+	select {
+	case <-call.done:
+	case <-time.After(time.Second):
+		t.Fatal("browser close did not cancel the node session")
+	}
+}
+
+func TestUnclaimedTerminalNeverReportsReady(t *testing.T) {
+	t.Parallel()
+	manager := newExecTunnelManager()
+	server := httptest.NewServer(http.HandlerFunc(manager.handleWebsocket))
+	defer server.Close()
+	link := (&nodeLinks{}).node("main")
+	link.connect(t.Context())
+	call, err := link.start(&agentv1.NodeRequest{Method: &agentv1.NodeRequest_OpenExec{OpenExec: &controllerv1.OpenContainerExecRequest{NodeId: "main"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := manager.issueToken(t.Context(), call, server.URL)
+	conn, resp, err := websocket.DefaultDialer.DialContext(t.Context(), websocketURL(server.URL, rpcutil.ControllerExecWSPath+token), http.Header{"Origin": {server.URL}})
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	call.close()
+	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var event execWSEvent
+	if err := conn.ReadJSON(&event); err != nil || event.Type != execKindError {
+		t.Fatalf("terminal did not start; first event: %+v (%v)", event, err)
+	}
 }
 
 func TestExecTunnelManagerExpiresUnusedAttachToken(t *testing.T) {
 	t.Parallel()
-
-	manager := newExecTunnelManager()
-	manager.registerTunnel("main")
-
-	session, err := manager.openSession("main", "ctr", []string{defaultExecShell}, 24, 80, "https://web.example.test", "web-admin")
-	if err != nil {
-		t.Fatalf("open session: %v", err)
-	}
-
-	manager.mu.Lock()
-	session.attachExpiresAt = time.Now().UTC().Add(-time.Second)
-	manager.mu.Unlock()
-
-	if _, err := manager.reserveSessionAttach(session.attachToken); err == nil {
-		t.Fatal("expected expired attach token to fail")
-	}
-	if got := manager.lookupSession(session.id); got != nil {
-		t.Fatalf("expected expired session to be removed, got %+v", got)
-	}
-}
-
-func TestExecTunnelManagerActivelyExpiresUnusedAttachToken(t *testing.T) {
-	t.Parallel()
-
-	manager := newExecTunnelManager()
-	manager.registerTunnel("main")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go manager.runSessionSweeper(ctx, 10*time.Millisecond)
-
-	session, err := manager.openSession("main", "ctr", []string{defaultExecShell}, 24, 80, "https://web.example.test", "web-admin")
-	if err != nil {
-		t.Fatalf("open session: %v", err)
-	}
-	manager.mu.Lock()
-	session.attachExpiresAt = time.Now().UTC().Add(-time.Second)
-	manager.mu.Unlock()
-
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		manager.mu.Lock()
-		_, ok := manager.sessions[session.id]
-		manager.mu.Unlock()
-		if !ok {
-			return
+	for _, sweep := range []bool{false, true} {
+		manager := newExecTunnelManager()
+		link := (&nodeLinks{}).node("main")
+		link.connect(t.Context())
+		call, err := link.start(&agentv1.NodeRequest{Method: &agentv1.NodeRequest_OpenExec{OpenExec: &controllerv1.OpenContainerExecRequest{NodeId: "main"}}})
+		if err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("expected sweeper to remove expired session")
-}
-
-func TestExecTunnelManagerDoesNotBlockWhenAgentQueueIsFull(t *testing.T) {
-	t.Parallel()
-
-	manager := newExecTunnelManager()
-	tunnel := manager.registerTunnel("main")
-	for range cap(tunnel.sendCh) {
-		tunnel.sendCh <- &agentv1.OpenExecTunnelResponse{}
-	}
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := manager.openSession("main", "ctr", []string{defaultExecShell}, 24, 80, "https://web.example.test", "web-admin")
-		done <- err
-	}()
-
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("expected full tunnel queue to fail")
+		token := manager.issueToken(t.Context(), call, "https://web.example.test")
+		manager.sessions[token].expires = time.Now().Add(-time.Second)
+		if sweep {
+			go manager.runSessionSweeper(t.Context(), time.Millisecond)
+		} else if manager.reserveSessionAttach(token) != nil {
+			t.Fatal("expired token permitted attach")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("openSession blocked on full tunnel queue")
-	}
-}
-
-func TestExecTunnelManagerOldTunnelUnregisterDoesNotCloseNewSessions(t *testing.T) {
-	t.Parallel()
-
-	manager := newExecTunnelManager()
-	oldTunnel := manager.registerTunnel("main")
-	newTunnel := manager.registerTunnel("main")
-	select {
-	case _, ok := <-oldTunnel.sendCh:
-		if ok {
-			t.Fatal("expected old tunnel send channel to be closed")
+		select {
+		case <-call.done:
+		case <-time.After(time.Second):
+			t.Fatal("expired token did not close the node session")
 		}
-	default:
-		t.Fatal("expected old tunnel send channel to be closed")
-	}
-
-	session, err := manager.openSession("main", "ctr", []string{defaultExecShell}, 24, 80, "https://web.example.test", "web-admin")
-	if err != nil {
-		t.Fatalf("open session on new tunnel: %v", err)
-	}
-	select {
-	case message := <-newTunnel.sendCh:
-		if message.GetSessionId() != session.id {
-			t.Fatalf("expected start message for session %q, got %+v", session.id, message)
+		if manager.reserveSessionAttach(token) != nil {
+			t.Fatal("token was not removed")
 		}
-	default:
-		t.Fatal("expected new tunnel to receive session start")
-	}
-
-	manager.unregisterTunnel("main", oldTunnel)
-	if got := manager.lookupSession(session.id); got == nil {
-		t.Fatal("expected new tunnel session to survive old tunnel unregister")
 	}
 }
 

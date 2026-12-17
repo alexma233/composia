@@ -10,7 +10,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 
-	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
@@ -60,10 +59,10 @@ func TestServiceImageUpdatesNeedBackupUsesSelectionsAndPlans(t *testing.T) {
 		"api":    {BackupBeforeUpdate: boolPtr(false)},
 		"worker": {BackupBeforeUpdate: boolPtr(true)},
 	}
-	if !serviceImageUpdatesNeedBackup(nil, nil, images, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "worker"}}, nil) {
+	if !serviceImageUpdatesNeedBackup(nil, nil, images, nil, []imageUpdateSelection{{ImageName: "worker"}}, nil) {
 		t.Fatalf("expected selected worker to require backup")
 	}
-	if serviceImageUpdatesNeedBackup(nil, nil, images, []plannedImageUpdate{{ImageName: "api"}}, nil, nil) {
+	if serviceImageUpdatesNeedBackup(nil, nil, images, []task.ImageUpdate{{ImageName: "api"}}, nil, nil) {
 		t.Fatalf("api plan should not require backup")
 	}
 }
@@ -97,8 +96,11 @@ func TestRunServiceUpdateValidatesRepoWriteBeforeBackup(t *testing.T) {
 			if err := syncDeclaredServicesForTests(ctx, db, "app"); err != nil {
 				t.Fatal(err)
 			}
-			server := &serviceCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: t.TempDir()}, availableNodeIDs: nodes}
-			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, []*controllerv1.ImageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}}, false, nil, test.baseRevision, test.commitMessage, test.baseRevision, task.SourceWeb, "", "", "")
+			server := &serviceCommands{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: t.TempDir()}, availableNodeIDs: nodes}
+			_, _, err = server.runServiceUpdateWithImageSelections(ctx, service, nil, serviceTaskCreateOptions{Source: task.SourceWeb}, serviceUpdate{
+				selections:   []imageUpdateSelection{{ImageName: "api", TargetTag: "1.3.0"}},
+				baseRevision: test.baseRevision, commitMessage: test.commitMessage,
+			})
 			if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), test.missingField) {
 				t.Fatalf("expected missing %s error before backup, got %v", test.missingField, err)
 			}
@@ -165,8 +167,8 @@ func TestApplyPlannedServiceImageUpdatesAcceptsPersistedRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &controllerTaskExecutor{cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: map[string]struct{}{"main": {}}}
-	result, err := server.applyPlannedServiceImageUpdates(context.Background(), service, []plannedImageUpdate{{ImageName: "api", Tag: "1.3.0", RepoBacked: true}}, revision, "retry image update", true)
+	server := newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}})
+	result, err := server.applyPlannedServiceImageUpdates(context.Background(), service, []task.ImageUpdate{{ImageName: "api", Tag: "1.3.0", RepoBacked: true}}, revision, "retry image update", true)
 	if err != nil {
 		t.Fatal(err)
 	}

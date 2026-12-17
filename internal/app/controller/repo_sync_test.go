@@ -14,6 +14,7 @@ import (
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -23,7 +24,7 @@ func TestLocalFirstOfflineMutationsAndSyncAfterRestart(t *testing.T) {
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
 	cfg := &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remoteDir, Branch: branch}}
-	server := &repoCommandServer{db: db, cfg: cfg, repoMu: &sync.Mutex{}}
+	server := &repoServer{catalog: newCatalogWorkspace(db, cfg)}
 	if err := os.Rename(remoteDir, remoteDir+".offline"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestLocalFirstOfflineMutationsAndSyncAfterRestart(t *testing.T) {
 	if err := os.Rename(remoteDir+".offline", remoteDir); err != nil {
 		t.Fatal(err)
 	}
-	server = &repoCommandServer{db: db, cfg: cfg, repoMu: &sync.Mutex{}}
+	server = &repoServer{catalog: newCatalogWorkspace(db, cfg)}
 	result, err := server.SyncRepo(context.Background(), &controllerv1.SyncRepoRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +86,7 @@ func TestLocalFirstDivergencePreservesLocalHistoryAndAllowsWrites(t *testing.T) 
 	gitClone(t, remoteDir, upstream)
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
-	server := &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remoteDir, Branch: branch}}, repoMu: &sync.Mutex{}}
+	server := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remoteDir, Branch: branch}})}
 	localCommit := updateLocalFirstTestFile(t, server, "local\n")
 	if _, err := repo.WriteFile(upstream, "README.md", "remote\n"); err != nil {
 		t.Fatal(err)
@@ -131,17 +132,16 @@ func TestLocalFirstCanQueueDeploymentFromAnUnpushedComposeCommit(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	available := map[string]struct{}{"main": {}}
-	repoServer := &repoCommandServer{db: db, cfg: cfg, availableNodeIDs: available, repoMu: &sync.Mutex{}}
+	api := &repoServer{catalog: newCatalogWorkspace(db, cfg)}
 	base, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write, err := repoServer.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "git-server/compose.yaml", Content: "services:\n  git:\n    image: forgejo:latest\n", BaseRevision: base})
+	write, err := api.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{Path: "git-server/compose.yaml", Content: "services:\n  git:\n    image: forgejo:latest\n", BaseRevision: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	serviceServer := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: available, repoMu: repoServer.repoMu}
+	serviceServer := newServiceCommandServer(api.catalog, nil)
 	deployment, err := serviceServer.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "git-server", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY})
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestPinnedDeploymentUsesCommittedTargets(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main", "edge"}, map[string][]string{"app": {"main", "edge"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"main", "edge"} {
@@ -180,7 +180,7 @@ func TestPinnedDeploymentUsesCommittedTargets(t *testing.T) {
 	if _, err := repo.WriteFile(cfg.RepoDir, path, "name: app\nnodes: [edge]\n"); err != nil {
 		t.Fatal(err)
 	}
-	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
+	server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 	request := &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_DEPLOY, BaseRevision: base}
 	response, err := server.RunServiceAction(ctx, request)
 	if err != nil {
@@ -196,11 +196,64 @@ func TestPinnedDeploymentUsesCommittedTargets(t *testing.T) {
 	}
 }
 
+func TestCatalogAutoPullDeploysFetchedRevision(t *testing.T) {
+	for _, localFirst := range []bool{true, false} {
+		name := "synchronous"
+		if localFirst {
+			name = "local-first"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			root := t.TempDir()
+			dir, remote, branch := createGitRepoWithBareRemote(t, root, map[string]string{
+				"app/composia-meta.yaml": "name: app\nnodes: [main]\nauto_deploy: true\n",
+				"app/compose.yaml":       "services: {}\n",
+			})
+			upstream := filepath.Join(root, "upstream")
+			gitClone(t, remote, upstream)
+			if _, err := repo.WriteFile(upstream, "app/compose.yaml", "services:\n  app:\n    image: alpine:latest\n"); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, upstream, "commit", "-am", "upstream change")
+			runGit(t, upstream, "push", remote, "HEAD:refs/heads/"+branch)
+			cfg := &config.ControllerConfig{
+				RepoDir: dir, LogDir: t.TempDir(), Nodes: []config.NodeConfig{{ID: "main"}},
+				Git:        &config.ControllerGitConfig{RemoteURL: remote, Branch: branch, LocalFirst: &localFirst},
+				AutoDeploy: &config.ControllerAutoDeployConfig{Services: true},
+			}
+			if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			db := openControllerTestDB(t)
+			defer func() { _ = db.Close() }()
+			if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			catalog := newCatalogWorkspace(db, cfg)
+			base := mustCurrentRevision(t, dir)
+			old, current, err := catalog.autoPull(ctx)
+			if err != nil || old != base || current != mustCurrentRevision(t, upstream) {
+				t.Fatalf("pull %s -> %s: %v", old, current, err)
+			}
+			instance, err := db.GetServiceInstanceSnapshot(ctx, "app", "main")
+			if err != nil || !instance.IsDeclared {
+				t.Fatalf("pull did not refresh service declarations: %v", err)
+			}
+			handleAutoDeploy(ctx, catalog, old, current, nil)
+			attempt, err := db.ClaimNextPendingTaskForNode(ctx, "main", time.Now(), time.Now().Add(time.Minute))
+			if err != nil || attempt.Source != task.SourceAutoDeploy || attempt.Type != task.TypeDeploy || attempt.RepoRevision != current {
+				t.Fatalf("auto-deploy at %s: %+v, %v", current, attempt, err)
+			}
+		})
+	}
+}
+
 func TestSynchronousModeStillRejectsWritesWhenRemoteIsUnavailable(t *testing.T) {
 	t.Parallel()
 	repoDir := t.TempDir()
 	createGitRepoWithContent(t, repoDir, map[string]string{"README.md": "initial\n"})
-	server := &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: filepath.Join(t.TempDir(), "unavailable.git"), Branch: "main", LocalFirst: boolPtr(false)}}, repoMu: &sync.Mutex{}}
+	server := &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: filepath.Join(t.TempDir(), "unavailable.git"), Branch: "main", LocalFirst: boolPtr(false)}})}
 	base, err := repo.CurrentRevision(repoDir)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +290,7 @@ func TestLocalFirstSlowFetchDoesNotBlockWritesAndCanBeCanceled(t *testing.T) {
 	createGitRepoWithContent(t, repoDir, map[string]string{"README.md": "initial\n"})
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
-	server := &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remote.URL, Branch: "main"}}, repoMu: &sync.Mutex{}}
+	server := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remote.URL, Branch: "main"}})}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
@@ -273,7 +326,7 @@ func TestLocalFirstSlowPushPinsRevisionAndLeavesNewWritesPending(t *testing.T) {
 	repoDir, remoteDir, branch := createGitRepoWithBareRemote(t, root, map[string]string{"README.md": "initial\n"})
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
-	server := &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remoteDir, Branch: branch}}, repoMu: &sync.Mutex{}}
+	server := &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Git: &config.ControllerGitConfig{RemoteURL: remoteDir, Branch: branch}})}
 	pushedCommit := updateLocalFirstTestFile(t, server, "first\n")
 	started := filepath.Join(root, "push-started")
 	release := filepath.Join(root, "release-push")
@@ -286,7 +339,7 @@ func TestLocalFirstSlowPushPinsRevisionAndLeavesNewWritesPending(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := server.SyncRepo(ctx, &controllerv1.SyncRepoRequest{})
+		_, _, err := server.catalog.autoPull(ctx)
 		done <- err
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -320,9 +373,9 @@ func TestLocalFirstSlowPushPinsRevisionAndLeavesNewWritesPending(t *testing.T) {
 	}
 }
 
-func updateLocalFirstTestFile(t *testing.T, server *repoCommandServer, content string) string {
+func updateLocalFirstTestFile(t *testing.T, server *repoServer, content string) string {
 	t.Helper()
-	base, err := repo.CurrentRevision(server.cfg.RepoDir)
+	base, err := repo.CurrentRevision(server.catalog.cfg.RepoDir)
 	if err != nil {
 		t.Fatal(err)
 	}

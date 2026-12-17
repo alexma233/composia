@@ -18,7 +18,11 @@ func caddyReloadDir(cfg *config.ControllerConfig, nodeIDs map[string]struct{}, s
 	if !repo.CaddyManaged(service) {
 		return "", nil
 	}
-	caddy, err := repo.FindCaddyInfraService(cfg.RepoDir, nodeIDs)
+	catalog, err := repo.CatalogAt(context.Background(), cfg.RepoDir, service.Commit)
+	if err != nil {
+		return "", rpcError(connect.CodeFailedPrecondition, err)
+	}
+	caddy, err := catalog.Caddy(nodeIDs)
 	if err != nil {
 		return "", rpcError(connect.CodeFailedPrecondition, err)
 	}
@@ -34,10 +38,7 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 	if record.Status.Terminal() {
 		return nil
 	}
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return executor.finishServicePublication(ctx, record, err)
-	}
+	params := record.Plan
 	service, err := repo.FindHistoricalServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return executor.finishServicePublication(ctx, record, err)
@@ -45,25 +46,29 @@ func (executor *controllerTaskExecutor) publishService(ctx context.Context, deta
 
 	execution := executor.execution(ctx, record, detail.Steps)
 	runStep := func(name task.StepName, run func(context.Context) error) (bool, error) {
+		if hasTaskStepStatus(detail.Steps, name, task.StatusSucceeded) {
+			return true, nil
+		}
+		if hasTaskStepStatus(detail.Steps, name, task.StatusRunning) {
+			return false, executor.finishServicePublication(ctx, record, fmt.Errorf("publication %s outcome is uncertain; verify the external state", name))
+		}
+		// A log write must not make a network change look unfinished.
+		if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("step %s started\n", name)); err != nil {
+			return false, err
+		}
 		var stepErr error
 		if err := execution.Step(name, func() error {
-			if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("step %s started\n", name)); err != nil {
-				return err
-			}
 			stepCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
 			stepErr = run(stepCtx)
-			if stepErr != nil {
-				return stepErr
-			}
-			return appendTaskLogRaw(record.LogPath, fmt.Sprintf("step %s succeeded\n", name))
+			return stepErr
 		}); err != nil {
 			if stepErr != nil && ctx.Err() == nil {
 				return false, executor.finishServicePublication(ctx, record, fmt.Errorf("step %s: %w", name, stepErr))
 			}
 			return false, err
 		}
-		return true, nil
+		return true, appendTaskLogRaw(record.LogPath, fmt.Sprintf("step %s succeeded\n", name))
 	}
 
 	if repo.CaddyManaged(service) && !hasTaskStepStatus(detail.Steps, task.StepCaddyReload, task.StatusSucceeded) {

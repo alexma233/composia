@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +13,6 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
-	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
@@ -24,7 +22,7 @@ type migrationBundleServer struct{ bundleTestServer }
 func (s migrationBundleServer) GetServiceManifest(ctx context.Context, req *agentv1.GetServiceManifestRequest) (*agentv1.GetServiceManifestResponse, error) {
 	m, err := s.bundleTestServer.GetServiceManifest(ctx, req)
 	for _, f := range m.GetFiles() {
-		f.Mode = 0644
+		f.Mode = 0o644
 	}
 	return m, err
 }
@@ -57,14 +55,12 @@ case "$*" in
  'container ls '*) echo id;;
  'container inspect id') printf '[{"Config":{"Labels":{"com.docker.compose.project":"demo","com.docker.compose.service":"app","com.docker.compose.config-hash":"%s"}},"State":{"Status":"running","Health":{"Status":"%s"}}}]' "$HASH" "$HEALTH";;
  *) exit 1;; esac`)
-	pulled := &agentv1.ExecutionOffer{AttemptId: "task-1", Type: protoAgentTaskType(task.TypeMigrate), ServiceDir: "demo", ServiceName: "demo", RepoRevision: "deadbeef", NodeId: "edge"}
-	params := controllerTaskParams{SourceNodeID: "main", TargetNodeID: "edge", Migration: &backup.Migration{Step: string(task.StepRender)}}
+	cmd := &agentv1.MigrationCommand{ServiceDir: "demo", Checks: &agentv1.MigrationChecks{}}
+	pulled := &agentv1.ExecutionOffer{
+		AttemptId: "task-1", Type: protoAgentTaskType(task.TypeMigrate), ServiceName: "demo", RepoRevision: "deadbeef", NodeId: "edge",
+		ParentAttemptId: "migration", ParentStep: protoAgentTaskStepName(task.StepRender), Command: &agentv1.ExecutionOffer_Migration{Migration: cmd},
+	}
 	run := func() error {
-		raw, err := json.Marshal(params)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pulled.ParamsJson = string(raw)
 		return runAgentTask(t.Context(), bundles, reports, cfg, pulled, nil, 0)
 	}
 	if err := run(); err == nil || !strings.Contains(err.Error(), "writable bind mount") {
@@ -85,13 +81,13 @@ case "$*" in
 	if err := os.Remove(data); err != nil {
 		t.Fatal(err)
 	}
-	params.Migration.Step = string(task.StepComposeUp)
+	pulled.ParentStep = protoAgentTaskStepName(task.StepComposeUp)
 	pulled.Type = protoAgentTaskType(task.TypeDeploy)
 	if err := run(); err != nil {
 		t.Fatal(err)
 	}
-	params.Migration.Step = string(task.StepRender)
-	params.Migration.VerifyReady = true
+	pulled.ParentStep = protoAgentTaskStepName(task.StepRender)
+	cmd.Checks.VerifyReady = true
 	pulled.Type = protoAgentTaskType(task.TypeMigrate)
 	t.Setenv("HEALTH", "unhealthy")
 	if err := run(); err == nil {

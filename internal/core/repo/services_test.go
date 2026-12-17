@@ -61,6 +61,7 @@ migrate:
     - name: config
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"node-2": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -103,6 +104,7 @@ network:
       value: 2001:db8::10
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -129,6 +131,7 @@ network:
     source: ./host-service.caddy
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -162,6 +165,7 @@ func TestDiscoverServicesSkipsServiceWithoutTargetNodes(t *testing.T) {
 	metaPath := filepath.Join(repoDir, "vaultwarden", MetaFileName)
 	writeFile(t, metaPath, "name: vaultwarden\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"node-2": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -179,6 +183,7 @@ func TestDiscoverServicesIgnoresNestedServiceMeta(t *testing.T) {
 	writeFile(t, filepath.Join(repoDir, MetaFileName), "name: root\nnodes:\n  - node-1\n")
 	writeFile(t, filepath.Join(repoDir, "alpha", MetaFileName), "name: alpha\nnodes:\n  - node-1\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"node-1": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -198,6 +203,7 @@ func TestDiscoverServicesSkipsDuplicateServiceNames(t *testing.T) {
 	writeFile(t, filepath.Join(repoDir, "service-a", MetaFileName), "name: shared\nnodes:\n  - node-1\n")
 	writeFile(t, filepath.Join(repoDir, "service-b", MetaFileName), "name: shared\nnodes:\n  - node-1\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"node-1": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -213,6 +219,7 @@ func TestFindServiceRejectsInvalidTargetService(t *testing.T) {
 	repoDir := t.TempDir()
 	writeFile(t, filepath.Join(repoDir, "draft", MetaFileName), "name: draft\n")
 
+	commitServices(t, repoDir)
 	_, err := FindService(repoDir, map[string]struct{}{"node-2": {}}, "draft")
 	if err == nil || !strings.Contains(err.Error(), "at least one target node is required") {
 		t.Fatalf("expected strict target validation error, got %v", err)
@@ -226,6 +233,7 @@ func TestFindServiceIgnoresUnrelatedInvalidDraft(t *testing.T) {
 	writeFile(t, filepath.Join(repoDir, "alpha", MetaFileName), "name: alpha\nnodes:\n  - node-1\n")
 	writeFile(t, filepath.Join(repoDir, "draft", MetaFileName), "name: draft\n")
 
+	commitServices(t, repoDir)
 	service, err := FindService(repoDir, map[string]struct{}{"node-1": {}}, "alpha")
 	if err != nil {
 		t.Fatalf("find valid service with unrelated invalid draft: %v", err)
@@ -274,6 +282,7 @@ backup:
       schedule: invalid
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -343,6 +352,7 @@ func TestAffectedServicesFromChangedFiles(t *testing.T) {
 	writeFile(t, filepath.Join(repoDir, "app", MetaFileName), "name: app\nnodes:\n  - main\nnetwork:\n  caddy:\n    enabled: true\n    source: ./Caddyfile\n")
 	writeFile(t, filepath.Join(repoDir, "app", "Caddyfile"), "app.example.com {}\n")
 	writeFile(t, filepath.Join(repoDir, "other", MetaFileName), "name: other\nnodes:\n  - main\n")
+	commitServices(t, repoDir)
 	names, err := AffectedServicesFromChangedFiles(repoDir, []string{"app/Caddyfile", "other/compose.yaml", "README.md"})
 	if err != nil {
 		t.Fatalf("affected services: %v", err)
@@ -359,6 +369,7 @@ func TestFindInfraServices(t *testing.T) {
 	writeFile(t, filepath.Join(repoDir, "caddy", MetaFileName), "name: caddy\nnodes:\n  - main\ninfra:\n  caddy: {}\n")
 	writeFile(t, filepath.Join(repoDir, "rustic", MetaFileName), "name: rustic\nnodes:\n  - main\ninfra:\n  rustic:\n    compose_service: rustic\n")
 	available := map[string]struct{}{"main": {}}
+	commitServices(t, repoDir)
 	caddy, err := FindCaddyInfraService(repoDir, available)
 	if err != nil || caddy.Name != "caddy" {
 		t.Fatalf("find caddy = %+v err=%v", caddy, err)
@@ -417,6 +428,7 @@ update:
           - type: digest
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -483,6 +495,7 @@ update:
         type: semver
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -510,6 +523,7 @@ data_protect:
           - ../config
 `)+"\n")
 
+	commitServices(t, repoDir)
 	services, err := DiscoverServices(repoDir, map[string]struct{}{"main": {}})
 	if err != nil {
 		t.Fatalf("discover services: %v", err)
@@ -541,6 +555,13 @@ func TestComposeProjectNameFallsBackToDefaultWhenFallbackHasNoValidCharacters(t 
 	if got := ComposeProjectName("", "___"); got != "service" {
 		t.Fatalf("expected default project name, got %q", got)
 	}
+}
+
+func commitServices(t *testing.T, repoDir string) {
+	t.Helper()
+	gitRun(t, repoDir, "init")
+	gitRun(t, repoDir, "add", ".")
+	gitRun(t, repoDir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "services")
 }
 
 func writeFile(t *testing.T, path, content string) {

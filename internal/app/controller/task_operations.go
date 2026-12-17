@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
@@ -31,12 +32,18 @@ func (server *taskServer) operationDetail(ctx context.Context, op task.Operation
 		}
 	}
 	if op.Type == task.TypeRestore {
-		params, err := taskParams(op.Latest[0].ParamsJSON)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
+		params := op.Latest[0].Plan
 		if p := params.Restore; p != nil {
 			result.Restore = &controllerv1.RestoreState{Mode: p.Mode, Action: p.Action, Phase: p.Progress.Phase, Targets: p.Progress.Targets, BackupIds: p.BackupIDs, SourceRevision: p.SourceRevision, PreviousRevision: p.PreviousRevision, WasRunning: p.Progress.WasRunning}
+			if op.Status == task.StatusAwaitingConfirmation {
+				for _, action := range p.Decisions() {
+					decision := controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_ROLLBACK
+					if action == backup.ActionConfirm {
+						decision = controllerv1.TaskConfirmationDecision_TASK_CONFIRMATION_DECISION_APPROVE
+					}
+					result.Restore.Decisions = append(result.Restore.Decisions, decision)
+				}
+			}
 		}
 	}
 	return result, nil
@@ -52,35 +59,26 @@ func (server *taskServer) retryCapability(ctx context.Context, op task.Operation
 	return enabledCapability()
 }
 
-func (server *taskServer) serviceCommands() *serviceCommandServer {
-	return &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
+func (server *taskServer) serviceCommands() *serviceCommands {
+	return newServiceCommands(server.catalog, server.taskQueue)
 }
 
-func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]task.Attempt, error) {
+func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]serviceTaskPlan, error) {
 	failed, err := op.RetryTargets()
 	if err != nil {
 		return nil, err
 	}
 	if op.Type == task.TypeMigrate {
 		next, err := server.migrationAction(ctx, failed[0], false)
-		return []task.Attempt{next}, err
+		return []serviceTaskPlan{{Attempt: next}}, err
 	}
-	var pending []task.Attempt
+	commands := server.serviceCommands()
+	var pending []serviceTaskPlan
 	for _, record := range failed {
 		if err := server.db.ValidateRetryTarget(ctx, record); err != nil {
 			return nil, err
 		}
-		active, err := server.db.HasConflictingServiceInstanceTask(ctx, record.ServiceName, record.NodeID, record.Type)
-		if err != nil {
-			return nil, err
-		}
-		if active {
-			return nil, store.ActiveServiceInstanceTaskError{ServiceName: record.ServiceName, NodeID: record.NodeID}
-		}
-		params, err := taskParams(record.ParamsJSON)
-		if err != nil {
-			return nil, err
-		}
+		params := record.Plan
 		if record.RepoRevision == "" || params.Fingerprint == "" || record.NodeID == "" {
 			return nil, errors.New("task has no pinned configuration; start a new action")
 		}
@@ -97,7 +95,7 @@ func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]t
 				return nil, errors.New("the image selection was not applied; start a new update from the service page")
 			}
 		}
-		var preparation *updatePlan
+		var preparation *task.Update
 		if params.UpdateBackup {
 			service, err := savedService(server.cfg, server.availableNodeIDs, record.ServiceName, record.RepoRevision)
 			if err != nil {
@@ -107,7 +105,7 @@ func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]t
 			if err != nil {
 				return nil, err
 			}
-			preparation = &updatePlan{BackupData: backupData}
+			preparation = &task.Update{BackupData: backupData}
 		}
 		options := serviceTaskCreateOptions{
 			Source: requestTaskSource(ctx), AttemptOfTaskID: record.TaskID,
@@ -115,22 +113,19 @@ func (server *taskServer) planRetry(ctx context.Context, op task.Operation) ([]t
 			ComposeRecreateMode: params.ComposeRecreateMode, Preparation: preparation,
 			ImageNames: params.ImageNames, ImageCheckBatchID: params.ImageCheckBatchID,
 		}
-		targets, err := server.serviceCommands().planServiceTasks(ctx, record.ServiceName, []string{record.NodeID}, record.Type, params.DataNames, options)
+		targets, err := commands.planServiceTasks(ctx, record.ServiceName, []string{record.NodeID}, record.Type, params.DataNames, options)
 		if err != nil {
 			return nil, err
 		}
 		next := targets[0]
-		planned, err := taskParams(next.ParamsJSON)
-		if err != nil {
-			return nil, err
-		}
+		planned := next.Plan
 		if planned.Fingerprint != params.Fingerprint || planned.ServiceDir != params.ServiceDir || planned.StopProject != params.StopProject ||
 			params.RusticFingerprint != planned.RusticFingerprint || params.RusticDir != planned.RusticDir {
 			return nil, store.ErrAppliedVersionChanged
 		}
 		if record.Type == task.TypeImageCheck {
 			// Discovery coordination and candidates belong to the original batch.
-			next.ParamsJSON = record.ParamsJSON
+			next.Plan = record.Plan
 		}
 		if record.Type == task.TypeStop {
 			next.RepoRevision = record.RepoRevision
@@ -146,10 +141,8 @@ func (server *taskServer) RetryOperation(ctx context.Context, req *controllerv1.
 	if id == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "operation_id is required")
 	}
-	if server.repoMu != nil {
-		server.repoMu.Lock()
-		defer server.repoMu.Unlock()
-	}
+	release := server.catalog.beginRead()
+	defer release()
 	op, err := server.db.CurrentOperation(ctx, id)
 	if errors.Is(err, store.ErrTaskNotFound) {
 		return nil, rpcError(connect.CodeNotFound, err)
@@ -166,11 +159,15 @@ func (server *taskServer) RetryOperation(ctx context.Context, req *controllerv1.
 	}
 	commands := server.serviceCommands()
 	if op.Type == task.TypeMigrate {
-		response, err := commands.admitMigration(ctx, op, pending[0], "")
-		if err == nil && id == op.OperationID {
+		created, err := commands.admitMigration(ctx, op, pending[0].Attempt, "")
+		if err != nil {
+			return nil, err
+		}
+		response := taskActionResponse(created)
+		if id == op.OperationID {
 			response.Status = protoTaskStatus(task.StatusRunning)
 		}
-		return response, err
+		return response, nil
 	}
 	created, err := commands.admitServiceTasks(ctx, op, pending, "")
 	if err != nil {

@@ -157,7 +157,7 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 	if detail.Record.Source != task.SourceWeb {
 		t.Fatalf("expected restore task source web, got %q", detail.Record.Source)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if params.ServiceDir != "alpha" || params.Restore == nil || params.Restore.Mode != "backup_config" || params.Restore.PreviousRevision != "" || params.Fingerprint != fp {
 		t.Fatalf("unexpected restore service_dir: %+v", params)
 	}
@@ -174,7 +174,7 @@ func TestRestoreBackupPreparesNewRusticTarget(t *testing.T) {
 		t.Fatalf("unexpected restore node_id: %q", detail.Record.NodeID)
 	}
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}, {ID: "edge"}}}
-	commands := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	commands := &serviceCommands{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	now := time.Now()
 	restore := acceptNodeTask(t, ctx, db, "edge")
 	for i, phase := range []string{backup.PhaseStaging, backup.PhaseCutover, backup.PhaseSwitched} {

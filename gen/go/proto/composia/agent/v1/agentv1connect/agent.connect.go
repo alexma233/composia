@@ -18,8 +18,8 @@ const (
 	AgentExecutionServiceName = "composia.agent.v1.AgentExecutionService"
 	// BundleServiceName is the fully-qualified name of the BundleService service.
 	BundleServiceName = "composia.agent.v1.BundleService"
-	// DockerServiceName is the fully-qualified name of the DockerService service.
-	DockerServiceName = "composia.agent.v1.DockerService"
+	// NodeLinkServiceName is the fully-qualified name of the NodeLinkService service.
+	NodeLinkServiceName = "composia.agent.v1.NodeLinkService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -60,15 +60,6 @@ const (
 	// AgentReportServiceReportDockerStatsProcedure is the procedure name of the AgentReportService's
 	// ReportDockerStats RPC.
 	AgentReportServiceReportDockerStatsProcedure = "/composia.agent.v1.AgentReportService/ReportDockerStats"
-	// AgentReportServiceReportDockerQueryResultProcedure is the procedure name of the
-	// AgentReportService's ReportDockerQueryResult RPC.
-	AgentReportServiceReportDockerQueryResultProcedure = "/composia.agent.v1.AgentReportService/ReportDockerQueryResult"
-	// AgentReportServiceOpenExecTunnelProcedure is the procedure name of the AgentReportService's
-	// OpenExecTunnel RPC.
-	AgentReportServiceOpenExecTunnelProcedure = "/composia.agent.v1.AgentReportService/OpenExecTunnel"
-	// AgentReportServiceOpenContainerLogTunnelProcedure is the procedure name of the
-	// AgentReportService's OpenContainerLogTunnel RPC.
-	AgentReportServiceOpenContainerLogTunnelProcedure = "/composia.agent.v1.AgentReportService/OpenContainerLogTunnel"
 	// AgentExecutionServicePullNextExecutionProcedure is the procedure name of the
 	// AgentExecutionService's PullNextExecution RPC.
 	AgentExecutionServicePullNextExecutionProcedure = "/composia.agent.v1.AgentExecutionService/PullNextExecution"
@@ -78,9 +69,6 @@ const (
 	// AgentExecutionServiceRenewExecutionLeaseProcedure is the procedure name of the
 	// AgentExecutionService's RenewExecutionLease RPC.
 	AgentExecutionServiceRenewExecutionLeaseProcedure = "/composia.agent.v1.AgentExecutionService/RenewExecutionLease"
-	// AgentExecutionServicePullNextDockerQueryProcedure is the procedure name of the
-	// AgentExecutionService's PullNextDockerQuery RPC.
-	AgentExecutionServicePullNextDockerQueryProcedure = "/composia.agent.v1.AgentExecutionService/PullNextDockerQuery"
 	// BundleServiceGetServiceBundleProcedure is the procedure name of the BundleService's
 	// GetServiceBundle RPC.
 	BundleServiceGetServiceBundleProcedure = "/composia.agent.v1.BundleService/GetServiceBundle"
@@ -90,42 +78,15 @@ const (
 	// BundleServiceGetServiceTaskRuntimeProcedure is the procedure name of the BundleService's
 	// GetServiceTaskRuntime RPC.
 	BundleServiceGetServiceTaskRuntimeProcedure = "/composia.agent.v1.BundleService/GetServiceTaskRuntime"
-	// DockerServiceListContainersProcedure is the procedure name of the DockerService's ListContainers
+	// NodeLinkServiceOpenLinkProcedure is the procedure name of the NodeLinkService's OpenLink RPC.
+	NodeLinkServiceOpenLinkProcedure = "/composia.agent.v1.NodeLinkService/OpenLink"
+	// NodeLinkServiceOpenSessionProcedure is the procedure name of the NodeLinkService's OpenSession
 	// RPC.
-	DockerServiceListContainersProcedure = "/composia.agent.v1.DockerService/ListContainers"
-	// DockerServiceInspectContainerProcedure is the procedure name of the DockerService's
-	// InspectContainer RPC.
-	DockerServiceInspectContainerProcedure = "/composia.agent.v1.DockerService/InspectContainer"
-	// DockerServiceRunContainerActionProcedure is the procedure name of the DockerService's
-	// RunContainerAction RPC.
-	DockerServiceRunContainerActionProcedure = "/composia.agent.v1.DockerService/RunContainerAction"
-	// DockerServiceRemoveContainerProcedure is the procedure name of the DockerService's
-	// RemoveContainer RPC.
-	DockerServiceRemoveContainerProcedure = "/composia.agent.v1.DockerService/RemoveContainer"
-	// DockerServiceGetContainerLogsProcedure is the procedure name of the DockerService's
-	// GetContainerLogs RPC.
-	DockerServiceGetContainerLogsProcedure = "/composia.agent.v1.DockerService/GetContainerLogs"
-	// DockerServiceListNetworksProcedure is the procedure name of the DockerService's ListNetworks RPC.
-	DockerServiceListNetworksProcedure = "/composia.agent.v1.DockerService/ListNetworks"
-	// DockerServiceInspectNetworkProcedure is the procedure name of the DockerService's InspectNetwork
-	// RPC.
-	DockerServiceInspectNetworkProcedure = "/composia.agent.v1.DockerService/InspectNetwork"
-	// DockerServiceRemoveNetworkProcedure is the procedure name of the DockerService's RemoveNetwork
-	// RPC.
-	DockerServiceRemoveNetworkProcedure = "/composia.agent.v1.DockerService/RemoveNetwork"
-	// DockerServiceListVolumesProcedure is the procedure name of the DockerService's ListVolumes RPC.
-	DockerServiceListVolumesProcedure = "/composia.agent.v1.DockerService/ListVolumes"
-	// DockerServiceInspectVolumeProcedure is the procedure name of the DockerService's InspectVolume
-	// RPC.
-	DockerServiceInspectVolumeProcedure = "/composia.agent.v1.DockerService/InspectVolume"
-	// DockerServiceRemoveVolumeProcedure is the procedure name of the DockerService's RemoveVolume RPC.
-	DockerServiceRemoveVolumeProcedure = "/composia.agent.v1.DockerService/RemoveVolume"
-	// DockerServiceListImagesProcedure is the procedure name of the DockerService's ListImages RPC.
-	DockerServiceListImagesProcedure = "/composia.agent.v1.DockerService/ListImages"
-	// DockerServiceInspectImageProcedure is the procedure name of the DockerService's InspectImage RPC.
-	DockerServiceInspectImageProcedure = "/composia.agent.v1.DockerService/InspectImage"
-	// DockerServiceRemoveImageProcedure is the procedure name of the DockerService's RemoveImage RPC.
-	DockerServiceRemoveImageProcedure = "/composia.agent.v1.DockerService/RemoveImage"
+	NodeLinkServiceOpenSessionProcedure = "/composia.agent.v1.NodeLinkService/OpenSession"
+	// NodeLinkServicePollLinkProcedure is the procedure name of the NodeLinkService's PollLink RPC.
+	NodeLinkServicePollLinkProcedure = "/composia.agent.v1.NodeLinkService/PollLink"
+	// NodeLinkServiceReplyLinkProcedure is the procedure name of the NodeLinkService's ReplyLink RPC.
+	NodeLinkServiceReplyLinkProcedure = "/composia.agent.v1.NodeLinkService/ReplyLink"
 )
 
 var (
@@ -199,27 +160,6 @@ var (
 			Procedure:  AgentReportServiceReportDockerStatsProcedure,
 		}
 	})
-	agentReportServiceReportDockerQueryResultSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportDockerQueryResult"),
-			Procedure:  AgentReportServiceReportDockerQueryResultProcedure,
-		}
-	})
-	agentReportServiceOpenExecTunnelSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeBidi,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("OpenExecTunnel"),
-			Procedure:  AgentReportServiceOpenExecTunnelProcedure,
-		}
-	})
-	agentReportServiceOpenContainerLogTunnelSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeBidi,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("OpenContainerLogTunnel"),
-			Procedure:  AgentReportServiceOpenContainerLogTunnelProcedure,
-		}
-	})
 )
 
 // AgentReportServiceClient is a client for the composia.agent.v1.AgentReportService service.
@@ -244,12 +184,6 @@ type AgentReportServiceClient interface {
 	ReportServiceImageUpdateChecks(context.Context, *v1.ReportServiceImageUpdateChecksRequest) (*v1.ReportServiceImageUpdateChecksResponse, error)
 	// ReportDockerStats reports the latest Docker stats snapshot for one node.
 	ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error)
-	// ReportDockerQueryResult reports the result of one direct Docker query.
-	ReportDockerQueryResult(context.Context, *v1.ReportDockerQueryResultRequest) (*v1.ReportDockerQueryResultResponse, error)
-	// OpenExecTunnel proxies interactive exec traffic between controller and agent.
-	OpenExecTunnel(context.Context) (AgentReportServiceOpenExecTunnelClientStream, error)
-	// OpenContainerLogTunnel proxies live container log traffic between controller and agent.
-	OpenContainerLogTunnel(context.Context) (AgentReportServiceOpenContainerLogTunnelClientStream, error)
 }
 
 // NewAgentReportServiceClient constructs a client for the composia.agent.v1.AgentReportService
@@ -295,80 +229,6 @@ func (s AgentReportServiceUploadTaskLogsClientStream) Close() error {
 	return s.stream.Close()
 }
 
-// AgentReportServiceOpenExecTunnelClientStream is the client stream for the AgentReportService's
-// OpenExecTunnel RPC.
-type AgentReportServiceOpenExecTunnelClientStream struct {
-	stream connect.ClientStream
-}
-
-// SendHeaders opens the stream and flushes the request headers without a message. The first Send or
-// Receive does this implicitly.
-func (s AgentReportServiceOpenExecTunnelClientStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a request message to the server.
-func (s AgentReportServiceOpenExecTunnelClientStream) Send(req *v1.OpenExecTunnelRequest) error {
-	return s.stream.Send(req)
-}
-
-// CloseSend closes the request side of the stream.
-func (s AgentReportServiceOpenExecTunnelClientStream) CloseSend() error {
-	return s.stream.CloseSend()
-}
-
-// Receive returns the next response message from the server.
-func (s AgentReportServiceOpenExecTunnelClientStream) Receive() (*v1.OpenExecTunnelResponse, error) {
-	var res v1.OpenExecTunnelResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s AgentReportServiceOpenExecTunnelClientStream) Close() error {
-	return s.stream.Close()
-}
-
-// AgentReportServiceOpenContainerLogTunnelClientStream is the client stream for the
-// AgentReportService's OpenContainerLogTunnel RPC.
-type AgentReportServiceOpenContainerLogTunnelClientStream struct {
-	stream connect.ClientStream
-}
-
-// SendHeaders opens the stream and flushes the request headers without a message. The first Send or
-// Receive does this implicitly.
-func (s AgentReportServiceOpenContainerLogTunnelClientStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a request message to the server.
-func (s AgentReportServiceOpenContainerLogTunnelClientStream) Send(req *v1.OpenContainerLogTunnelRequest) error {
-	return s.stream.Send(req)
-}
-
-// CloseSend closes the request side of the stream.
-func (s AgentReportServiceOpenContainerLogTunnelClientStream) CloseSend() error {
-	return s.stream.CloseSend()
-}
-
-// Receive returns the next response message from the server.
-func (s AgentReportServiceOpenContainerLogTunnelClientStream) Receive() (*v1.OpenContainerLogTunnelResponse, error) {
-	var res v1.OpenContainerLogTunnelResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s AgentReportServiceOpenContainerLogTunnelClientStream) Close() error {
-	return s.stream.Close()
-}
-
 // AgentReportServiceHandler is an implementation of the composia.agent.v1.AgentReportService
 // service.
 type AgentReportServiceHandler interface {
@@ -392,12 +252,6 @@ type AgentReportServiceHandler interface {
 	ReportServiceImageUpdateChecks(context.Context, *v1.ReportServiceImageUpdateChecksRequest) (*v1.ReportServiceImageUpdateChecksResponse, error)
 	// ReportDockerStats reports the latest Docker stats snapshot for one node.
 	ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error)
-	// ReportDockerQueryResult reports the result of one direct Docker query.
-	ReportDockerQueryResult(context.Context, *v1.ReportDockerQueryResultRequest) (*v1.ReportDockerQueryResultResponse, error)
-	// OpenExecTunnel proxies interactive exec traffic between controller and agent.
-	OpenExecTunnel(context.Context, AgentReportServiceOpenExecTunnelServerStream) error
-	// OpenContainerLogTunnel proxies live container log traffic between controller and agent.
-	OpenContainerLogTunnel(context.Context, AgentReportServiceOpenContainerLogTunnelServerStream) error
 }
 
 // RegisterAgentReportServiceHandler registers svc as the composia.agent.v1.AgentReportService
@@ -415,9 +269,6 @@ func RegisterAgentReportServiceHandler(server *connect.Server, svc AgentReportSe
 		connect.Method{Spec: agentReportServiceReportServiceImageStatesSpec(), Handler: adapter.reportServiceImageStates},
 		connect.Method{Spec: agentReportServiceReportServiceImageUpdateChecksSpec(), Handler: adapter.reportServiceImageUpdateChecks},
 		connect.Method{Spec: agentReportServiceReportDockerStatsSpec(), Handler: adapter.reportDockerStats},
-		connect.Method{Spec: agentReportServiceReportDockerQueryResultSpec(), Handler: adapter.reportDockerQueryResult},
-		connect.Method{Spec: agentReportServiceOpenExecTunnelSpec(), Handler: adapter.openExecTunnel},
-		connect.Method{Spec: agentReportServiceOpenContainerLogTunnelSpec(), Handler: adapter.openContainerLogTunnel},
 	)
 }
 
@@ -443,56 +294,6 @@ func (s AgentReportServiceUploadTaskLogsServerStream) SendHeaders() error {
 
 // Send sends a response message to the client.
 func (s AgentReportServiceUploadTaskLogsServerStream) Send(res *v1.UploadTaskLogsResponse) error {
-	return s.stream.Send(res)
-}
-
-// AgentReportServiceOpenExecTunnelServerStream is the server stream for the AgentReportService's
-// OpenExecTunnel RPC.
-type AgentReportServiceOpenExecTunnelServerStream struct {
-	stream connect.ServerStream
-}
-
-// Receive returns the next request message from the client.
-func (s AgentReportServiceOpenExecTunnelServerStream) Receive() (*v1.OpenExecTunnelRequest, error) {
-	var req v1.OpenExecTunnelRequest
-	if err := s.stream.Receive(&req); err != nil {
-		return nil, err
-	}
-	return &req, nil
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s AgentReportServiceOpenExecTunnelServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s AgentReportServiceOpenExecTunnelServerStream) Send(res *v1.OpenExecTunnelResponse) error {
-	return s.stream.Send(res)
-}
-
-// AgentReportServiceOpenContainerLogTunnelServerStream is the server stream for the
-// AgentReportService's OpenContainerLogTunnel RPC.
-type AgentReportServiceOpenContainerLogTunnelServerStream struct {
-	stream connect.ServerStream
-}
-
-// Receive returns the next request message from the client.
-func (s AgentReportServiceOpenContainerLogTunnelServerStream) Receive() (*v1.OpenContainerLogTunnelRequest, error) {
-	var req v1.OpenContainerLogTunnelRequest
-	if err := s.stream.Receive(&req); err != nil {
-		return nil, err
-	}
-	return &req, nil
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s AgentReportServiceOpenContainerLogTunnelServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s AgentReportServiceOpenContainerLogTunnelServerStream) Send(res *v1.OpenContainerLogTunnelResponse) error {
 	return s.stream.Send(res)
 }
 
@@ -537,18 +338,6 @@ func (UnimplementedAgentReportServiceHandler) ReportServiceImageUpdateChecks(con
 
 func (UnimplementedAgentReportServiceHandler) ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportDockerStats is not implemented")
-}
-
-func (UnimplementedAgentReportServiceHandler) ReportDockerQueryResult(context.Context, *v1.ReportDockerQueryResultRequest) (*v1.ReportDockerQueryResultResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportDockerQueryResult is not implemented")
-}
-
-func (UnimplementedAgentReportServiceHandler) OpenExecTunnel(context.Context, AgentReportServiceOpenExecTunnelServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.OpenExecTunnel is not implemented")
-}
-
-func (UnimplementedAgentReportServiceHandler) OpenContainerLogTunnel(context.Context, AgentReportServiceOpenContainerLogTunnelServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.OpenContainerLogTunnel is not implemented")
 }
 
 type agentReportServiceClient struct {
@@ -633,30 +422,6 @@ func (c *agentReportServiceClient) ReportDockerStats(ctx context.Context, req *v
 		return nil, err
 	}
 	return &res, nil
-}
-
-func (c *agentReportServiceClient) ReportDockerQueryResult(ctx context.Context, req *v1.ReportDockerQueryResultRequest) (*v1.ReportDockerQueryResultResponse, error) {
-	var res v1.ReportDockerQueryResultResponse
-	if err := c.client.CallUnary(ctx, agentReportServiceReportDockerQueryResultSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *agentReportServiceClient) OpenExecTunnel(ctx context.Context) (AgentReportServiceOpenExecTunnelClientStream, error) {
-	stream, err := c.client.CallClientStream(ctx, agentReportServiceOpenExecTunnelSpec())
-	if err != nil {
-		return AgentReportServiceOpenExecTunnelClientStream{}, err
-	}
-	return AgentReportServiceOpenExecTunnelClientStream{stream: stream}, nil
-}
-
-func (c *agentReportServiceClient) OpenContainerLogTunnel(ctx context.Context) (AgentReportServiceOpenContainerLogTunnelClientStream, error) {
-	stream, err := c.client.CallClientStream(ctx, agentReportServiceOpenContainerLogTunnelSpec())
-	if err != nil {
-		return AgentReportServiceOpenContainerLogTunnelClientStream{}, err
-	}
-	return AgentReportServiceOpenContainerLogTunnelClientStream{stream: stream}, nil
 }
 
 type agentReportServiceHandler struct{ svc AgentReportServiceHandler }
@@ -773,26 +538,6 @@ func (h agentReportServiceHandler) reportDockerStats(ctx context.Context, _ conn
 	return stream.Send(res)
 }
 
-func (h agentReportServiceHandler) reportDockerQueryResult(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ReportDockerQueryResultRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ReportDockerQueryResult(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h agentReportServiceHandler) openExecTunnel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	return h.svc.OpenExecTunnel(ctx, AgentReportServiceOpenExecTunnelServerStream{stream: stream})
-}
-
-func (h agentReportServiceHandler) openContainerLogTunnel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	return h.svc.OpenContainerLogTunnel(ctx, AgentReportServiceOpenContainerLogTunnelServerStream{stream: stream})
-}
-
 var (
 	agentExecutionServicePullNextExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
@@ -815,13 +560,6 @@ var (
 			Procedure:  AgentExecutionServiceRenewExecutionLeaseProcedure,
 		}
 	})
-	agentExecutionServicePullNextDockerQuerySpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("PullNextDockerQuery"),
-			Procedure:  AgentExecutionServicePullNextDockerQueryProcedure,
-		}
-	})
 )
 
 // AgentExecutionServiceClient is a client for the composia.agent.v1.AgentExecutionService service.
@@ -832,8 +570,6 @@ type AgentExecutionServiceClient interface {
 	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
 	// RenewExecutionLease extends an accepted task execution lease.
 	RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error)
-	// PullNextDockerQuery returns the next in-memory Docker query for the requesting node.
-	PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error)
 }
 
 // NewAgentExecutionServiceClient constructs a client for the
@@ -852,8 +588,6 @@ type AgentExecutionServiceHandler interface {
 	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
 	// RenewExecutionLease extends an accepted task execution lease.
 	RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error)
-	// PullNextDockerQuery returns the next in-memory Docker query for the requesting node.
-	PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error)
 }
 
 // RegisterAgentExecutionServiceHandler registers svc as the composia.agent.v1.AgentExecutionService
@@ -864,7 +598,6 @@ func RegisterAgentExecutionServiceHandler(server *connect.Server, svc AgentExecu
 		connect.Method{Spec: agentExecutionServicePullNextExecutionSpec(), Handler: adapter.pullNextExecution},
 		connect.Method{Spec: agentExecutionServiceAcknowledgeExecutionSpec(), Handler: adapter.acknowledgeExecution},
 		connect.Method{Spec: agentExecutionServiceRenewExecutionLeaseSpec(), Handler: adapter.renewExecutionLease},
-		connect.Method{Spec: agentExecutionServicePullNextDockerQuerySpec(), Handler: adapter.pullNextDockerQuery},
 	)
 }
 
@@ -881,10 +614,6 @@ func (UnimplementedAgentExecutionServiceHandler) AcknowledgeExecution(context.Co
 
 func (UnimplementedAgentExecutionServiceHandler) RenewExecutionLease(context.Context, *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.RenewExecutionLease is not implemented")
-}
-
-func (UnimplementedAgentExecutionServiceHandler) PullNextDockerQuery(context.Context, *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.PullNextDockerQuery is not implemented")
 }
 
 type agentExecutionServiceClient struct {
@@ -910,14 +639,6 @@ func (c *agentExecutionServiceClient) AcknowledgeExecution(ctx context.Context, 
 func (c *agentExecutionServiceClient) RenewExecutionLease(ctx context.Context, req *v1.RenewExecutionLeaseRequest) (*v1.RenewExecutionLeaseResponse, error) {
 	var res v1.RenewExecutionLeaseResponse
 	if err := c.client.CallUnary(ctx, agentExecutionServiceRenewExecutionLeaseSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *agentExecutionServiceClient) PullNextDockerQuery(ctx context.Context, req *v1.PullNextDockerQueryRequest) (*v1.PullNextDockerQueryResponse, error) {
-	var res v1.PullNextDockerQueryResponse
-	if err := c.client.CallUnary(ctx, agentExecutionServicePullNextDockerQuerySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -955,18 +676,6 @@ func (h agentExecutionServiceHandler) renewExecutionLease(ctx context.Context, _
 		return err
 	}
 	res, err := h.svc.RenewExecutionLease(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h agentExecutionServiceHandler) pullNextDockerQuery(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PullNextDockerQueryRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.PullNextDockerQuery(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -1149,153 +858,77 @@ func (h bundleServiceHandler) getServiceTaskRuntime(ctx context.Context, _ conne
 }
 
 var (
-	dockerServiceListContainersSpec = sync.OnceValue(func() connect.Spec {
+	nodeLinkServiceOpenLinkSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("ListContainers"),
-			Procedure:  DockerServiceListContainersProcedure,
+			StreamType: connect.StreamTypeBidi,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("OpenLink"),
+			Procedure:  NodeLinkServiceOpenLinkProcedure,
 		}
 	})
-	dockerServiceInspectContainerSpec = sync.OnceValue(func() connect.Spec {
+	nodeLinkServiceOpenSessionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("InspectContainer"),
-			Procedure:  DockerServiceInspectContainerProcedure,
+			StreamType: connect.StreamTypeBidi,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("OpenSession"),
+			Procedure:  NodeLinkServiceOpenSessionProcedure,
 		}
 	})
-	dockerServiceRunContainerActionSpec = sync.OnceValue(func() connect.Spec {
+	nodeLinkServicePollLinkSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("RunContainerAction"),
-			Procedure:  DockerServiceRunContainerActionProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("PollLink"),
+			Procedure:  NodeLinkServicePollLinkProcedure,
 		}
 	})
-	dockerServiceRemoveContainerSpec = sync.OnceValue(func() connect.Spec {
+	nodeLinkServiceReplyLinkSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("RemoveContainer"),
-			Procedure:  DockerServiceRemoveContainerProcedure,
-		}
-	})
-	dockerServiceGetContainerLogsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("GetContainerLogs"),
-			Procedure:  DockerServiceGetContainerLogsProcedure,
-		}
-	})
-	dockerServiceListNetworksSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("ListNetworks"),
-			Procedure:  DockerServiceListNetworksProcedure,
-		}
-	})
-	dockerServiceInspectNetworkSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("InspectNetwork"),
-			Procedure:  DockerServiceInspectNetworkProcedure,
-		}
-	})
-	dockerServiceRemoveNetworkSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("RemoveNetwork"),
-			Procedure:  DockerServiceRemoveNetworkProcedure,
-		}
-	})
-	dockerServiceListVolumesSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("ListVolumes"),
-			Procedure:  DockerServiceListVolumesProcedure,
-		}
-	})
-	dockerServiceInspectVolumeSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("InspectVolume"),
-			Procedure:  DockerServiceInspectVolumeProcedure,
-		}
-	})
-	dockerServiceRemoveVolumeSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("RemoveVolume"),
-			Procedure:  DockerServiceRemoveVolumeProcedure,
-		}
-	})
-	dockerServiceListImagesSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("ListImages"),
-			Procedure:  DockerServiceListImagesProcedure,
-		}
-	})
-	dockerServiceInspectImageSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("InspectImage"),
-			Procedure:  DockerServiceInspectImageProcedure,
-		}
-	})
-	dockerServiceRemoveImageSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("DockerService").Methods().ByName("RemoveImage"),
-			Procedure:  DockerServiceRemoveImageProcedure,
+			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("ReplyLink"),
+			Procedure:  NodeLinkServiceReplyLinkProcedure,
 		}
 	})
 )
 
-// DockerServiceClient is a client for the composia.agent.v1.DockerService service.
-type DockerServiceClient interface {
-	// ListContainers lists local Docker containers.
-	ListContainers(context.Context, *v1.ListContainersRequest) (*v1.ListContainersResponse, error)
-	// InspectContainer returns raw Docker inspect JSON for one container.
-	InspectContainer(context.Context, *v1.InspectContainerRequest) (*v1.InspectContainerResponse, error)
-	// RunContainerAction applies a lifecycle action to one container.
-	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.RunContainerActionResponse, error)
-	// RemoveContainer deletes one container.
-	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.RemoveContainerResponse, error)
-	// GetContainerLogs streams log text for one container.
-	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest) (DockerServiceGetContainerLogsClientStream, error)
-	// ListNetworks lists local Docker networks.
-	ListNetworks(context.Context, *v1.ListNetworksRequest) (*v1.ListNetworksResponse, error)
-	// InspectNetwork returns raw Docker inspect JSON for one network.
-	InspectNetwork(context.Context, *v1.InspectNetworkRequest) (*v1.InspectNetworkResponse, error)
-	// RemoveNetwork deletes one network.
-	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.RemoveNetworkResponse, error)
-	// ListVolumes lists local Docker volumes.
-	ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error)
-	// InspectVolume returns raw Docker inspect JSON for one volume.
-	InspectVolume(context.Context, *v1.InspectVolumeRequest) (*v1.InspectVolumeResponse, error)
-	// RemoveVolume deletes one volume.
-	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.RemoveVolumeResponse, error)
-	// ListImages lists local Docker images.
-	ListImages(context.Context, *v1.ListImagesRequest) (*v1.ListImagesResponse, error)
-	// InspectImage returns raw Docker inspect JSON for one image.
-	InspectImage(context.Context, *v1.InspectImageRequest) (*v1.InspectImageResponse, error)
-	// RemoveImage deletes one image.
-	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.RemoveImageResponse, error)
+// NodeLinkServiceClient is a client for the composia.agent.v1.NodeLinkService service.
+type NodeLinkServiceClient interface {
+	// OpenLink announces each request once, after a full-duplex handshake.
+	OpenLink(context.Context) (NodeLinkServiceOpenLinkClientStream, error)
+	// OpenSession isolates one reverse call's flow control and lifetime.
+	OpenSession(context.Context) (NodeLinkServiceOpenSessionClientStream, error)
+	// PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable.
+	PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error)
+	ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error)
 }
 
-// NewDockerServiceClient constructs a client for the composia.agent.v1.DockerService service.
+// NewNodeLinkServiceClient constructs a client for the composia.agent.v1.NodeLinkService service.
 // Multiple service clients may share a single connect.Client.
-func NewDockerServiceClient(client *connect.Client) DockerServiceClient {
-	return &dockerServiceClient{client: client}
+func NewNodeLinkServiceClient(client *connect.Client) NodeLinkServiceClient {
+	return &nodeLinkServiceClient{client: client}
 }
 
-// DockerServiceGetContainerLogsClientStream is the client stream for the DockerService's
-// GetContainerLogs RPC.
-type DockerServiceGetContainerLogsClientStream struct {
+// NodeLinkServiceOpenLinkClientStream is the client stream for the NodeLinkService's OpenLink RPC.
+type NodeLinkServiceOpenLinkClientStream struct {
 	stream connect.ClientStream
 }
 
+// SendHeaders opens the stream and flushes the request headers without a message. The first Send or
+// Receive does this implicitly.
+func (s NodeLinkServiceOpenLinkClientStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a request message to the server.
+func (s NodeLinkServiceOpenLinkClientStream) Send(req *v1.OpenLinkRequest) error {
+	return s.stream.Send(req)
+}
+
+// CloseSend closes the request side of the stream.
+func (s NodeLinkServiceOpenLinkClientStream) CloseSend() error {
+	return s.stream.CloseSend()
+}
+
 // Receive returns the next response message from the server.
-func (s DockerServiceGetContainerLogsClientStream) Receive() (*v1.GetContainerLogsResponse, error) {
-	var res v1.GetContainerLogsResponse
+func (s NodeLinkServiceOpenLinkClientStream) Receive() (*v1.OpenLinkResponse, error) {
+	var res v1.OpenLinkResponse
 	if err := s.stream.Receive(&res); err != nil {
 		return nil, err
 	}
@@ -1304,415 +937,202 @@ func (s DockerServiceGetContainerLogsClientStream) Receive() (*v1.GetContainerLo
 
 // Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
 // stream abandoned before io.EOF.
-func (s DockerServiceGetContainerLogsClientStream) Close() error {
+func (s NodeLinkServiceOpenLinkClientStream) Close() error {
 	return s.stream.Close()
 }
 
-// DockerServiceHandler is an implementation of the composia.agent.v1.DockerService service.
-type DockerServiceHandler interface {
-	// ListContainers lists local Docker containers.
-	ListContainers(context.Context, *v1.ListContainersRequest) (*v1.ListContainersResponse, error)
-	// InspectContainer returns raw Docker inspect JSON for one container.
-	InspectContainer(context.Context, *v1.InspectContainerRequest) (*v1.InspectContainerResponse, error)
-	// RunContainerAction applies a lifecycle action to one container.
-	RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.RunContainerActionResponse, error)
-	// RemoveContainer deletes one container.
-	RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.RemoveContainerResponse, error)
-	// GetContainerLogs streams log text for one container.
-	GetContainerLogs(context.Context, *v1.GetContainerLogsRequest, DockerServiceGetContainerLogsServerStream) error
-	// ListNetworks lists local Docker networks.
-	ListNetworks(context.Context, *v1.ListNetworksRequest) (*v1.ListNetworksResponse, error)
-	// InspectNetwork returns raw Docker inspect JSON for one network.
-	InspectNetwork(context.Context, *v1.InspectNetworkRequest) (*v1.InspectNetworkResponse, error)
-	// RemoveNetwork deletes one network.
-	RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.RemoveNetworkResponse, error)
-	// ListVolumes lists local Docker volumes.
-	ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error)
-	// InspectVolume returns raw Docker inspect JSON for one volume.
-	InspectVolume(context.Context, *v1.InspectVolumeRequest) (*v1.InspectVolumeResponse, error)
-	// RemoveVolume deletes one volume.
-	RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.RemoveVolumeResponse, error)
-	// ListImages lists local Docker images.
-	ListImages(context.Context, *v1.ListImagesRequest) (*v1.ListImagesResponse, error)
-	// InspectImage returns raw Docker inspect JSON for one image.
-	InspectImage(context.Context, *v1.InspectImageRequest) (*v1.InspectImageResponse, error)
-	// RemoveImage deletes one image.
-	RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.RemoveImageResponse, error)
+// NodeLinkServiceOpenSessionClientStream is the client stream for the NodeLinkService's OpenSession
+// RPC.
+type NodeLinkServiceOpenSessionClientStream struct {
+	stream connect.ClientStream
 }
 
-// RegisterDockerServiceHandler registers svc as the composia.agent.v1.DockerService implementation
-// on server.
-func RegisterDockerServiceHandler(server *connect.Server, svc DockerServiceHandler) {
-	adapter := dockerServiceHandler{svc: svc}
+// SendHeaders opens the stream and flushes the request headers without a message. The first Send or
+// Receive does this implicitly.
+func (s NodeLinkServiceOpenSessionClientStream) SendHeaders() error {
+	return s.stream.SendHeaders()
+}
+
+// Send sends a request message to the server.
+func (s NodeLinkServiceOpenSessionClientStream) Send(req *v1.OpenSessionRequest) error {
+	return s.stream.Send(req)
+}
+
+// CloseSend closes the request side of the stream.
+func (s NodeLinkServiceOpenSessionClientStream) CloseSend() error {
+	return s.stream.CloseSend()
+}
+
+// Receive returns the next response message from the server.
+func (s NodeLinkServiceOpenSessionClientStream) Receive() (*v1.OpenSessionResponse, error) {
+	var res v1.OpenSessionResponse
+	if err := s.stream.Receive(&res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
+// stream abandoned before io.EOF.
+func (s NodeLinkServiceOpenSessionClientStream) Close() error {
+	return s.stream.Close()
+}
+
+// NodeLinkServiceHandler is an implementation of the composia.agent.v1.NodeLinkService service.
+type NodeLinkServiceHandler interface {
+	// OpenLink announces each request once, after a full-duplex handshake.
+	OpenLink(context.Context, NodeLinkServiceOpenLinkServerStream) error
+	// OpenSession isolates one reverse call's flow control and lifetime.
+	OpenSession(context.Context, NodeLinkServiceOpenSessionServerStream) error
+	// PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable.
+	PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error)
+	ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error)
+}
+
+// RegisterNodeLinkServiceHandler registers svc as the composia.agent.v1.NodeLinkService
+// implementation on server.
+func RegisterNodeLinkServiceHandler(server *connect.Server, svc NodeLinkServiceHandler) {
+	adapter := nodeLinkServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: dockerServiceListContainersSpec(), Handler: adapter.listContainers},
-		connect.Method{Spec: dockerServiceInspectContainerSpec(), Handler: adapter.inspectContainer},
-		connect.Method{Spec: dockerServiceRunContainerActionSpec(), Handler: adapter.runContainerAction},
-		connect.Method{Spec: dockerServiceRemoveContainerSpec(), Handler: adapter.removeContainer},
-		connect.Method{Spec: dockerServiceGetContainerLogsSpec(), Handler: adapter.getContainerLogs},
-		connect.Method{Spec: dockerServiceListNetworksSpec(), Handler: adapter.listNetworks},
-		connect.Method{Spec: dockerServiceInspectNetworkSpec(), Handler: adapter.inspectNetwork},
-		connect.Method{Spec: dockerServiceRemoveNetworkSpec(), Handler: adapter.removeNetwork},
-		connect.Method{Spec: dockerServiceListVolumesSpec(), Handler: adapter.listVolumes},
-		connect.Method{Spec: dockerServiceInspectVolumeSpec(), Handler: adapter.inspectVolume},
-		connect.Method{Spec: dockerServiceRemoveVolumeSpec(), Handler: adapter.removeVolume},
-		connect.Method{Spec: dockerServiceListImagesSpec(), Handler: adapter.listImages},
-		connect.Method{Spec: dockerServiceInspectImageSpec(), Handler: adapter.inspectImage},
-		connect.Method{Spec: dockerServiceRemoveImageSpec(), Handler: adapter.removeImage},
+		connect.Method{Spec: nodeLinkServiceOpenLinkSpec(), Handler: adapter.openLink},
+		connect.Method{Spec: nodeLinkServiceOpenSessionSpec(), Handler: adapter.openSession},
+		connect.Method{Spec: nodeLinkServicePollLinkSpec(), Handler: adapter.pollLink},
+		connect.Method{Spec: nodeLinkServiceReplyLinkSpec(), Handler: adapter.replyLink},
 	)
 }
 
-// DockerServiceGetContainerLogsServerStream is the server stream for the DockerService's
-// GetContainerLogs RPC.
-type DockerServiceGetContainerLogsServerStream struct {
+// NodeLinkServiceOpenLinkServerStream is the server stream for the NodeLinkService's OpenLink RPC.
+type NodeLinkServiceOpenLinkServerStream struct {
 	stream connect.ServerStream
 }
 
+// Receive returns the next request message from the client.
+func (s NodeLinkServiceOpenLinkServerStream) Receive() (*v1.OpenLinkRequest, error) {
+	var req v1.OpenLinkRequest
+	if err := s.stream.Receive(&req); err != nil {
+		return nil, err
+	}
+	return &req, nil
+}
+
 // SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s DockerServiceGetContainerLogsServerStream) SendHeaders() error {
+func (s NodeLinkServiceOpenLinkServerStream) SendHeaders() error {
 	return s.stream.SendHeaders()
 }
 
 // Send sends a response message to the client.
-func (s DockerServiceGetContainerLogsServerStream) Send(res *v1.GetContainerLogsResponse) error {
+func (s NodeLinkServiceOpenLinkServerStream) Send(res *v1.OpenLinkResponse) error {
 	return s.stream.Send(res)
 }
 
-// UnimplementedDockerServiceHandler returns CodeUnimplemented from all methods.
-type UnimplementedDockerServiceHandler struct{}
-
-func (UnimplementedDockerServiceHandler) ListContainers(context.Context, *v1.ListContainersRequest) (*v1.ListContainersResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.ListContainers is not implemented")
+// NodeLinkServiceOpenSessionServerStream is the server stream for the NodeLinkService's OpenSession
+// RPC.
+type NodeLinkServiceOpenSessionServerStream struct {
+	stream connect.ServerStream
 }
 
-func (UnimplementedDockerServiceHandler) InspectContainer(context.Context, *v1.InspectContainerRequest) (*v1.InspectContainerResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.InspectContainer is not implemented")
+// Receive returns the next request message from the client.
+func (s NodeLinkServiceOpenSessionServerStream) Receive() (*v1.OpenSessionRequest, error) {
+	var req v1.OpenSessionRequest
+	if err := s.stream.Receive(&req); err != nil {
+		return nil, err
+	}
+	return &req, nil
 }
 
-func (UnimplementedDockerServiceHandler) RunContainerAction(context.Context, *v1.RunContainerActionRequest) (*v1.RunContainerActionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.RunContainerAction is not implemented")
+// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
+func (s NodeLinkServiceOpenSessionServerStream) SendHeaders() error {
+	return s.stream.SendHeaders()
 }
 
-func (UnimplementedDockerServiceHandler) RemoveContainer(context.Context, *v1.RemoveContainerRequest) (*v1.RemoveContainerResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.RemoveContainer is not implemented")
+// Send sends a response message to the client.
+func (s NodeLinkServiceOpenSessionServerStream) Send(res *v1.OpenSessionResponse) error {
+	return s.stream.Send(res)
 }
 
-func (UnimplementedDockerServiceHandler) GetContainerLogs(context.Context, *v1.GetContainerLogsRequest, DockerServiceGetContainerLogsServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.GetContainerLogs is not implemented")
+// UnimplementedNodeLinkServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedNodeLinkServiceHandler struct{}
+
+func (UnimplementedNodeLinkServiceHandler) OpenLink(context.Context, NodeLinkServiceOpenLinkServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.OpenLink is not implemented")
 }
 
-func (UnimplementedDockerServiceHandler) ListNetworks(context.Context, *v1.ListNetworksRequest) (*v1.ListNetworksResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.ListNetworks is not implemented")
+func (UnimplementedNodeLinkServiceHandler) OpenSession(context.Context, NodeLinkServiceOpenSessionServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.OpenSession is not implemented")
 }
 
-func (UnimplementedDockerServiceHandler) InspectNetwork(context.Context, *v1.InspectNetworkRequest) (*v1.InspectNetworkResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.InspectNetwork is not implemented")
+func (UnimplementedNodeLinkServiceHandler) PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.PollLink is not implemented")
 }
 
-func (UnimplementedDockerServiceHandler) RemoveNetwork(context.Context, *v1.RemoveNetworkRequest) (*v1.RemoveNetworkResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.RemoveNetwork is not implemented")
+func (UnimplementedNodeLinkServiceHandler) ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.ReplyLink is not implemented")
 }
 
-func (UnimplementedDockerServiceHandler) ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.ListVolumes is not implemented")
-}
-
-func (UnimplementedDockerServiceHandler) InspectVolume(context.Context, *v1.InspectVolumeRequest) (*v1.InspectVolumeResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.InspectVolume is not implemented")
-}
-
-func (UnimplementedDockerServiceHandler) RemoveVolume(context.Context, *v1.RemoveVolumeRequest) (*v1.RemoveVolumeResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.RemoveVolume is not implemented")
-}
-
-func (UnimplementedDockerServiceHandler) ListImages(context.Context, *v1.ListImagesRequest) (*v1.ListImagesResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.ListImages is not implemented")
-}
-
-func (UnimplementedDockerServiceHandler) InspectImage(context.Context, *v1.InspectImageRequest) (*v1.InspectImageResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.InspectImage is not implemented")
-}
-
-func (UnimplementedDockerServiceHandler) RemoveImage(context.Context, *v1.RemoveImageRequest) (*v1.RemoveImageResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.DockerService.RemoveImage is not implemented")
-}
-
-type dockerServiceClient struct {
+type nodeLinkServiceClient struct {
 	client *connect.Client
 }
 
-func (c *dockerServiceClient) ListContainers(ctx context.Context, req *v1.ListContainersRequest) (*v1.ListContainersResponse, error) {
-	var res v1.ListContainersResponse
-	if err := c.client.CallUnary(ctx, dockerServiceListContainersSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) InspectContainer(ctx context.Context, req *v1.InspectContainerRequest) (*v1.InspectContainerResponse, error) {
-	var res v1.InspectContainerResponse
-	if err := c.client.CallUnary(ctx, dockerServiceInspectContainerSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) RunContainerAction(ctx context.Context, req *v1.RunContainerActionRequest) (*v1.RunContainerActionResponse, error) {
-	var res v1.RunContainerActionResponse
-	if err := c.client.CallUnary(ctx, dockerServiceRunContainerActionSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) RemoveContainer(ctx context.Context, req *v1.RemoveContainerRequest) (*v1.RemoveContainerResponse, error) {
-	var res v1.RemoveContainerResponse
-	if err := c.client.CallUnary(ctx, dockerServiceRemoveContainerSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) GetContainerLogs(ctx context.Context, req *v1.GetContainerLogsRequest) (DockerServiceGetContainerLogsClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, dockerServiceGetContainerLogsSpec(), req)
+func (c *nodeLinkServiceClient) OpenLink(ctx context.Context) (NodeLinkServiceOpenLinkClientStream, error) {
+	stream, err := c.client.CallClientStream(ctx, nodeLinkServiceOpenLinkSpec())
 	if err != nil {
-		return DockerServiceGetContainerLogsClientStream{}, err
+		return NodeLinkServiceOpenLinkClientStream{}, err
 	}
-	return DockerServiceGetContainerLogsClientStream{stream: stream}, nil
+	return NodeLinkServiceOpenLinkClientStream{stream: stream}, nil
 }
 
-func (c *dockerServiceClient) ListNetworks(ctx context.Context, req *v1.ListNetworksRequest) (*v1.ListNetworksResponse, error) {
-	var res v1.ListNetworksResponse
-	if err := c.client.CallUnary(ctx, dockerServiceListNetworksSpec(), req, &res); err != nil {
+func (c *nodeLinkServiceClient) OpenSession(ctx context.Context) (NodeLinkServiceOpenSessionClientStream, error) {
+	stream, err := c.client.CallClientStream(ctx, nodeLinkServiceOpenSessionSpec())
+	if err != nil {
+		return NodeLinkServiceOpenSessionClientStream{}, err
+	}
+	return NodeLinkServiceOpenSessionClientStream{stream: stream}, nil
+}
+
+func (c *nodeLinkServiceClient) PollLink(ctx context.Context, req *v1.PollLinkRequest) (*v1.PollLinkResponse, error) {
+	var res v1.PollLinkResponse
+	if err := c.client.CallUnary(ctx, nodeLinkServicePollLinkSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *dockerServiceClient) InspectNetwork(ctx context.Context, req *v1.InspectNetworkRequest) (*v1.InspectNetworkResponse, error) {
-	var res v1.InspectNetworkResponse
-	if err := c.client.CallUnary(ctx, dockerServiceInspectNetworkSpec(), req, &res); err != nil {
+func (c *nodeLinkServiceClient) ReplyLink(ctx context.Context, req *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error) {
+	var res v1.ReplyLinkResponse
+	if err := c.client.CallUnary(ctx, nodeLinkServiceReplyLinkSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *dockerServiceClient) RemoveNetwork(ctx context.Context, req *v1.RemoveNetworkRequest) (*v1.RemoveNetworkResponse, error) {
-	var res v1.RemoveNetworkResponse
-	if err := c.client.CallUnary(ctx, dockerServiceRemoveNetworkSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
+type nodeLinkServiceHandler struct{ svc NodeLinkServiceHandler }
+
+func (h nodeLinkServiceHandler) openLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	return h.svc.OpenLink(ctx, NodeLinkServiceOpenLinkServerStream{stream: stream})
 }
 
-func (c *dockerServiceClient) ListVolumes(ctx context.Context, req *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error) {
-	var res v1.ListVolumesResponse
-	if err := c.client.CallUnary(ctx, dockerServiceListVolumesSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
+func (h nodeLinkServiceHandler) openSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	return h.svc.OpenSession(ctx, NodeLinkServiceOpenSessionServerStream{stream: stream})
 }
 
-func (c *dockerServiceClient) InspectVolume(ctx context.Context, req *v1.InspectVolumeRequest) (*v1.InspectVolumeResponse, error) {
-	var res v1.InspectVolumeResponse
-	if err := c.client.CallUnary(ctx, dockerServiceInspectVolumeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) RemoveVolume(ctx context.Context, req *v1.RemoveVolumeRequest) (*v1.RemoveVolumeResponse, error) {
-	var res v1.RemoveVolumeResponse
-	if err := c.client.CallUnary(ctx, dockerServiceRemoveVolumeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) ListImages(ctx context.Context, req *v1.ListImagesRequest) (*v1.ListImagesResponse, error) {
-	var res v1.ListImagesResponse
-	if err := c.client.CallUnary(ctx, dockerServiceListImagesSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) InspectImage(ctx context.Context, req *v1.InspectImageRequest) (*v1.InspectImageResponse, error) {
-	var res v1.InspectImageResponse
-	if err := c.client.CallUnary(ctx, dockerServiceInspectImageSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *dockerServiceClient) RemoveImage(ctx context.Context, req *v1.RemoveImageRequest) (*v1.RemoveImageResponse, error) {
-	var res v1.RemoveImageResponse
-	if err := c.client.CallUnary(ctx, dockerServiceRemoveImageSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-type dockerServiceHandler struct{ svc DockerServiceHandler }
-
-func (h dockerServiceHandler) listContainers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListContainersRequest
+func (h nodeLinkServiceHandler) pollLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PollLinkRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListContainers(ctx, &req)
+	res, err := h.svc.PollLink(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h dockerServiceHandler) inspectContainer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.InspectContainerRequest
+func (h nodeLinkServiceHandler) replyLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReplyLinkRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.InspectContainer(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) runContainerAction(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RunContainerActionRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RunContainerAction(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) removeContainer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveContainerRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RemoveContainer(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) getContainerLogs(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetContainerLogsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.GetContainerLogs(ctx, &req, DockerServiceGetContainerLogsServerStream{stream: stream})
-}
-
-func (h dockerServiceHandler) listNetworks(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListNetworksRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListNetworks(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) inspectNetwork(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.InspectNetworkRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.InspectNetwork(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) removeNetwork(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveNetworkRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RemoveNetwork(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) listVolumes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListVolumesRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListVolumes(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) inspectVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.InspectVolumeRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.InspectVolume(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) removeVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveVolumeRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RemoveVolume(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) listImages(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListImagesRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListImages(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) inspectImage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.InspectImageRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.InspectImage(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h dockerServiceHandler) removeImage(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveImageRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RemoveImage(ctx, &req)
+	res, err := h.svc.ReplyLink(ctx, &req)
 	if err != nil {
 		return err
 	}

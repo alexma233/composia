@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -61,23 +60,10 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 		}
 		return "test-client", nil
 	})
-	availableNodeIDs := map[string]struct{}{"main": {}}
+	cfg := &config.ControllerConfig{RepoDir: repoDir, StateDir: stateDir, LogDir: filepath.Join(rootDir, "logs"), Nodes: []config.NodeConfig{{ID: "main"}}}
+	catalog := newCatalogWorkspace(db, cfg)
 	mux := http.NewServeMux()
-	registerAccessHandlers(
-		mux,
-		&config.ControllerConfig{RepoDir: repoDir, StateDir: stateDir, LogDir: filepath.Join(rootDir, "logs"), Nodes: []config.NodeConfig{{ID: "main"}}},
-		"",
-		db,
-		interceptor,
-		availableNodeIDs,
-		nil,
-		nil,
-		nil,
-		nil,
-		&repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir}, availableNodeIDs: availableNodeIDs, repoMu: &sync.Mutex{}},
-		nil,
-		nil,
-	)
+	registerAccessHandlers(mux, newControllerRuntime(db, ""), catalog, interceptor)
 	httpServer := httptest.NewServer(mux)
 	defer httpServer.Close()
 
@@ -110,9 +96,17 @@ func TestRegisterAccessHandlersKeepsSystemAndServiceBackupCapabilitiesConsistent
 		t.Fatalf("expected global backup capability enabled, got %+v", capabilitiesResponse.GetGlobal().GetBackup())
 	}
 
-	workspaceResponse, err := serviceClient.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: "alpha"})
+	workspaceResponse, err := serviceClient.GetServiceWorkspace(ctx, &controllerv1.GetServiceWorkspaceRequest{Folder: "alpha", IncludeSnapshot: true, IncludeIndex: true})
 	if err != nil {
 		t.Fatalf("get service workspace: %v", err)
+	}
+	panels := workspaceResponse.GetSnapshot()
+	if !panels.GetHead().GetCleanWorktree() || len(panels.GetIndex().GetWorkspaces()) != 2 || len(panels.GetFiles().GetEntries()) != 1 ||
+		panels.History == nil || panels.Actionable == nil || panels.Backups == nil || panels.Images == nil {
+		t.Fatalf("incomplete workspace snapshot: %v", panels)
+	}
+	if instances := panels.GetInstances().GetInstances(); len(instances) != 1 || instances[0].GetVersion().GetStatus() != versionCurrent || !instances[0].GetActions().GetBackup().GetEnabled() {
+		t.Fatalf("inconsistent workspace instances: %v", instances)
 	}
 	if !workspaceResponse.GetWorkspace().GetActions().GetBackup().GetEnabled() {
 		t.Fatalf("expected alpha backup action enabled, got %+v", workspaceResponse.GetWorkspace().GetActions().GetBackup())
@@ -129,7 +123,7 @@ func TestControllerJSONWireCompatibility(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	registerAccessHandlers(mux, cfg, "", nil, auth, nil, nil, nil, nil, nil, &repoCommandServer{}, nil, nil)
+	registerAccessHandlers(mux, newControllerRuntime(nil, ""), newCatalogWorkspace(nil, cfg), auth)
 	const procedure = "/api/controller/composia.controller.v1.SystemService/GetCurrentConfig"
 	for _, tc := range []struct {
 		token      string

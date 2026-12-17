@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -10,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
@@ -21,28 +21,31 @@ type controllerTaskExecutor struct {
 	cfg              *config.ControllerConfig
 	availableNodeIDs map[string]struct{}
 	taskQueue        *taskQueueNotifier
+	notifier         *appnotify.Notifier
 	dnsProviders     dnsProviderFactory
 	// Publication and standalone tasks can touch the same network state.
-	networkMu sync.Mutex
-	repoMu    *sync.Mutex
+	networkMu *sync.Mutex
+	catalog   *catalogWorkspace
 }
 
-func runControllerTasks(ctx context.Context, executor *controllerTaskExecutor) {
+func runControllerTasks(ctx context.Context, current func() *controllerTaskExecutor) {
 	// Image resolution and Git edits must not stall a migration with its source stopped.
 	var workers sync.WaitGroup
-	workers.Go(func() { executor.runWorker(ctx, executor.advanceUpdatePreparations) })
-	executor.runWorker(ctx, executor.advance)
+	workers.Go(func() { runControllerWorker(ctx, current, (*controllerTaskExecutor).advanceUpdatePreparations) })
+	runControllerWorker(ctx, current, (*controllerTaskExecutor).advance)
 	workers.Wait()
 }
 
-func (executor *controllerTaskExecutor) runWorker(ctx context.Context, advance func(context.Context) error) {
-	wake := executor.taskQueue.Subscribe()
-	defer executor.taskQueue.Unsubscribe(wake)
+func runControllerWorker(ctx context.Context, current func() *controllerTaskExecutor, advance func(*controllerTaskExecutor, context.Context) error) {
+	queue := current().taskQueue
+	wake := queue.Subscribe()
+	defer queue.Unsubscribe(wake)
 	// Notifications are hints. Deadlines and missed wakeups still need a bounded check.
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for ctx.Err() == nil {
-		if err := advance(ctx); err != nil && ctx.Err() == nil {
+		executor := current()
+		if err := advance(executor, ctx); err != nil && ctx.Err() == nil {
 			if logErr := appendTaskLogRaw(filepath.Join(executor.cfg.LogDir, "tasks", "controller.log"), fmt.Sprintf("controller task worker error: %v\n", err)); logErr != nil {
 				log.Printf("append controller task worker log: %v", logErr)
 			}
@@ -61,24 +64,8 @@ func (executor *controllerTaskExecutor) advanceUpdatePreparations(ctx context.Co
 	if err != nil {
 		return err
 	}
-	var updates [][]task.Attempt
-	type round struct {
-		operation string
-		number    uint32
-	}
-	positions := make(map[round]int)
-	for _, record := range active {
-		key := round{record.OperationID, record.Round}
-		i, ok := positions[key]
-		if !ok {
-			i = len(updates)
-			positions[key] = i
-			updates = append(updates, nil)
-		}
-		updates[i] = append(updates[i], record)
-	}
 	var result error
-	for _, group := range updates {
+	for _, group := range task.PreparationRounds(active) {
 		if err := executor.advanceUpdates(ctx, group); err != nil {
 			result = errors.Join(result, err)
 		}
@@ -86,11 +73,16 @@ func (executor *controllerTaskExecutor) advanceUpdatePreparations(ctx context.Co
 	return result
 }
 
-// Migrations and standalone network changes remain serialized.
+func nextTaskRetry(attempts int) time.Time {
+	delay := min(time.Duration(1<<min(attempts, 9))*time.Second, 10*time.Minute)
+	return time.Now().UTC().Add(delay)
+}
+
+// Migrations, standalone network changes and publication share one serial worker.
 func (executor *controllerTaskExecutor) advance(ctx context.Context) error {
 	active, err := executor.db.ActiveControllerAttempt(ctx)
 	if err == nil {
-		if active.Type == task.TypeMigrate || active.Type == task.TypeMigrateRollback {
+		if active.IsMigration() {
 			return executor.runControllerTask(ctx, active)
 		}
 		// Network I/O may already have run. Only the final SQLite write is safe to retry.
@@ -117,7 +109,26 @@ func (executor *controllerTaskExecutor) advance(ctx context.Context) error {
 		logControllerTaskStarted(record)
 		return executor.runControllerTask(ctx, record)
 	}
-	return nil
+	return executor.advancePublication(ctx)
+}
+
+func (executor *controllerTaskExecutor) advancePublication(ctx context.Context) error {
+	id, attempts, err := executor.db.NextPublication(ctx, time.Now().UTC())
+	if errors.Is(err, store.ErrNoPendingTask) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	detail, err := executor.db.GetTask(ctx, id)
+	if err == nil {
+		err = executor.publishService(ctx, detail)
+	}
+	if err == nil {
+		return nil
+	}
+	attempts++
+	return errors.Join(err, executor.db.RetryPublication(ctx, id, attempts, nextTaskRetry(attempts), err))
 }
 
 func (executor *controllerTaskExecutor) runControllerTask(ctx context.Context, record task.Attempt) error {
@@ -141,16 +152,13 @@ func (executor *controllerTaskExecutor) runControllerTask(ctx context.Context, r
 	return errors.Join(err, executor.finish(ctx, record, err))
 }
 
-func (executor *controllerTaskExecutor) runNetworkTask(ctx context.Context, record task.Attempt, name task.StepName, work func(context.Context, task.Attempt, serviceTaskParams) error) error {
+func (executor *controllerTaskExecutor) runNetworkTask(ctx context.Context, record task.Attempt, name task.StepName, work func(context.Context, task.Attempt, task.Plan) error) error {
 	run := executor.execution(ctx, record, nil)
 	return run.Step(name, func() error {
 		if err := appendTaskLogRaw(record.LogPath, fmt.Sprintf("starting controller %s task for service=%s repo_revision=%s\n", record.Type, record.ServiceName, record.RepoRevision)); err != nil {
 			return err
 		}
-		params, err := taskParams(record.ParamsJSON)
-		if err != nil {
-			return err
-		}
+		params := record.Plan
 		if err := work(ctx, record, params); err != nil {
 			return err
 		}
@@ -161,7 +169,7 @@ func (executor *controllerTaskExecutor) runNetworkTask(ctx context.Context, reco
 func (executor *controllerTaskExecutor) execution(ctx context.Context, record task.Attempt, steps []task.Step) task.Workflow {
 	return task.Workflow{TaskID: record.TaskID, Steps: steps, Save: func(step task.Step, cause error) error {
 		if cause != nil {
-			// CompleteTask closes unfinished steps atomically. Retryable outbox errors must leave them open.
+			// CompleteTask closes unfinished steps atomically. An open step fences uncertain side effects.
 			logControllerTaskStepFailed(record, step.StepName, cause)
 			return nil
 		}
@@ -195,18 +203,14 @@ func (executor *controllerTaskExecutor) finish(ctx context.Context, record task.
 	return nil
 }
 
-func (executor *controllerTaskExecutor) delegate(ctx context.Context, parent task.Attempt, step task.StepName, node string, kind task.Type, revision string, params serviceTaskParams) error {
-	encoded, err := json.Marshal(params)
-	if err != nil {
-		return err
-	}
+func (executor *controllerTaskExecutor) delegate(ctx context.Context, parent task.Attempt, step task.StepName, node string, kind task.Type, revision string, params task.Plan) error {
 	id := uuid.NewString()
 	child := task.Attempt{
 		TaskID: id, ParentTaskID: parent.TaskID, ParentStep: step, Type: kind, NodeID: node, ServiceName: parent.ServiceName,
 		Source: parent.Source, TriggeredBy: parent.TriggeredBy, RepoRevision: revision,
-		ParamsJSON: string(encoded), LogPath: filepath.Join(executor.cfg.LogDir, "tasks", id+".log"),
+		Plan: params, LogPath: filepath.Join(executor.cfg.LogDir, "tasks", id+".log"),
 	}
-	_, err = executor.db.DelegateStep(ctx, child)
+	_, err := executor.db.DelegateStep(ctx, child)
 	if err != nil {
 		return err
 	}

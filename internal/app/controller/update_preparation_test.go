@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
@@ -44,14 +45,14 @@ func TestUpdateAdmissionPrecedesCommit(t *testing.T) {
 	if err := db.SyncConfiguredNodes(ctx, []string{"main", "edge"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main", "edge"}, map[string][]string{"app": {"main", "edge"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.RecordHeartbeat(ctx, store.NodeHeartbeat{NodeID: "main", HeartbeatAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	seedAppliedService(t, db, cfg.RepoDir, "app")
-	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 	base := mustCurrentRevision(t, cfg.RepoDir)
 	request := &controllerv1.RunServiceActionRequest{
 		ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE,
@@ -113,7 +114,7 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			check, err := seedAttempt(ctx, db, task.Attempt{
 				Type: task.TypeImageCheck, ServiceName: "app", NodeID: "main", Source: task.SourceSchedule,
 				Status: task.StatusSucceeded, CreatedAt: now, FinishedAt: &now, RepoRevision: base,
-				ParamsJSON: `{"service_dir":"app","fingerprint":"` + fingerprint + `","image_check_batch_id":"auto","image_names":["api"]}`,
+				Plan: mustTaskParams(t, `{"service_dir":"app","fingerprint":"`+fingerprint+`","image_check_batch_id":"auto","image_names":["api"]}`),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -131,10 +132,9 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier()}
-			server := &agentReportServer{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: executor.taskQueue, executor: executor}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: nodes, taskQueue: newTaskQueueNotifier(), catalog: newCatalogWorkspace(db, cfg)}
 			requestCtx, cancelRequest := context.WithCancel(ctx)
-			err = server.processTaskOutboxEvent(requestCtx, event)
+			err = executor.processTaskOutboxEvent(requestCtx, event)
 			cancelRequest()
 			if err != nil {
 				t.Fatalf("automatic update admission: %v", err)
@@ -188,12 +188,12 @@ func TestAutoUpdateOwnsRequiredBackupAndNotifiesOnce(t *testing.T) {
 				t.Fatalf("commit applied=%v, notifications=%d", applied, notifications)
 			}
 			for range 2 {
-				if err := server.processTaskOutboxEvent(ctx, event); err != nil {
+				if err := executor.processTaskOutboxEvent(ctx, event); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if applied {
-				update, names, err := server.persistedImageUpdateApplied(ctx, check)
+				update, names, err := executor.persistedImageUpdateApplied(ctx, check)
 				if err != nil || update.TaskID != parent.Record.TaskID || len(names) != 1 || names[0] != "api" {
 					t.Fatalf("unexpected notification payload: %s, %v, %v", update.TaskID, names, err)
 				}
@@ -222,7 +222,7 @@ func newUpdateFixture(t *testing.T) (*serviceCommandServer, *controllerTaskExecu
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}, "rustic": {"main", "edge"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main", "edge"}, map[string][]string{"app": {"main", "edge"}, "rustic": {"main", "edge"}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -233,9 +233,38 @@ func newUpdateFixture(t *testing.T) (*serviceCommandServer, *controllerTaskExecu
 	}
 	seedAppliedService(t, db, cfg.RepoDir, "app")
 	seedAppliedService(t, db, cfg.RepoDir, "rustic")
-	commands := &serviceCommandServer{cfg: cfg, db: db, availableNodeIDs: configuredNodeIDs(cfg)}
-	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: commands.availableNodeIDs}
+	commands := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
+	executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: commands.availableNodeIDs, catalog: commands.catalog}
 	return commands, executor
+}
+
+func TestCatalogSerializesImageAndFileEditsAtSameRevision(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	commands, executor := newUpdateFixture(t)
+	api := &repoServer{catalog: commands.catalog}
+	base := mustCurrentRevision(t, commands.cfg.RepoDir)
+	service, err := repo.FindServiceAtRevision(commands.cfg.RepoDir, base, "app", commands.availableNodeIDs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := executor.catalog.applyPlannedServiceImageUpdates(ctx, service, []task.ImageUpdate{{ImageName: "api", Tag: "1.2.3"}}, base, "upgrade", false)
+		done <- err
+	}()
+	_, fileErr := api.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{BaseRevision: base, Path: "README", Content: "manual edit"})
+	imageErr := <-done
+	if (imageErr == nil) == (fileErr == nil) {
+		t.Fatalf("expected one commit: image=%v, file=%v", imageErr, fileErr)
+	}
+	if err := errors.Join(imageErr, fileErr); connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "base_revision") {
+		t.Fatalf("second edit did not recheck HEAD: %v", err)
+	}
+	head, err := api.GetRepoHead(ctx, nil)
+	if err != nil || !head.GetCleanWorktree() || head.GetHeadRevision() == base {
+		t.Fatalf("unexpected worktree after concurrent edits: %+v, %v", head, err)
+	}
 }
 
 func TestUpdateWorkflowSharedEdit(t *testing.T) {
@@ -326,6 +355,13 @@ func TestUpdateWorkflowSharedEdit(t *testing.T) {
 			if (head != base) != (outcome == "success") {
 				t.Fatalf("unexpected Git change: %s -> %s", base, head)
 			}
+			if outcome == "success" {
+				api := &repoServer{catalog: commands.catalog}
+				_, err := api.UpdateRepoFile(ctx, &controllerv1.UpdateRepoFileRequest{BaseRevision: head, Path: "app/.env", Content: "API_VERSION=2.0.0\n"})
+				if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "active task") {
+					t.Fatalf("update task exemption leaked into the next edit: %v", err)
+				}
+			}
 			for _, queued := range result.Attempts {
 				detail, err := db.GetTask(ctx, queued.AttemptId)
 				if err != nil {
@@ -333,7 +369,7 @@ func TestUpdateWorkflowSharedEdit(t *testing.T) {
 				}
 				r := detail.Record
 				if outcome == "success" {
-					if r.Status != task.StatusPending || r.ResultRevision != head || r.RepoRevision != head || mustTaskParams(t, r.ParamsJSON).Preparation != nil || !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
+					if r.Status != task.StatusPending || r.ResultRevision != head || r.RepoRevision != head || r.Plan.Preparation != nil || !hasTaskStepStatus(detail.Steps, task.StepPersistRepo, task.StatusSucceeded) {
 						t.Fatalf("missing shared commit or leaked plan: %+v", detail)
 					}
 				} else if r.Status != task.StatusFailed {
@@ -351,8 +387,8 @@ func TestUpdateWorkflowSharedEdit(t *testing.T) {
 
 func TestDigestLookupDoesNotBlockMigration(t *testing.T) {
 	commands, executor := newUpdateFixture(t)
-	commands.repoMu, commands.taskQueue = &sync.Mutex{}, newTaskQueueNotifier()
-	executor.repoMu, executor.taskQueue = commands.repoMu, commands.taskQueue
+	commands.taskQueue = newTaskQueueNotifier()
+	executor.taskQueue = commands.taskQueue
 	db, cfg := commands.db, commands.cfg
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -388,7 +424,7 @@ func TestDigestLookupDoesNotBlockMigration(t *testing.T) {
 	must(db.CompleteTaskExecution(ctx, child.TaskID, child.ExecutionID, task.StatusSucceeded, time.Now(), ""))
 
 	var worker sync.WaitGroup
-	worker.Go(func() { runControllerTasks(ctx, executor) })
+	worker.Go(func() { runControllerTasks(ctx, func() *controllerTaskExecutor { return executor }) })
 	defer func() { cancel(); worker.Wait() }()
 	for {
 		if _, err := os.Stat(started); err == nil {
@@ -400,10 +436,10 @@ func TestDigestLookupDoesNotBlockMigration(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if !executor.repoMu.TryLock() {
+	if !executor.catalog.worktree.TryLock() {
 		t.Fatal("digest lookup holds the repository lock")
 	}
-	executor.repoMu.Unlock()
+	executor.catalog.worktree.Unlock()
 	wake := executor.taskQueue.Subscribe()
 	defer executor.taskQueue.Unsubscribe(wake)
 	migration, err := commands.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "site", SourceNodeId: "main", TargetNodeId: "edge"})
@@ -426,7 +462,7 @@ func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	commands, executor := newUpdateFixture(t)
-	cfg, db := commands.cfg, commands.db
+	db := commands.db
 	now := time.Now().UTC()
 	result, err := commands.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE, BackupBeforeUpdate: boolPtr(true)})
 	if err != nil {
@@ -468,7 +504,7 @@ func TestUpdateOperationIsolatesRequiredBackups(t *testing.T) {
 	if err := db.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM task_outbox WHERE outcome_key IS NOT NULL`).Scan(&outcomes); err != nil || outcomes != 1 {
 		t.Fatalf("expected one parent notification, got %d: %v", outcomes, err)
 	}
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), nil, time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)); err != nil {
+	if err := runScheduledTasksPass(ctx, commands.catalog, nil, time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	scheduled, count, err := db.ListOperations(ctx, nil, nil, nil, []string{string(task.TypeBackup)}, nil, nil, nil, nil, 1, 10)

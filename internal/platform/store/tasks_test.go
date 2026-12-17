@@ -527,7 +527,7 @@ func TestCompleteTaskUpdatesLastTaskWithoutOverwritingRuntimeStatus(t *testing.T
 		t.Fatalf("complete task: %v", err)
 	}
 
-	row := db.sql.QueryRowContext(ctx, `SELECT runtime_status, last_task_id, updated_at FROM services WHERE service_name = 'demo'`)
+	row := db.sql.QueryRowContext(ctx, `SELECT runtime_status, last_task_id, updated_at FROM service_summary WHERE service_name = 'demo'`)
 	var runtimeStatus string
 	var lastTaskID string
 	var updatedAt string
@@ -542,18 +542,6 @@ func TestCompleteTaskUpdatesLastTaskWithoutOverwritingRuntimeStatus(t *testing.T
 	}
 	if updatedAt != finishedAt.Format(time.RFC3339) {
 		t.Fatalf("expected updated_at %q, got %q", finishedAt.Format(time.RFC3339), updatedAt)
-	}
-}
-
-func TestUpdateTaskParamsJSONReturnsErrTaskNotFound(t *testing.T) {
-	t.Parallel()
-
-	db := openTestDB(t)
-	defer func() { _ = db.Close() }()
-
-	err := db.UpdateTaskParamsJSON(context.Background(), "missing-task", `{"ok":true}`)
-	if !errors.Is(err, ErrTaskNotFound) {
-		t.Fatalf("expected ErrTaskNotFound, got %v", err)
 	}
 }
 
@@ -643,18 +631,18 @@ func TestHasMatchingTaskInWindow(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-window", Type: task.TypeBackup, Source: task.SourceSchedule, ServiceName: "app", NodeID: "main", ParamsJSON: `{"data_names":["data"]}`, CreatedAt: windowStart.Add(30 * time.Second)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-window", Type: task.TypeBackup, Source: task.SourceSchedule, ServiceName: "app", NodeID: "main", Plan: task.Plan{DataNames: []string{"data"}}, CreatedAt: windowStart.Add(30 * time.Second)}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
 
-	matched, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeBackup, "app", "main", `{"data_names":["data"]}`, windowStart)
+	matched, err := db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeBackup, "app", "main", task.Plan{DataNames: []string{"data"}}, windowStart)
 	if err != nil {
 		t.Fatalf("has matching task: %v", err)
 	}
 	if !matched {
 		t.Fatalf("expected matching task in window")
 	}
-	matched, err = db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeBackup, "app", "main", `{"data_names":["data"]}`, windowStart.Add(time.Minute))
+	matched, err = db.HasMatchingTaskInWindow(ctx, task.SourceSchedule, task.TypeBackup, "app", "main", task.Plan{DataNames: []string{"data"}}, windowStart.Add(time.Minute))
 	if err != nil {
 		t.Fatalf("has matching task next window: %v", err)
 	}

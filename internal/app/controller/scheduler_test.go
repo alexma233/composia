@@ -57,10 +57,11 @@ func TestRunScheduledTasksPassCreatesBackupTasksFromDefaultOverrideAndNone(t *te
 		t.Fatal(err)
 	}
 	runGit(t, repoDir, "commit", "-am", "remove backup from desired configuration")
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 2, 5, 20, 0, time.UTC)); err != nil {
+	catalog := newCatalogWorkspace(db, cfg)
+	if err := runScheduledTasksPass(ctx, catalog, newTaskQueueNotifier(), time.Date(2026, 4, 9, 2, 5, 20, 0, time.UTC)); err != nil {
 		t.Fatalf("run scheduled pass: %v", err)
 	}
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 2, 5, 40, 0, time.UTC)); err != nil {
+	if err := runScheduledTasksPass(ctx, catalog, newTaskQueueNotifier(), time.Date(2026, 4, 9, 2, 5, 40, 0, time.UTC)); err != nil {
 		t.Fatalf("rerun scheduled pass: %v", err)
 	}
 
@@ -82,7 +83,7 @@ func TestRunScheduledTasksPassCreatesBackupTasksFromDefaultOverrideAndNone(t *te
 	if detail.Record.Source != task.SourceSchedule || detail.Record.RepoRevision != applied {
 		t.Fatalf("expected schedule source, got %+v", detail.Record)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if len(params.DataNames) != 2 {
 		t.Fatalf("expected two scheduled data names, got %+v", params)
 	}
@@ -136,7 +137,7 @@ backup:
 	}
 	pass := func(minutes int) {
 		t.Helper()
-		if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), start.Add(time.Duration(minutes)*time.Minute)); err != nil {
+		if err := runScheduledTasksPass(ctx, newCatalogWorkspace(db, cfg), newTaskQueueNotifier(), start.Add(time.Duration(minutes)*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -241,7 +242,7 @@ update:
 		}
 		ready.Store(minute >= 2)
 		now := start.Add(time.Duration(minute) * time.Minute)
-		if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), now); err != nil {
+		if err := runScheduledTasksPass(ctx, newCatalogWorkspace(db, cfg), newTaskQueueNotifier(), now); err != nil {
 			t.Fatal(err)
 		}
 		var batchID string
@@ -251,9 +252,9 @@ update:
 				continue
 			}
 			if err != nil || want == "" {
-				t.Fatalf("minute %d on %s: want %q, got %s: %v", minute, node, want, record.ParamsJSON, err)
+				t.Fatalf("minute %d on %s: want %q, got %+v: %v", minute, node, want, record.Plan, err)
 			}
-			params := mustTaskParams(t, record.ParamsJSON)
+			params := record.Plan
 			group := nodes
 			if minute == 2 {
 				group = []string{node}
@@ -307,10 +308,11 @@ func TestRunScheduledTasksPassCreatesRepoWideRusticMaintenanceTasks(t *testing.T
 			},
 		},
 	}
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 3, 15, 30, 0, time.UTC)); err != nil {
+	catalog := newCatalogWorkspace(db, cfg)
+	if err := runScheduledTasksPass(ctx, catalog, newTaskQueueNotifier(), time.Date(2026, 4, 9, 3, 15, 30, 0, time.UTC)); err != nil {
 		t.Fatalf("run scheduled pass: %v", err)
 	}
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 3, 15, 50, 0, time.UTC)); err != nil {
+	if err := runScheduledTasksPass(ctx, catalog, newTaskQueueNotifier(), time.Date(2026, 4, 9, 3, 15, 50, 0, time.UTC)); err != nil {
 		t.Fatalf("rerun scheduled pass: %v", err)
 	}
 
@@ -342,8 +344,8 @@ func TestRunScheduledTasksPassCreatesRepoWideRusticMaintenanceTasks(t *testing.T
 		if detail.Record.RepoRevision == "" {
 			t.Fatalf("expected repo revision on maintenance task, got %+v", detail.Record)
 		}
-		if detail.Record.ParamsJSON != `{"service_dir":"rustic","repo_wide":true}` {
-			t.Fatalf("expected repo-wide params, got %q", detail.Record.ParamsJSON)
+		if detail.Record.Plan.ServiceDir != "rustic" || !detail.Record.Plan.RepoWide {
+			t.Fatalf("expected repo-wide params, got %+v", detail.Record.Plan)
 		}
 	}
 }
@@ -376,7 +378,7 @@ func TestRunScheduledTasksPassCreatesImageCheckForDueImages(t *testing.T) {
 
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}
 	seedAppliedService(t, db, cfg.RepoDir, "app")
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 4, 5, 20, 0, time.UTC)); err != nil {
+	if err := runScheduledTasksPass(ctx, newCatalogWorkspace(db, cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 4, 5, 20, 0, time.UTC)); err != nil {
 		t.Fatalf("run scheduled pass: %v", err)
 	}
 
@@ -395,7 +397,7 @@ func TestRunScheduledTasksPassCreatesImageCheckForDueImages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get image check task: %v", err)
 	}
-	params := mustTaskParams(t, detail.Record.ParamsJSON)
+	params := detail.Record.Plan
 	if len(params.ImageNames) != 1 || params.ImageNames[0] != "api" {
 		t.Fatalf("expected due image api, got %+v", params.ImageNames)
 	}
@@ -429,7 +431,7 @@ func TestRunScheduledTasksPassUsesControllerUpdatesDefaultCheckSchedule(t *testi
 
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Updates: &config.ControllerUpdatesConfig{DefaultCheckSchedule: "5 4 * * *"}}
 	seedAppliedService(t, db, repoDir, "app")
-	if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 4, 5, 20, 0, time.UTC)); err != nil {
+	if err := runScheduledTasksPass(ctx, newCatalogWorkspace(db, cfg), newTaskQueueNotifier(), time.Date(2026, 4, 9, 4, 5, 20, 0, time.UTC)); err != nil {
 		t.Fatalf("run scheduled pass: %v", err)
 	}
 

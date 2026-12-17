@@ -35,6 +35,7 @@ type webSession struct {
 type webSessionStore struct {
 	mu       sync.Mutex
 	sessions map[string]webSession
+	active   *webSessions
 }
 
 type webSessions struct {
@@ -44,23 +45,35 @@ type webSessions struct {
 
 type webSessionContextKey struct{}
 
+type webSessionDigestKey struct{}
+
 func newWebSessions(cfg *config.ControllerConfig, store *webSessionStore) *webSessions {
+	s := prepareWebSessions(cfg, store)
+	s.activate()
+	return s
+}
+
+func prepareWebSessions(cfg *config.ControllerConfig, store *webSessionStore) *webSessions {
 	s := &webSessions{webSessionStore: store, keys: make(map[[32]byte]string)}
 	for _, key := range cfg.AccessTokens {
 		if key.WebLogin && (key.Enabled == nil || *key.Enabled) {
 			s.keys[sha256.Sum256([]byte(key.Token))] = key.Name
 		}
 	}
-	store.mu.Lock()
-	maps.DeleteFunc(store.sessions, func(_ string, session webSession) bool { return s.keys[session.key] == "" })
-	store.mu.Unlock()
 	return s
+}
+
+func (s *webSessions) activate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.active = s
+	maps.DeleteFunc(s.sessions, func(_ string, session webSession) bool { return s.keys[session.key] == "" })
 }
 
 func (s *webSessions) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodGet {
-		if name := s.lookup(r); name != "" {
+		if name, _ := s.lookup(r); name != "" {
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.NewEncoder(w).Encode(map[string]string{"name": name}); err != nil {
 				log.Printf("write web session response: %v", err)
@@ -120,9 +133,17 @@ func (s *webSessions) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	s.revoke(r)
 	now := time.Now()
 	s.mu.Lock()
+	// A login that was reading its body during rotation must not recreate a revoked session.
+	if s.active.keys[digest] != name {
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if previous, err := r.Cookie(webSessionCookie); err == nil {
+		delete(s.sessions, previous.Value)
+	}
 	for id, session := range s.sessions {
 		if !session.expiresAt.After(now) {
 			delete(s.sessions, id)
@@ -141,23 +162,23 @@ func (s *webSessions) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *webSessions) lookup(r *http.Request) string {
+func (s *webSessions) lookup(r *http.Request) (string, [32]byte) {
 	cookie, err := r.Cookie(webSessionCookie)
 	if err != nil {
-		return ""
+		return "", [32]byte{}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session, ok := s.sessions[cookie.Value]
-	if !ok {
-		return ""
+	if !ok || s.active.keys[session.key] != s.keys[session.key] {
+		return "", [32]byte{}
 	}
 	name := s.keys[session.key]
 	if name == "" || !session.expiresAt.After(time.Now()) {
 		delete(s.sessions, cookie.Value)
-		return ""
+		return "", [32]byte{}
 	}
-	return name
+	return name, session.key
 }
 
 func (s *webSessions) revoke(r *http.Request) {
@@ -171,11 +192,11 @@ func (s *webSessions) revoke(r *http.Request) {
 func (s *webSessions) authenticateRPC(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "" {
-			if name := s.lookup(r); name != "" {
+			if name, key := s.lookup(r); name != "" {
 				if origin := webRequestOrigin(r); origin != "" {
 					w.Header().Set("Cache-Control", "private, no-store")
 					ctx := context.WithValue(r.Context(), webSessionContextKey{}, name)
-					r = r.Clone(ctx)
+					r = r.Clone(context.WithValue(ctx, webSessionDigestKey{}, key))
 					r.Header.Set(execWebOriginHeader, origin)
 				}
 			}

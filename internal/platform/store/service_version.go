@@ -20,7 +20,7 @@ func (db *DB) BeginServiceInstall(ctx context.Context, taskID, executionID, node
  SET application_unknown=1, applied_revision='', applied_fingerprint='', applied_service_dir='', applied_rustic=0, consistency_json=NULL, mutation_execution_id=?
  WHERE node_id=? AND service_name=(SELECT service_name FROM tasks WHERE task_id=? AND execution_id=? AND node_id=?
  AND type IN ('deploy','update') AND status='running' AND execution_id IN (SELECT execution_id FROM task_executions WHERE state='accepted')
- AND repo_revision != '' AND params_json->>'fingerprint' != '')`, executionID, nodeID, taskID, executionID, nodeID)
+ AND repo_revision != '' AND COALESCE(prepared_fingerprint,fingerprint) != '')`, executionID, nodeID, taskID, executionID, nodeID)
 	if err != nil {
 		return err
 	}
@@ -53,10 +53,11 @@ func (db *DB) ReportExecutionRuntime(ctx context.Context, attemptID, executionID
 		}
 		// A repeated receipt can find the fence already cleared, but must still prove the same pin.
 		var confirmed bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM service_instances
-			WHERE service_name=? AND node_id=? AND application_unknown=0 AND mutation_execution_id IS NULL
-			AND applied_revision=? AND applied_fingerprint=?->>'fingerprint' AND applied_service_dir=?->>'service_dir')`,
-			service, node, a.RepoRevision, a.ParamsJSON, a.ParamsJSON).Scan(&confirmed); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM service_instances s
+			JOIN tasks t ON t.service_name=s.service_name AND t.node_id=s.node_id
+			WHERE t.task_id=? AND s.application_unknown=0 AND s.mutation_execution_id IS NULL
+			AND s.applied_revision=t.repo_revision AND s.applied_fingerprint=COALESCE(t.prepared_fingerprint,t.fingerprint)
+			AND s.applied_service_dir=t.service_dir)`, attemptID).Scan(&confirmed); err != nil {
 			return err
 		}
 		if !confirmed {
@@ -78,8 +79,8 @@ func confirmServiceInstall(ctx context.Context, tx *sql.Tx, taskID, executionID 
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE service_instances AS s SET application_unknown=0, applied_revision=t.repo_revision,
- applied_fingerprint=t.params_json->>'fingerprint', applied_service_dir=t.params_json->>'service_dir', applied_rustic=COALESCE(t.params_json->>'rustic_infra',0), mutation_execution_id=NULL
- FROM tasks AS t WHERE t.task_id=? AND t.execution_id=? AND t.type IN ('deploy','update') AND t.params_json->'migration' IS NULL
+ applied_fingerprint=COALESCE(t.prepared_fingerprint,t.fingerprint), applied_service_dir=t.service_dir, applied_rustic=t.rustic_infra, mutation_execution_id=NULL
+ FROM tasks AS t WHERE t.task_id=? AND t.execution_id=? AND t.type IN ('deploy','update') AND NOT EXISTS(SELECT 1 FROM task_migration_checkpoints m WHERE m.task_id=t.task_id)
  AND t.service_name=s.service_name AND t.node_id=s.node_id AND s.mutation_execution_id=t.execution_id`, taskID, executionID)
 	return err
 }
@@ -97,24 +98,26 @@ func (db *DB) AppliedRusticInstance(ctx context.Context, nodeID string) (Service
 }
 
 // Recheck the snapshot under the admission lock in case another execution just completed.
-func checkAppliedVersion(ctx context.Context, db sqlTaskExecer, record task.Attempt) error {
+func checkAppliedVersion(ctx context.Context, db sqlTaskExecer, record task.Attempt, p task.Plan) error {
 	if record.Type == task.TypeUpdate && record.DedupeKey != "" {
 		var current bool
-		if err := db.QueryRowContext(ctx, `SELECT COALESCE((SELECT params_json->>'image_check_batch_id'
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE((SELECT image_check_batch_id
 			FROM tasks WHERE service_name=? AND node_id=? AND type='image_check' ORDER BY rowid DESC LIMIT 1)
-			= ?->>'image_check_batch_id', 0)`, record.ServiceName, record.NodeID, record.ParamsJSON).Scan(&current); err != nil {
+			= ?, 0)`, record.ServiceName, record.NodeID, p.ImageCheckBatchID).Scan(&current); err != nil {
 			return err
 		}
 		if !current {
 			return ErrRetrySuperseded
 		}
 	}
+	if p.AppliedRevision == "" && record.Type != task.TypeRestore {
+		return nil
+	}
 	var changed bool
-	err := db.QueryRowContext(ctx, `SELECT (COALESCE(?1->>'applied_revision','') != '' OR ?4='restore') AND NOT EXISTS (
-     SELECT 1 FROM service_instances WHERE service_name=?2 AND node_id=COALESCE(?3,?1->>'source_node_id')
-       AND application_unknown=0 AND applied_revision=COALESCE(?1->>'applied_revision','')
-       AND applied_fingerprint=COALESCE(?1->>'applied_fingerprint','')
- )`, record.ParamsJSON, record.ServiceName, nullableString(record.NodeID), record.Type).Scan(&changed)
+	err := db.QueryRowContext(ctx, `SELECT NOT EXISTS (
+		SELECT 1 FROM service_instances WHERE service_name=? AND node_id=COALESCE(?,?)
+		AND application_unknown=0 AND applied_revision=? AND applied_fingerprint=?
+	)`, record.ServiceName, nullableString(record.NodeID), p.SourceNodeID, p.AppliedRevision, p.AppliedFingerprint).Scan(&changed)
 	if err != nil {
 		return err
 	}

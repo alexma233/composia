@@ -25,16 +25,18 @@ func (r *restoreRun) rustic(ctx context.Context, mounts []string, args ...string
 	cmd.Dir = r.RusticRoot
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("Rustic %s: %w", args[0], err)
+		return nil, fmt.Errorf("run Rustic %s: %w", args[0], err)
 	}
 	return out, nil
 }
 
 type rusticSnapshot struct {
-	ID, Original, Hostname string
-	Tags                   []string
-	Delete                 json.RawMessage
-	Snapshots              []rusticSnapshot
+	ID        string           `json:"id"`
+	Original  string           `json:"original"`
+	Hostname  string           `json:"hostname"`
+	Tags      []string         `json:"tags"`
+	Delete    json.RawMessage  `json:"delete"`
+	Snapshots []rusticSnapshot `json:"snapshots"`
 }
 
 func (r *restoreRun) snapshots(ctx context.Context, args ...string) ([]rusticSnapshot, error) {
@@ -56,31 +58,34 @@ func (r *restoreRun) snapshots(ctx context.Context, args ...string) ([]rusticSna
 	}
 	for _, s := range snapshots {
 		if !snapshotID.MatchString(s.ID) || len(s.ID) != 64 {
-			return nil, errors.New("Rustic snapshot has no full ID")
+			return nil, errors.New("missing full Rustic snapshot ID")
 		}
 	}
 	return snapshots, nil
 }
 
 type rusticEntry struct {
-	Path, Type     string
-	UID, GID, Mode *uint32
-	Size           uint64
+	Path string  `json:"path"`
+	Type string  `json:"type"`
+	UID  *uint32 `json:"uid"`
+	GID  *uint32 `json:"gid"`
+	Mode *uint32 `json:"mode"`
+	Size uint64  `json:"size"`
 }
 
 func snapshotRoot(entries []rusticEntry, root string) (string, error) {
 	for _, e := range entries {
 		if e.Path == root && e.Type == "dir" && e.UID != nil && e.GID != nil && e.Mode != nil {
 			// Rustic stores special permission bits in Go FileMode positions.
-			mode := *e.Mode & 07777
+			mode := *e.Mode & 0o7777
 			if fs.FileMode(*e.Mode)&fs.ModeSetuid != 0 {
-				mode |= 04000
+				mode |= 0o4000
 			}
 			if fs.FileMode(*e.Mode)&fs.ModeSetgid != 0 {
-				mode |= 02000
+				mode |= 0o2000
 			}
 			if fs.FileMode(*e.Mode)&fs.ModeSticky != 0 {
-				mode |= 01000
+				mode |= 0o1000
 			}
 			return fmt.Sprintf("%d %d %o", *e.UID, *e.GID, mode), nil
 		}
@@ -168,7 +173,7 @@ func (r *restoreRun) diff(ctx context.Context, mounts []string, ref, path string
 		}
 		match := sameRusticEntries.FindStringSubmatch(line)
 		if match == nil {
-			return errors.New("Rustic content verification failed")
+			return errors.New("failed Rustic content verification")
 		}
 		n, err := strconv.Atoi(match[1])
 		if err != nil || n > remaining {
@@ -206,7 +211,7 @@ func (r *restoreRun) rollbackSnapshot(ctx context.Context, t *restoreTarget) (*r
 		return nil, err
 	}
 	if len(snaps) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // Cleanup is idempotent when the protected snapshot has already been forgotten.
 	}
 	s := snaps[0]
 	if len(snaps) != 1 || !slices.Contains(s.Tags, tag) || s.Hostname != r.Config.Rustic.NodeID || r.isSource(s.ID) {
@@ -241,7 +246,7 @@ func (r *restoreRun) protectVolume(ctx context.Context, t *restoreTarget) error 
 		return err
 	}
 	r.countEntries(entries, snap.ID+":rollback/contents")
-	if err = r.diff(ctx, flags, snap.ID+":rollback/contents", "/composia-original/contents"); err != nil {
+	if err := r.diff(ctx, flags, snap.ID+":rollback/contents", "/composia-original/contents"); err != nil {
 		return err
 	}
 	r.Config.Plan.Progress.RollbackRefs[t.Include] = snap.ID

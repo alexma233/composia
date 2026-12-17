@@ -21,6 +21,51 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// EditError classifies a rejected change independently of the diagnostic message.
+type EditError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReasonCode    string                 `protobuf:"bytes,1,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditError) Reset() {
+	*x = EditError{}
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditError) ProtoMessage() {}
+
+func (x *EditError) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditError.ProtoReflect.Descriptor instead.
+func (*EditError) Descriptor() ([]byte, []int) {
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *EditError) GetReasonCode() string {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ""
+}
+
 // GetRepoHeadRequest requests the current controller repo state.
 type GetRepoHeadRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -30,7 +75,7 @@ type GetRepoHeadRequest struct {
 
 func (x *GetRepoHeadRequest) Reset() {
 	*x = GetRepoHeadRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[0]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +87,7 @@ func (x *GetRepoHeadRequest) String() string {
 func (*GetRepoHeadRequest) ProtoMessage() {}
 
 func (x *GetRepoHeadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[0]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +100,7 @@ func (x *GetRepoHeadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoHeadRequest.ProtoReflect.Descriptor instead.
 func (*GetRepoHeadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{0}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{1}
 }
 
 // GetRepoHeadResponse describes the current repo state known to the controller.
@@ -79,7 +124,7 @@ type GetRepoHeadResponse struct {
 
 func (x *GetRepoHeadResponse) Reset() {
 	*x = GetRepoHeadResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[1]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -91,7 +136,7 @@ func (x *GetRepoHeadResponse) String() string {
 func (*GetRepoHeadResponse) ProtoMessage() {}
 
 func (x *GetRepoHeadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[1]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -104,7 +149,7 @@ func (x *GetRepoHeadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoHeadResponse.ProtoReflect.Descriptor instead.
 func (*GetRepoHeadResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{1}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetRepoHeadResponse) GetHeadRevision() string {
@@ -173,7 +218,7 @@ type RepoFileEntry struct {
 
 func (x *RepoFileEntry) Reset() {
 	*x = RepoFileEntry{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[2]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -185,7 +230,7 @@ func (x *RepoFileEntry) String() string {
 func (*RepoFileEntry) ProtoMessage() {}
 
 func (x *RepoFileEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[2]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -198,7 +243,7 @@ func (x *RepoFileEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoFileEntry.ProtoReflect.Descriptor instead.
 func (*RepoFileEntry) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{2}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RepoFileEntry) GetPath() string {
@@ -242,7 +287,7 @@ type ListRepoFilesRequest struct {
 
 func (x *ListRepoFilesRequest) Reset() {
 	*x = ListRepoFilesRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[3]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +299,7 @@ func (x *ListRepoFilesRequest) String() string {
 func (*ListRepoFilesRequest) ProtoMessage() {}
 
 func (x *ListRepoFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[3]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +312,7 @@ func (x *ListRepoFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListRepoFilesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{3}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListRepoFilesRequest) GetPath() string {
@@ -294,7 +339,7 @@ type ListRepoFilesResponse struct {
 
 func (x *ListRepoFilesResponse) Reset() {
 	*x = ListRepoFilesResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[4]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +351,7 @@ func (x *ListRepoFilesResponse) String() string {
 func (*ListRepoFilesResponse) ProtoMessage() {}
 
 func (x *ListRepoFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[4]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +364,7 @@ func (x *ListRepoFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListRepoFilesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{4}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListRepoFilesResponse) GetEntries() []*RepoFileEntry {
@@ -339,7 +384,7 @@ type GetRepoFileRequest struct {
 
 func (x *GetRepoFileRequest) Reset() {
 	*x = GetRepoFileRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[5]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +396,7 @@ func (x *GetRepoFileRequest) String() string {
 func (*GetRepoFileRequest) ProtoMessage() {}
 
 func (x *GetRepoFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[5]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +409,7 @@ func (x *GetRepoFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoFileRequest.ProtoReflect.Descriptor instead.
 func (*GetRepoFileRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{5}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetRepoFileRequest) GetPath() string {
@@ -389,7 +434,7 @@ type GetRepoFileResponse struct {
 
 func (x *GetRepoFileResponse) Reset() {
 	*x = GetRepoFileResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[6]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -401,7 +446,7 @@ func (x *GetRepoFileResponse) String() string {
 func (*GetRepoFileResponse) ProtoMessage() {}
 
 func (x *GetRepoFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[6]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -414,7 +459,7 @@ func (x *GetRepoFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoFileResponse.ProtoReflect.Descriptor instead.
 func (*GetRepoFileResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{6}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetRepoFileResponse) GetPath() string {
@@ -452,7 +497,7 @@ type RepoCommitSummary struct {
 
 func (x *RepoCommitSummary) Reset() {
 	*x = RepoCommitSummary{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[7]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -464,7 +509,7 @@ func (x *RepoCommitSummary) String() string {
 func (*RepoCommitSummary) ProtoMessage() {}
 
 func (x *RepoCommitSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[7]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -477,7 +522,7 @@ func (x *RepoCommitSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoCommitSummary.ProtoReflect.Descriptor instead.
 func (*RepoCommitSummary) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{7}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RepoCommitSummary) GetCommitId() string {
@@ -514,7 +559,7 @@ type ListRepoCommitsRequest struct {
 
 func (x *ListRepoCommitsRequest) Reset() {
 	*x = ListRepoCommitsRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[8]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -526,7 +571,7 @@ func (x *ListRepoCommitsRequest) String() string {
 func (*ListRepoCommitsRequest) ProtoMessage() {}
 
 func (x *ListRepoCommitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[8]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -539,7 +584,7 @@ func (x *ListRepoCommitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoCommitsRequest.ProtoReflect.Descriptor instead.
 func (*ListRepoCommitsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{8}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListRepoCommitsRequest) GetPageSize() uint32 {
@@ -568,7 +613,7 @@ type ListRepoCommitsResponse struct {
 
 func (x *ListRepoCommitsResponse) Reset() {
 	*x = ListRepoCommitsResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[9]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -580,7 +625,7 @@ func (x *ListRepoCommitsResponse) String() string {
 func (*ListRepoCommitsResponse) ProtoMessage() {}
 
 func (x *ListRepoCommitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[9]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -593,7 +638,7 @@ func (x *ListRepoCommitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoCommitsResponse.ProtoReflect.Descriptor instead.
 func (*ListRepoCommitsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{9}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListRepoCommitsResponse) GetCommits() []*RepoCommitSummary {
@@ -625,7 +670,7 @@ type RepoValidationError struct {
 
 func (x *RepoValidationError) Reset() {
 	*x = RepoValidationError{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[10]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +682,7 @@ func (x *RepoValidationError) String() string {
 func (*RepoValidationError) ProtoMessage() {}
 
 func (x *RepoValidationError) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[10]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +695,7 @@ func (x *RepoValidationError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoValidationError.ProtoReflect.Descriptor instead.
 func (*RepoValidationError) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{10}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RepoValidationError) GetPath() string {
@@ -683,7 +728,7 @@ type ValidateRepoRequest struct {
 
 func (x *ValidateRepoRequest) Reset() {
 	*x = ValidateRepoRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[11]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +740,7 @@ func (x *ValidateRepoRequest) String() string {
 func (*ValidateRepoRequest) ProtoMessage() {}
 
 func (x *ValidateRepoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[11]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +753,7 @@ func (x *ValidateRepoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateRepoRequest.ProtoReflect.Descriptor instead.
 func (*ValidateRepoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{11}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{12}
 }
 
 // ValidateRepoResponse returns all repo validation problems found.
@@ -721,7 +766,7 @@ type ValidateRepoResponse struct {
 
 func (x *ValidateRepoResponse) Reset() {
 	*x = ValidateRepoResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[12]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +778,7 @@ func (x *ValidateRepoResponse) String() string {
 func (*ValidateRepoResponse) ProtoMessage() {}
 
 func (x *ValidateRepoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[12]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +791,7 @@ func (x *ValidateRepoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateRepoResponse.ProtoReflect.Descriptor instead.
 func (*ValidateRepoResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{12}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ValidateRepoResponse) GetErrors() []*RepoValidationError {
@@ -767,7 +812,7 @@ type RepoFileUpdate struct {
 
 func (x *RepoFileUpdate) Reset() {
 	*x = RepoFileUpdate{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -779,7 +824,7 @@ func (x *RepoFileUpdate) String() string {
 func (*RepoFileUpdate) ProtoMessage() {}
 
 func (x *RepoFileUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[13]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -792,7 +837,7 @@ func (x *RepoFileUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoFileUpdate.ProtoReflect.Descriptor instead.
 func (*RepoFileUpdate) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{13}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RepoFileUpdate) GetPath() string {
@@ -828,7 +873,7 @@ type UpdateRepoFileRequest struct {
 
 func (x *UpdateRepoFileRequest) Reset() {
 	*x = UpdateRepoFileRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[14]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +885,7 @@ func (x *UpdateRepoFileRequest) String() string {
 func (*UpdateRepoFileRequest) ProtoMessage() {}
 
 func (x *UpdateRepoFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[14]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +898,7 @@ func (x *UpdateRepoFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRepoFileRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRepoFileRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{14}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateRepoFileRequest) GetPath() string {
@@ -908,7 +953,7 @@ type CreateRepoFileRequest struct {
 
 func (x *CreateRepoFileRequest) Reset() {
 	*x = CreateRepoFileRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -920,7 +965,7 @@ func (x *CreateRepoFileRequest) String() string {
 func (*CreateRepoFileRequest) ProtoMessage() {}
 
 func (x *CreateRepoFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[15]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -933,7 +978,7 @@ func (x *CreateRepoFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRepoFileRequest.ProtoReflect.Descriptor instead.
 func (*CreateRepoFileRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{15}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateRepoFileRequest) GetPath() string {
@@ -979,7 +1024,7 @@ type CreateRepoServiceFolderRequest struct {
 
 func (x *CreateRepoServiceFolderRequest) Reset() {
 	*x = CreateRepoServiceFolderRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[16]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +1036,7 @@ func (x *CreateRepoServiceFolderRequest) String() string {
 func (*CreateRepoServiceFolderRequest) ProtoMessage() {}
 
 func (x *CreateRepoServiceFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[16]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1049,7 @@ func (x *CreateRepoServiceFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRepoServiceFolderRequest.ProtoReflect.Descriptor instead.
 func (*CreateRepoServiceFolderRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{16}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateRepoServiceFolderRequest) GetPath() string {
@@ -1045,7 +1090,7 @@ type RepoWriteResult struct {
 
 func (x *RepoWriteResult) Reset() {
 	*x = RepoWriteResult{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1057,7 +1102,7 @@ func (x *RepoWriteResult) String() string {
 func (*RepoWriteResult) ProtoMessage() {}
 
 func (x *RepoWriteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[17]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1070,7 +1115,7 @@ func (x *RepoWriteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoWriteResult.ProtoReflect.Descriptor instead.
 func (*RepoWriteResult) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{17}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RepoWriteResult) GetCommitId() string {
@@ -1116,7 +1161,7 @@ type CreateRepoDirectoryRequest struct {
 
 func (x *CreateRepoDirectoryRequest) Reset() {
 	*x = CreateRepoDirectoryRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[18]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1128,7 +1173,7 @@ func (x *CreateRepoDirectoryRequest) String() string {
 func (*CreateRepoDirectoryRequest) ProtoMessage() {}
 
 func (x *CreateRepoDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[18]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1141,7 +1186,7 @@ func (x *CreateRepoDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRepoDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*CreateRepoDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{18}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateRepoDirectoryRequest) GetPath() string {
@@ -1182,7 +1227,7 @@ type MoveRepoPathRequest struct {
 
 func (x *MoveRepoPathRequest) Reset() {
 	*x = MoveRepoPathRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1239,7 @@ func (x *MoveRepoPathRequest) String() string {
 func (*MoveRepoPathRequest) ProtoMessage() {}
 
 func (x *MoveRepoPathRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[19]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1252,7 @@ func (x *MoveRepoPathRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveRepoPathRequest.ProtoReflect.Descriptor instead.
 func (*MoveRepoPathRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{19}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *MoveRepoPathRequest) GetSourcePath() string {
@@ -1253,7 +1298,7 @@ type DeleteRepoPathRequest struct {
 
 func (x *DeleteRepoPathRequest) Reset() {
 	*x = DeleteRepoPathRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[20]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +1310,7 @@ func (x *DeleteRepoPathRequest) String() string {
 func (*DeleteRepoPathRequest) ProtoMessage() {}
 
 func (x *DeleteRepoPathRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[20]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +1323,7 @@ func (x *DeleteRepoPathRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRepoPathRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRepoPathRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{20}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeleteRepoPathRequest) GetPath() string {
@@ -1311,7 +1356,7 @@ type SyncRepoRequest struct {
 
 func (x *SyncRepoRequest) Reset() {
 	*x = SyncRepoRequest{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1323,7 +1368,7 @@ func (x *SyncRepoRequest) String() string {
 func (*SyncRepoRequest) ProtoMessage() {}
 
 func (x *SyncRepoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[21]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1336,7 +1381,7 @@ func (x *SyncRepoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoRequest.ProtoReflect.Descriptor instead.
 func (*SyncRepoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{21}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{22}
 }
 
 // SyncRepoResponse returns the repo state after a sync attempt.
@@ -1358,7 +1403,7 @@ type SyncRepoResponse struct {
 
 func (x *SyncRepoResponse) Reset() {
 	*x = SyncRepoResponse{}
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1370,7 +1415,7 @@ func (x *SyncRepoResponse) String() string {
 func (*SyncRepoResponse) ProtoMessage() {}
 
 func (x *SyncRepoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[22]
+	mi := &file_proto_composia_controller_v1_repo_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1383,7 +1428,7 @@ func (x *SyncRepoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncRepoResponse.ProtoReflect.Descriptor instead.
 func (*SyncRepoResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{22}
+	return file_proto_composia_controller_v1_repo_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SyncRepoResponse) GetHeadRevision() string {
@@ -1425,7 +1470,10 @@ var File_proto_composia_controller_v1_repo_proto protoreflect.FileDescriptor
 
 const file_proto_composia_controller_v1_repo_proto_rawDesc = "" +
 	"\n" +
-	"'proto/composia/controller/v1/repo.proto\x12\x16composia.controller.v1\"\x14\n" +
+	"'proto/composia/controller/v1/repo.proto\x12\x16composia.controller.v1\",\n" +
+	"\tEditError\x12\x1f\n" +
+	"\vreason_code\x18\x01 \x01(\tR\n" +
+	"reasonCode\"\x14\n" +
 	"\x12GetRepoHeadRequest\"\x98\x02\n" +
 	"\x13GetRepoHeadResponse\x12#\n" +
 	"\rhead_revision\x18\x01 \x01(\tR\fheadRevision\x12\x16\n" +
@@ -1545,61 +1593,62 @@ func file_proto_composia_controller_v1_repo_proto_rawDescGZIP() []byte {
 	return file_proto_composia_controller_v1_repo_proto_rawDescData
 }
 
-var file_proto_composia_controller_v1_repo_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_proto_composia_controller_v1_repo_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_proto_composia_controller_v1_repo_proto_goTypes = []any{
-	(*GetRepoHeadRequest)(nil),             // 0: composia.controller.v1.GetRepoHeadRequest
-	(*GetRepoHeadResponse)(nil),            // 1: composia.controller.v1.GetRepoHeadResponse
-	(*RepoFileEntry)(nil),                  // 2: composia.controller.v1.RepoFileEntry
-	(*ListRepoFilesRequest)(nil),           // 3: composia.controller.v1.ListRepoFilesRequest
-	(*ListRepoFilesResponse)(nil),          // 4: composia.controller.v1.ListRepoFilesResponse
-	(*GetRepoFileRequest)(nil),             // 5: composia.controller.v1.GetRepoFileRequest
-	(*GetRepoFileResponse)(nil),            // 6: composia.controller.v1.GetRepoFileResponse
-	(*RepoCommitSummary)(nil),              // 7: composia.controller.v1.RepoCommitSummary
-	(*ListRepoCommitsRequest)(nil),         // 8: composia.controller.v1.ListRepoCommitsRequest
-	(*ListRepoCommitsResponse)(nil),        // 9: composia.controller.v1.ListRepoCommitsResponse
-	(*RepoValidationError)(nil),            // 10: composia.controller.v1.RepoValidationError
-	(*ValidateRepoRequest)(nil),            // 11: composia.controller.v1.ValidateRepoRequest
-	(*ValidateRepoResponse)(nil),           // 12: composia.controller.v1.ValidateRepoResponse
-	(*RepoFileUpdate)(nil),                 // 13: composia.controller.v1.RepoFileUpdate
-	(*UpdateRepoFileRequest)(nil),          // 14: composia.controller.v1.UpdateRepoFileRequest
-	(*CreateRepoFileRequest)(nil),          // 15: composia.controller.v1.CreateRepoFileRequest
-	(*CreateRepoServiceFolderRequest)(nil), // 16: composia.controller.v1.CreateRepoServiceFolderRequest
-	(*RepoWriteResult)(nil),                // 17: composia.controller.v1.RepoWriteResult
-	(*CreateRepoDirectoryRequest)(nil),     // 18: composia.controller.v1.CreateRepoDirectoryRequest
-	(*MoveRepoPathRequest)(nil),            // 19: composia.controller.v1.MoveRepoPathRequest
-	(*DeleteRepoPathRequest)(nil),          // 20: composia.controller.v1.DeleteRepoPathRequest
-	(*SyncRepoRequest)(nil),                // 21: composia.controller.v1.SyncRepoRequest
-	(*SyncRepoResponse)(nil),               // 22: composia.controller.v1.SyncRepoResponse
+	(*EditError)(nil),                      // 0: composia.controller.v1.EditError
+	(*GetRepoHeadRequest)(nil),             // 1: composia.controller.v1.GetRepoHeadRequest
+	(*GetRepoHeadResponse)(nil),            // 2: composia.controller.v1.GetRepoHeadResponse
+	(*RepoFileEntry)(nil),                  // 3: composia.controller.v1.RepoFileEntry
+	(*ListRepoFilesRequest)(nil),           // 4: composia.controller.v1.ListRepoFilesRequest
+	(*ListRepoFilesResponse)(nil),          // 5: composia.controller.v1.ListRepoFilesResponse
+	(*GetRepoFileRequest)(nil),             // 6: composia.controller.v1.GetRepoFileRequest
+	(*GetRepoFileResponse)(nil),            // 7: composia.controller.v1.GetRepoFileResponse
+	(*RepoCommitSummary)(nil),              // 8: composia.controller.v1.RepoCommitSummary
+	(*ListRepoCommitsRequest)(nil),         // 9: composia.controller.v1.ListRepoCommitsRequest
+	(*ListRepoCommitsResponse)(nil),        // 10: composia.controller.v1.ListRepoCommitsResponse
+	(*RepoValidationError)(nil),            // 11: composia.controller.v1.RepoValidationError
+	(*ValidateRepoRequest)(nil),            // 12: composia.controller.v1.ValidateRepoRequest
+	(*ValidateRepoResponse)(nil),           // 13: composia.controller.v1.ValidateRepoResponse
+	(*RepoFileUpdate)(nil),                 // 14: composia.controller.v1.RepoFileUpdate
+	(*UpdateRepoFileRequest)(nil),          // 15: composia.controller.v1.UpdateRepoFileRequest
+	(*CreateRepoFileRequest)(nil),          // 16: composia.controller.v1.CreateRepoFileRequest
+	(*CreateRepoServiceFolderRequest)(nil), // 17: composia.controller.v1.CreateRepoServiceFolderRequest
+	(*RepoWriteResult)(nil),                // 18: composia.controller.v1.RepoWriteResult
+	(*CreateRepoDirectoryRequest)(nil),     // 19: composia.controller.v1.CreateRepoDirectoryRequest
+	(*MoveRepoPathRequest)(nil),            // 20: composia.controller.v1.MoveRepoPathRequest
+	(*DeleteRepoPathRequest)(nil),          // 21: composia.controller.v1.DeleteRepoPathRequest
+	(*SyncRepoRequest)(nil),                // 22: composia.controller.v1.SyncRepoRequest
+	(*SyncRepoResponse)(nil),               // 23: composia.controller.v1.SyncRepoResponse
 }
 var file_proto_composia_controller_v1_repo_proto_depIdxs = []int32{
-	2,  // 0: composia.controller.v1.ListRepoFilesResponse.entries:type_name -> composia.controller.v1.RepoFileEntry
-	7,  // 1: composia.controller.v1.ListRepoCommitsResponse.commits:type_name -> composia.controller.v1.RepoCommitSummary
-	10, // 2: composia.controller.v1.ValidateRepoResponse.errors:type_name -> composia.controller.v1.RepoValidationError
-	13, // 3: composia.controller.v1.UpdateRepoFileRequest.files:type_name -> composia.controller.v1.RepoFileUpdate
-	0,  // 4: composia.controller.v1.RepoQueryService.GetRepoHead:input_type -> composia.controller.v1.GetRepoHeadRequest
-	3,  // 5: composia.controller.v1.RepoQueryService.ListRepoFiles:input_type -> composia.controller.v1.ListRepoFilesRequest
-	5,  // 6: composia.controller.v1.RepoQueryService.GetRepoFile:input_type -> composia.controller.v1.GetRepoFileRequest
-	8,  // 7: composia.controller.v1.RepoQueryService.ListRepoCommits:input_type -> composia.controller.v1.ListRepoCommitsRequest
-	11, // 8: composia.controller.v1.RepoQueryService.ValidateRepo:input_type -> composia.controller.v1.ValidateRepoRequest
-	14, // 9: composia.controller.v1.RepoCommandService.UpdateRepoFile:input_type -> composia.controller.v1.UpdateRepoFileRequest
-	15, // 10: composia.controller.v1.RepoCommandService.CreateRepoFile:input_type -> composia.controller.v1.CreateRepoFileRequest
-	16, // 11: composia.controller.v1.RepoCommandService.CreateRepoServiceFolder:input_type -> composia.controller.v1.CreateRepoServiceFolderRequest
-	18, // 12: composia.controller.v1.RepoCommandService.CreateRepoDirectory:input_type -> composia.controller.v1.CreateRepoDirectoryRequest
-	19, // 13: composia.controller.v1.RepoCommandService.MoveRepoPath:input_type -> composia.controller.v1.MoveRepoPathRequest
-	20, // 14: composia.controller.v1.RepoCommandService.DeleteRepoPath:input_type -> composia.controller.v1.DeleteRepoPathRequest
-	21, // 15: composia.controller.v1.RepoCommandService.SyncRepo:input_type -> composia.controller.v1.SyncRepoRequest
-	1,  // 16: composia.controller.v1.RepoQueryService.GetRepoHead:output_type -> composia.controller.v1.GetRepoHeadResponse
-	4,  // 17: composia.controller.v1.RepoQueryService.ListRepoFiles:output_type -> composia.controller.v1.ListRepoFilesResponse
-	6,  // 18: composia.controller.v1.RepoQueryService.GetRepoFile:output_type -> composia.controller.v1.GetRepoFileResponse
-	9,  // 19: composia.controller.v1.RepoQueryService.ListRepoCommits:output_type -> composia.controller.v1.ListRepoCommitsResponse
-	12, // 20: composia.controller.v1.RepoQueryService.ValidateRepo:output_type -> composia.controller.v1.ValidateRepoResponse
-	17, // 21: composia.controller.v1.RepoCommandService.UpdateRepoFile:output_type -> composia.controller.v1.RepoWriteResult
-	17, // 22: composia.controller.v1.RepoCommandService.CreateRepoFile:output_type -> composia.controller.v1.RepoWriteResult
-	17, // 23: composia.controller.v1.RepoCommandService.CreateRepoServiceFolder:output_type -> composia.controller.v1.RepoWriteResult
-	17, // 24: composia.controller.v1.RepoCommandService.CreateRepoDirectory:output_type -> composia.controller.v1.RepoWriteResult
-	17, // 25: composia.controller.v1.RepoCommandService.MoveRepoPath:output_type -> composia.controller.v1.RepoWriteResult
-	17, // 26: composia.controller.v1.RepoCommandService.DeleteRepoPath:output_type -> composia.controller.v1.RepoWriteResult
-	22, // 27: composia.controller.v1.RepoCommandService.SyncRepo:output_type -> composia.controller.v1.SyncRepoResponse
+	3,  // 0: composia.controller.v1.ListRepoFilesResponse.entries:type_name -> composia.controller.v1.RepoFileEntry
+	8,  // 1: composia.controller.v1.ListRepoCommitsResponse.commits:type_name -> composia.controller.v1.RepoCommitSummary
+	11, // 2: composia.controller.v1.ValidateRepoResponse.errors:type_name -> composia.controller.v1.RepoValidationError
+	14, // 3: composia.controller.v1.UpdateRepoFileRequest.files:type_name -> composia.controller.v1.RepoFileUpdate
+	1,  // 4: composia.controller.v1.RepoQueryService.GetRepoHead:input_type -> composia.controller.v1.GetRepoHeadRequest
+	4,  // 5: composia.controller.v1.RepoQueryService.ListRepoFiles:input_type -> composia.controller.v1.ListRepoFilesRequest
+	6,  // 6: composia.controller.v1.RepoQueryService.GetRepoFile:input_type -> composia.controller.v1.GetRepoFileRequest
+	9,  // 7: composia.controller.v1.RepoQueryService.ListRepoCommits:input_type -> composia.controller.v1.ListRepoCommitsRequest
+	12, // 8: composia.controller.v1.RepoQueryService.ValidateRepo:input_type -> composia.controller.v1.ValidateRepoRequest
+	15, // 9: composia.controller.v1.RepoCommandService.UpdateRepoFile:input_type -> composia.controller.v1.UpdateRepoFileRequest
+	16, // 10: composia.controller.v1.RepoCommandService.CreateRepoFile:input_type -> composia.controller.v1.CreateRepoFileRequest
+	17, // 11: composia.controller.v1.RepoCommandService.CreateRepoServiceFolder:input_type -> composia.controller.v1.CreateRepoServiceFolderRequest
+	19, // 12: composia.controller.v1.RepoCommandService.CreateRepoDirectory:input_type -> composia.controller.v1.CreateRepoDirectoryRequest
+	20, // 13: composia.controller.v1.RepoCommandService.MoveRepoPath:input_type -> composia.controller.v1.MoveRepoPathRequest
+	21, // 14: composia.controller.v1.RepoCommandService.DeleteRepoPath:input_type -> composia.controller.v1.DeleteRepoPathRequest
+	22, // 15: composia.controller.v1.RepoCommandService.SyncRepo:input_type -> composia.controller.v1.SyncRepoRequest
+	2,  // 16: composia.controller.v1.RepoQueryService.GetRepoHead:output_type -> composia.controller.v1.GetRepoHeadResponse
+	5,  // 17: composia.controller.v1.RepoQueryService.ListRepoFiles:output_type -> composia.controller.v1.ListRepoFilesResponse
+	7,  // 18: composia.controller.v1.RepoQueryService.GetRepoFile:output_type -> composia.controller.v1.GetRepoFileResponse
+	10, // 19: composia.controller.v1.RepoQueryService.ListRepoCommits:output_type -> composia.controller.v1.ListRepoCommitsResponse
+	13, // 20: composia.controller.v1.RepoQueryService.ValidateRepo:output_type -> composia.controller.v1.ValidateRepoResponse
+	18, // 21: composia.controller.v1.RepoCommandService.UpdateRepoFile:output_type -> composia.controller.v1.RepoWriteResult
+	18, // 22: composia.controller.v1.RepoCommandService.CreateRepoFile:output_type -> composia.controller.v1.RepoWriteResult
+	18, // 23: composia.controller.v1.RepoCommandService.CreateRepoServiceFolder:output_type -> composia.controller.v1.RepoWriteResult
+	18, // 24: composia.controller.v1.RepoCommandService.CreateRepoDirectory:output_type -> composia.controller.v1.RepoWriteResult
+	18, // 25: composia.controller.v1.RepoCommandService.MoveRepoPath:output_type -> composia.controller.v1.RepoWriteResult
+	18, // 26: composia.controller.v1.RepoCommandService.DeleteRepoPath:output_type -> composia.controller.v1.RepoWriteResult
+	23, // 27: composia.controller.v1.RepoCommandService.SyncRepo:output_type -> composia.controller.v1.SyncRepoResponse
 	16, // [16:28] is the sub-list for method output_type
 	4,  // [4:16] is the sub-list for method input_type
 	4,  // [4:4] is the sub-list for extension type_name
@@ -1618,7 +1667,7 @@ func file_proto_composia_controller_v1_repo_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_controller_v1_repo_proto_rawDesc), len(file_proto_composia_controller_v1_repo_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

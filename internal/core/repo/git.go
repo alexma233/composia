@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -322,6 +323,10 @@ func gitOutputWithOptions(repoDir string, extraEnv, gitConfig []string, args ...
 }
 
 func gitOutputWithContext(ctx context.Context, repoDir string, extraEnv, gitConfig []string, args ...string) (string, error) {
+	return gitWithInput(ctx, repoDir, extraEnv, gitConfig, nil, args...)
+}
+
+func gitWithInput(ctx context.Context, repoDir string, extraEnv, gitConfig []string, input io.Reader, args ...string) (string, error) {
 	commandArgs := make([]string, 0, len(args)+2)
 	commandArgs = append(commandArgs, "-C", repoDir)
 	for _, configValue := range gitConfig {
@@ -333,6 +338,7 @@ func gitOutputWithContext(ctx context.Context, repoDir string, extraEnv, gitConf
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", commandArgs...) //nolint:gosec
 	// Git transports and hooks may leave children holding output pipes after cancellation.
+	cmd.Stdin = input
 	cmd.WaitDelay = time.Second
 	configureGitCancellation(cmd)
 	if len(extraEnv) > 0 {

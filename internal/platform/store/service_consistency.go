@@ -7,14 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 )
 
 const (
-	ConsistencyUnknown       = "unknown"
-	ConsistencyConsistent    = "consistent"
-	ConsistencyDrifted       = "drifted"
-	ConsistencyError         = "error"
-	ConsistencyNotApplicable = "not_applicable"
+	ConsistencyUnknown       = observation.ConsistencyUnknown
+	ConsistencyConsistent    = observation.ConsistencyConsistent
+	ConsistencyDrifted       = observation.ConsistencyDrifted
+	ConsistencyError         = observation.ConsistencyError
+	ConsistencyNotApplicable = observation.ConsistencyNotApplicable
 )
 
 type ServiceConsistencyOutcome struct {

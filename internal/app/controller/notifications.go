@@ -29,8 +29,8 @@ func taskRecordNotificationEvent(eventType corenotify.EventType, record task.Ope
 	}
 }
 
-func (server *agentReportServer) outcomeNotification(ctx context.Context, record task.Attempt) (appnotify.Event, error) {
-	attempts, err := server.db.OperationAttempts(ctx, record.OperationID, record.Round)
+func (executor *controllerTaskExecutor) outcomeNotification(ctx context.Context, record task.Attempt) (appnotify.Event, error) {
+	attempts, err := executor.db.OperationAttempts(ctx, record.OperationID, record.Round)
 	if err != nil {
 		return appnotify.Event{}, err
 	}
@@ -48,7 +48,7 @@ func (server *agentReportServer) outcomeNotification(ctx context.Context, record
 	if record.Type == task.TypeBackup {
 		event.AlternateType, _ = backupEventTypeForStatus(string(op.Status))
 		for _, target := range op.Latest {
-			backups, err := server.db.ListBackupsForTask(ctx, target.TaskID)
+			backups, err := executor.db.ListBackupsForTask(ctx, target.TaskID)
 			if err != nil {
 				return appnotify.Event{}, err
 			}

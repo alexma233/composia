@@ -45,8 +45,11 @@ func (db *DB) EnqueueTaskOutboxEvent(ctx context.Context, taskID, eventType stri
 }
 
 // Only the last terminal execution of each round owns its notification. All
-// executions still have their own followups, including publication and image checks.
+// executions still have their own followups, including image checks.
 func enqueueTaskOutboxEvent(ctx context.Context, db sqlTaskExecer, taskID, eventType string, createdAt time.Time) error {
+	if eventType != "task_completed" && eventType != "image_update_applied" {
+		return fmt.Errorf("unsupported task outbox event type %q", eventType)
+	}
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO task_outbox(event_id,task_id,event_type,next_attempt_at,created_at,outcome_key)
 		SELECT ?1,t.task_id,?2,?3,?3,

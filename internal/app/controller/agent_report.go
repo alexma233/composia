@@ -6,14 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/distribution/reference"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -25,20 +23,12 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-var errImageCheckBatchIncomplete = errors.New("image check batch is incomplete")
-
 type agentReportServer struct {
 	db               *store.DB
 	cfg              *config.ControllerConfig
 	availableNodeIDs map[string]struct{}
-	logState         *taskLogAckState
 	taskQueue        *taskQueueNotifier
-	dockerQueries    *dockerQueryBroker
-	execManager      *execTunnelManager
-	logManager       *containerLogTunnelManager
-	repoMu           *sync.Mutex
 	notifier         *appnotify.Notifier
-	executor         *controllerTaskExecutor
 }
 
 func (server *agentReportServer) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
@@ -114,7 +104,7 @@ func (server *agentReportServer) ReportExecution(ctx context.Context, req *agent
 	if req.GetAttemptId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
-	status, ok := taskStatusFromAgentProto(req.GetStatus())
+	status, ok := taskStatusFromProto(req.GetStatus())
 	if !ok || !status.Terminal() {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "status must be a terminal task status")
 	}
@@ -129,7 +119,6 @@ func (server *agentReportServer) ReportExecution(ctx context.Context, req *agent
 		return nil, rpcError(connect.CodeInternal, err)
 	}
 	logControllerReceivedTaskState(ctx, server.db, req.GetAttemptId(), status, req.GetErrorSummary())
-	server.resetTaskLogAck(req.GetAttemptId())
 	server.taskQueue.Notify()
 	return &agentv1.ReportExecutionResponse{}, nil
 }
@@ -145,176 +134,15 @@ func (server *agentReportServer) ensureCurrentTaskExecution(ctx context.Context,
 	return nil
 }
 
-func (server *agentReportServer) queueAutoApplyUpdateForImageCheck(ctx context.Context, record task.Attempt) error {
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return err
-	}
-	if server.cfg == nil || params.ServiceDir == "" || record.RepoRevision == "" || record.NodeID == "" {
-		return nil
-	}
-	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
-	if err != nil {
-		return fmt.Errorf("load service for image update auto apply: %w", err)
-	}
-	if len(service.TargetNodes) == 0 || params.ImageCheckBatchID == "" {
-		return nil
-	}
-	if !service.Enabled || !canCheckServiceImages(service) {
-		return nil
-	}
-	if len(params.DiscoveryNodes) > 0 {
-		service.TargetNodes = params.DiscoveryNodes
-	}
-	batch, err := server.db.ImageCheckBatch(ctx, service.Name, params.ImageCheckBatchID, service.TargetNodes)
-	if err != nil {
-		return err
-	}
-	if batch.Failed {
-		return nil
-	}
-	if !batch.Complete {
-		return errImageCheckBatchIncomplete
-	}
-	if batch.RepoRevision != record.RepoRevision && params.Fingerprint == "" {
-		return nil
-	}
-	// Preparing an update can advance HEAD before the outbox retries this check.
-	dedupeKey := imageAutoApplyDedupeKey(record, params)
-	updates, err := existingServiceTasks(ctx, server.db, dedupeKey, service.TargetNodes)
-	if err != nil {
-		return err
-	}
-	if len(updates) > 0 {
-		op, err := server.db.CurrentOperation(ctx, updates[0].OperationID)
-		if err != nil || op.ImageCheckID != "" {
-			return err
-		}
-		// A pre-v21 admission may have committed before its notification was queued.
-		op.ImageCheckID = batch.CoordinatorTaskID
-		if op.ImageUpdateReady() {
-			return server.db.EnqueueTaskOutboxEvent(ctx, op.ImageCheckID, "image_update_applied", time.Now().UTC())
-		}
-		return nil
-	}
-	// A retry can extend the time window past a different check on a previously successful node.
-	if batch.Superseded {
-		return nil
-	}
-	currentRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
-	if err != nil {
-		return err
-	}
-	checksBeforeReconcile, err := server.db.LatestServiceImageUpdateChecks(ctx, service.Name, service.TargetNodes[0])
-	if err != nil {
-		return err
-	}
-	checkedImageNames := params.ImageNames
-	if len(checkedImageNames) == 0 {
-		checkedImageNames = make([]string, 0, len(service.Meta.Update.Images))
-		for imageName := range service.Meta.Update.Images {
-			checkedImageNames = append(checkedImageNames, imageName)
-		}
-	}
-	ready, err := server.reconcileServiceDigestChecks(ctx, service, checkedImageNames, batch.StartedAt, batch.FinishedAt)
-	if err != nil || !ready {
-		return err
-	}
-	checks, err := server.db.LatestServiceImageUpdateChecks(ctx, service.Name, service.TargetNodes[0])
-	if err != nil {
-		return err
-	}
-	for _, check := range detectNewImageUpdateChecks(checksBeforeReconcile, checks) {
-		dispatchImageUpdateAvailableNotification(server.notifier, record.Source, record.TaskID, check)
-	}
-	checksByImage := make(map[string]store.ServiceImageUpdateCheck, len(checks))
-	for _, check := range checks {
-		checksByImage[check.ImageName] = check
-	}
-	selections := make([]*controllerv1.ImageUpdateSelection, 0)
-	for imageName, image := range service.Meta.Update.Images {
-		if len(params.ImageNames) > 0 && !slices.Contains(params.ImageNames, imageName) {
-			continue
-		}
-		if !effectiveImageAutoApply(server.cfg, service.Meta.Update, image) {
-			continue
-		}
-		check, ok := checksByImage[imageName]
-		if !ok || !check.UpdateAvailable {
-			continue
-		}
-		selection := &controllerv1.ImageUpdateSelection{ImageName: imageName}
-		if !repo.IsDigestImageDiscovery(image.Discovery, service.Meta.Update.DiscoverySources) {
-			selection.UseDetected = true
-		}
-		selections = append(selections, selection)
-	}
-	if len(selections) == 0 {
-		return nil
-	}
-	current, err := repo.FindServiceAtRevision(server.cfg.RepoDir, currentRevision, params.ServiceDir, server.availableNodeIDs)
-	if err != nil || current.Name != service.Name || !sameNodeSet(current.TargetNodes, service.TargetNodes) {
-		return nil
-	}
-	desired, err := serviceFingerprint(ctx, server.cfg, currentRevision, params.ServiceDir)
-	if err != nil {
-		return err
-	}
-	if desired != params.Fingerprint {
-		return nil
-	}
-	for _, node := range current.TargetNodes {
-		if waiting, err := server.db.WaitingRestore(ctx, current.Name, node); err != nil || waiting {
-			return err
-		}
-		if _, err := requireCurrentVersion(ctx, server.db, current.Name, node, desiredVersion{params.ServiceDir, desired}); err != nil {
-			return nil
-		}
-	}
-	serviceServer := &serviceCommandServer{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
-	_, _, err = serviceServer.runServiceUpdateWithImageSelections(ctx, current, nil, selections, false, nil, currentRevision, "update images for "+service.Name, currentRevision, record.Source, composeRecreateModeParam(task.TypeUpdate, controllerv1.ComposeRecreateMode_COMPOSE_RECREATE_MODE_AUTO), params.ImageCheckBatchID, batch.CoordinatorTaskID)
-	return err
-}
-
-func (server *agentReportServer) persistedImageUpdateApplied(ctx context.Context, record task.Attempt) (task.Attempt, []string, error) {
-	params, err := taskParams(record.ParamsJSON)
-	if err != nil {
-		return task.Attempt{}, nil, err
-	}
-	update, err := server.db.GetTaskByDedupeKey(ctx, dedupeTaskKey(imageAutoApplyDedupeKey(record, params), record.NodeID))
-	if err != nil {
-		return task.Attempt{}, nil, err
-	}
-	updateParams, err := taskParams(update.ParamsJSON)
-	if err != nil {
-		return task.Attempt{}, nil, err
-	}
-	return update, updateParams.ImageNames, nil
-}
-
-func imageAutoApplyDedupeKey(record task.Attempt, params serviceTaskParams) string {
-	if params.ImageCheckBatchID == "" {
-		return "post:" + record.TaskID + ":image-auto-apply"
-	}
-	return imageCheckUpdateKey(params.ImageCheckBatchID)
-}
-
-func imageCheckUpdateKey(batchID string) string {
-	if batchID == "" {
-		return ""
-	}
-	return "image-check:" + batchID + ":auto-apply"
-}
-
 func (server *agentReportServer) ReportStep(ctx context.Context, req *agentv1.ReportStepRequest) (*agentv1.ReportStepResponse, error) {
 	if req.GetAttemptId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
-	stepName, ok := taskStepNameFromAgentProto(req.GetStepName())
+	stepName, ok := taskStepNameFromProto(req.GetStepName())
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "step_name is required")
 	}
-	status, ok := taskStatusFromAgentProto(req.GetStatus())
+	status, ok := taskStatusFromProto(req.GetStatus())
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "status is required")
 	}
@@ -382,10 +210,7 @@ func (server *agentReportServer) ReportStep(ctx context.Context, req *agentv1.Re
 		FinishedAt:  protoTime(req.GetFinishedAt()),
 	}
 	if record.Type == task.TypeRestore && record.ParentTaskID == "" && (stepName == task.StepRender || stepName == task.StepRestore) {
-		params, err := taskParams(record.ParamsJSON)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
+		params := record.Plan
 		// Confirmation and rollback share the task ID, not the original execution's terminal steps.
 		// Their progress belongs to the restore journal and the awaiting_confirmation step.
 		if plan := params.Restore; plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
@@ -426,10 +251,7 @@ func (server *agentReportServer) ReportBackupResult(ctx context.Context, req *ag
 	if taskDetail.Record.Type != task.TypeBackup {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "task is not a backup task")
 	}
-	params, err := taskParams(taskDetail.Record.ParamsJSON)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
+	params := taskDetail.Record.Plan
 	if !slices.Contains(params.DataNames, req.GetDataName()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "data_name is not selected by the backup task")
 	}
@@ -613,10 +435,7 @@ func (server *agentReportServer) ReportServiceImageUpdateChecks(ctx context.Cont
 	if detail.Record.Type != task.TypeImageCheck {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "task is not an image check")
 	}
-	params, err := taskParams(detail.Record.ParamsJSON)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
+	params := detail.Record.Plan
 	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, detail.Record.RepoRevision, params.ServiceDir)
 	if err != nil {
 		return nil, rpcError(connect.CodeFailedPrecondition, err)
@@ -707,44 +526,6 @@ func (server *agentReportServer) ReportServiceImageUpdateChecks(ctx context.Cont
 		return nil, rpcError(connect.CodeInternal, err)
 	}
 	return &agentv1.ReportServiceImageUpdateChecksResponse{}, nil
-}
-
-func (server *agentReportServer) reconcileServiceDigestChecks(ctx context.Context, service repo.Service, imageNames []string, checkedAfter, checkedBefore time.Time) (bool, error) {
-	checks, err := server.db.LatestServiceImageUpdateChecks(ctx, service.Name, service.TargetNodes[0])
-	if err != nil {
-		return false, err
-	}
-	states, err := server.db.ListServiceImageStates(ctx, service.Name)
-	if err != nil {
-		return false, err
-	}
-	checksByImage := make(map[string]*store.ServiceImageUpdateCheck, len(checks))
-	for index := range checks {
-		checksByImage[checks[index].ImageName] = &checks[index]
-	}
-	changed := false
-	for _, imageName := range imageNames {
-		check := checksByImage[imageName]
-		if check == nil || check.CheckedAt.Before(checkedAfter) || check.CheckedAt.After(checkedBefore) {
-			return false, nil
-		}
-		if check.PolicyType != imageUpdatePolicyDigest || check.CheckStatus == store.ImageCheckStatusError {
-			continue
-		}
-		currentDigest, available, errorSummary := serviceDigestUpdateState(*check, states, service.TargetNodes, checkedAfter, checkedBefore)
-		check.CurrentDigest = currentDigest
-		check.UpdateAvailable = available
-		check.ErrorSummary = errorSummary
-		check.CheckStatus = store.ImageCheckStatusOK
-		if errorSummary != "" {
-			check.CheckStatus = store.ImageCheckStatusError
-		}
-		changed = true
-	}
-	if !changed {
-		return true, nil
-	}
-	return true, server.db.UpsertServiceImageUpdateChecks(ctx, checks)
 }
 
 func serviceDigestUpdateState(check store.ServiceImageUpdateCheck, states []store.ServiceImageState, nodeIDs []string, checkedAfter, checkedBefore time.Time) (string, bool, string) {

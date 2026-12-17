@@ -102,19 +102,6 @@ func (op *Operation) Admit(attempts []Attempt) error {
 	return nil
 }
 
-// The image check owns one notification after all its selected updates leave preparation.
-func (op *Operation) ImageUpdateReady() bool {
-	if op.ImageCheckID == "" || op.Type != TypeUpdate || op.Round != 1 {
-		return false
-	}
-	for _, a := range op.Latest {
-		if a.Phase == PhasePreparing || a.Status == StatusFailed || a.Status == StatusCancelled {
-			return false
-		}
-	}
-	return true
-}
-
 func (op *Operation) RetryTargets() ([]Attempt, error) {
 	if op.Status != StatusFailed || op.OperationID == "" {
 		return nil, errors.New("only failed operations can be retried")

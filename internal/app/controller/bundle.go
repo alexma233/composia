@@ -3,7 +3,6 @@ package controller
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,8 +26,8 @@ type bundleServer struct {
 	cfg *config.ControllerConfig
 }
 
-func (server *bundleServer) serviceTask(ctx context.Context, taskID, executionID string) (task.Attempt, serviceTaskParams, error) {
-	var params serviceTaskParams
+func (server *bundleServer) serviceTask(ctx context.Context, taskID, executionID string) (task.Attempt, task.Plan, error) {
+	var params task.Plan
 	if taskID == "" {
 		return task.Attempt{}, params, connect.NewError(connect.CodeInvalidArgument, "attempt_id is required")
 	}
@@ -40,9 +39,7 @@ func (server *bundleServer) serviceTask(ctx context.Context, taskID, executionID
 	if err != nil {
 		return task.Attempt{}, params, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	if err := json.Unmarshal([]byte(record.ParamsJSON), &params); err != nil {
-		return task.Attempt{}, params, rpcError(connect.CodeInternal, fmt.Errorf("decode service task params: %w", err))
-	}
+	params = record.Plan
 	if err := validateServiceTaskVersion(ctx, server.db, record, params); err != nil {
 		return task.Attempt{}, params, rpcError(connect.CodeFailedPrecondition, err)
 	}
@@ -54,62 +51,12 @@ func (server *bundleServer) GetServiceManifest(ctx context.Context, req *agentv1
 	if err != nil {
 		return nil, err
 	}
-	if record.RepoRevision == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "service manifests require a service-scoped task with a repo revision")
-	}
-	primaryDir, _ := cleanBundleServiceDir(params.ServiceDir)
-	params.ServiceDir, err = authorizedBundleServiceDir(record, params, req.GetServiceDir())
+	version, err := taskServiceRevision(ctx, server.cfg, record, params, req.GetServiceDir(), req.GetRestorePrevious())
 	if err != nil {
 		return nil, err
 	}
-	if req.RestorePrevious {
-		if (record.Type == task.TypeMigrate || record.Type == task.TypeDeploy) && params.Migration != nil && record.NodeID == params.TargetNodeID && params.ServiceDir == primaryDir && params.Migration.PreviousRevision != "" {
-			record.RepoRevision, params.Fingerprint = params.Migration.PreviousRevision, params.Migration.PreviousFingerprint
-		} else if params.ServiceDir != primaryDir || record.Type != task.TypeRestore || params.Restore == nil || params.Restore.PreviousRevision == "" {
-			return nil, connect.NewError(connect.CodePermissionDenied, "no previous configuration for this task")
-		} else {
-			record.RepoRevision, params.Fingerprint = params.Restore.PreviousRevision, params.Restore.PreviousFingerprint
-		}
-		params.Migration = nil
-	} else if (record.Type == task.TypeBackup || record.Type == task.TypeRestore || record.Type == task.TypeMigrate) && params.ServiceDir != primaryDir {
-		record.RepoRevision, params.Fingerprint = params.RusticRevision, params.RusticFingerprint
-		params.Migration = nil
-	}
-	service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, record.RepoRevision, params.ServiceDir)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	if params.ServiceDir == primaryDir && service.Name != record.ServiceName {
-		return nil, connect.NewError(connect.CodePermissionDenied, "service directory does not match task service")
-	}
-	extras, err := persistentServiceExtraFiles(server.cfg, record.RepoRevision, params.ServiceDir)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	meta, err := migrationMeta(server.cfg, record.RepoRevision, params)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	files, err := repo.ServiceManifestWithMeta(ctx, server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, extras, meta)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	if record.Type == task.TypeCaddySync && params.Migration == nil {
-		current, err := repo.CurrentRevision(server.cfg.RepoDir)
-		if err != nil {
-			return nil, rpcError(connect.CodeInternal, err)
-		}
-		if current != record.RepoRevision {
-			desired, err := serviceFingerprint(ctx, server.cfg, current, params.ServiceDir)
-			if err != nil || desired != repo.ServiceFingerprint(files) {
-				return nil, connect.NewError(connect.CodeFailedPrecondition, "controller service files changed since this check was queued")
-			}
-		}
-	} else if params.Fingerprint != "" && repo.ServiceFingerprint(files) != params.Fingerprint {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "rendered configuration no longer matches the pinned version")
-	}
-	response := &agentv1.GetServiceManifestResponse{RepoRevision: record.RepoRevision, RelativeRoot: params.ServiceDir}
-	for _, file := range files {
+	response := &agentv1.GetServiceManifestResponse{RepoRevision: version.Commit, RelativeRoot: version.Directory}
+	for _, file := range version.Manifest {
 		response.Files = append(response.Files, &agentv1.ServiceManifestFile{Path: file.Path, Sha256: file.SHA256, Mode: file.Mode})
 	}
 	return response, nil
@@ -120,48 +67,25 @@ func (server *bundleServer) GetServiceBundle(ctx context.Context, req *agentv1.G
 	if err != nil {
 		return err
 	}
-	if record.Type == task.TypeRestore && params.Restore != nil && params.Restore.Mode == backup.ModeBackupConfig {
+	restore := record.Type == task.TypeRestore && params.Restore != nil && params.Restore.Mode == backup.ModeBackupConfig
+	migration := record.Type == task.TypeMigrate && params.Migration != nil && record.NodeID == params.TargetNodeID && (req.ServiceDir == "" || req.ServiceDir == params.ServiceDir)
+	if restore {
 		if req.ServiceDir != "" && req.ServiceDir != params.ServiceDir {
 			return connect.NewError(connect.CodePermissionDenied, "only the restore target may be downloaded")
 		}
-		if req.RestorePrevious {
-			if params.Restore.PreviousRevision == "" {
-				return connect.NewError(connect.CodeFailedPrecondition, "restore target has no previous configuration")
-			}
-			record.RepoRevision, params.Fingerprint = params.Restore.PreviousRevision, params.Restore.PreviousFingerprint
-			params.Migration = nil
+		if req.RestorePrevious && params.Restore.PreviousRevision == "" {
+			return connect.NewError(connect.CodeFailedPrecondition, "restore target has no previous configuration")
 		}
-	} else if req.RestorePrevious || (record.Type != task.TypeDeploy && record.Type != task.TypeUpdate && !(record.Type == task.TypeMigrate && params.Migration != nil && record.NodeID == params.TargetNodeID && (req.ServiceDir == "" || req.ServiceDir == params.ServiceDir))) {
+	} else if req.RestorePrevious || (record.Type != task.TypeDeploy && record.Type != task.TypeUpdate && !migration) {
 		return connect.NewError(connect.CodeFailedPrecondition, "task cannot install service bundles")
 	}
-	params.ServiceDir, err = authorizedBundleServiceDir(record, params, req.GetServiceDir())
+	version, err := taskServiceRevision(ctx, server.cfg, record, params, req.ServiceDir, req.RestorePrevious)
 	if err != nil {
 		return err
 	}
-	extraFiles, err := persistentServiceExtraFiles(server.cfg, record.RepoRevision, params.ServiceDir)
-	if err != nil {
-		if errors.Is(err, errSecretsNotConfigured) {
-			return rpcError(connect.CodeFailedPrecondition, err)
-		}
-		return rpcError(connect.CodeInternal, err)
-	}
-
-	meta, err := migrationMeta(server.cfg, record.RepoRevision, params)
-	if err != nil {
-		return rpcError(connect.CodeFailedPrecondition, err)
-	}
-	if params.Fingerprint != "" {
-		files, err := repo.ServiceManifestWithMeta(ctx, server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, extraFiles, meta)
-		if err != nil {
-			return rpcError(connect.CodeFailedPrecondition, err)
-		}
-		if repo.ServiceFingerprint(files) != params.Fingerprint {
-			return connect.NewError(connect.CodeFailedPrecondition, "bundle no longer matches the pinned version")
-		}
-	}
 	pipeReader, pipeWriter := io.Pipe()
 	go func() {
-		pipeWriter.CloseWithError(repo.StreamServiceBundleWithMeta(ctx, server.cfg.RepoDir, record.RepoRevision, params.ServiceDir, extraFiles, meta, pipeWriter))
+		pipeWriter.CloseWithError(version.StreamBundle(ctx, serviceDecryptor(server.cfg), pipeWriter))
 	}()
 	defer func() { _ = pipeReader.Close() }()
 
@@ -172,9 +96,9 @@ func (server *bundleServer) GetServiceBundle(ctx context.Context, req *agentv1.G
 		if count > 0 {
 			response := &agentv1.GetServiceBundleResponse{Data: bytes.Clone(buffer[:count])}
 			if firstChunk {
-				response.ServiceName = record.ServiceName
-				response.RepoRevision = record.RepoRevision
-				response.RelativeRoot = params.ServiceDir
+				response.ServiceName = version.Name
+				response.RepoRevision = version.Commit
+				response.RelativeRoot = version.Directory
 				firstChunk = false
 			}
 			if sendErr := stream.Send(response); sendErr != nil {
@@ -185,12 +109,15 @@ func (server *bundleServer) GetServiceBundle(ctx context.Context, req *agentv1.G
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
+			if errors.Is(err, repo.ErrVersionMismatch) {
+				return rpcError(connect.CodeFailedPrecondition, err)
+			}
 			return rpcError(connect.CodeInternal, fmt.Errorf("read bundle stream: %w", err))
 		}
 	}
 }
 
-func authorizedBundleServiceDir(record task.Attempt, params serviceTaskParams, requested string) (string, error) {
+func authorizedBundleServiceDir(record task.Attempt, params task.Plan, requested string) (string, error) {
 	serviceDir, err := cleanBundleServiceDir(params.ServiceDir)
 	if err != nil && requested == "" {
 		return "", connect.NewError(connect.CodeFailedPrecondition, "task is missing a valid service_dir")

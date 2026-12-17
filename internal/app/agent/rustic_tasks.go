@@ -12,8 +12,8 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 )
 
-func (run *agentExecution) rustic(ctx context.Context) error {
-	root, err := run.localRoot(ctx)
+func (run *agentExecution) rustic(ctx context.Context, params *agentv1.RusticCommand) error {
+	root, err := run.localRoot(ctx, params.ServiceDir)
 	if err != nil {
 		return err
 	}
@@ -31,10 +31,6 @@ func (run *agentExecution) rustic(ctx context.Context) error {
 		step, action = task.StepInit, "init"
 		work = func() error { return runRusticInit(ctx, root, meta, upload) }
 	case agentv1.AgentTaskType_AGENT_TASK_TYPE_RUSTIC_FORGET:
-		params, err := parseRusticMaintenanceParams(run.job)
-		if err != nil {
-			return err
-		}
 		action, extra = "forget", fmt.Sprintf(" repo_wide=%t", params.RepoWide)
 		work = func() error { return runRusticForget(ctx, root, meta, params, run.job.NodeId, upload) }
 	default:
@@ -74,7 +70,7 @@ func runRusticInit(ctx context.Context, serviceDir string, meta rusticTaskMeta, 
 	return nil
 }
 
-func runRusticForget(ctx context.Context, serviceDir string, meta rusticTaskMeta, params rusticMaintenanceTaskParams, nodeID string, uploadLog func(string) error) error {
+func runRusticForget(ctx context.Context, serviceDir string, meta rusticTaskMeta, params *agentv1.RusticCommand, nodeID string, uploadLog func(string) error) error {
 	args := buildRusticComposeRunArgs(meta.Compose, meta.ComposeService, meta.Profile, nil, "forget")
 	if !params.RepoWide && nodeID != "" {
 		args = append(args, "--filter-host", nodeID)

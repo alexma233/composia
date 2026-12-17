@@ -277,6 +277,8 @@ message RestoreState {
   string source_revision = 6;
   string previous_revision = 7;
   bool was_running = 8;
+  // Only decisions valid at this checkpoint. Admission rechecks live constraints.
+  repeated TaskConfirmationDecision decisions = 9;
 }
 
 message FailLostExecutionRequest {

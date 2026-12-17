@@ -11,7 +11,6 @@ import (
 )
 
 var (
-	protoAgentStep        = rpcutil.EnumEncoder[task.StepName, agentv1.AgentTaskStepName](agentv1.AgentTaskStepName_name)
 	protoAttemptPhase     = rpcutil.EnumEncoder[task.Phase, controllerv1.AttemptPhase](controllerv1.AttemptPhase_name)
 	protoExecutionState   = rpcutil.EnumEncoder[task.ExecutionState, controllerv1.ExecutionState](controllerv1.ExecutionState_name)
 	protoTaskType         = rpcutil.EnumEncoder[task.Type, controllerv1.TaskType](controllerv1.TaskType_name)
@@ -32,18 +31,9 @@ func taskTypeFromProto(value controllerv1.TaskType) (task.Type, bool) {
 	return task.Type(name), name != ""
 }
 
-func taskStatusFromAgentProto(value agentv1.AgentTaskStatus) (task.Status, bool) {
-	name := rpcutil.EnumName(value, agentv1.AgentTaskStatus_name)
-	return task.Status(name), name != ""
-}
-
-func taskStepNameFromAgentProto(value agentv1.AgentTaskStepName) (task.StepName, bool) {
-	name := rpcutil.EnumName(value, agentv1.AgentTaskStepName_name)
+func taskStepNameFromProto(value controllerv1.TaskStepName) (task.StepName, bool) {
+	name := rpcutil.EnumName(value, controllerv1.TaskStepName_name)
 	return task.StepName(name), name != ""
-}
-
-func dockerQueryErrorCodeText(value agentv1.DockerQueryErrorCode) string {
-	return rpcutil.EnumName(value, agentv1.DockerQueryErrorCode_name)
 }
 
 func taskStatusesFromProto(values []controllerv1.TaskStatus) []string {
@@ -84,4 +74,19 @@ func protoNullableTaskTime(value *time.Time) *timestamppb.Timestamp {
 		return nil
 	}
 	return protoTaskTime(*value)
+}
+
+func derefTime(value *time.Time) time.Time {
+	if value == nil {
+		return time.Time{}
+	}
+	return value.UTC()
+}
+
+func protoTime(value *timestamppb.Timestamp) *time.Time {
+	if value == nil {
+		return nil
+	}
+	parsed := value.AsTime().UTC()
+	return &parsed
 }

@@ -2,6 +2,7 @@ package secret
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -21,10 +22,25 @@ func DecryptFile(filePath string, cfg *config.ControllerSecretsConfig) (string, 
 }
 
 func Decrypt(content []byte, cfg *config.ControllerSecretsConfig) (string, error) {
-	identities, err := loadIdentities(cfg.IdentityFile)
+	_, decrypt, err := OpenDecryptor(cfg)
 	if err != nil {
 		return "", err
 	}
+	return decrypt(content)
+}
+
+// OpenDecryptor binds a render to one identity file read, even if the file rotates mid-request.
+func OpenDecryptor(cfg *config.ControllerSecretsConfig) ([32]byte, func([]byte) (string, error), error) {
+	identities, digest, err := loadIdentities(cfg.IdentityFile)
+	if err != nil {
+		return [32]byte{}, nil, err
+	}
+	return digest, func(content []byte) (string, error) {
+		return decryptWithIdentities(content, identities)
+	}, nil
+}
+
+func decryptWithIdentities(content []byte, identities []age.Identity) (string, error) {
 	reader, err := openAgeReader(content)
 	if err != nil {
 		return "", err
@@ -85,7 +101,7 @@ func loadEncryptionRecipients(cfg *config.ControllerSecretsConfig) ([]age.Recipi
 		return loadRecipients(cfg.RecipientFile)
 	}
 
-	identities, err := loadIdentities(cfg.IdentityFile)
+	identities, _, err := loadIdentities(cfg.IdentityFile)
 	if err != nil {
 		return nil, err
 	}
@@ -114,16 +130,16 @@ func openAgeReader(content []byte) (io.Reader, error) {
 	return bytes.NewReader(content), nil
 }
 
-func loadIdentities(filePath string) ([]age.Identity, error) {
+func loadIdentities(filePath string) ([]age.Identity, [32]byte, error) {
 	content, err := os.ReadFile(filePath) //nolint:gosec
 	if err != nil {
-		return nil, fmt.Errorf("read age identity file %q: %w", filePath, err)
+		return nil, [32]byte{}, fmt.Errorf("read age identity file %q: %w", filePath, err)
 	}
 	identities, err := age.ParseIdentities(bytes.NewReader(content))
 	if err != nil {
-		return nil, fmt.Errorf("parse age identities from %q: %w", filePath, err)
+		return nil, [32]byte{}, fmt.Errorf("parse age identities from %q: %w", filePath, err)
 	}
-	return identities, nil
+	return identities, sha256.Sum256(content), nil
 }
 
 func loadRecipients(filePath string) ([]age.Recipient, error) {

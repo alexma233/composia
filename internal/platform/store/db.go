@@ -10,12 +10,13 @@ import (
 	"sync"
 	"time"
 
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	_ "modernc.org/sqlite"
 )
 
 const DatabaseFileName = "composia.db"
 
-const sqliteSchemaVersion = 21
+const sqliteSchemaVersion = 24
 
 const sqliteForeignKeysOn = `PRAGMA foreign_keys = ON;`
 
@@ -27,6 +28,7 @@ type DB struct {
 	sql     *sql.DB
 	path    string
 	claimMu sync.Mutex
+	logMu   sync.Mutex
 }
 
 type RepoSyncState struct {
@@ -113,16 +115,6 @@ type ImageCheckBatchResult struct {
 	FinishedAt        time.Time
 }
 
-type ServiceSummary struct {
-	Name            string
-	IsDeclared      bool
-	RuntimeStatus   string
-	UpdatedAt       string
-	InstanceCount   uint32
-	RunningCount    uint32
-	TargetNodeCount uint32
-}
-
 type ServiceSnapshot struct {
 	Name            string
 	IsDeclared      bool
@@ -134,18 +126,17 @@ type ServiceSnapshot struct {
 }
 
 type ServiceInstanceSnapshot struct {
-	ServiceName           string
-	NodeID                string
-	IsDeclared            bool
-	RuntimeStatus         string
-	UpdatedAt             string
-	LastTaskID            string
-	PendingDeployRevision string
-	AppliedRevision       string
-	AppliedFingerprint    string
-	AppliedServiceDir     string
-	ApplicationUnknown    bool
-	Consistency           *ServiceConsistencyCheck
+	ServiceName        string
+	NodeID             string
+	IsDeclared         bool
+	RuntimeStatus      string
+	UpdatedAt          string
+	LastTaskID         string
+	AppliedRevision    string
+	AppliedFingerprint string
+	AppliedServiceDir  string
+	ApplicationUnknown bool
+	Consistency        *ServiceConsistencyCheck
 }
 
 type NodeSnapshot struct {
@@ -156,16 +147,16 @@ type NodeSnapshot struct {
 }
 
 const (
-	ServiceRuntimeRunning = "running"
-	ServiceRuntimeStopped = "stopped"
-	ServiceRuntimeError   = "error"
-	ServiceRuntimeUnknown = "unknown"
+	ServiceRuntimeRunning = observation.ServiceRuntimeRunning
+	ServiceRuntimeStopped = observation.ServiceRuntimeStopped
+	ServiceRuntimeError   = observation.ServiceRuntimeError
+	ServiceRuntimeUnknown = observation.ServiceRuntimeUnknown
 )
 
 const (
-	ImageCheckStatusUnknown = "unknown"
-	ImageCheckStatusOK      = "ok"
-	ImageCheckStatusError   = "error"
+	ImageCheckStatusUnknown = observation.ImageCheckStatusUnknown
+	ImageCheckStatusOK      = observation.ImageCheckStatusOK
+	ImageCheckStatusError   = observation.ImageCheckStatusError
 )
 
 func Open(stateDir string) (*DB, error) {
@@ -208,6 +199,25 @@ func (db *DB) SQL() *sql.DB {
 	return db.sql
 }
 
+// SyncControllerConfig prevents a rejected reload from exposing a partial node or service index.
+func (db *DB) SyncControllerConfig(ctx context.Context, nodeIDs []string, services map[string][]string) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin controller config sync: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := syncConfiguredNodesTx(ctx, tx, nodeIDs); err != nil {
+		return err
+	}
+	if err := syncDeclaredServicesTx(ctx, tx, services); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit controller config sync: %w", err)
+	}
+	return nil
+}
+
 func (db *DB) SyncConfiguredNodes(ctx context.Context, nodeIDs []string) error {
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
@@ -215,6 +225,16 @@ func (db *DB) SyncConfiguredNodes(ctx context.Context, nodeIDs []string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := syncConfiguredNodesTx(ctx, tx, nodeIDs); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit node sync transaction: %w", err)
+	}
+	return nil
+}
+
+func syncConfiguredNodesTx(ctx context.Context, tx *sql.Tx, nodeIDs []string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE nodes SET is_configured = 0`); err != nil {
 		return fmt.Errorf("mark nodes unconfigured: %w", err)
 	}
@@ -227,10 +247,6 @@ func (db *DB) SyncConfiguredNodes(ctx context.Context, nodeIDs []string) error {
 		`, nodeID); err != nil {
 			return fmt.Errorf("upsert configured node %q: %w", nodeID, err)
 		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit node sync transaction: %w", err)
 	}
 	return nil
 }
@@ -294,17 +310,9 @@ func (db *DB) NodeCounts(ctx context.Context) (uint64, uint64, error) {
 }
 
 func (db *DB) ServiceCounts(ctx context.Context) (uint64, uint64, error) {
-	var total uint64
-	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM services WHERE is_declared = 1`).Scan(&total); err != nil {
-		return 0, 0, fmt.Errorf("count services: %w", err)
-	}
-
-	var running uint64
-	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM services WHERE is_declared = 1 AND runtime_status = 'running'`).Scan(&running); err != nil {
-		return 0, 0, fmt.Errorf("count running services: %w", err)
-	}
-
-	return total, running, nil
+	var total, running uint64
+	err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE runtime_status='running') FROM service_summary WHERE is_declared=1`).Scan(&total, &running)
+	return total, running, err
 }
 
 func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]string) error {
@@ -314,6 +322,16 @@ func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]st
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := syncDeclaredServicesTx(ctx, tx, services); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit service sync transaction: %w", err)
+	}
+	return nil
+}
+
+func syncDeclaredServicesTx(ctx context.Context, tx *sql.Tx, services map[string][]string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE services SET is_declared = 0`); err != nil {
 		return fmt.Errorf("mark services undeclared: %w", err)
 	}
@@ -333,8 +351,8 @@ func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]st
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO services (service_name, is_declared, runtime_status, updated_at)
-			VALUES (?, 1, 'unknown', ?)
+			INSERT INTO services (service_name, is_declared, updated_at)
+			VALUES (?, 1, ?)
 			ON CONFLICT(service_name) DO UPDATE SET
 				is_declared = 1,
 				updated_at = excluded.updated_at
@@ -352,21 +370,14 @@ func (db *DB) SyncDeclaredServices(ctx context.Context, services map[string][]st
 				return fmt.Errorf("upsert declared service instance %q@%q: %w", serviceName, nodeID, err)
 			}
 		}
-		if err := refreshServiceAggregateStatusTx(ctx, tx, serviceName); err != nil {
-			return err
-		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE service_instances SET pending_deploy_revision = NULL WHERE is_declared = 0 AND pending_deploy_revision IS NOT NULL`); err != nil {
-		return fmt.Errorf("clear undeclared pending deployments: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit service sync transaction: %w", err)
-	}
 	return nil
 }
 
-func (db *DB) ListDeclaredServices(ctx context.Context, runtimeStatusFilter string, page, limit uint32) ([]ServiceSummary, uint32, error) {
+const serviceSummaryQuery = `SELECT service_name,is_declared,runtime_status,updated_at,instance_count,running_count,target_node_count FROM service_summary `
+
+func (db *DB) ListDeclaredServices(ctx context.Context, runtimeStatusFilter string, page, limit uint32) ([]ServiceSnapshot, uint32, error) {
 	if limit == 0 {
 		limit = 100
 	}
@@ -374,50 +385,31 @@ func (db *DB) ListDeclaredServices(ctx context.Context, runtimeStatusFilter stri
 		page = 1
 	}
 
-	whereClause := "WHERE services.is_declared = 1"
+	whereClause := "WHERE is_declared = 1"
 	args := make([]any, 0, 3)
 
 	if runtimeStatusFilter != "" {
-		whereClause += ` AND services.runtime_status = ?`
+		whereClause += ` AND runtime_status = ?`
 		args = append(args, runtimeStatusFilter)
 	}
 
 	var totalCount uint32
-	countQuery := `SELECT COUNT(*) FROM services ` + whereClause
+	countQuery := `SELECT COUNT(*) FROM service_summary ` + whereClause
 	if err := db.sql.QueryRowContext(ctx, countQuery, args...).Scan(&totalCount); err != nil {
 		return nil, 0, fmt.Errorf("count declared services: %w", err)
 	}
 
-	offset := (page - 1) * limit
-	query := `
-		SELECT
-			services.service_name,
-			services.is_declared,
-			services.runtime_status,
-			services.updated_at,
-			COUNT(service_instances.node_id) AS instance_count,
-			COALESCE(SUM(CASE WHEN service_instances.runtime_status = ? THEN 1 ELSE 0 END), 0) AS running_count,
-			COALESCE(SUM(CASE WHEN service_instances.is_declared = 1 THEN 1 ELSE 0 END), 0) AS target_node_count
-		FROM services
-		LEFT JOIN service_instances ON service_instances.service_name = services.service_name
-		` + whereClause + `
-		GROUP BY services.service_name, services.is_declared, services.runtime_status, services.updated_at
-		ORDER BY services.service_name ASC
-		LIMIT ? OFFSET ?`
-	queryArgs := make([]any, 0, len(args)+3)
-	queryArgs = append(queryArgs, ServiceRuntimeRunning)
-	queryArgs = append(queryArgs, args...)
-	queryArgs = append(queryArgs, limit, offset)
-
-	rows, err := db.sql.QueryContext(ctx, query, queryArgs...)
+	offset := uint64(page-1) * uint64(limit)
+	query := serviceSummaryQuery + whereClause + " ORDER BY service_name LIMIT ? OFFSET ?"
+	rows, err := db.sql.QueryContext(ctx, query, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list declared services: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	services := make([]ServiceSummary, 0, limit)
+	services := make([]ServiceSnapshot, 0, min(totalCount, limit))
 	for rows.Next() {
-		var service ServiceSummary
+		var service ServiceSnapshot
 		if err := rows.Scan(
 			&service.Name,
 			&service.IsDeclared,
@@ -440,32 +432,21 @@ func (db *DB) ListDeclaredServices(ctx context.Context, runtimeStatusFilter stri
 
 func (db *DB) GetServiceSnapshot(ctx context.Context, serviceName string) (ServiceSnapshot, error) {
 	var snapshot ServiceSnapshot
-	err := db.sql.QueryRowContext(ctx, `
-		SELECT service_name, is_declared, runtime_status, updated_at
-		FROM services
-		WHERE service_name = ?
-	`, serviceName).Scan(&snapshot.Name, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ServiceSnapshot{}, ErrServiceNotFound
-		}
-		return ServiceSnapshot{}, fmt.Errorf("get service snapshot %q: %w", serviceName, err)
+	err := db.sql.QueryRowContext(ctx, serviceSummaryQuery+"WHERE service_name=?", serviceName).Scan(
+		&snapshot.Name, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt,
+		&snapshot.InstanceCount, &snapshot.RunningCount, &snapshot.TargetNodeCount)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ServiceSnapshot{}, ErrServiceNotFound
 	}
-	if err := db.sql.QueryRowContext(ctx, `
-		SELECT COUNT(*),
-		       COALESCE(SUM(CASE WHEN runtime_status = ? THEN 1 ELSE 0 END), 0),
-		       COALESCE(SUM(CASE WHEN is_declared = 1 THEN 1 ELSE 0 END), 0)
-		FROM service_instances
-		WHERE service_name = ?
-	`, ServiceRuntimeRunning, serviceName).Scan(&snapshot.InstanceCount, &snapshot.RunningCount, &snapshot.TargetNodeCount); err != nil {
-		return ServiceSnapshot{}, fmt.Errorf("get service snapshot instance counts %q: %w", serviceName, err)
+	if err != nil {
+		return ServiceSnapshot{}, fmt.Errorf("get service snapshot %q: %w", serviceName, err)
 	}
 	return snapshot, nil
 }
 
 func (db *DB) ListServiceInstances(ctx context.Context, serviceName string) ([]ServiceInstanceSnapshot, error) {
 	rows, err := db.sql.QueryContext(ctx, `
-		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
+		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
 		FROM service_instances
 		WHERE service_name = ?
 		ORDER BY node_id ASC
@@ -479,7 +460,7 @@ func (db *DB) ListServiceInstances(ctx context.Context, serviceName string) ([]S
 	for rows.Next() {
 		var snapshot ServiceInstanceSnapshot
 		var consistencyJSON sql.NullString
-		if err := rows.Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown); err != nil {
+		if err := rows.Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown); err != nil {
 			return nil, fmt.Errorf("scan service instance for %q: %w", serviceName, err)
 		}
 		if err := decodeServiceConsistency(consistencyJSON, &snapshot); err != nil {
@@ -497,10 +478,10 @@ func (db *DB) GetServiceInstanceSnapshot(ctx context.Context, serviceName, nodeI
 	var snapshot ServiceInstanceSnapshot
 	var consistencyJSON sql.NullString
 	err := db.sql.QueryRowContext(ctx, `
-		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), COALESCE(pending_deploy_revision, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
+		SELECT service_name, node_id, is_declared, runtime_status, COALESCE(updated_at, ''), COALESCE(last_task_id, ''), consistency_json, applied_revision, applied_fingerprint, applied_service_dir, application_unknown
 		FROM service_instances
 		WHERE service_name = ? AND node_id = ?
-	`, serviceName, nodeID).Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &snapshot.PendingDeployRevision, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown)
+	`, serviceName, nodeID).Scan(&snapshot.ServiceName, &snapshot.NodeID, &snapshot.IsDeclared, &snapshot.RuntimeStatus, &snapshot.UpdatedAt, &snapshot.LastTaskID, &consistencyJSON, &snapshot.AppliedRevision, &snapshot.AppliedFingerprint, &snapshot.AppliedServiceDir, &snapshot.ApplicationUnknown)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ServiceInstanceSnapshot{}, ErrServiceNotFound
@@ -591,37 +572,7 @@ func updateServiceRuntime(ctx context.Context, tx *sql.Tx, serviceName, nodeID, 
 	if affected == 0 {
 		return ErrServiceNotFound
 	}
-	return refreshServiceAggregateStatusTx(ctx, tx, serviceName)
-}
-
-func (db *DB) SetServiceInstancePendingDeploy(ctx context.Context, serviceName, nodeID, revision string) error {
-	if _, err := db.sql.ExecContext(ctx, `
-		UPDATE service_instances
-		SET pending_deploy_revision = ?, updated_at = ?
-		WHERE service_name = ? AND node_id = ?
-	`, revision, time.Now().UTC().Format(time.RFC3339), serviceName, nodeID); err != nil {
-		return fmt.Errorf("set pending deploy for %q@%q: %w", serviceName, nodeID, err)
-	}
 	return nil
-}
-
-func (db *DB) SetServicePendingDeploy(ctx context.Context, serviceName string, nodeIDs []string, revision string) error {
-	tx, err := db.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin set pending deploy for %q: %w", serviceName, err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	updatedAt := time.Now().UTC().Format(time.RFC3339)
-	for _, nodeID := range nodeIDs {
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE service_instances
-			SET pending_deploy_revision = ?, updated_at = ?
-			WHERE service_name = ? AND node_id = ?
-		`, revision, updatedAt, serviceName, nodeID); err != nil {
-			return fmt.Errorf("set pending deploy for %q@%q: %w", serviceName, nodeID, err)
-		}
-	}
-	return tx.Commit()
 }
 
 func IsValidServiceRuntimeStatus(runtimeStatus string) bool {
@@ -762,12 +713,12 @@ func (db *DB) ImageCheckBatch(ctx context.Context, serviceName, batchID string, 
 		return ImageCheckBatchResult{}, nil
 	}
 	rows, err := db.sql.QueryContext(ctx, `
-		SELECT task_id, node_id, status, COALESCE(repo_revision, ''), COALESCE(params_json->>'fingerprint',''), created_at, finished_at,
+		SELECT task_id, node_id, status, COALESCE(repo_revision, ''), COALESCE(fingerprint,''), created_at, finished_at,
 			EXISTS (SELECT 1 FROM tasks n WHERE n.service_name=t.service_name AND n.node_id=t.node_id
 				AND n.type='image_check' AND n.rowid>t.rowid)
 		FROM tasks t
 		WHERE service_name = ? AND type = 'image_check'
-			AND json_extract(params_json, '$.image_check_batch_id') = ?
+			AND image_check_batch_id = ?
 		ORDER BY node_id, operation_round DESC, created_at DESC, rowid DESC
 	`, serviceName, batchID)
 	if err != nil {
@@ -922,13 +873,7 @@ func (db *DB) DeleteOtherServiceImageUpdateChecks(ctx context.Context, serviceNa
 	}
 	// Other nodes can coordinate checks for a different applied version.
 	query := "DELETE FROM service_image_update_checks WHERE service_name = ? AND node_id = ?"
-	args := []any{serviceName, nodeID}
-	if len(imageNames) > 0 {
-		query += " AND image_name NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(imageNames)), ",") + ")"
-		for _, name := range imageNames {
-			args = append(args, name)
-		}
-	}
+	query, args := appendStringFilterNotInClause(query, []any{serviceName, nodeID}, "image_name", imageNames)
 	if _, err := db.sql.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("delete stale service image update checks: %w", err)
 	}
@@ -1589,7 +1534,7 @@ func (db *DB) migrate(ctx context.Context) error {
             );`,
 			`CREATE UNIQUE INDEX IF NOT EXISTS idx_migration_attempt ON tasks(operation_id,operation_round) WHERE type='migrate' AND parent_task_id IS NULL;`,
 		},
-	}, operationMigration, operationStateMigration}
+	}, operationMigration, operationStateMigration, taskPlanMigration, operationPublicationMigration, serviceProjectionMigration}
 
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
@@ -1700,68 +1645,28 @@ func isDuplicateColumnError(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate column name")
 }
 
-func refreshServiceAggregateStatusTx(ctx context.Context, tx *sql.Tx, serviceName string) error {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT runtime_status
-		FROM service_instances
-		WHERE service_name = ? AND is_declared = 1
-	`, serviceName)
-	if err != nil {
-		return fmt.Errorf("list service instance runtime states for %q: %w", serviceName, err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	statuses := make([]string, 0)
-	for rows.Next() {
-		var status string
-		if err := rows.Scan(&status); err != nil {
-			return fmt.Errorf("scan service instance runtime state for %q: %w", serviceName, err)
-		}
-		statuses = append(statuses, status)
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate service instance runtime states for %q: %w", serviceName, err)
-	}
-
-	aggregate := ServiceRuntimeUnknown
-	switch {
-	case allStatusesEqual(statuses, ServiceRuntimeRunning):
-		aggregate = ServiceRuntimeRunning
-	case allStatusesEqual(statuses, ServiceRuntimeStopped):
-		aggregate = ServiceRuntimeStopped
-	case hasStatus(statuses, ServiceRuntimeError):
-		aggregate = ServiceRuntimeError
-	}
-
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE services
-		SET runtime_status = ?
-		WHERE service_name = ?
-	`, aggregate, serviceName); err != nil {
-		return fmt.Errorf("refresh service aggregate status for %q: %w", serviceName, err)
-	}
-	return nil
-}
-
-func allStatusesEqual(statuses []string, expected string) bool {
-	if len(statuses) == 0 {
-		return false
-	}
-	for _, status := range statuses {
-		if status != expected {
-			return false
-		}
-	}
-	return true
-}
-
-func hasStatus(statuses []string, expected string) bool {
-	for _, status := range statuses {
-		if status == expected {
-			return true
-		}
-	}
-	return false
+// Only declared instances decide the aggregate; counts still include historical instances for ingress cleanup.
+var serviceProjectionMigration = sqliteMigration{
+	version: 24,
+	statements: []string{
+		`DROP TRIGGER IF EXISTS trg_services_validate_insert`,
+		`DROP TRIGGER IF EXISTS trg_services_validate_update`,
+		`DROP INDEX IF EXISTS idx_services_declared_runtime_status`,
+		`ALTER TABLE services DROP COLUMN runtime_status`,
+		`CREATE VIEW service_summary AS
+        SELECT s.service_name, s.is_declared, s.updated_at, s.last_task_id,
+               COUNT(i.node_id) AS instance_count,
+               COUNT(*) FILTER (WHERE i.runtime_status = 'running') AS running_count,
+               COUNT(*) FILTER (WHERE i.is_declared) AS target_node_count,
+               CASE
+                  WHEN COUNT(*) FILTER (WHERE i.is_declared AND i.runtime_status='error')>0 THEN 'error'
+                  WHEN COUNT(DISTINCT i.runtime_status) FILTER (WHERE i.is_declared)=1
+                       THEN MIN(i.runtime_status) FILTER (WHERE i.is_declared)
+                  ELSE 'unknown'
+               END AS runtime_status
+        FROM services s LEFT JOIN service_instances i ON s.service_name=i.service_name
+        GROUP BY s.service_name`,
+	},
 }
 
 func (db *DB) GetRepoSyncState(ctx context.Context) (RepoSyncState, error) {

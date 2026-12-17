@@ -6,7 +6,6 @@ import (
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
-	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
@@ -26,14 +25,13 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		dir, err := authorizedBundleServiceDir(record, params, req.GetServiceDir())
-		if err != nil {
-			return nil, err
-		}
-		revision = record.RepoRevision
-		if dir != params.ServiceDir && params.RusticRevision != "" {
-			revision = params.RusticRevision
-			if params.Restore != nil {
+		previous := false
+		if plan := params.Restore; plan != nil {
+			dir, err := authorizedBundleServiceDir(record, params, req.GetServiceDir())
+			if err != nil {
+				return nil, err
+			}
+			if dir == params.RusticDir {
 				// Verification can outlive an identical redeploy of the Rustic provider.
 				provider, err := server.db.AppliedRusticInstance(ctx, nodeID)
 				if err != nil {
@@ -42,20 +40,16 @@ func (server *agentReportServer) ReportServiceConsistencyCheck(ctx context.Conte
 				if provider.AppliedFingerprint != params.RusticFingerprint || provider.AppliedServiceDir != dir {
 					return nil, rpcError(connect.CodeFailedPrecondition, store.ErrAppliedVersionChanged)
 				}
-				revision = provider.AppliedRevision
+				params.RusticRevision = provider.AppliedRevision
+			} else {
+				previous = (plan.Action == backup.ActionApply || plan.Action == backup.ActionMigration) && plan.Progress.Phase == "" && plan.PreviousRevision != ""
 			}
-		} else if plan := params.Restore; plan != nil && (plan.Action == backup.ActionApply || plan.Action == backup.ActionMigration) && plan.Progress.Phase == "" && plan.PreviousRevision != "" {
-			revision = plan.PreviousRevision
 		}
-		service, err := repo.FindHistoricalServiceAtRevision(server.cfg.RepoDir, revision, dir)
+		version, err := taskServiceRevision(ctx, server.cfg, record, params, req.GetServiceDir(), previous)
 		if err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
+			return nil, err
 		}
-		primaryDir, _ := cleanBundleServiceDir(params.ServiceDir)
-		if dir == primaryDir && service.Name != record.ServiceName {
-			return nil, connect.NewError(connect.CodePermissionDenied, "service directory does not match task service")
-		}
-		serviceName = service.Name
+		serviceName, revision = version.Name, version.Commit
 	}
 	err = server.db.RecordServiceConsistencyCheck(ctx, req.GetAttemptId(), req.GetExecutionId(), nodeID, serviceName, revision,
 		store.ServiceConsistencyOutcome{Status: files.GetStatus(), Reasons: files.GetReasons()},

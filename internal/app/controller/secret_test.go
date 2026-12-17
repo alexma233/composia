@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -65,12 +64,12 @@ func TestRepoServicesDecryptAndEncryptFiles(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	repoMu := &sync.Mutex{}
 	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}
 	rpcQueryServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoQueryServiceHandler(rpcQueryServer, &repoQueryServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
+	api := &repoServer{catalog: newCatalogWorkspace(db, cfg)}
+	controllerv1connect.RegisterRepoQueryServiceHandler(rpcQueryServer, api)
 	rpcCommandServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcCommandServer, &repoCommandServer{db: db, cfg: cfg, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcCommandServer, api)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcQueryServer, connecthttp.WithReadMaxBytes(0))
 	connecthttp.Mount(mux, rpcCommandServer, connecthttp.WithReadMaxBytes(0))
@@ -123,8 +122,9 @@ func TestRepoServicesRequireSecretsConfigForEncryptedFiles(t *testing.T) {
 	repoDir := filepath.Join(t.TempDir(), "repo")
 	createGitRepoWithContent(t, repoDir, map[string]string{"secret.enc": "ciphertext"})
 	cfg := &config.ControllerConfig{RepoDir: repoDir}
-	queryClient := newRepoQueryServiceClient(t, &repoQueryServer{cfg: cfg})
-	commandClient := newRepoCommandServiceClient(t, &repoCommandServer{cfg: cfg, repoMu: &sync.Mutex{}})
+	api := &repoServer{catalog: newCatalogWorkspace(nil, cfg)}
+	queryClient := newRepoQueryServiceClient(t, api)
+	commandClient := newRepoCommandServiceClient(t, api)
 
 	_, err := queryClient.GetRepoFile(context.Background(), &controllerv1.GetRepoFileRequest{Path: "secret.enc"})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
@@ -181,9 +181,8 @@ func TestRepoCommandEncryptsWithoutRecipientFile(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	repoMu := &sync.Mutex{}
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -236,9 +235,8 @@ func TestRepoCommandEncryptedUpdateRejectsActiveServiceTask(t *testing.T) {
 		}
 		return "test-client", nil
 	})
-	repoMu := &sync.Mutex{}
 	rpcServer := connect.NewServer(interceptor)
-	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoCommandServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg}, availableNodeIDs: map[string]struct{}{"main": {}}, repoMu: repoMu})
+	controllerv1connect.RegisterRepoCommandServiceHandler(rpcServer, &repoServer{catalog: newCatalogWorkspace(db, &config.ControllerConfig{RepoDir: repoDir, Nodes: []config.NodeConfig{{ID: "main"}}, Secrets: secretsCfg})})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -304,7 +302,7 @@ func TestCreateRepoFileRejectsEncryptedSiblingConflictsInBothDirections(t *testi
 		"plain/config.ini": "keep\n",
 	})
 	secrets := writeAgeTestConfig(t, rootDir)
-	client := newRepoCommandServiceClient(t, &repoCommandServer{cfg: &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets}, repoMu: &sync.Mutex{}})
+	client := newRepoCommandServiceClient(t, &repoServer{catalog: newCatalogWorkspace(nil, &config.ControllerConfig{RepoDir: repoDir, Secrets: secrets})})
 	ctx := context.Background()
 	const secret = "test-value-not-for-errors"
 	for _, name := range []string{".env", "config.ini"} {

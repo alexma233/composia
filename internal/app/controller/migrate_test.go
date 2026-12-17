@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,12 +9,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/connect/v2/connectinprocess"
+	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
+	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1/controllerv1connect"
 	backupcfg "forgejo.alexma.top/alexma233/composia/internal/core/backup"
@@ -98,7 +99,7 @@ migrate:
 					t.Fatal(err)
 				}
 			}
-			server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+			server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 			seedAppliedService(t, db, cfg.RepoDir, "rustic")
 			seedAppliedService(t, db, cfg.RepoDir, "app")
 			backupRequest := &controllerv1.RunServiceActionRequest{ServiceName: "app", NodeIds: []string{"main"}, Action: controllerv1.ServiceAction_SERVICE_ACTION_BACKUP, DataNames: []string{"physical"}}
@@ -128,7 +129,7 @@ migrate:
 						continue
 					}
 					matched++
-					params := mustTaskParams(t, record.ParamsJSON)
+					params := record.Plan
 					if !slices.Equal(params.DataNames, []string{"dump", "files"}) {
 						t.Fatalf("%s selected %v", source, params.DataNames)
 					}
@@ -145,7 +146,7 @@ migrate:
 				}
 			}
 			checkDailyTasks(task.SourceCLI)
-			if err := runScheduledTasksPass(ctx, db, cfg, configuredNodeIDs(cfg), newTaskQueueNotifier(), time.Now().UTC()); err != nil {
+			if err := runScheduledTasksPass(ctx, server.catalog, newTaskQueueNotifier(), time.Now().UTC()); err != nil {
 				t.Fatal(err)
 			}
 			checkDailyTasks(task.SourceSchedule)
@@ -180,11 +181,14 @@ migrate:
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := mustTaskParams(t, detail.Record.ParamsJSON).DataNames; !slices.Equal(names, []string{"physical"}) {
+			if names := detail.Record.Plan.DataNames; !slices.Equal(names, []string{"physical"}) {
 				t.Fatalf("migration selected %v", names)
 			}
 			runGit(t, cfg.RepoDir, "commit", "--allow-empty", "-m", "advance HEAD after migration admission")
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: server.availableNodeIDs, catalog: server.catalog}
+			rpc := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(node string) (string, error) { return node, nil }))
+			agentv1connect.RegisterAgentExecutionServiceHandler(rpc, &agentTaskServer{db: db, maxWait: time.Second})
+			agentv1connect.RegisterBundleServiceHandler(rpc, &bundleServer{cfg: cfg, db: db})
 			seen := map[task.StepName]bool{}
 			for len(seen) < 6 {
 				if err := executor.advance(ctx); err != nil {
@@ -207,27 +211,51 @@ migrate:
 					}
 					wantRevision := detail.Record.RepoRevision
 					if child.NodeID == "main" {
-						wantRevision = mustTaskParams(t, detail.Record.ParamsJSON).AppliedRevision
+						wantRevision = detail.Record.Plan.AppliedRevision
 					}
 					if child.RepoRevision != wantRevision {
 						t.Fatalf("child revision %s != pinned %s", child.RepoRevision, wantRevision)
 					}
-					params := mustTaskParams(t, child.ParamsJSON)
+					params := child.Plan
 					step := task.StepName(params.Migration.Step)
 					if seen[step] {
 						t.Fatalf("duplicate step: %v", step)
 					}
-					child = acceptNodeTask(t, ctx, db, child.NodeID)
-					if err := validateServiceTaskVersion(ctx, db, child, params); err != nil {
-						t.Fatalf("%s validation: %v", step, err)
+					client := connect.NewClient(connectinprocess.New(rpc), rpcutil.NewStaticBearerAuthInterceptor(child.NodeID))
+					executions := agentv1connect.NewAgentExecutionServiceClient(client)
+					bundles := agentv1connect.NewBundleServiceClient(client)
+					pulled, err := executions.PullNextExecution(ctx, &agentv1.PullNextExecutionRequest{NodeId: child.NodeID, ExecutionProtocol: task.ExecutionProtocol})
+					offer := pulled.GetOffer()
+					if err != nil || offer.GetAttemptId() != child.TaskID || offer.ParentAttemptId != detail.Record.TaskID || offer.ParentStep != protoTaskStepName(step) {
+						t.Fatalf("invalid migration delegation for %s: %v, %v", step, offer, err)
+					}
+					if child.Type != task.TypeBackup && child.Type != task.TypeRestore && offer.GetMigration().GetServiceDir() != params.ServiceDir {
+						t.Fatalf("missing migration command: %v", offer)
+					}
+					child.ExecutionID = offer.ExecutionId
+					req := &agentv1.GetServiceTaskRuntimeRequest{AttemptId: child.TaskID, ExecutionId: child.ExecutionID}
+					if _, err := bundles.GetServiceTaskRuntime(ctx, req); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+						t.Fatalf("runtime before acknowledgment: %v", err)
+					}
+					if _, err := executions.AcknowledgeExecution(ctx, &agentv1.AcknowledgeExecutionRequest{AttemptId: child.TaskID, ExecutionId: child.ExecutionID}); err != nil {
+						t.Fatal(err)
 					}
 					switch child.Type {
 					case task.TypeMigrate, task.TypeStop:
 						if child.Type == task.TypeStop && (!seen[task.StepInit] || !seen[task.StepRender]) {
 							t.Fatal("stopped before preflight")
 						}
+						if child.Type == task.TypeMigrate {
+							response, err := bundles.GetServiceTaskRuntime(ctx, req)
+							if err != nil || len(response.GetBackup().GetItems()) != 1 {
+								t.Fatalf("missing migration preflight runtime: %v, %v", response, err)
+							}
+							if source := offer.GetMigration().GetChecks().GetSource(); child.NodeID == "edge" && (source.GetRepositoryId() != "repo" || source.GetVolumeBytes()["app_pgdata"] != 1024 || source.GetDigest() != "") {
+								t.Fatalf("unexpected target preflight evidence: %v", source)
+							}
+						}
 						if child.NodeID == "main" {
-							if err := db.RecordMigrationEvidence(ctx, child.TaskID, child.ExecutionID, child.NodeID, backupcfg.MigrationEvidence{WasRunning: true, Digest: "source"}); err != nil {
+							if err := db.RecordMigrationEvidence(ctx, child.TaskID, child.ExecutionID, child.NodeID, backupcfg.MigrationEvidence{WasRunning: true, RepositoryID: "repo", VolumeBytes: map[string]uint64{"app_pgdata": 1024}, Digest: "source"}); err != nil {
 								t.Fatal(err)
 							}
 						}
@@ -235,34 +263,30 @@ migrate:
 						if !seen[task.StepComposeDown] {
 							t.Fatal("backup before stop")
 						}
-
-						content, err := buildBackupRuntimePayload(cfg, child.ServiceName, child.NodeID, child.RepoRevision, params)
+						if got := offer.GetBackup().GetMigration().GetSource().GetDigest(); got != "source" {
+							t.Fatalf("missing migration source digest: %q", got)
+						}
+						response, err := bundles.GetServiceTaskRuntime(ctx, req)
 						if err != nil {
 							t.Fatal(err)
 						}
-						var payload backupcfg.RuntimeConfig
-						if err := json.Unmarshal([]byte(content), &payload); err != nil {
-							t.Fatal(err)
-						}
-						if !slices.Equal(params.DataNames, []string{"physical"}) || len(payload.Items) != 1 || payload.Items[0].Name != "physical" || payload.Items[0].Strategy != "files.copy_after_stop" || payload.Items[0].Provider != backupProviderRustic || !slices.Equal(payload.Items[0].Include, []string{"app_pgdata"}) {
+						payload := response.GetBackup()
+						if !slices.Equal(offer.GetBackup().DataNames, []string{"physical"}) || len(payload.GetItems()) != 1 || payload.Items[0].Name != "physical" || payload.Items[0].Strategy != "files.copy_after_stop" || payload.Items[0].Provider != backupProviderRustic || !slices.Equal(payload.Items[0].Include, []string{"app_pgdata"}) {
 							t.Fatalf("unexpected migration backup: params=%+v payload=%+v", params, payload)
 						}
 						if err := db.UpsertBackupRecord(ctx, store.BackupDetail{BackupID: child.TaskID, TaskID: child.TaskID, ServiceName: "app", NodeID: "main", DataName: "physical", Status: string(task.StatusSucceeded), ArtifactRef: "snapshot-physical", SourceRevision: params.AppliedRevision, SourceFingerprint: params.AppliedFingerprint}); err != nil {
 							t.Fatal(err)
 						}
 					case task.TypeRestore:
-						content, err := buildRestoreRuntimePayload(cfg, child.ServiceName, child.NodeID, child.RepoRevision, params)
+						response, err := bundles.GetServiceTaskRuntime(ctx, req)
 						if err != nil {
 							t.Fatal(err)
 						}
-						var payload backupcfg.RestoreConfig
-						if err := json.Unmarshal([]byte(content), &payload); err != nil {
-							t.Fatal(err)
-						}
-						if len(payload.Items) != 1 || payload.Items[0].Name != "physical" || payload.Items[0].Strategy != "files.copy" || payload.Items[0].ArtifactRef != "snapshot-physical" {
+						payload := response.GetRestore()
+						if offer.GetRestore().GetMigrationRepositoryId() != "repo" || len(payload.GetItems()) != 1 || payload.Items[0].Name != "physical" || payload.Items[0].Strategy != "files.copy" || payload.Items[0].ArtifactRef != "snapshot-physical" {
 							t.Fatalf("unexpected migration restore: %+v", payload)
 						}
-						if payload.Plan.Mode != backupcfg.ModeBackupConfig || payload.Plan.Action != backupcfg.ActionMigration {
+						if payload.Plan.Mode != agentv1.RestoreMode_RESTORE_MODE_BACKUP_CONFIG || payload.Plan.Action != agentv1.RestoreAction_RESTORE_ACTION_MIGRATION {
 							t.Fatalf("wrong restore plan: %v", payload.Plan)
 						}
 						for i, phase := range []string{"staging", "cutover", "switched"} {
@@ -284,7 +308,7 @@ migrate:
 						if child.NodeID != "edge" || !seen[task.StepRestore] {
 							t.Fatalf("target deployment must follow restore: %+v", child)
 						}
-						if child.PublishesService() || params.Migration.TargetDigest != "target" || !slices.Equal(params.Migration.FinalNodes, []string{"edge"}) {
+						if child.PublishesService() || offer.GetMigration().GetChecks().GetTargetDigest() != "target" || !slices.Equal(params.Migration.FinalNodes, []string{"edge"}) {
 							t.Fatalf("migration must own publication and deploy the final topology: %+v", params)
 						}
 						if err := db.UpsertTaskStep(ctx, task.Step{TaskID: child.TaskID, StepName: task.StepRender, Status: task.StatusSucceeded}); err != nil {
@@ -306,7 +330,7 @@ migrate:
 			if err != nil || finished.Record.Status != task.StatusSucceeded || finished.Record.ResultRevision == "" {
 				t.Fatalf("migration did not complete automatically: %+v, %v", finished.Record, err)
 			}
-			fp := mustTaskParams(t, detail.Record.ParamsJSON).Fingerprint
+			fp := detail.Record.Plan.Fingerprint
 			if _, err := requireCurrentVersion(ctx, db, "app", "edge", desiredVersion{"app", fp}); err != nil {
 				t.Fatal(err)
 			}
@@ -334,7 +358,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 	t.Run("fresh target is prepared as undeclared instance", func(t *testing.T) {
 		db, cfg := newMigrateAdmissionFixture(t)
 		ctx := context.Background()
-		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+		server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 		query := &serviceQueryServer{db: db, cfg: cfg, availableNodeIDs: server.availableNodeIDs}
 		checkConfigOnly := func(enabled bool) {
 			t.Helper()
@@ -396,7 +420,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 			t.Fatalf("fixture is not in the expected state: %+v", before)
 		}
 
-		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+		server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 		if _, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}); err != nil {
 			t.Fatal(err)
 		}
@@ -418,7 +442,7 @@ func TestMigrateServiceTargetInstancePreparation(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+		server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 		if _, err := server.MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Fatalf("expected admission conflict, got %v", err)
 		}
@@ -497,8 +521,9 @@ func TestMigrationContinuation(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			db, cfg := newMigrateAdmissionFixture(t)
-			api := &taskServer{db: db, cfg: cfg, repoMu: &sync.Mutex{}, availableNodeIDs: configuredNodeIDs(cfg)}
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, repoMu: api.repoMu, availableNodeIDs: api.availableNodeIDs}
+			catalog := newCatalogWorkspace(db, cfg)
+			api := &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: api.availableNodeIDs, catalog: catalog}
 			must := func(err error) {
 				t.Helper()
 				if err != nil {
@@ -514,7 +539,7 @@ func TestMigrationContinuation(t *testing.T) {
 				runGit(t, cfg.RepoDir, "commit", "-am", "add DNS")
 				seedAppliedService(t, db, cfg.RepoDir, "app")
 			}
-			result, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+			result, err := (*serviceCommandServer)(api.serviceCommands()).MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 			must(err)
 			if scenario == "restart before claim" {
 				must(db.RecoverControllerAttempts(ctx, time.Now()))
@@ -608,7 +633,7 @@ func TestMigrationContinuation(t *testing.T) {
 
 func TestMigrationRejectsUnsafeData(t *testing.T) {
 	db, cfg := newMigrateAdmissionFixture(t)
-	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	server := newServiceCommandServer(newCatalogWorkspace(db, cfg), nil)
 	for _, bad := range []string{"./data", "database.pgdumpall", "disabled"} {
 		meta := `name: app
 nodes: [main]
@@ -632,7 +657,7 @@ migrate:
 		if bad == "disabled" {
 			meta = strings.Split(meta, "migrate:")[0]
 		}
-		if err := os.WriteFile(filepath.Join(cfg.RepoDir, "app", repo.MetaFileName), []byte(meta), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(cfg.RepoDir, "app", repo.MetaFileName), []byte(meta), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		runGit(t, cfg.RepoDir, "commit", "-am", bad)
@@ -656,7 +681,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			path := filepath.Join(cfg.RepoDir, "app", repo.MetaFileName)
 			writeTopology := func(nodes string) {
 				t.Helper()
-				if err := os.WriteFile(path, []byte("name: app\nnodes: ["+nodes+"]\n"), 0600); err != nil {
+				if err := os.WriteFile(path, []byte("name: app\nnodes: ["+nodes+"]\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				runGit(t, cfg.RepoDir, "commit", "-am", nodes)
@@ -672,10 +697,11 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			if _, err := db.SQL().ExecContext(ctx, `UPDATE service_instances SET applied_revision=?,applied_fingerprint=?,applied_service_dir='app' WHERE service_name='app'`, mustCurrentRevision(t, cfg.RepoDir), fp); err != nil {
 				t.Fatal(err)
 			}
-			api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
-			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: api.availableNodeIDs, repoMu: api.repoMu}
+			catalog := newCatalogWorkspace(db, cfg)
+			api := &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog}
+			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: api.availableNodeIDs, catalog: catalog}
 			reports := &agentReportServer{db: db, cfg: cfg}
-			response, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+			response, err := (*serviceCommandServer)(api.serviceCommands()).MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -686,21 +712,17 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p := mustTaskParams(t, parent.ParamsJSON)
+			p := parent.Plan
 			if !slices.Equal(p.Migration.FinalNodes, []string{"edge", "other"}) || len(p.Migration.Items) != 0 {
 				t.Fatal("wrong final topology or config-only plan")
 			}
 			p.Migration.Source = backupcfg.MigrationEvidence{WasRunning: true, Digest: "stopped"}
-			encoded, err := json.Marshal(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := db.UpdateTaskParamsJSON(ctx, parent.TaskID, string(encoded)); err != nil {
+			if _, err := db.SQL().ExecContext(ctx, `UPDATE task_migration_checkpoints SET source_json='{"was_running":true,"digest":"stopped"}' WHERE task_id=?`, parent.TaskID); err != nil {
 				t.Fatal(err)
 			}
 			simulate := func(kind task.Type, node string, step task.StepName) task.Attempt {
 				t.Helper()
-				if _, err := db.DelegateStep(ctx, task.Attempt{ServiceName: "app", NodeID: node, ParentTaskID: parent.TaskID, ParentStep: step, Type: kind, RepoRevision: parent.RepoRevision, ParamsJSON: string(encoded), Source: task.SourceCLI}); err != nil {
+				if _, err := db.DelegateStep(ctx, task.Attempt{ServiceName: "app", NodeID: node, ParentTaskID: parent.TaskID, ParentStep: step, Type: kind, RepoRevision: parent.RepoRevision, Plan: p, Source: task.SourceCLI}); err != nil {
 					t.Fatal(err)
 				}
 				child := acceptNodeTask(t, ctx, db, node)
@@ -740,7 +762,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 			}
 			var topologyRevision string
 			if choice == "repush" {
-				if err := executor.persistMigratedTargetNodes(ctx, parent, p); err != nil {
+				if err := catalog.persistMigratedTargetNodes(ctx, parent, p); err != nil {
 					t.Fatal(err)
 				}
 				topologyRevision = mustCurrentRevision(t, cfg.RepoDir)
@@ -776,11 +798,11 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				}
 				writeTopology("main, other")
 				stop, err := api.serviceCommands().createServiceTaskWithOptions(ctx, "app", []string{"edge"}, task.TypeStop, nil, serviceTaskCreateOptions{})
-				if err != nil || stop.NodeID != "edge" || mustTaskParams(t, stop.ParamsJSON).StopProject != "app" {
+				if err != nil || stop.NodeID != "edge" || stop.Plan.StopProject != "app" {
 					t.Fatalf("guarded target stop: %+v %v", stop, err)
 				}
 				runGit(t, cfg.RepoDir, "mv", "app", "moved")
-				if err := os.WriteFile(filepath.Join(cfg.RepoDir, "moved", repo.MetaFileName), []byte("name: renamed\nnodes: [main]\nproject_name: app\n"), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(cfg.RepoDir, "moved", repo.MetaFileName), []byte("name: renamed\nnodes: [main]\nproject_name: app\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				runGit(t, cfg.RepoDir, "commit", "-am", "rename service and directory")
@@ -790,7 +812,8 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				return
 			}
 			request := &controllerv1.CreateMigrationRollbackRequest{OperationId: parent.TaskID, DeploySource: true}
-			if choice == "resume" {
+			switch choice {
+			case "resume":
 				if before.Migration.SourceGuarded || !before.Migration.GetResumeSource().GetEnabled() || before.Retry.Enabled {
 					t.Fatalf("expected confirmed resume only: %v", before)
 				}
@@ -800,14 +823,14 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				if _, err := api.CreateMigrationRollback(ctx, request); err == nil {
 					t.Fatal("duplicate resume admitted")
 				}
-			} else if choice == "repush" {
+			case "repush":
 				if before.Migration.SourceGuarded || !before.Retry.Enabled {
 					t.Fatalf("expected publication retry after local cutover: %v", before)
 				}
 				if _, err := api.RetryOperation(ctx, &controllerv1.RetryOperationRequest{OperationId: response.OperationId}); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+			default:
 				if !before.Migration.SourceGuarded || !before.Migration.GetAcknowledgeMigration().GetEnabled() || !before.Retry.Enabled {
 					t.Fatalf("missing recovery actions: %v", before)
 				}
@@ -820,7 +843,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 					}
 				}
 				for _, kind := range []task.Type{task.TypeDockerStart, task.TypeDockerRestart} {
-					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, NodeID: "main", ParamsJSON: `{"id":"container"}`, Source: task.SourceCLI}); err != nil {
+					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, NodeID: "main", Plan: task.Plan{DockerMutation: task.DockerMutation{ID: "container"}}, Source: task.SourceCLI}); err != nil {
 						t.Fatal(err)
 					}
 					docker := acceptNodeTask(t, ctx, db, "main")
@@ -922,7 +945,7 @@ func TestMigrationPublicationRecovery(t *testing.T) {
 				if err != nil || c.Type != kind {
 					t.Fatalf("unexpected recovery child %s: %v", c.Type, err)
 				}
-				cp := mustTaskParams(t, c.ParamsJSON)
+				cp := c.Plan
 				if cp.Migration.VerifyReady != (choice != "resume") || cp.Migration.Resume != (choice == "resume") {
 					t.Fatal("unsafe recovery plan")
 				}
@@ -963,8 +986,9 @@ func TestMigrationDetailsUseDelegatedSnapshot(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, cfg := newMigrateAdmissionFixture(t)
-	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg), repoMu: &sync.Mutex{}}
-	result, err := api.serviceCommands().MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
+	catalog := newCatalogWorkspace(db, cfg)
+	api := &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog}
+	result, err := (*serviceCommandServer)(api.serviceCommands()).MigrateService(ctx, &controllerv1.MigrateServiceRequest{ServiceName: "app", SourceNodeId: "main", TargetNodeId: "edge"})
 	if err != nil {
 		t.Fatal(err)
 	}

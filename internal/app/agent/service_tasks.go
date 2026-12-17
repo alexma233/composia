@@ -15,14 +15,17 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
 	"forgejo.alexma.top/alexma233/composia/internal/core/task"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (run *agentExecution) install(ctx context.Context) error {
+func (run *agentExecution) install(ctx context.Context, cmd *agentv1.InstallCommand) error {
 	job := run.job
+	if cmd.ServiceDir == "" {
+		return errors.New("installation requires a service directory")
+	}
 	update := job.Type == agentv1.AgentTaskType_AGENT_TASK_TYPE_UPDATE
 	kind := task.TypeDeploy
 	if update {
@@ -69,7 +72,7 @@ func (run *agentExecution) install(ctx context.Context) error {
 					return err
 				}
 			}
-			return runComposeUpForServiceTask(ctx, bundle.RootPath, compose, run.params, upload)
+			return runComposeUpForServiceTask(ctx, bundle.RootPath, compose, cmd.ComposeRecreateMode, upload)
 		}); err != nil {
 			return run.runtimeFailure(ctx, err)
 		}
@@ -80,20 +83,20 @@ func (run *agentExecution) install(ctx context.Context) error {
 	}
 	if repo.CaddyManaged(repo.Service{Meta: meta}) {
 		if err := run.Step(task.StepCaddySync, func() error {
-			return syncServiceCaddyFile(ctx, run.cfg, job.ServiceDir, bundle.RootPath, upload)
+			return syncServiceCaddyFile(ctx, run.cfg, cmd.ServiceDir, bundle.RootPath, upload)
 		}); err != nil {
 			return err
 		}
 	}
-	return run.finishService(ctx)
+	return run.finishService(ctx, cmd.CaddyReloadDir)
 }
 
 func (run *agentExecution) runtimeFailure(ctx context.Context, err error) error {
-	_ = reportServiceStatus(ctx, run.reports, run.cfg, run.job.ServiceName, store.ServiceRuntimeError)
+	_ = reportServiceStatus(ctx, run.reports, run.cfg, run.job.ServiceName, observation.ServiceRuntimeError)
 	return err
 }
 
-func (run *agentExecution) checkImages(ctx context.Context) error {
+func (run *agentExecution) checkImages(ctx context.Context, cmd *agentv1.ImageCheckCommand) error {
 	job := run.job
 	if err := uploadTaskLog(ctx, run.logs, fmt.Sprintf("starting image check task for service=%s node=%s repo_revision=%s\n", job.ServiceName, job.NodeId, job.RepoRevision)); err != nil {
 		return err
@@ -103,11 +106,11 @@ func (run *agentExecution) checkImages(ctx context.Context) error {
 	var checked *checkedServiceContainers
 	if err := run.Step(task.StepRender, func() error {
 		var err error
-		root, _, err = resolveRepoRelativePath(run.cfg.RepoDir, job.ServiceDir, "service_dir")
+		root, _, err = resolveRepoRelativePath(run.cfg.RepoDir, cmd.ServiceDir, "service_dir")
 		if err != nil {
 			return err
 		}
-		meta, checked, err = checkServiceConsistency(ctx, run.bundles, run.reports, job, root)
+		meta, checked, err = run.checkServiceConsistency(ctx, cmd.ServiceDir, root)
 		return err
 	}); err != nil {
 		return err
@@ -123,13 +126,14 @@ func (run *agentExecution) checkImages(ctx context.Context) error {
 		if err := reportServiceImageObservations(ctx, run.reports, job, observations, run.logs); err != nil {
 			return err
 		}
-		if len(run.params.DiscoveryNodes) > 0 {
-			meta.Nodes = run.params.DiscoveryNodes
+		discover := isImageDiscoveryNode(meta, job.NodeId)
+		if cmd.Discover != nil {
+			discover = cmd.GetDiscover()
 		}
-		if !isImageDiscoveryNode(meta, job.NodeId) {
+		if !discover {
 			return uploadTaskLog(ctx, run.logs, "running image states reported; remote discovery runs on the first target node\n")
 		}
-		return run.reportImageChecks(ctx, root, meta)
+		return run.reportImageChecks(ctx, root, meta, cmd)
 	}); err != nil {
 		return err
 	}
@@ -140,9 +144,9 @@ func isImageDiscoveryNode(meta repo.ServiceMeta, nodeID string) bool {
 	return len(meta.Nodes) > 0 && strings.TrimSpace(meta.Nodes[0]) == nodeID
 }
 
-func (run *agentExecution) stop(ctx context.Context) error {
+func (run *agentExecution) stop(ctx context.Context, cmd *agentv1.StopCommand) error {
 	job := run.job
-	root, err := run.localRoot(ctx)
+	root, err := run.localRoot(ctx, cmd.ServiceDir)
 	if err != nil {
 		return err
 	}
@@ -150,7 +154,7 @@ func (run *agentExecution) stop(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(meta.Name) != job.ServiceName || (run.params.StopProject != "" && repo.ComposeProjectName(meta.ProjectName, meta.Name) != run.params.StopProject) {
+	if strings.TrimSpace(meta.Name) != job.ServiceName || (cmd.Project != "" && repo.ComposeProjectName(meta.ProjectName, meta.Name) != cmd.Project) {
 		return errors.New("local service identity does not match the stop task")
 	}
 	upload := func(output string) error { return uploadTaskLog(ctx, run.logs, output) }
@@ -168,23 +172,23 @@ func (run *agentExecution) stop(ctx context.Context) error {
 			return run.runtimeFailure(ctx, err)
 		}
 	}
-	_ = reportServiceStatus(ctx, run.reports, run.cfg, job.ServiceName, store.ServiceRuntimeStopped)
-	name, err := caddyGeneratedFileName(job.ServiceDir)
+	_ = reportServiceStatus(ctx, run.reports, run.cfg, job.ServiceName, observation.ServiceRuntimeStopped)
+	name, err := caddyGeneratedFileName(cmd.ServiceDir)
 	if err != nil {
 		return err
 	}
 	if _, err := os.Stat(filepath.Join(run.cfg.CaddyGeneratedDir(), name)); !errors.Is(err, os.ErrNotExist) {
 		if err := run.Step(task.StepCaddySync, func() error {
-			return removeServiceCaddyFile(ctx, run.cfg, job.ServiceDir, upload)
+			return removeServiceCaddyFile(ctx, run.cfg, cmd.ServiceDir, upload)
 		}); err != nil {
 			return err
 		}
 	}
-	return run.finishService(ctx)
+	return run.finishService(ctx, cmd.CaddyReloadDir)
 }
 
-func (run *agentExecution) finishService(ctx context.Context) error {
-	if dir := run.params.CaddyReloadDir; dir != "" {
+func (run *agentExecution) finishService(ctx context.Context, dir string) error {
+	if dir != "" {
 		if err := run.reloadCaddyStep(ctx, dir); err != nil {
 			return err
 		}
@@ -192,12 +196,12 @@ func (run *agentExecution) finishService(ctx context.Context) error {
 	return uploadTaskLog(ctx, run.logs, "agent service steps completed\n")
 }
 
-func (run *agentExecution) restart(ctx context.Context) error {
+func (run *agentExecution) restart(ctx context.Context, cmd *agentv1.ServiceDirectory) error {
 	job := run.job
 	var root string
 	if err := run.Step(task.StepRender, func() error {
 		var err error
-		root, err = checkTaskServiceFiles(ctx, run.bundles, run.reports, run.cfg.RepoDir, job, job.ServiceDir)
+		root, err = run.checkTaskServiceFiles(ctx, job.RepoRevision, cmd.ServiceDir)
 		return err
 	}); err != nil {
 		return err
@@ -227,15 +231,15 @@ func (run *agentExecution) restart(ctx context.Context) error {
 	}); err != nil {
 		return run.runtimeFailure(ctx, err)
 	}
-	_ = reportServiceStatus(ctx, run.reports, run.cfg, job.ServiceName, store.ServiceRuntimeRunning)
+	_ = reportServiceStatus(ctx, run.reports, run.cfg, job.ServiceName, observation.ServiceRuntimeRunning)
 	return upload("restart task finished successfully\n")
 }
 
-func (run *agentExecution) localRoot(ctx context.Context) (string, error) {
+func (run *agentExecution) localRoot(ctx context.Context, dir string) (string, error) {
 	var root string
 	err := run.Step(task.StepRender, func() error {
 		var err error
-		root, err = localServiceRoot(run.cfg.RepoDir, run.job, nil)
+		root, err = localServiceRoot(run.cfg.RepoDir, run.job.ServiceName, dir)
 		return err
 	})
 	return root, err
@@ -245,22 +249,19 @@ func loadServiceTaskMeta(serviceDir string) (repo.ServiceMeta, error) {
 	return repo.LoadServiceMeta(filepath.Join(serviceDir, "composia-meta.yaml"))
 }
 
-func localServiceRoot(repoDir string, pulledTask *agentv1.ExecutionOffer, bundle *bundleResult) (string, error) {
-	if bundle != nil && bundle.RootPath != "" {
-		return bundle.RootPath, nil
-	}
-	if pulledTask.GetServiceDir() == "" {
+func localServiceRoot(repoDir, serviceName, dir string) (string, error) {
+	if dir == "" {
 		return "", errors.New("task is missing service_dir")
 	}
-	serviceRoot, _, err := resolveRepoRelativePath(repoDir, pulledTask.GetServiceDir(), "service_dir")
+	serviceRoot, _, err := resolveRepoRelativePath(repoDir, dir, "service_dir")
 	if err != nil {
 		return "", err
 	}
 	if _, err := os.Stat(filepath.Join(serviceRoot, "composia-meta.yaml")); err != nil {
 		if os.IsNotExist(err) {
-			return "", fmt.Errorf("service bundle for %q is not present on agent", pulledTask.GetServiceName())
+			return "", fmt.Errorf("service bundle for %q is not present on agent", serviceName)
 		}
-		return "", fmt.Errorf("stat service bundle for %q: %w", pulledTask.GetServiceName(), err)
+		return "", fmt.Errorf("stat service bundle for %q: %w", serviceName, err)
 	}
 	return serviceRoot, nil
 }
@@ -270,7 +271,7 @@ func (run *agentExecution) confirmInstall(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, taskReportTimeout)
 	defer cancel()
 	for {
-		err := reportServiceStatus(ctx, run.reports, run.cfg, run.job.ServiceName, store.ServiceRuntimeRunning)
+		err := reportServiceStatus(ctx, run.reports, run.cfg, run.job.ServiceName, observation.ServiceRuntimeRunning)
 		if err == nil {
 			return nil
 		}

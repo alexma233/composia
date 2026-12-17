@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -27,92 +26,105 @@ func (server *serviceCommandServer) MigrateService(ctx context.Context, req *con
 		return nil, connect.NewError(connect.CodeInvalidArgument, "source_node_id and target_node_id must differ")
 	}
 
-	if server.repoMu != nil {
-		server.repoMu.Lock()
-		defer server.repoMu.Unlock()
-	}
-	repoRevision, err := repo.CurrentRevision(server.cfg.RepoDir)
+	release := server.catalog.beginRead()
+	defer release()
+	created, err := (*serviceCommands)(server).migrateService(ctx, req.ServiceName, req.SourceNodeId, req.TargetNodeId)
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
-	service, err := savedService(server.cfg, server.availableNodeIDs, req.GetServiceName(), repoRevision)
-	if err != nil {
-		return nil, rpcError(connect.CodeNotFound, err)
-	}
-	if !slices.Contains(service.TargetNodes, req.GetSourceNodeId()) {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q is not declared on source node %q", service.Name, req.GetSourceNodeId())
-	}
-	if slices.Contains(service.TargetNodes, req.GetTargetNodeId()) {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "service %q is already declared on target node %q", service.Name, req.GetTargetNodeId())
-	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetSourceNodeId(), task.TypeBackup); err != nil {
 		return nil, err
 	}
-	if err := validateTaskTargetNode(ctx, server.db, server.cfg, req.GetTargetNodeId(), task.TypeRestore); err != nil {
-		return nil, err
-	}
-	serviceDir, err := filepath.Rel(server.cfg.RepoDir, service.Directory)
+	return taskActionResponse(created), nil
+}
+
+func (server *serviceCommands) migrateService(ctx context.Context, name, sourceID, targetID string) (task.Attempt, error) {
+	service, catalog, err := server.currentService(ctx, name, "")
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, fmt.Errorf("resolve service directory: %w", err))
+		return task.Attempt{}, err
 	}
-	fingerprint, err := serviceFingerprint(ctx, server.cfg, repoRevision, serviceDir)
-	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+	if !slices.Contains(service.TargetNodes, sourceID) {
+		return task.Attempt{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q is not declared on source node %q", service.Name, sourceID)
 	}
-	source, err := requireCurrentVersion(ctx, server.db, service.Name, req.GetSourceNodeId(), desiredVersion{serviceDir, fingerprint})
+	if slices.Contains(service.TargetNodes, targetID) {
+		return task.Attempt{}, connect.Errorf(connect.CodeFailedPrecondition, "service %q is already declared on target node %q", service.Name, targetID)
+	}
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, sourceID, task.TypeBackup); err != nil {
+		return task.Attempt{}, err
+	}
+	if err := validateTaskTargetNode(ctx, server.db, server.cfg, targetID, task.TypeRestore); err != nil {
+		return task.Attempt{}, err
+	}
+	desired, err := catalog.Render(ctx, filepath.Base(service.Directory), serviceDecryptor(server.cfg))
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
+	}
+	serviceDir, fingerprint := desired.Directory, desired.Fingerprint
+	source, err := server.db.GetServiceInstanceSnapshot(ctx, service.Name, sourceID)
+	if err != nil {
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
+	}
+	targetPolicy, err := readServiceTarget(ctx, server.db, service.Name, sourceID, true)
+	if err != nil {
+		return task.Attempt{}, rpcError(connect.CodeInternal, err)
+	}
+	targetPolicy.current = serviceVersion(source, desiredVersion{serviceDir, fingerprint}).Status == versionCurrent
+	if d := targetPolicy.check(ctx, server.db, task.TypeMigrate); d.err != nil {
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, d.err)
+	}
+	if _, err := appliedRevision(ctx, server.cfg, source); err != nil {
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
 	items, err := migrationItems(service)
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
-	target, err := server.db.GetServiceInstanceSnapshot(ctx, service.Name, req.TargetNodeId)
+	target, err := server.db.GetServiceInstanceSnapshot(ctx, service.Name, targetID)
 	if err != nil && !errors.Is(err, store.ErrServiceNotFound) {
-		return nil, rpcError(connect.CodeInternal, err)
+		return task.Attempt{}, rpcError(connect.CodeInternal, err)
 	}
 	if target.ApplicationUnknown || target.RuntimeStatus == store.ServiceRuntimeRunning || target.AppliedRevision != "" && (target.AppliedServiceDir != serviceDir || target.AppliedFingerprint == "" || target.RuntimeStatus != store.ServiceRuntimeStopped) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "migration requires a new target or a stopped instance with trusted configuration in the same directory")
+		return task.Attempt{}, connect.NewError(connect.CodeFailedPrecondition, "migration requires a new target or a stopped instance with trusted configuration in the same directory")
 	}
-	params := serviceTaskParams{
+	if target.AppliedRevision != "" {
+		if _, err := appliedRevision(ctx, server.cfg, target); err != nil {
+			return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
+		}
+	}
+	params := task.Plan{
 		StopProject: repo.ComposeProjectName(service.Meta.ProjectName, service.Name), ServiceDir: serviceDir,
-		SourceNodeID: req.SourceNodeId, TargetNodeID: req.TargetNodeId,
+		SourceNodeID: sourceID, TargetNodeID: targetID,
 		AppliedRevision: source.AppliedRevision, AppliedFingerprint: fingerprint,
 		Migration: &backup.Migration{
-			Items: items, FinalNodes: migrateTargetNodes(service.TargetNodes, req.SourceNodeId, req.TargetNodeId),
+			Items: items, FinalNodes: migrateTargetNodes(service.TargetNodes, sourceID, targetID),
 			PreviousRevision: target.AppliedRevision, PreviousFingerprint: target.AppliedFingerprint,
 		},
 	}
 	for _, item := range items {
 		params.DataNames = append(params.DataNames, item.Name)
 	}
-	params.Fingerprint, err = migrationFingerprint(ctx, server.cfg, repoRevision, params)
+	candidate, err := catalog.Candidate(ctx, desired.Directory, params.Migration.FinalNodes, server.availableNodeIDs, serviceDecryptor(server.cfg))
 	if err != nil {
-		return nil, rpcError(connect.CodeFailedPrecondition, err)
+		return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 	}
+	params.Fingerprint = candidate.Fingerprint
 	if len(items) > 0 {
-		if err := pinAppliedRustic(ctx, server.db, server.cfg, req.SourceNodeId, &params); err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		if err := pinAppliedRustic(ctx, server.db, server.cfg, sourceID, &params); err != nil {
+			return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 		}
-		var provider serviceTaskParams
-		if err := pinAppliedRustic(ctx, server.db, server.cfg, req.TargetNodeId, &provider); err != nil {
-			return nil, rpcError(connect.CodeFailedPrecondition, err)
+		var provider task.Plan
+		if err := pinAppliedRustic(ctx, server.db, server.cfg, targetID, &provider); err != nil {
+			return task.Attempt{}, rpcError(connect.CodeFailedPrecondition, err)
 		}
 		params.TargetRusticDir, params.TargetRusticRevision, params.TargetRusticFingerprint = provider.RusticDir, provider.RusticRevision, provider.RusticFingerprint
 	}
 	params.CaddyReloadDir, err = caddyReloadDir(server.cfg, server.availableNodeIDs, service)
 	if err != nil {
-		return nil, err
+		return task.Attempt{}, err
 	}
 	params.RusticInfra = service.Meta.Infra != nil && service.Meta.Infra.Rustic != nil
-	paramsJSON, err := json.Marshal(params)
-	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
-	}
-	return server.admitMigration(ctx, task.Operation{Type: task.TypeMigrate, ServiceName: service.Name}, task.Attempt{ParamsJSON: string(paramsJSON), RepoRevision: repoRevision}, req.TargetNodeId)
+
+	return server.admitMigration(ctx, task.Operation{Type: task.TypeMigrate, ServiceName: service.Name}, task.Attempt{Plan: params, RepoRevision: desired.Commit}, targetID)
 }
 
-func (server *serviceCommandServer) admitMigration(ctx context.Context, op task.Operation, record task.Attempt, target string) (*controllerv1.OperationActionResponse, error) {
+func (server *serviceCommands) admitMigration(ctx context.Context, op task.Operation, record task.Attempt, target string) (task.Attempt, error) {
 	record.TaskID = uuid.NewString()
 	record.Source = requestTaskSource(ctx)
 	record.TriggeredBy, _ = rpcutil.BearerSubject(ctx)
@@ -126,10 +138,10 @@ func (server *serviceCommandServer) admitMigration(ctx context.Context, op task.
 	}
 	created, err := startOperation(ctx, server.db, op, record, constraints)
 	if err != nil {
-		return nil, connectTaskAdmissionError(err)
+		return task.Attempt{}, connectTaskAdmissionError(err)
 	}
 	server.taskQueue.Notify()
-	return taskActionResponse(created), nil
+	return created, nil
 }
 
 func hasTaskStepStatus(steps []task.Step, stepName task.StepName, status task.Status) bool {
@@ -201,43 +213,20 @@ func migrationItems(service repo.Service) ([]backup.RestoreItem, error) {
 	return items, nil
 }
 
-func migrationMeta(cfg *config.ControllerConfig, revision string, p serviceTaskParams) (string, error) {
+func migrationCandidate(ctx context.Context, cfg *config.ControllerConfig, revision string, p task.Plan) (repo.ServiceRevision, error) {
 	if p.Migration == nil || len(p.Migration.FinalNodes) == 0 {
-		return "", nil
+		return repo.ServiceRevision{}, errors.New("missing migration topology")
 	}
-	path := filepath.Join(p.ServiceDir, repo.MetaFileName)
-	raw, err := repo.ReadFileAtRevision(cfg.RepoDir, revision, path)
-	if err != nil {
-		return "", err
-	}
-	return repo.RewriteServiceTargetNodesContent(path, raw, p.Migration.FinalNodes, configuredNodeIDs(cfg))
+	pin := servicePin{commit: revision, dir: p.ServiceDir, fingerprint: p.Fingerprint}
+	return pin.resolve(ctx, cfg, p.Migration.FinalNodes)
 }
 
-func migrationFingerprint(ctx context.Context, cfg *config.ControllerConfig, revision string, p serviceTaskParams) (string, error) {
-	meta, err := migrationMeta(cfg, revision, p)
-	if err != nil {
-		return "", err
-	}
-	extras, err := persistentServiceExtraFiles(cfg, revision, p.ServiceDir)
-	if err != nil {
-		return "", err
-	}
-	files, err := repo.ServiceManifestWithMeta(ctx, cfg.RepoDir, revision, p.ServiceDir, extras, meta)
-	if err != nil {
-		return "", err
-	}
-	return repo.ServiceFingerprint(files), nil
-}
-
-func migrationRevision(ctx context.Context, cfg *config.ControllerConfig, p serviceTaskParams, allowFinal bool) (string, bool, error) {
-	revision, err := repo.CurrentRevision(cfg.RepoDir)
+func migrationRevision(ctx context.Context, cfg *config.ControllerConfig, p task.Plan, allowFinal bool) (string, bool, error) {
+	current, err := renderService(ctx, cfg, "HEAD", p.ServiceDir)
 	if err != nil {
 		return "", false, err
 	}
-	fp, err := serviceFingerprint(ctx, cfg, revision, p.ServiceDir)
-	if err != nil {
-		return "", false, err
-	}
+	revision, fp := current.Commit, current.Fingerprint
 	if allowFinal && fp == p.Fingerprint {
 		return revision, true, nil
 	}
@@ -247,7 +236,7 @@ func migrationRevision(ctx context.Context, cfg *config.ControllerConfig, p serv
 	return revision, false, nil
 }
 
-func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, record task.Attempt, p serviceTaskParams, retry bool) error {
+func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.ControllerConfig, record task.Attempt, p task.Plan, retry bool) error {
 	_, final, err := migrationRevision(ctx, cfg, p, retry)
 	if err != nil || final {
 		return err
@@ -265,10 +254,7 @@ func verifyMigrationPublication(ctx context.Context, db *store.DB, cfg *config.C
 // The child may have waited in the agent queue while an external commit changed the service.
 func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, child task.Attempt, step task.StepName) error {
 	if child.Type == task.TypeRestore {
-		params, err := taskParams(child.ParamsJSON)
-		if err != nil {
-			return err
-		}
+		params := child.Plan
 		if params.Restore != nil && params.Restore.Progress.Phase == backup.PhaseCutover {
 			// Once the switch is authorized, keep accepting its durable checkpoints.
 			return nil
@@ -278,8 +264,8 @@ func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, chi
 	if err != nil {
 		return err
 	}
-	p, err := taskParams(parent.Record.ParamsJSON)
-	if err != nil || p.Migration == nil || parent.Record.Status != task.StatusRunning || child.ExecutionState != task.ExecutionAccepted {
+	p := parent.Record.Plan
+	if p.Migration == nil || parent.Record.Status != task.StatusRunning || child.ExecutionState != task.ExecutionAccepted {
 		return errors.New("migration no longer active")
 	}
 	if _, _, err := migrationRevision(ctx, server.cfg, p, parent.Record.Round > 1); err != nil {
@@ -287,63 +273,6 @@ func (server *agentReportServer) authorizeMigrationStep(ctx context.Context, chi
 	}
 	if step == task.StepComposeUp && child.Type == task.TypeDeploy {
 		return server.db.BeginMigrationStartup(ctx, child.TaskID, child.ExecutionID, child.NodeID)
-	}
-	return nil
-}
-
-func (executor *controllerTaskExecutor) persistMigratedTargetNodes(ctx context.Context, record task.Attempt, p serviceTaskParams) error {
-	if executor.repoMu == nil {
-		return errors.New("repo mutex is not configured")
-	}
-	executor.repoMu.Lock()
-	defer executor.repoMu.Unlock()
-	server := &repoCommandServer{db: executor.db, cfg: executor.cfg, availableNodeIDs: executor.availableNodeIDs, repoMu: executor.repoMu, updateTaskIDs: []string{record.TaskID}}
-	if err := server.syncRepoBeforeWrite(ctx); err != nil {
-		return err
-	}
-	revision, final, err := migrationRevision(ctx, executor.cfg, p, true)
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(p.ServiceDir, repo.MetaFileName)
-	if err := server.verifyRepoWriteAllowed(ctx, path); err != nil {
-		return err
-	}
-	state, err := server.repoSyncState(ctx)
-	if err != nil {
-		return err
-	}
-	var result repoWriteResult
-	if final {
-		result, err = server.finalizeRepoWrite(ctx, revision, state)
-	} else {
-		content, err := migrationMeta(executor.cfg, revision, p)
-		if err != nil {
-			return err
-		}
-		if err := server.verifyRepoWriteBaseRevision(revision); err != nil {
-			return err
-		}
-		result, err = server.writeRepoFilesTransaction(ctx, []string{path}, map[string]string{path: content}, fmt.Sprintf("migrate %s from %s to %s", record.ServiceName, p.SourceNodeID, p.TargetNodeID), state, false)
-		if err != nil {
-			return err
-		}
-	}
-	if err != nil {
-		return err
-	}
-	fp, err := serviceFingerprint(ctx, executor.cfg, result.CommitID, p.ServiceDir)
-	if err != nil {
-		return err
-	}
-	if fp != p.Fingerprint {
-		return errors.New("committed metadata differs from the deployed target")
-	}
-	if err := executor.db.ConfirmMigrationInstall(ctx, record, result.CommitID, fp, result.PushError == ""); err != nil {
-		return err
-	}
-	if result.PushError != "" {
-		return errors.New("migration committed locally but push failed; retry publication")
 	}
 	return nil
 }

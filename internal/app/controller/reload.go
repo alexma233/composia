@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
@@ -26,7 +28,7 @@ func requestControllerReload(ctx context.Context, requests chan<- reloadRequest)
 }
 
 func requestControllerReloadRevision(ctx context.Context, requests chan<- reloadRequest, expectedRevision string) error {
-	// Live RPCs must return before the runtime shuts down; waiting here would make shutdown wait on this handler.
+	// The editor still holds the file lock when it queues a revision.
 	request := reloadRequest{expectedRevision: expectedRevision}
 	select {
 	case requests <- request:
@@ -54,8 +56,46 @@ func requestControllerReloadAndWait(ctx context.Context, requests chan<- reloadR
 	}
 }
 
-func loadReloadControllerConfig(configPath string, current *config.ControllerConfig) (*config.ControllerConfig, error) {
-	next, err := config.LoadController(configPath)
+func (runtime *controllerRuntime) runReloads(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case request := <-runtime.reloadRequests:
+			err := runtime.reload(ctx, request.expectedRevision)
+			if err != nil {
+				log.Printf("controller config reload rejected: %v", err)
+			} else {
+				log.Printf("controller config reloaded")
+			}
+			request.respond(err)
+		}
+	}
+}
+
+func (runtime *controllerRuntime) reload(ctx context.Context, expectedRevision string) error {
+	current := runtime.current.Load()
+	raw, err := os.ReadFile(runtime.configPath) //nolint:gosec // The path is the configured controller config.
+	if err != nil {
+		return fmt.Errorf("read controller config: %w", err)
+	}
+	if expectedRevision != "" && configRevision(raw) != expectedRevision {
+		return errControllerConfigChanged
+	}
+	next, err := loadReloadControllerConfig(runtime.configPath, raw, current.cfg)
+	if err == nil {
+		err = runtime.install(ctx, next, raw, expectedRevision != "")
+	}
+	if err != nil && expectedRevision != "" && !errors.Is(err, errControllerConfigChanged) {
+		if restoreErr := restoreControllerConfigIfCurrent(runtime.configPath, expectedRevision, current.raw); restoreErr != nil {
+			return fmt.Errorf("%w; restore failed: %w", err, restoreErr)
+		}
+	}
+	return err
+}
+
+func loadReloadControllerConfig(configPath string, raw []byte, current *config.ControllerConfig) (*config.ControllerConfig, error) {
+	next, err := config.ParseController(configPath, raw)
 	if err != nil {
 		return nil, err
 	}

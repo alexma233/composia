@@ -3,9 +3,11 @@ package task
 import (
 	"slices"
 	"time"
+
+	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 )
 
-const ExecutionProtocol = 5
+const ExecutionProtocol = 6
 
 type Type string
 
@@ -67,32 +69,33 @@ const (
 
 type Attempt struct {
 	Execution
-	Steps              []Step
-	Executions         []Execution
-	Phase              Phase
-	BackupBeforeUpdate bool
-	ParentStep         StepName
-	TaskID             string
-	OperationID        string
-	Round              uint32
-	Type               Type
-	Source             Source
-	TriggeredBy        string
-	ServiceName        string
-	NodeID             string
-	Status             Status
-	ParamsJSON         string
-	LogPath            string
-	OriginalRevision   string
-	RepoRevision       string
-	ResultRevision     string
-	AttemptOfTaskID    string
-	ParentTaskID       string
-	CreatedAt          time.Time
-	StartedAt          *time.Time
-	FinishedAt         *time.Time
-	ErrorSummary       string
-	DedupeKey          string
+	Steps            []Step
+	Executions       []Execution
+	Phase            Phase
+	Evidence         *backup.MigrationEvidence
+	ReconciledBy     string
+	ParentStep       StepName
+	TaskID           string
+	OperationID      string
+	Round            uint32
+	Type             Type
+	Source           Source
+	TriggeredBy      string
+	ServiceName      string
+	NodeID           string
+	Status           Status
+	Plan             Plan
+	LogPath          string
+	OriginalRevision string
+	RepoRevision     string
+	ResultRevision   string
+	AttemptOfTaskID  string
+	ParentTaskID     string
+	CreatedAt        time.Time
+	StartedAt        *time.Time
+	FinishedAt       *time.Time
+	ErrorSummary     string
+	DedupeKey        string
 }
 
 func (a Attempt) PublishesService() bool {

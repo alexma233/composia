@@ -37,6 +37,19 @@ func TestTaskExecutionLeaseLifecycle(t *testing.T) {
 	if _, err := db.ValidateTaskExecution(ctx, offered.TaskID, offered.ExecutionID, "main"); err != nil {
 		t.Fatal(err)
 	}
+	var writes int
+	appendChunk := func(string) error { writes++; return nil }
+	if _, err := db.AppendTaskLog(ctx, offered.TaskID, "stale", 1, appendChunk); !errors.Is(err, ErrTaskExecutionMismatch) {
+		t.Fatalf("stale log grant: %v", err)
+	}
+	for _, seq := range []uint64{1, 1, 3} {
+		if ack, err := db.AppendTaskLog(ctx, offered.TaskID, offered.ExecutionID, seq, appendChunk); err != nil || ack != 1 {
+			t.Fatalf("log ack %d: %v", ack, err)
+		}
+	}
+	if writes != 1 {
+		t.Fatalf("log writes=%d, want one", writes)
+	}
 	requeued, lost, err := db.SweepExpiredTaskExecutions(ctx, createdAt.Add(4*time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +269,7 @@ func TestServiceInstallFence(t *testing.T) {
 	now := time.Now().UTC()
 	start := func(revision string) task.Attempt {
 		t.Helper()
-		if _, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: revision, ParamsJSON: `{"service_dir":"app","fingerprint":"digest"}`}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: revision, Plan: task.Plan{ServiceDir: "app", Fingerprint: "digest"}}); err != nil {
 			t.Fatal(err)
 		}
 		offer, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))
@@ -324,7 +337,7 @@ func TestCaddyFailureKeepsTheConfirmedInstall(t *testing.T) {
 				now := time.Now().UTC()
 				start := func() task.Attempt {
 					t.Helper()
-					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: "new", ParamsJSON: `{"service_dir":"app","fingerprint":"new-fp"}`}); err != nil {
+					if _, err := seedAttempt(ctx, db, task.Attempt{Type: kind, Source: task.SourceCLI, ServiceName: "app", NodeID: "main", RepoRevision: "new", Plan: task.Plan{ServiceDir: "app", Fingerprint: "new-fp"}}); err != nil {
 						t.Fatal(err)
 					}
 					a, err := db.ClaimNextPendingTaskForNode(ctx, "main", now, now.Add(time.Minute))

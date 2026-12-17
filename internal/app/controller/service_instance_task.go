@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -13,7 +12,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-func (executor *controllerTaskExecutor) startMigrationChild(ctx context.Context, parent task.Attempt, p serviceTaskParams, node string, kind task.Type, step task.StepName) error {
+func (executor *controllerTaskExecutor) startMigrationChild(ctx context.Context, parent task.Attempt, p task.Plan, node string, kind task.Type, step task.StepName) error {
 	if err := validateTaskTargetNode(ctx, executor.db, executor.cfg, node, task.TypeDeploy); err != nil {
 		return err
 	}
@@ -64,19 +63,26 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 	}
 	execution := executor.execution(ctx, record, steps)
 	resume := record.Type == task.TypeMigrateRollback
-	p, err := taskParams(record.ParamsJSON)
-	if err != nil || p.Migration == nil || p.AppliedRevision == "" || p.Fingerprint == "" || p.SourceNodeID == "" || p.TargetNodeID == "" || resume && record.AttemptOfTaskID == "" {
+	p := record.Plan
+	if p.Migration == nil || p.AppliedRevision == "" || p.Fingerprint == "" || p.SourceNodeID == "" || p.TargetNodeID == "" || resume && record.AttemptOfTaskID == "" {
 		return errors.New("migration has no verified plan; inspect both nodes manually")
 	}
 	m := p.Migration
-	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, p.ServiceDir, executor.availableNodeIDs)
+	var version repo.ServiceRevision
+	if resume {
+		pin := servicePin{p.AppliedRevision, p.ServiceDir, record.ServiceName, p.AppliedFingerprint}
+		version, err = pin.resolve(ctx, executor.cfg, nil)
+	} else {
+		version, err = migrationCandidate(ctx, executor.cfg, record.RepoRevision, p)
+	}
 	if err != nil {
 		return err
 	}
-	retry := record.Round > 1
-	if !resume {
-		service.TargetNodes = m.FinalNodes
+	if version.Name != record.ServiceName {
+		return errServiceNameMismatch
 	}
+	service := version.Definition
+	retry := record.Round > 1
 	completed := map[task.StepName]bool{}
 	if retry {
 		attempts, err := executor.db.OperationAttempts(ctx, record.OperationID, record.Round-1)
@@ -100,13 +106,12 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 			return errors.New("migration retry requires a verified deployment")
 		}
 	}
-	var checkpoint string
+	var checkpoint bool
 	saveStep := execution.Save
 	execution.Save = func(step task.Step, cause error) error {
-		if step.Status == task.StatusSucceeded && checkpoint != "" {
-			raw := checkpoint
-			checkpoint = ""
-			if err := executor.db.SaveMigrationCheckpoint(ctx, step, raw); err != nil {
+		if step.Status == task.StatusSucceeded && checkpoint {
+			checkpoint = false
+			if err := executor.db.SaveMigrationCheckpoint(ctx, step, p); err != nil {
 				return err
 			}
 			logControllerTaskStepSucceeded(record, step.StepName, *step.StartedAt, *step.FinishedAt)
@@ -115,16 +120,13 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 		return saveStep(step, cause)
 	}
 	saveChild := func(child task.Attempt, step task.StepName) error {
-		cp, err := taskParams(child.ParamsJSON)
-		if err != nil {
-			return err
-		}
+		cp := child.Plan
 		switch step {
 		case task.StepInit, task.StepComposeDown:
-			if cp.Evidence == nil || step == task.StepComposeDown && cp.Evidence.Digest == "" {
+			if child.Evidence == nil || step == task.StepComposeDown && child.Evidence.Digest == "" {
 				return errors.New("source migration evidence missing")
 			}
-			m.Source = *cp.Evidence
+			m.Source = *child.Evidence
 		case task.StepBackup:
 			backups, err := executor.db.ListBackupsForTask(ctx, child.TaskID)
 			if err != nil {
@@ -134,7 +136,7 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 				found := false
 				for _, b := range backups {
 					if b.DataName == name && b.Status == string(task.StatusSucceeded) && b.ArtifactRef != "" && b.SourceRevision == p.AppliedRevision && b.SourceFingerprint == p.AppliedFingerprint && b.NodeID == p.SourceNodeID {
-						p.RestoreItems = append(p.RestoreItems, restoreTaskItem{DataName: name, ArtifactRef: b.ArtifactRef, SourceTaskID: child.TaskID})
+						p.RestoreItems = append(p.RestoreItems, task.RestoreItem{DataName: name, ArtifactRef: b.ArtifactRef, SourceTaskID: child.TaskID})
 						found = true
 						break
 					}
@@ -144,18 +146,14 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 				}
 			}
 		case task.StepRestore:
-			if cp.Evidence == nil || cp.Evidence.Digest == "" || cp.Restore == nil || cp.Restore.Progress.Phase != backup.PhaseSwitched {
+			if child.Evidence == nil || child.Evidence.Digest == "" || cp.Restore == nil || cp.Restore.Progress.Phase != backup.PhaseSwitched {
 				return errors.New("migration restore outcome uncertain; preserve both copies")
 			}
-			m.TargetDigest = cp.Evidence.Digest
+			m.TargetDigest = child.Evidence.Digest
 		default:
 			return nil
 		}
-		raw, err := json.Marshal(p)
-		if err != nil {
-			return err
-		}
-		checkpoint = string(raw)
+		checkpoint = true
 		return nil
 	}
 	run := func(advance func(task.StepName, func() error) error, step task.StepName, fn func() error) error {
@@ -277,7 +275,7 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 		}
 	}
 	if !resume {
-		if err := publish(task.StepPersistRepo, func(string) error { return executor.persistMigratedTargetNodes(ctx, record, p) }); err != nil {
+		if err := publish(task.StepPersistRepo, func(string) error { return executor.catalog.persistMigratedTargetNodes(ctx, record, p) }); err != nil {
 			return err
 		}
 	}
@@ -286,7 +284,7 @@ func (executor *controllerTaskExecutor) runMigration(ctx context.Context, record
 	})
 }
 
-func (executor *controllerTaskExecutor) validateMigration(ctx context.Context, record task.Attempt, p serviceTaskParams, service repo.Service) error {
+func (executor *controllerTaskExecutor) validateMigration(ctx context.Context, record task.Attempt, p task.Plan, service repo.Service) error {
 	if _, err := migrationItems(service); err != nil {
 		return err
 	}
@@ -341,7 +339,7 @@ func (executor *controllerTaskExecutor) validateMigration(ctx context.Context, r
 		}
 	}
 	if repo.CloudflareTunnelManaged(service) {
-		if !cloudflareTunnelIntegrationCapability(executor.cfg).Enabled {
+		if !hasConfiguredCloudflareTunnel(executor.cfg) {
 			return errors.New("migration requires a configured Cloudflare Tunnel provider")
 		}
 		if _, err := cloudflareTunnelServicesAtRevision(executor.cfg, executor.availableNodeIDs, record.RepoRevision, map[string][]string{service.Name: service.TargetNodes}); err != nil {

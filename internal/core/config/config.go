@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -252,7 +253,16 @@ type AgentCaddyConfig struct {
 }
 
 func LoadController(path string) (*ControllerConfig, error) {
-	file, err := load(path)
+	content, err := readConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseController(path, content)
+}
+
+// ParseController validates the exact bytes associated with a configuration revision.
+func ParseController(path string, content []byte) (*ControllerConfig, error) {
+	file, err := decodeConfig(path, content)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +276,11 @@ func LoadController(path string) (*ControllerConfig, error) {
 }
 
 func LoadAgent(path string) (*AgentConfig, error) {
-	file, err := load(path)
+	content, err := readConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	file, err := decodeConfig(path, content)
 	if err != nil {
 		return nil, err
 	}
@@ -279,14 +293,18 @@ func LoadAgent(path string) (*AgentConfig, error) {
 	return file.Agent, nil
 }
 
-func load(path string) (*File, error) {
+func readConfig(path string) ([]byte, error) {
 	content, err := os.ReadFile(path) //nolint:gosec
 	if err != nil {
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
 
+	return content, nil
+}
+
+func decodeConfig(path string, content []byte) (*File, error) {
 	var file File
-	decoder := yaml.NewDecoder(strings.NewReader(string(content)))
+	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&file); err != nil {
 		return nil, fmt.Errorf("decode config %q: %w", path, err)

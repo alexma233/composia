@@ -151,7 +151,7 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 	}
 	currentRevision := configRevision(raw)
 	if currentRevision != req.GetBaseRevision() {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current config revision %q", req.GetBaseRevision(), currentRevision)
+		return nil, editError(connect.Errorf(connect.CodeFailedPrecondition, "base_revision %q does not match current config revision %q", req.GetBaseRevision(), currentRevision), "EDIT_STALE_REVISION")
 	}
 	current, err := decodeControllerConfigBytes(raw)
 	if err != nil {
@@ -173,7 +173,7 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
 	}
-	candidateCfg, err := validateControllerConfigBytes(editor.configPath, candidate, mode)
+	candidateCfg, err := config.ParseController(editor.configPath, candidate)
 	if err != nil {
 		return nil, rpcError(connect.CodeInvalidArgument, err)
 	}
@@ -188,7 +188,7 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 		return nil, rpcError(connect.CodeInternal, fmt.Errorf("read controller config before replace: %w", err))
 	}
 	if configRevision(latestRaw) != currentRevision {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "controller config changed while the edit was being validated")
+		return nil, editError(connect.NewError(connect.CodeFailedPrecondition, "controller config changed while the edit was being validated"), "EDIT_STALE_REVISION")
 	}
 	reload := editor.reload
 	if editor.reloadRevision != nil {
@@ -211,7 +211,7 @@ func (editor *controllerConfigEditor) UpdateEditableConfig(ctx context.Context, 
 		if restoreErr := restoreControllerConfigIfCurrent(editor.configPath, configRevision(candidate), raw); restoreErr != nil {
 			return nil, rpcError(connect.CodeInternal, fmt.Errorf("queue controller config reload: %w; restore failed: %w", queueErr, restoreErr))
 		}
-		return nil, rpcError(connect.CodeFailedPrecondition, fmt.Errorf("queue controller config reload: %w", queueErr))
+		return nil, editError(rpcError(connect.CodeFailedPrecondition, fmt.Errorf("queue controller config reload: %w", queueErr)), "EDIT_RETRY")
 	}
 	return &controllerv1.UpdateEditableConfigResponse{Revision: configRevision(candidate)}, nil
 }
@@ -645,32 +645,6 @@ func controllerConfigMode(path string) (os.FileMode, error) {
 		mode = 0o600
 	}
 	return mode, nil
-}
-
-func validateControllerConfigBytes(path string, content []byte, mode os.FileMode) (*config.ControllerConfig, error) {
-	dir := filepath.Dir(path)
-	temp, err := os.CreateTemp(dir, ".composia-config-validate-*")
-	if err != nil {
-		return nil, fmt.Errorf("create config validation file: %w", err)
-	}
-	tempPath := temp.Name()
-	defer func() { _ = os.Remove(tempPath) }() //nolint:gosec // The temporary path was created in the configured directory.
-	if err := temp.Chmod(mode); err != nil {
-		_ = temp.Close()
-		return nil, fmt.Errorf("set config validation file mode: %w", err)
-	}
-	if _, err := temp.Write(content); err != nil {
-		_ = temp.Close()
-		return nil, fmt.Errorf("write config validation file: %w", err)
-	}
-	if err := temp.Close(); err != nil {
-		return nil, fmt.Errorf("close config validation file: %w", err)
-	}
-	candidate, err := config.LoadController(tempPath)
-	if err != nil {
-		return nil, fmt.Errorf("validate controller config: %w", err)
-	}
-	return candidate, nil
 }
 
 type controllerConfigWriteError struct {

@@ -136,14 +136,13 @@ func (server *nodeMaintenanceServer) PruneNodeDocker(ctx context.Context, req *c
 
 	triggeredBy, _ := rpcutil.BearerSubject(ctx)
 	taskID := uuid.NewString()
-	paramsJSON := fmt.Sprintf(`{"target":%q}`, target)
 
 	createdTask, err := startOperation(ctx, server.db, task.Operation{OperationID: taskID, Type: task.TypePrune, Source: requestTaskSource(ctx), TriggeredBy: triggeredBy}, task.Attempt{
-		TaskID:     taskID,
-		NodeID:     req.GetNodeId(),
-		Status:     task.StatusPending,
-		ParamsJSON: paramsJSON,
-		LogPath:    filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
+		TaskID:  taskID,
+		NodeID:  req.GetNodeId(),
+		Status:  task.StatusPending,
+		Plan:    task.Plan{PruneTarget: target},
+		LogPath: filepath.Join(server.cfg.LogDir, "tasks", taskID+".log"),
 	}, store.TaskAdmissionConstraints{})
 	if err != nil {
 		return nil, rpcError(connect.CodeInternal, err)
@@ -165,7 +164,7 @@ func (server *nodeMaintenanceServer) PruneNodeRustic(ctx context.Context, req *c
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticPrune, rusticMaintenanceTaskParams{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticPrune, task.RusticScope{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +184,7 @@ func (server *nodeMaintenanceServer) InitNodeRustic(ctx context.Context, req *co
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticInit, rusticMaintenanceTaskParams{}, requestTaskSource(ctx), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticInit, task.RusticScope{}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +204,7 @@ func (server *nodeMaintenanceServer) ForgetNodeRustic(ctx context.Context, req *
 			return nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
 	}
-	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticForget, rusticMaintenanceTaskParams{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
+	createdTask, err := createNodeRusticMaintenanceTask(ctx, server.db, server.cfg, configuredNodeIDs(server.cfg), nodeID, task.TypeRusticForget, task.RusticScope{ServiceName: req.GetServiceName(), DataName: req.GetDataName()}, requestTaskSource(ctx), nil)
 	if err != nil {
 		return nil, err
 	}

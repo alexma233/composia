@@ -2,9 +2,12 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
@@ -16,7 +19,7 @@ func syncDeclaredServicesForTests(ctx context.Context, db *store.DB, serviceName
 	for _, serviceName := range serviceNames {
 		declared[serviceName] = []string{"main"}
 	}
-	return db.SyncDeclaredServices(ctx, declared)
+	return db.SyncControllerConfig(ctx, []string{"main"}, declared)
 }
 
 func openControllerTestDB(t *testing.T) *store.DB {
@@ -32,10 +35,10 @@ func openControllerTestDB(t *testing.T) *store.DB {
 	return db
 }
 
-func mustTaskParams(t *testing.T, paramsJSON string) serviceTaskParams {
+func mustTaskParams(t *testing.T, paramsJSON string) task.Plan {
 	t.Helper()
-	params, err := taskParams(paramsJSON)
-	if err != nil {
+	var params task.Plan
+	if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
 		t.Fatalf("decode task params: %v", err)
 	}
 	return params

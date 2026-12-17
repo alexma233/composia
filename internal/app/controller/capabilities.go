@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -71,18 +70,11 @@ func buildDisabledServiceActionCapabilities(reason string) *controllerv1.Service
 	}
 }
 
-func buildServiceActionCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, service repo.Service) *controllerv1.ServiceActionCapabilities {
-	return &controllerv1.ServiceActionCapabilities{
-		Restart:              &controllerv1.Capability{Enabled: !service.Meta.IsConfigInfra()},
-		ImageCheck:           &controllerv1.Capability{Enabled: canCheckServiceImages(service)},
-		Backup:               disabledCapability(reasonMissingBackupDefinition),
-		Restore:              serviceRestoreCapability(cfg, availableNodeIDs, service),
-		Migrate:              serviceMigrateCapability(service),
-		MigrateConfigOnly:    service.Meta.DataProtect == nil || len(service.Meta.DataProtect.Data) == 0,
-		DnsUpdate:            serviceDNSUpdateCapability(cfg, service),
-		CaddySync:            serviceCaddySyncCapability(cfg, snapshotByNodeID, service),
-		CloudflareTunnelSync: serviceCloudflareTunnelSyncCapability(cfg, service),
+func (d actionDecision) capability() *controllerv1.Capability {
+	if d.err != nil {
+		return disabledCapability(d.reason)
 	}
+	return enabledCapability()
 }
 
 func buildNodeActionCapabilities(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, snapshotByNodeID map[string]store.NodeSnapshot, nodeID string) *controllerv1.NodeActionCapabilities {
@@ -130,24 +122,6 @@ func dnsIntegrationCapability(cfg *config.ControllerConfig) *controllerv1.Capabi
 	return enabledCapability()
 }
 
-func hasConfiguredDNSProvider(cfg *config.ControllerConfig) bool {
-	if cfg == nil || cfg.DNS == nil {
-		return false
-	}
-	return (cfg.DNS.Cloudflare != nil && strings.TrimSpace(cfg.DNS.Cloudflare.APIToken) != "") ||
-		(cfg.DNS.AliDNS != nil && strings.TrimSpace(cfg.DNS.AliDNS.AccessKeyID) != "" && strings.TrimSpace(cfg.DNS.AliDNS.AccessKeySecret) != "") ||
-		(cfg.DNS.DNSPod != nil && strings.TrimSpace(cfg.DNS.DNSPod.SecretID) != "" && strings.TrimSpace(cfg.DNS.DNSPod.SecretKey) != "") ||
-		cfg.DNS.Route53 != nil ||
-		(cfg.DNS.HuaweiCloud != nil && strings.TrimSpace(cfg.DNS.HuaweiCloud.AccessKeyID) != "" && strings.TrimSpace(cfg.DNS.HuaweiCloud.SecretAccessKey) != "")
-}
-
-func cloudflareTunnelIntegrationCapability(cfg *config.ControllerConfig) *controllerv1.Capability {
-	if cfg == nil || cfg.CloudflareTunnel == nil || strings.TrimSpace(cfg.CloudflareTunnel.APIToken) == "" || strings.TrimSpace(cfg.CloudflareTunnel.AccountID) == "" || len(cfg.CloudflareTunnel.Tunnels) == 0 {
-		return disabledCapability(reasonMissingCloudflareTunnelIntegration)
-	}
-	return enabledCapability()
-}
-
 func secretsCapability(cfg *config.ControllerConfig) *controllerv1.Capability {
 	if cfg == nil || cfg.Secrets == nil {
 		return disabledCapability(reasonMissingSecretsConfig)
@@ -166,20 +140,7 @@ func rusticMaintenanceGlobalCapability(cfg *config.ControllerConfig, availableNo
 	if err != nil {
 		return disabledCapability(reasonMissingBackupIntegration)
 	}
-	candidates := append([]string(nil), rusticService.TargetNodes...)
-	if cfg != nil && cfg.Rustic != nil && len(cfg.Rustic.MainNodes) > 0 {
-		allowed := make(map[string]struct{}, len(cfg.Rustic.MainNodes))
-		for _, nodeID := range cfg.Rustic.MainNodes {
-			allowed[nodeID] = struct{}{}
-		}
-		filtered := make([]string, 0, len(candidates))
-		for _, nodeID := range candidates {
-			if _, ok := allowed[nodeID]; ok {
-				filtered = append(filtered, nodeID)
-			}
-		}
-		candidates = filtered
-	}
+	candidates := rusticMainNodes(cfg, rusticService)
 	if len(candidates) == 0 {
 		return disabledCapability(reasonMissingEligibleRusticNode)
 	}
@@ -189,11 +150,6 @@ func rusticMaintenanceGlobalCapability(cfg *config.ControllerConfig, availableNo
 		}
 	}
 	return disabledCapability(reasonMissingOnlineRusticNode)
-}
-
-func canCheckServiceImages(service repo.Service) bool {
-	update := service.Meta.Update
-	return !service.Meta.IsConfigInfra() && update != nil && (update.Enabled == nil || *update.Enabled) && len(update.Images) > 0
 }
 
 func serviceRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map[string]struct{}, service repo.Service) *controllerv1.Capability {
@@ -209,33 +165,6 @@ func serviceRestoreCapability(cfg *config.ControllerConfig, availableNodeIDs map
 func serviceMigrateCapability(service repo.Service) *controllerv1.Capability {
 	if _, err := migrationItems(service); err != nil {
 		return disabledCapability(reasonMissingMigrateDefinition)
-	}
-	return enabledCapability()
-}
-
-func serviceDNSUpdateCapability(cfg *config.ControllerConfig, service repo.Service) *controllerv1.Capability {
-	if service.Meta.Network == nil || service.Meta.Network.DNS == nil || len(service.Meta.Network.DNS.Entries()) == 0 {
-		return disabledCapability(reasonServiceDNSNotDeclared)
-	}
-	if capability := dnsIntegrationCapability(cfg); !capability.GetEnabled() {
-		return capability
-	}
-	return enabledCapability()
-}
-
-func serviceCaddySyncCapability(cfg *config.ControllerConfig, snapshotByNodeID map[string]store.NodeSnapshot, service repo.Service) *controllerv1.Capability {
-	if !repo.CaddyManaged(service) {
-		return disabledCapability(reasonServiceNotCaddyManaged)
-	}
-	return taskTargetNodesCapability(cfg, snapshotByNodeID, service.TargetNodes, task.TypeCaddySync)
-}
-
-func serviceCloudflareTunnelSyncCapability(cfg *config.ControllerConfig, service repo.Service) *controllerv1.Capability {
-	if !repo.CloudflareTunnelManaged(service) {
-		return disabledCapability(reasonServiceNotCloudflareTunnelManaged)
-	}
-	if capability := cloudflareTunnelIntegrationCapability(cfg); !capability.GetEnabled() {
-		return capability
 	}
 	return enabledCapability()
 }
@@ -262,52 +191,14 @@ func nodeRusticMaintenanceCapability(cfg *config.ControllerConfig, availableNode
 	if err != nil {
 		return disabledCapability(reasonMissingBackupIntegration)
 	}
-	if !slices.Contains(rusticService.TargetNodes, nodeID) {
+	if err := validateRusticServiceTargetNode(rusticService, nodeID); err != nil {
 		return disabledCapability(reasonNodeNotRusticManaged)
 	}
 	return enabledCapability()
 }
 
-func taskTargetNodesCapability(cfg *config.ControllerConfig, snapshotByNodeID map[string]store.NodeSnapshot, nodeIDs []string, taskType task.Type) *controllerv1.Capability {
-	if len(nodeIDs) == 0 {
-		return disabledCapability(reasonNodeNotEligible)
-	}
-	for _, nodeID := range nodeIDs {
-		if capability := taskTargetNodeCapability(cfg, snapshotByNodeID, nodeID, taskType); !capability.GetEnabled() {
-			return capability
-		}
-	}
-	return enabledCapability()
-}
-
 func taskTargetNodeCapability(cfg *config.ControllerConfig, snapshotByNodeID map[string]store.NodeSnapshot, nodeID string, taskType task.Type) *controllerv1.Capability {
-	node, ok := lookupConfiguredNode(cfg, nodeID)
-	if !ok {
-		return disabledCapability(reasonNodeNotEligible)
-	}
-	if node.Enabled != nil && !*node.Enabled {
-		return disabledCapability(reasonNodeDisabled)
-	}
-	if !task.RequiresOnlineNode(taskType) {
-		return enabledCapability()
-	}
-	snapshot, ok := snapshotByNodeID[nodeID]
-	if !ok || !snapshot.IsOnline {
-		return disabledCapability(reasonNodeOffline)
-	}
-	return enabledCapability()
-}
-
-func lookupConfiguredNode(cfg *config.ControllerConfig, nodeID string) (config.NodeConfig, bool) {
-	if cfg == nil {
-		return config.NodeConfig{}, false
-	}
-	for _, node := range cfg.Nodes {
-		if node.ID == nodeID {
-			return node, true
-		}
-	}
-	return config.NodeConfig{}, false
+	return taskNodeDecision(cfg, nodeID, taskType, snapshotByNodeID[nodeID].IsOnline).capability()
 }
 
 func serviceHasRestoreDefinition(service repo.Service, dataName string) bool {

@@ -49,7 +49,7 @@ func TestAppliedServiceVersion(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cfg.LogDir, "tasks"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
+	if err := db.SyncControllerConfig(ctx, []string{"main", "edge"}, map[string][]string{"app": {"main", "edge"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, node := range []string{"main", "edge"} {
@@ -57,7 +57,7 @@ func TestAppliedServiceVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	server := &serviceCommandServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
+	server := &serviceCommands{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	query := &serviceInstanceServer{db: db, cfg: cfg, availableNodeIDs: configuredNodeIDs(cfg)}
 	check := func(want, rev string) {
 		t.Helper()
@@ -99,15 +99,8 @@ func TestAppliedServiceVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(versionPending, v1)
-	event, err := db.NextTaskOutboxEvent(ctx, now)
-	if err != nil || event.EventType != store.ServicePublicationEvent {
-		t.Fatalf("missing publication after agent completion: %+v, %v", event, err)
-	}
-	reports := &agentReportServer{db: db, executor: &controllerTaskExecutor{db: db, cfg: cfg}}
-	if err := reports.processTaskOutboxEvent(ctx, event); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.CompleteTaskOutboxEvent(ctx, event.EventID, now); err != nil {
+	executor := &controllerTaskExecutor{db: db, cfg: cfg}
+	if err := executor.advance(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, kind := range []task.Type{task.TypeRestart, task.TypeImageCheck} {
@@ -121,7 +114,7 @@ func TestAppliedServiceVersion(t *testing.T) {
 	}
 	commit("v1")
 	check(versionCurrent, v1)
-	if _, err := server.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := (*serviceCommandServer)(server).RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("update must reject entire target set: %v", err)
 	}
 	if active, err := db.HasActiveServiceInstanceTask(ctx, "app", "main"); err != nil || active {
@@ -130,7 +123,7 @@ func TestAppliedServiceVersion(t *testing.T) {
 	runGit(t, cfg.RepoDir, "mv", "app", "renamed")
 	runGit(t, cfg.RepoDir, "commit", "-m", "move service without changing its manifest")
 	check(versionPending, v1)
-	if _, err := server.RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", NodeIds: []string{"main"}, Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := (*serviceCommandServer)(server).RunServiceAction(ctx, &controllerv1.RunServiceActionRequest{ServiceName: "app", NodeIds: []string{"main"}, Action: controllerv1.ServiceAction_SERVICE_ACTION_UPDATE}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("update allowed a directory switch: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(cfg.RepoDir, "renamed/composia-meta.yaml"), []byte("name: app\nnodes: [main]\n"), 0o600); err != nil {
@@ -141,7 +134,7 @@ func TestAppliedServiceVersion(t *testing.T) {
 	server.availableNodeIDs = configuredNodeIDs(cfg)
 	for _, kind := range []task.Type{task.TypeRestart, task.TypeImageCheck} {
 		planned, err := server.planServiceTasks(ctx, "app", nil, kind, nil, serviceTaskCreateOptions{})
-		if err != nil || len(planned) != 1 || planned[0].NodeID != "main" || planned[0].RepoRevision != v1 || mustTaskParams(t, planned[0].ParamsJSON).ServiceDir != "app" {
+		if err != nil || len(planned) != 1 || planned[0].NodeID != "main" || planned[0].RepoRevision != v1 || planned[0].Plan.ServiceDir != "app" {
 			t.Fatalf("retiring edge invalidated the applied configuration for %s: %v %v", kind, planned, err)
 		}
 	}

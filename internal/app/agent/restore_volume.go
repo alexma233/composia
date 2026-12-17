@@ -12,11 +12,17 @@ import (
 )
 
 type restoreVolume struct {
-	Name, Driver, Mountpoint, CreatedAt string
-	Options                             map[string]string
+	Name       string            `json:"Name"`
+	Driver     string            `json:"Driver"`
+	Mountpoint string            `json:"Mountpoint"`
+	CreatedAt  string            `json:"CreatedAt"`
+	Options    map[string]string `json:"Options"`
 }
 
 func (t *restoreTarget) inspectVolume(ctx context.Context, create bool) error {
+	if !restoreName.MatchString(t.Name) {
+		return fmt.Errorf("invalid restore volume name %q", t.Name)
+	}
 	if create {
 		names, err := exec.CommandContext(ctx, "docker", "volume", "ls", "--format", "{{.Name}}").Output()
 		if err != nil {
@@ -24,7 +30,7 @@ func (t *restoreTarget) inspectVolume(ctx context.Context, create bool) error {
 		}
 		t.HadOld = slices.Contains(strings.Fields(string(names)), t.Name)
 		if !t.HadOld {
-			if err := exec.CommandContext(ctx, "docker", "volume", "create", "--driver", "local", t.Name).Run(); err != nil {
+			if err := exec.CommandContext(ctx, "docker", "volume", "create", "--driver", "local", t.Name).Run(); err != nil { //nolint:gosec // Only validated Docker volume names are accepted.
 				return fmt.Errorf("create volume %q: %w", t.Name, err)
 			}
 		}
@@ -188,7 +194,11 @@ func (r *restoreRun) exclusive(ctx context.Context, allowedProject string) error
 	self, _ := os.Hostname()
 	type owner struct {
 		labels map[string]string
-		mounts []struct{ Name, Source, Destination string }
+		mounts []struct {
+			Name        string `json:"Name"`
+			Source      string `json:"Source"`
+			Destination string `json:"Destination"`
+		}
 		status string
 		code   int
 	}

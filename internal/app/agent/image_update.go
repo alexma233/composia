@@ -15,8 +15,8 @@ import (
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
+	observed "forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/distribution/reference"
 	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -58,9 +58,9 @@ func reportServiceImageObservations(ctx context.Context, client agentv1connect.A
 	}
 	images := make([]*agentv1.ServiceImageState, 0, len(observations))
 	for _, observation := range observations {
-		status := store.ImageCheckStatusOK
+		status := observed.ImageCheckStatusOK
 		if observation.ErrorSummary != "" {
-			status = store.ImageCheckStatusError
+			status = observed.ImageCheckStatusError
 		}
 		images = append(images, &agentv1.ServiceImageState{
 			ComposeService:       observation.ComposeService,
@@ -87,11 +87,10 @@ func reportServiceImageObservations(ctx context.Context, client agentv1connect.A
 	return uploadTaskLog(ctx, logUploader, fmt.Sprintf("reported %d service image state(s)\n", len(images)))
 }
 
-func (run *agentExecution) reportImageChecks(ctx context.Context, serviceDir string, serviceMeta repo.ServiceMeta) error {
+func (run *agentExecution) reportImageChecks(ctx context.Context, serviceDir string, serviceMeta repo.ServiceMeta, params *agentv1.ImageCheckCommand) error {
 	if serviceMeta.Update == nil || len(serviceMeta.Update.Images) == 0 {
 		return uploadTaskLog(ctx, run.logs, "no configured image update checks found\n")
 	}
-	params := run.params
 	selected := make(map[string]struct{}, len(params.ImageNames))
 	for _, imageName := range params.ImageNames {
 		imageName = strings.TrimSpace(imageName)
@@ -115,7 +114,12 @@ func (run *agentExecution) reportImageChecks(ctx context.Context, serviceDir str
 		if image.Filter != nil && image.Filter.Type == imageUpdateFilterSemver && len(image.Filter.Allow) == 0 && len(params.SemverAllow) > 0 {
 			image.Filter.Allow = append([]string(nil), params.SemverAllow...)
 		}
-		checks = append(checks, collectServiceImageUpdateCheck(ctx, serviceDir, imageName, image, serviceMeta.Update.DiscoverySources, params.ForgeCandidates[imageName], params.ForgeCandidateSources[imageName]))
+		candidates := params.Candidates[imageName]
+		bySource := make(map[string][]string, len(candidates.GetBySource()))
+		for source, tags := range candidates.GetBySource() {
+			bySource[source] = tags.GetTags()
+		}
+		checks = append(checks, collectServiceImageUpdateCheck(ctx, serviceDir, imageName, image, serviceMeta.Update.DiscoverySources, candidates.GetMerged(), bySource))
 	}
 	if len(checks) == 0 {
 		return uploadTaskLog(ctx, run.logs, "no selected image update checks found\n")
@@ -139,10 +143,10 @@ func collectServiceImageUpdateCheck(ctx context.Context, serviceDir, imageName s
 	if image.Filter != nil {
 		policyType = image.Filter.Type
 	}
-	check := &agentv1.ServiceImageUpdateCheck{ImageName: imageName, ImageRef: image.Image, PolicyType: policyType, CheckStatus: store.ImageCheckStatusOK}
+	check := &agentv1.ServiceImageUpdateCheck{ImageName: imageName, ImageRef: image.Image, PolicyType: policyType, CheckStatus: observed.ImageCheckStatusOK}
 	currentValue, currentTag, currentDigest, err := currentImageUpdateValue(serviceDir, image)
 	if err != nil {
-		check.CheckStatus = store.ImageCheckStatusError
+		check.CheckStatus = observed.ImageCheckStatusError
 		check.ErrorSummary = err.Error()
 		return check
 	}
@@ -154,7 +158,7 @@ func collectServiceImageUpdateCheck(ctx context.Context, serviceDir, imageName s
 	if repo.IsDigestImageDiscovery(discovery, nil) {
 		remoteDigest, err := inspectRemoteImageDigest(ctx, image.Image+":"+currentTag)
 		if err != nil {
-			check.CheckStatus = store.ImageCheckStatusError
+			check.CheckStatus = observed.ImageCheckStatusError
 			check.ErrorSummary = err.Error()
 			return check
 		}
@@ -165,7 +169,7 @@ func collectServiceImageUpdateCheck(ctx context.Context, serviceDir, imageName s
 
 	tags, err := discoverImageUpdateTags(ctx, image.Image, currentTag, discovery, image.Filter, injectedCandidates, injectedSourceCandidates)
 	if err != nil {
-		check.CheckStatus = store.ImageCheckStatusError
+		check.CheckStatus = observed.ImageCheckStatusError
 		check.ErrorSummary = err.Error()
 		return check
 	}
@@ -177,7 +181,7 @@ func collectServiceImageUpdateCheck(ctx context.Context, serviceDir, imageName s
 	check.CandidateTag = candidates[0]
 	digest, err := inspectRemoteImageDigest(ctx, image.Image+":"+check.CandidateTag)
 	if err != nil {
-		check.CheckStatus = store.ImageCheckStatusError
+		check.CheckStatus = observed.ImageCheckStatusError
 		check.ErrorSummary = err.Error()
 		return check
 	}

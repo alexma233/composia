@@ -32,10 +32,10 @@ func TestListDeclaredServicesAppliesCursorAndFilter(t *testing.T) {
 		t.Fatalf("sync declared services: %v", err)
 	}
 
-	if _, err := db.sql.ExecContext(ctx, `UPDATE services SET runtime_status = 'running', updated_at = ? WHERE service_name IN ('alpha', 'charlie')`, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	if _, err := db.sql.ExecContext(ctx, `UPDATE service_instances SET runtime_status = 'running', updated_at = ? WHERE service_name IN ('alpha', 'charlie')`, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		t.Fatalf("update running services: %v", err)
 	}
-	if _, err := db.sql.ExecContext(ctx, `UPDATE services SET runtime_status = 'stopped', updated_at = ? WHERE service_name = 'bravo'`, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	if _, err := db.sql.ExecContext(ctx, `UPDATE service_instances SET runtime_status = 'stopped', updated_at = ? WHERE service_name = 'bravo'`, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		t.Fatalf("update stopped service: %v", err)
 	}
 
@@ -56,6 +56,37 @@ func TestListDeclaredServicesAppliesCursorAndFilter(t *testing.T) {
 	}
 	if len(services) != 2 || services[0].Name != "alpha" || services[1].Name != "charlie" {
 		t.Fatalf("unexpected filtered services: %+v", services)
+	}
+}
+
+func TestServiceSummaryUsesDeclaredInstancesOnly(t *testing.T) {
+	db := openTestDB(t)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	for _, tc := range []struct {
+		nodes        []string
+		status, want string
+		running      uint64
+	}{
+		{[]string{"a", "b"}, ServiceRuntimeStopped, ServiceRuntimeUnknown, 0},
+		{[]string{"a", "b"}, ServiceRuntimeError, ServiceRuntimeError, 0},
+		{[]string{"a"}, ServiceRuntimeError, ServiceRuntimeRunning, 1},
+	} {
+		if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": tc.nodes}); err != nil {
+			t.Fatal(err)
+		}
+		for node, status := range map[string]string{"a": ServiceRuntimeRunning, "b": tc.status} {
+			if err := db.UpdateServiceInstanceRuntimeStatus(ctx, "app", node, status, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		snapshot, err := db.GetServiceSnapshot(ctx, "app")
+		if err != nil || snapshot.RuntimeStatus != tc.want || snapshot.InstanceCount != 2 || int(snapshot.TargetNodeCount) != len(tc.nodes) {
+			t.Fatalf("snapshot %+v %v", snapshot, err)
+		}
+		if total, running, err := db.ServiceCounts(ctx); err != nil || total != 1 || running != tc.running {
+			t.Fatalf("counts: %d/%d %v", running, total, err)
+		}
 	}
 }
 
@@ -452,7 +483,7 @@ func TestDBPathAndSQLAccessors(t *testing.T) {
 	}
 }
 
-func TestListServiceInstancesAndPendingDeploy(t *testing.T) {
+func TestListServiceInstances(t *testing.T) {
 	t.Parallel()
 
 	db := openTestDB(t)
@@ -465,64 +496,13 @@ func TestListServiceInstancesAndPendingDeploy(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
 		t.Fatalf("sync declared services: %v", err)
 	}
-	if err := db.SetServicePendingDeploy(ctx, "app", []string{"main", "edge"}, "rev-1"); err != nil {
-		t.Fatalf("set service pending deploy: %v", err)
-	}
-	if err := db.SetServiceInstancePendingDeploy(ctx, "app", "main", "rev-main"); err != nil {
-		t.Fatalf("set instance pending deploy: %v", err)
-	}
 	instances, err := db.ListServiceInstances(ctx, "app")
 	if err != nil {
 		t.Fatalf("list service instances: %v", err)
 	}
-	if len(instances) != 2 || instances[0].NodeID != "edge" || instances[0].PendingDeployRevision != "rev-1" || instances[1].NodeID != "main" || instances[1].PendingDeployRevision != "rev-main" {
+	if len(instances) != 2 || instances[0].NodeID != "edge" || instances[1].NodeID != "main" {
 		t.Fatalf("unexpected instances: %+v", instances)
 	}
-}
-
-func TestPendingDeployClearsOnlyAfterMatchingSuccess(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	db := openTestDB(t)
-	defer func() { _ = db.Close() }()
-	services := map[string][]string{"app": {"main", "edge"}}
-	if err := db.SyncDeclaredServices(ctx, services); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SetServicePendingDeploy(ctx, "app", services["app"], "rev-2"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SyncDeclaredServices(ctx, services); err != nil {
-		t.Fatal(err)
-	}
-	assertPending := func(id, rev string) {
-		t.Helper()
-		instance, err := db.GetServiceInstanceSnapshot(ctx, "app", id)
-		if err != nil || instance.PendingDeployRevision != rev {
-			t.Fatalf("%s: %+v %v", id, instance, err)
-		}
-	}
-	for _, test := range []struct {
-		kind     task.Type
-		revision string
-		result   task.Status
-	}{
-		{task.TypeDeploy, "rev-1", task.StatusSucceeded},
-		{task.TypeDeploy, "rev-2", task.StatusFailed},
-		{task.TypeRestart, "rev-2", task.StatusSucceeded},
-		{task.TypeUpdate, "rev-2", task.StatusSucceeded},
-	} {
-		record, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: test.kind, Source: task.SourceWeb, RepoRevision: test.revision})
-		if err != nil {
-			t.Fatal(err)
-		}
-		assertPending("main", "rev-2")
-		if err := db.CompleteTask(ctx, record.TaskID, test.result, time.Now(), ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	assertPending("main", "")
-	assertPending("edge", "rev-2")
 }
 
 func TestListAndGetNodeSnapshots(t *testing.T) {
@@ -617,9 +597,9 @@ func TestImageCheckBatchSucceededRequiresEveryTargetNode(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main", "edge"}}); err != nil {
 		t.Fatal(err)
 	}
-	params := `{"image_check_batch_id":"batch-1"}`
+	params := task.Plan{ImageCheckBatchID: "batch-1"}
 	for _, nodeID := range []string{"main", "edge"} {
-		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "check-" + nodeID, Type: task.TypeImageCheck, Source: task.SourceSchedule, ServiceName: "app", NodeID: nodeID, ParamsJSON: params}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "check-" + nodeID, Type: task.TypeImageCheck, Source: task.SourceSchedule, ServiceName: "app", NodeID: nodeID, Plan: params}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -650,10 +630,10 @@ func TestImageCheckBatchUsesLatestTaskPerNode(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatal(err)
 	}
-	params := `{"image_check_batch_id":"batch-1"}`
+	params := task.Plan{ImageCheckBatchID: "batch-1"}
 	if _, err := seedAttempt(ctx, db, task.Attempt{
 		TaskID: "check-old", Type: task.TypeImageCheck, Source: task.SourceSchedule,
-		ServiceName: "app", NodeID: "main", ParamsJSON: params,
+		ServiceName: "app", NodeID: "main", Plan: params,
 		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}); err != nil {
 		t.Fatal(err)
@@ -663,7 +643,7 @@ func TestImageCheckBatchUsesLatestTaskPerNode(t *testing.T) {
 	}
 	if _, err := seedAttempt(ctx, db, task.Attempt{
 		TaskID: "check-new", Type: task.TypeImageCheck, Source: task.SourceSchedule,
-		ServiceName: "app", NodeID: "main", ParamsJSON: params,
+		ServiceName: "app", NodeID: "main", Plan: params,
 		CreatedAt: time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC),
 	}); err != nil {
 		t.Fatal(err)
@@ -684,26 +664,26 @@ func TestImageCheckRetryCannotAutoApplyAnotherBatch(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	ctx := t.Context()
 	nodes := []string{"main", "edge"}
-	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": nodes}); err != nil {
+	if err := db.SyncControllerConfig(ctx, nodes, map[string][]string{"app": nodes}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	const original = `{"image_check_batch_id":"original"}`
-	check := func(node, params string, round uint32, status task.Status) {
+	original := task.Plan{ImageCheckBatchID: "original"}
+	check := func(node string, params task.Plan, round uint32, status task.Status) {
 		t.Helper()
-		if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: node, Type: task.TypeImageCheck, Source: task.SourceCLI, ParamsJSON: params, Round: round, Status: status, CreatedAt: now, FinishedAt: &now}); err != nil {
+		if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: node, Type: task.TypeImageCheck, Source: task.SourceCLI, Plan: params, Round: round, Status: status, CreatedAt: now, FinishedAt: &now}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	check("main", original, 1, task.StatusSucceeded)
 	check("edge", original, 1, task.StatusFailed)
-	check("main", `{"image_check_batch_id":"newer"}`, 1, task.StatusSucceeded)
+	check("main", task.Plan{ImageCheckBatchID: "newer"}, 1, task.StatusSucceeded)
 	check("edge", original, 2, task.StatusSucceeded)
 	batch, err := db.ImageCheckBatch(ctx, "app", "original", nodes)
 	if err != nil || !batch.Complete || !batch.Superseded {
 		t.Fatalf("stale completed batch: %+v, %v", batch, err)
 	}
-	if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: task.TypeUpdate, Source: task.SourceCLI, ParamsJSON: original, DedupeKey: "auto"}); !errors.Is(err, ErrRetrySuperseded) {
+	if _, err := seedAttempt(ctx, db, task.Attempt{ServiceName: "app", NodeID: "main", Type: task.TypeUpdate, Source: task.SourceCLI, Plan: original, DedupeKey: "auto"}); !errors.Is(err, ErrRetrySuperseded) {
 		t.Fatalf("admitted stale auto-update: %v", err)
 	}
 }
@@ -731,8 +711,39 @@ func TestMigrateSetsSQLiteUserVersion(t *testing.T) {
 }
 
 // Older fixtures seed the current tables before rolling back the schema version.
+func restoreV21PlanColumns(t *testing.T, db *DB) {
+	t.Helper()
+	if _, err := db.sql.ExecContext(t.Context(), `DROP VIEW service_summary; ALTER TABLE services ADD COLUMN runtime_status TEXT NOT NULL DEFAULT 'unknown'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := db.sql.ExecContext(t.Context(), `
+		DROP TRIGGER tasks_immutable_plan;
+		DROP INDEX tasks_image_batch;
+		DROP INDEX tasks_image_history;
+		DROP INDEX tasks_active_project;
+		DROP INDEX tasks_container_project;
+		DROP TABLE task_restore_checkpoints;
+		DROP TABLE task_migration_checkpoints;
+		ALTER TABLE tasks DROP COLUMN service_dir;
+		ALTER TABLE tasks DROP COLUMN fingerprint;
+		ALTER TABLE tasks DROP COLUMN rustic_infra;
+		ALTER TABLE tasks DROP COLUMN stop_project;
+		ALTER TABLE tasks DROP COLUMN source_node_id;
+		ALTER TABLE tasks DROP COLUMN target_node_id;
+		ALTER TABLE tasks DROP COLUMN image_check_batch_id;
+		ALTER TABLE tasks DROP COLUMN prepared_fingerprint;
+		ALTER TABLE tasks DROP COLUMN docker_project;
+		ALTER TABLE tasks RENAME COLUMN plan_json TO params_json;
+		ALTER TABLE service_instances ADD COLUMN pending_deploy_revision TEXT;
+		PRAGMA user_version=21;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func restoreV19ExecutionColumns(t *testing.T, db *DB) {
 	t.Helper()
+	restoreV21PlanColumns(t, db)
 	_, err := db.sql.ExecContext(t.Context(), `DROP TABLE operation_actions;
 		DROP TABLE operation_targets;
 		ALTER TABLE task_steps DROP COLUMN execution_id;
@@ -761,12 +772,12 @@ func TestV14ScheduledTasksStayAcknowledgedAfterUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	minute := time.Now().UTC().Truncate(time.Minute)
-	for kind, params := range map[task.Type]string{
-		task.TypeBackup:     `{"data_names":["db","uploads"]}`,
-		task.TypeImageCheck: `{"image_names":["api"],"image_check_batch_id":"check"}`,
+	for kind, params := range map[task.Type]task.Plan{
+		task.TypeBackup:     {DataNames: []string{"db", "uploads"}},
+		task.TypeImageCheck: {ImageNames: []string{"api"}, ImageCheckBatchID: "check"},
 	} {
 		if _, err := seedAttempt(ctx, db, task.Attempt{
-			ServiceName: "app", NodeID: "main", Type: kind, ParamsJSON: params,
+			ServiceName: "app", NodeID: "main", Type: kind, Plan: params,
 			Source: task.SourceSchedule, CreatedAt: minute, Status: task.StatusSucceeded,
 		}); err != nil {
 			t.Fatal(err)
@@ -893,6 +904,7 @@ func TestMigrateFromVersionSevenDropsUnsupportedTasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed sqlite db: %v", err)
 	}
+	restoreV21PlanColumns(t, seedDB)
 	if err := seedDB.Close(); err != nil {
 		t.Fatalf("close seed sqlite db: %v", err)
 	}
@@ -997,6 +1009,7 @@ func TestMigrateBackfillsBackupNodeIDAndEnforcesInstanceIntegrity(t *testing.T) 
 	if err != nil {
 		t.Fatalf("open seed sqlite db: %v", err)
 	}
+	restoreV21PlanColumns(t, seedDB)
 	if err := seedDB.Close(); err != nil {
 		t.Fatalf("close seed sqlite db: %v", err)
 	}

@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -314,7 +313,7 @@ func TestOperationServiceRetryOperationCreatesNewPendingTask(t *testing.T) {
 		t.Fatalf("record heartbeat: %v", err)
 	}
 	fp := seedAppliedService(t, db, repoDir, "alpha")
-	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-old", OperationID: "op-old", RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","stop_project":"alpha","fingerprint":"` + fp + `"}`, Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-old", OperationID: "op-old", RepoRevision: mustCurrentRevision(t, repoDir), Plan: mustTaskParams(t, `{"service_dir":"alpha","stop_project":"alpha","fingerprint":"`+fp+`"}`), Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create old task: %v", err)
 	}
 
@@ -327,7 +326,9 @@ func TestOperationServiceRetryOperationCreatesNewPendingTask(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterOperationServiceHandler(rpcServer, &taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}
+	catalog := newCatalogWorkspace(db, cfg)
+	controllerv1connect.RegisterOperationServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -382,7 +383,7 @@ func TestOperationServiceRetryOperationSupportsBackup(t *testing.T) {
 	}
 	rusticFP := seedAppliedService(t, db, repoDir, "rustic")
 	fp := seedAppliedService(t, db, repoDir, "alpha")
-	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup", OperationID: "op-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, RepoRevision: mustCurrentRevision(t, repoDir), ParamsJSON: `{"service_dir":"alpha","fingerprint":"` + fp + `","rustic_dir":"rustic","rustic_fingerprint":"` + rusticFP + `","data_names":["config"]}`, CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-backup", OperationID: "op-backup", Type: task.TypeBackup, Source: task.SourceCLI, ServiceName: "alpha", NodeID: "main", Status: task.StatusFailed, RepoRevision: mustCurrentRevision(t, repoDir), Plan: mustTaskParams(t, `{"service_dir":"alpha","fingerprint":"`+fp+`","rustic_dir":"rustic","rustic_fingerprint":"`+rusticFP+`","data_names":["config"]}`), CreatedAt: time.Date(2026, 4, 4, 18, 0, 0, 0, time.UTC)}); err != nil {
 		t.Fatalf("create backup task: %v", err)
 	}
 
@@ -395,7 +396,9 @@ func TestOperationServiceRetryOperationSupportsBackup(t *testing.T) {
 
 	rpcServer := connect.NewServer(interceptor)
 
-	controllerv1connect.RegisterOperationServiceHandler(rpcServer, &taskServer{db: db, cfg: &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}, availableNodeIDs: map[string]struct{}{"main": {}}})
+	cfg := &config.ControllerConfig{RepoDir: repoDir, LogDir: logDir, Nodes: []config.NodeConfig{{ID: "main"}}}
+	catalog := newCatalogWorkspace(db, cfg)
+	controllerv1connect.RegisterOperationServiceHandler(rpcServer, &taskServer{db: db, cfg: cfg, availableNodeIDs: catalog.availableNodeIDs, catalog: catalog})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, rpcServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewServer(mux)
@@ -562,13 +565,10 @@ func TestOperationServiceCreateMigrationRollbackRejectsLegacyActions(t *testing.
 		t.Fatalf("create task log dir: %v", err)
 	}
 	logPath := filepath.Join(logDir, "task.log")
-	paramsJSON, err := json.Marshal(serviceTaskParams{ServiceDir: "alpha", SourceNodeID: "main", TargetNodeID: "edge"})
-	if err != nil {
-		t.Fatalf("encode params: %v", err)
-	}
+	inputPlan := task.Plan{ServiceDir: "alpha", SourceNodeID: "main", TargetNodeID: "edge"}
 	startedAt := time.Date(2026, 4, 4, 19, 0, 0, 0, time.UTC)
 	finishedAt := startedAt.Add(time.Minute)
-	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-migrate-cancelled", Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "alpha", Status: task.StatusCancelled, ParamsJSON: string(paramsJSON), RepoRevision: "rev-1", LogPath: logPath, CreatedAt: startedAt.Add(-time.Minute), StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "task-migrate-cancelled", Type: task.TypeMigrate, Source: task.SourceCLI, ServiceName: "alpha", Status: task.StatusCancelled, Plan: inputPlan, RepoRevision: "rev-1", LogPath: logPath, CreatedAt: startedAt.Add(-time.Minute), StartedAt: &startedAt, FinishedAt: &finishedAt}); err != nil {
 		t.Fatalf("create migrate task: %v", err)
 	}
 	if err := os.WriteFile(logPath, nil, 0o600); err != nil {
@@ -596,7 +596,7 @@ func TestOperationServiceCreateMigrationRollbackRejectsLegacyActions(t *testing.
 	defer httpServer.Close()
 
 	client := controllerv1connect.NewOperationServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor(testAccessToken)))
-	_, err = client.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{OperationId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true})
+	_, err := client.CreateMigrationRollback(ctx, &controllerv1.CreateMigrationRollbackRequest{OperationId: "task-migrate-cancelled", RollbackDns: true, DeploySource: true, StopTarget: true})
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("unsafe legacy rollback accepted: %v", err)
 	}
@@ -637,7 +637,7 @@ func TestOperationLogStreamDrainsWithoutWaitingForLostBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	parent, err := seedAttempt(ctx, db, task.Attempt{OperationID: "op", TaskID: "update", Type: task.TypeUpdate, Source: task.SourceCLI, NodeID: "main", Phase: task.PhasePreparing, BackupBeforeUpdate: true, Status: task.StatusRunning, LogPath: filepath.Join(dir, "op")})
+	parent, err := seedAttempt(ctx, db, task.Attempt{OperationID: "op", TaskID: "update", Type: task.TypeUpdate, Source: task.SourceCLI, NodeID: "main", Phase: task.PhasePreparing, Plan: task.Plan{UpdateBackup: true}, Status: task.StatusRunning, LogPath: filepath.Join(dir, "op")})
 	if err != nil {
 		t.Fatal(err)
 	}

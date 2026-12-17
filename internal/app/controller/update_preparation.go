@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -13,40 +12,26 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 )
 
-// Only the controller needs this plan. Remove it before offering the update to an agent.
-type updatePlan struct {
-	BackupData    []string             `json:"backup_data,omitempty"`
-	Images        []plannedImageUpdate `json:"images,omitempty"`
-	CommitMessage string               `json:"commit_message,omitempty"`
-	TargetCount   int                  `json:"target_count,omitempty"`
-}
-
-func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, backup bool, override *bool) ([]task.Attempt, *repoWriteResult, error) {
-	targets, err := resolveTargetNodeIDs(service, nodeIDs)
-	if err != nil {
-		return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
-	}
+func (server *serviceCommands) prepareServiceUpdate(ctx context.Context, service repo.Service, nodeIDs []string, options serviceTaskCreateOptions, backup bool, override *bool) ([]task.Attempt, *repoWriteResult, error) {
 	plan := options.Preparation
-	if plan != nil {
-		plan.TargetCount = len(targets)
-	}
 	// A controller default may cover services without backups; an explicit request must never silently skip one.
 	if backup && (override != nil || len(repo.EnabledBackupDataNames(service)) > 0) {
-		if plan == nil {
-			plan = &updatePlan{}
-		}
-		plan.BackupData, err = resolveUpdateBackupDataNames(service)
+		data, err := resolveUpdateBackupDataNames(service)
 		if err != nil {
 			return nil, nil, rpcError(connect.CodeFailedPrecondition, err)
 		}
+		if plan == nil {
+			plan = &task.Update{}
+		}
+		plan.BackupData = data
 	}
 	options.Preparation = plan
-	updates, err := server.createServiceTasksWithOptions(ctx, service.Name, targets, task.TypeUpdate, nil, options)
+	updates, err := server.createServiceTasksWithOptions(ctx, service.Name, nodeIDs, task.TypeUpdate, nil, options)
 	if err != nil || plan == nil || len(plan.BackupData) > 0 {
 		return updates, nil, err
 	}
 	// Synchronous image edits still return the committed revision to the caller.
-	executor := controllerTaskExecutor{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, repoMu: server.repoMu}
+	executor := controllerTaskExecutor{db: server.db, cfg: server.cfg, availableNodeIDs: server.availableNodeIDs, taskQueue: server.taskQueue, catalog: server.catalog}
 	write, err := executor.releaseUpdates(ctx, updates)
 	if err != nil {
 		failErr := executor.failUpdates(ctx, updates, err)
@@ -60,10 +45,7 @@ func (server *serviceCommandServer) prepareServiceUpdate(ctx context.Context, se
 
 func (executor *controllerTaskExecutor) advanceUpdates(ctx context.Context, updates []task.Attempt) error {
 	// A single Git edit needs all its backups. Otherwise one busy node must not hold back its peers.
-	first, err := taskParams(updates[0].ParamsJSON)
-	if err != nil {
-		return executor.failUpdates(ctx, updates, err)
-	}
+	first := updates[0].Plan
 	if first.UpdateRepoEdit {
 		if first.Preparation == nil || first.Preparation.TargetCount != len(updates) {
 			return executor.failUpdates(ctx, updates, errors.New("incomplete shared update plan"))
@@ -116,10 +98,7 @@ func (executor *controllerTaskExecutor) updateBackup(ctx context.Context, update
 		if !errors.Is(err, store.ErrTaskNotFound) {
 			return err
 		}
-		params, err := taskParams(update.ParamsJSON)
-		if err != nil {
-			return err
-		}
+		params := update.Plan
 		if params.Preparation == nil || len(params.Preparation.BackupData) == 0 {
 			return errors.New("update has no backup plan")
 		}
@@ -127,7 +106,7 @@ func (executor *controllerTaskExecutor) updateBackup(ctx context.Context, update
 		if err != nil {
 			return err
 		}
-		pinned := serviceTaskParams{
+		pinned := task.Plan{
 			DataNames:  params.Preparation.BackupData,
 			ServiceDir: instance.AppliedServiceDir, Fingerprint: instance.AppliedFingerprint,
 			AppliedRevision: instance.AppliedRevision, AppliedFingerprint: instance.AppliedFingerprint,
@@ -142,13 +121,10 @@ func (executor *controllerTaskExecutor) releaseUpdates(ctx context.Context, upda
 	revision := first.RepoRevision
 	var resultRevision string
 	var result *repoWriteResult
-	params := make([]serviceTaskParams, len(updates))
+	params := make([]task.Plan, len(updates))
 	owners := make([]string, len(updates))
 	for i, update := range updates {
-		p, err := taskParams(update.ParamsJSON)
-		if err != nil {
-			return nil, err
-		}
+		p := update.Plan
 		if p.Preparation == nil || p.UpdateRepoEdit != (len(p.Preparation.Images) > 0) || update.RepoRevision != revision {
 			return nil, errors.New("inconsistent update plan")
 		}
@@ -166,7 +142,7 @@ func (executor *controllerTaskExecutor) releaseUpdates(ctx context.Context, upda
 		if err := executor.db.BeginUpdateEdit(ctx, updates, time.Now().UTC()); err != nil {
 			return nil, err
 		}
-		write, err := executor.applyPlannedServiceImageUpdates(ctx, service, plan.Images, revision, plan.CommitMessage, params[0].ImageCheckBatchID != "", owners...)
+		write, err := executor.catalog.applyPlannedServiceImageUpdates(ctx, service, plan.Images, revision, plan.CommitMessage, params[0].ImageCheckBatchID != "", owners...)
 		if err != nil {
 			return nil, err
 		}
@@ -189,11 +165,7 @@ func (executor *controllerTaskExecutor) releaseUpdates(ctx context.Context, upda
 			}
 			p.Fingerprint = fingerprint
 		}
-		encoded, err := json.Marshal(p)
-		if err != nil {
-			return result, err
-		}
-		updates[i].ParamsJSON = string(encoded)
+		updates[i].Plan = p
 	}
 	if err := executor.db.QueuePreparedUpdates(ctx, updates, revision, resultRevision, params[0].UpdateRepoEdit); err != nil {
 		return result, err

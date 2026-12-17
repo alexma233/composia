@@ -19,5 +19,5 @@ func syncDeclaredServicesForTests(ctx context.Context, db *DB, serviceNames ...s
 	for _, serviceName := range serviceNames {
 		declared[serviceName] = []string{"main"}
 	}
-	return db.SyncDeclaredServices(ctx, declared)
+	return db.SyncControllerConfig(ctx, []string{"main"}, declared)
 }

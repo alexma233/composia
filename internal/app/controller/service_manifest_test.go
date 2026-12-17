@@ -53,7 +53,7 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 		{TaskID: "check", Type: task.TypeImageCheck, Status: task.StatusPending},
 	} {
 		record.ServiceName, record.NodeID, record.RepoRevision = "demo", "main", revision
-		record.ParamsJSON = `{"service_dir":"demo","fingerprint":"` + fp + `"}`
+		record.Plan = task.Plan{ServiceDir: "demo", Fingerprint: fp}
 		record.CreatedAt = time.Now().UTC()
 		record.Source = task.SourceCLI
 		if _, err := seedAttempt(ctx, db, record); err != nil {
@@ -142,7 +142,7 @@ func TestServiceManifestAuthorizationAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusPending, RepoRevision: currentRevision(t, repoDir), ParamsJSON: `{"service_dir":"demo","fingerprint":"` + current + `"}`}); err != nil {
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "deploy", Type: task.TypeDeploy, Source: task.SourceCLI, ServiceName: "demo", NodeID: "main", Status: task.StatusPending, RepoRevision: currentRevision(t, repoDir), Plan: mustTaskParams(t, `{"service_dir":"demo","fingerprint":"`+current+`"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	execution = acceptNodeTask(t, ctx, db, "main").ExecutionID

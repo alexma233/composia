@@ -16,9 +16,8 @@ import (
 	"strings"
 
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
+	"forgejo.alexma.top/alexma233/composia/internal/core/observation"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
-	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/distribution/reference"
 )
 
@@ -29,12 +28,12 @@ func driftf(format string, args ...any) error {
 }
 
 func consistencyOutcome(err error) *agentv1.ServiceConsistencyOutcome {
-	outcome := &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyConsistent}
+	outcome := &agentv1.ServiceConsistencyOutcome{Status: observation.ConsistencyConsistent}
 	if err != nil {
-		outcome.Status = store.ConsistencyError
+		outcome.Status = observation.ConsistencyError
 		var drift consistencyDriftError
 		if errors.As(err, &drift) {
-			outcome.Status = store.ConsistencyDrifted
+			outcome.Status = observation.ConsistencyDrifted
 		}
 		outcome.Reasons = []string{err.Error()}
 	}
@@ -42,16 +41,16 @@ func consistencyOutcome(err error) *agentv1.ServiceConsistencyOutcome {
 }
 
 // checkServiceConsistency reports configuration before any runtime or registry observation.
-func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, pulledTask *agentv1.ExecutionOffer, serviceRoot string) (meta repo.ServiceMeta, containers *checkedServiceContainers, err error) {
+func (run *agentExecution) checkServiceConsistency(ctx context.Context, serviceDir, serviceRoot string) (meta repo.ServiceMeta, containers *checkedServiceContainers, err error) {
 	report := &agentv1.ReportServiceConsistencyCheckRequest{
-		AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx),
-		Files: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown}, Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
+		AttemptId: run.TaskID, ExecutionId: taskExecutionID(ctx),
+		Files: &agentv1.ServiceConsistencyOutcome{Status: observation.ConsistencyUnknown}, Compose: &agentv1.ServiceConsistencyOutcome{Status: observation.ConsistencyUnknown},
 	}
 	defer func() {
-		_, reportErr := reports.ReportServiceConsistencyCheck(ctx, report)
+		_, reportErr := run.reports.ReportServiceConsistencyCheck(ctx, report)
 		err = errors.Join(err, reportErr)
 	}()
-	err = checkServiceFiles(ctx, bundles, pulledTask, serviceRoot)
+	err = run.checkServiceFiles(ctx, run.job.RepoRevision, serviceDir, serviceRoot)
 	report.Files = consistencyOutcome(err)
 	if err != nil {
 		return
@@ -62,7 +61,7 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 		return
 	}
 	if meta.IsConfigInfra() {
-		report.Compose.Status = store.ConsistencyNotApplicable
+		report.Compose.Status = observation.ConsistencyNotApplicable
 		return
 	}
 	compose, _, err := loadComposeCommandConfig(serviceRoot)
@@ -73,29 +72,27 @@ func checkServiceConsistency(ctx context.Context, bundles agentv1connect.BundleS
 	return meta, containers, err
 }
 
-func checkServiceFiles(ctx context.Context, client agentv1connect.BundleServiceClient, pulledTask *agentv1.ExecutionOffer, serviceRoot string) error {
-	response, err := client.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx), ServiceDir: pulledTask.GetServiceDir()})
+func (run *agentExecution) checkServiceFiles(ctx context.Context, revision, serviceDir, serviceRoot string) error {
+	manifest, err := run.bundles.GetServiceManifest(ctx, &agentv1.GetServiceManifestRequest{AttemptId: run.TaskID, ExecutionId: taskExecutionID(ctx), ServiceDir: serviceDir})
 	if err != nil {
 		return fmt.Errorf("get service manifest: %w", err)
 	}
-	manifest := response
-	if manifest.GetRepoRevision() != pulledTask.GetRepoRevision() || manifest.GetRelativeRoot() != filepath.ToSlash(pulledTask.GetServiceDir()) {
+	if manifest.GetRepoRevision() != revision || manifest.GetRelativeRoot() != filepath.ToSlash(serviceDir) {
 		return errors.New("service manifest does not match the task revision and directory")
 	}
 	return verifyServiceFiles(serviceRoot, manifest.GetFiles())
 }
 
 // File-only tasks must not require live containers, including restore before deployment.
-func checkTaskServiceFiles(ctx context.Context, bundles agentv1connect.BundleServiceClient, reports agentv1connect.AgentReportServiceClient, repoDir string, pulledTask *agentv1.ExecutionOffer, serviceDir string) (string, error) {
-	root, relative, err := resolveRepoRelativePath(repoDir, serviceDir, "service_dir")
+func (run *agentExecution) checkTaskServiceFiles(ctx context.Context, revision, serviceDir string) (string, error) {
+	root, relative, err := resolveRepoRelativePath(run.cfg.RepoDir, serviceDir, "service_dir")
 	if err != nil {
 		return "", err
 	}
-	checkTask := &agentv1.ExecutionOffer{AttemptId: pulledTask.GetAttemptId(), RepoRevision: pulledTask.GetRepoRevision(), ServiceDir: relative}
-	err = checkServiceFiles(ctx, bundles, checkTask, root)
-	_, reportErr := reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{
-		AttemptId: pulledTask.GetAttemptId(), ExecutionId: taskExecutionID(ctx), ServiceDir: relative,
-		Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: store.ConsistencyUnknown},
+	err = run.checkServiceFiles(ctx, revision, relative, root)
+	_, reportErr := run.reports.ReportServiceConsistencyCheck(ctx, &agentv1.ReportServiceConsistencyCheckRequest{
+		AttemptId: run.TaskID, ExecutionId: taskExecutionID(ctx), ServiceDir: relative,
+		Files: consistencyOutcome(err), Compose: &agentv1.ServiceConsistencyOutcome{Status: observation.ConsistencyUnknown},
 	})
 	return root, errors.Join(err, reportErr)
 }

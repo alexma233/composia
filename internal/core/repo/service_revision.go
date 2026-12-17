@@ -1,115 +1,172 @@
 package repo
 
 import (
+	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"strings"
-
-	"go.yaml.in/yaml/v4"
+	"io"
+	"path"
+	"slices"
 )
 
-func FindServiceAtRevision(repoDir, revision, serviceDir string, availableNodeIDs map[string]struct{}) (Service, error) {
-	return findServiceAtRevision(repoDir, revision, serviceDir, availableNodeIDs, false)
+// Each caller owns the definition and manifest. Installation uses the immutable snapshot, not these copies.
+type ServiceRevision struct {
+	Commit      string
+	Directory   string
+	Name        string
+	Fingerprint string
+	Definition  Service
+	Manifest    []ServiceManifestFile
+	Metadata    string
+	snapshot    *renderedService
 }
 
-// Pinned configurations may name retired peers. Admission still validates the execution node.
-func FindHistoricalServiceAtRevision(repoDir, revision, serviceDir string) (Service, error) {
-	return findServiceAtRevision(repoDir, revision, serviceDir, nil, true)
+// SecretSource returns the digest and decryptor for one identity snapshot. Only the digest is reusable.
+type SecretSource func() (identity [32]byte, decrypt func([]byte) (string, error), err error)
+
+type renderedService struct {
+	catalog     *Catalog
+	dir         string
+	identity    [32]byte
+	override    string
+	files       []ServiceManifestFile
+	fingerprint string
 }
 
-func findServiceAtRevision(repoDir, revision, serviceDir string, availableNodeIDs map[string]struct{}, historical bool) (Service, error) {
-	if strings.TrimSpace(revision) == "" {
-		return Service{}, errors.New("service revision is required")
-	}
-	relativeMetaPath := filepath.ToSlash(filepath.Join(serviceDir, MetaFileName))
-	content, err := ReadFileAtRevision(repoDir, revision, relativeMetaPath)
+func (c *Catalog) Render(ctx context.Context, dir string, secrets SecretSource) (ServiceRevision, error) {
+	service, err := c.Historical(dir)
 	if err != nil {
-		return Service{}, err
+		return ServiceRevision{}, err
 	}
-
-	var meta ServiceMeta
-	decoder := yaml.NewDecoder(strings.NewReader(content))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&meta); err != nil {
-		return Service{}, fmt.Errorf("decode service meta %q at revision %q: %w", relativeMetaPath, revision, err)
-	}
-
-	if historical {
-		availableNodeIDs = make(map[string]struct{}, len(meta.Nodes))
-		for _, node := range normalizedTargetNodes(meta) {
-			availableNodeIDs[node] = struct{}{}
-		}
-	}
-	service, err := strictServiceFromMeta(relativeMetaPath, meta, availableNodeIDs)
-	if err != nil {
-		return Service{}, err
-	}
-	service.Directory = filepath.Join(repoDir, filepath.FromSlash(serviceDir))
-	service.MetaPath = filepath.Join(service.Directory, MetaFileName)
-	return service, nil
+	return c.render(ctx, service, dir, "", secrets)
 }
 
-func ListServiceMetaFilesAtRevision(repoDir, revision string) ([]string, error) {
-	paths, err := ListFilesAtRevision(repoDir, revision, "")
+func (c *Catalog) Desired(ctx context.Context, name string, nodes map[string]struct{}, secrets SecretSource) (ServiceRevision, error) {
+	service, err := c.Find(name, nodes)
 	if err != nil {
-		return nil, err
+		return ServiceRevision{}, err
 	}
-
-	metaPaths := make([]string, 0)
-	for _, path := range paths {
-		path = filepath.ToSlash(path)
-		if filepath.Base(path) != MetaFileName {
-			continue
-		}
-		dir := filepath.Dir(path)
-		if dir == "." || strings.Contains(dir, "/") {
-			continue
-		}
-		metaPaths = append(metaPaths, path)
-	}
-	return metaPaths, nil
+	return c.render(ctx, service, c.byName[name][0], "", secrets)
 }
 
-func FindRusticInfraServiceAtRevision(repoDir, revision string, availableNodeIDs map[string]struct{}) (Service, error) {
-	if strings.TrimSpace(revision) == "" {
-		return Service{}, errors.New("rustic infra service revision is required")
+// Candidate uses the same metadata bytes and mode for the proposed install and the eventual commit.
+func (c *Catalog) Candidate(ctx context.Context, dir string, targets []string, nodes map[string]struct{}, secrets SecretSource) (ServiceRevision, error) {
+	entry := c.entries[dir]
+	if entry == nil || len(targets) == 0 {
+		return ServiceRevision{}, errors.New("migration requires a service and final nodes")
 	}
-	services, err := ListServiceMetaFilesAtRevision(repoDir, revision)
+	meta, err := RewriteServiceTargetNodesContent(path.Join(dir, MetaFileName), entry.metadata, targets, nodes)
 	if err != nil {
-		return Service{}, err
+		return ServiceRevision{}, err
 	}
+	service, err := c.definition(dir, nodes, false, meta)
+	if err != nil {
+		return ServiceRevision{}, err
+	}
+	return c.render(ctx, service, dir, meta, secrets)
+}
 
-	var matched *Service
-	for _, path := range services {
-		content, err := ReadFileAtRevision(repoDir, revision, filepath.ToSlash(path))
+func (entry *catalogEntry) credentials(secrets SecretSource) ([32]byte, func([]byte) (string, error), error) {
+	if len(entry.encrypted) == 0 {
+		return [32]byte{}, nil, nil
+	}
+	if secrets == nil {
+		return [32]byte{}, nil, errors.New("encrypted service files require a decryptor")
+	}
+	return secrets()
+}
+
+func (c *Catalog) render(ctx context.Context, service Service, dir, override string, secrets SecretSource) (ServiceRevision, error) {
+	entry := c.entries[dir]
+	identity, decrypt, err := entry.credentials(secrets)
+	if err != nil {
+		return ServiceRevision{}, err
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return ServiceRevision{}, err
+	}
+	// Migration checks alternate between the installed version and the proposed topology.
+	slot := &entry.saved
+	if override != "" {
+		slot = &entry.candidate
+	}
+	snapshot := *slot
+	if snapshot == nil || snapshot.identity != identity || snapshot.override != override {
+		extras, err := c.runtimeFiles(ctx, entry, decrypt)
 		if err != nil {
-			return Service{}, err
+			return ServiceRevision{}, err
 		}
-
-		var meta ServiceMeta
-		decoder := yaml.NewDecoder(strings.NewReader(content))
-		decoder.KnownFields(true)
-		if err := decoder.Decode(&meta); err != nil {
-			return Service{}, fmt.Errorf("decode service meta %q at revision %q: %w", path, revision, err)
-		}
-		if meta.Infra == nil || meta.Infra.Rustic == nil {
-			continue
-		}
-
-		service, err := strictServiceFromMeta(filepath.ToSlash(path), meta, availableNodeIDs)
+		files, err := ServiceManifestWithMeta(ctx, c.root, c.commit, dir, extras, override)
 		if err != nil {
-			return Service{}, err
+			return ServiceRevision{}, err
 		}
-		service.Directory = filepath.Join(repoDir, filepath.FromSlash(filepath.Dir(path)))
-		service.MetaPath = filepath.Join(service.Directory, MetaFileName)
-		if matched != nil {
-			return Service{}, fmt.Errorf("rustic infra service is declared more than once: %s and %s", matched.MetaPath, service.MetaPath)
+		if !slices.ContainsFunc(files, func(file ServiceManifestFile) bool { return file.Path == MetaFileName }) {
+			return ServiceRevision{}, errors.New("service metadata missing from bundle")
 		}
-		matched = &service
+		snapshot = &renderedService{catalog: c, dir: dir, identity: identity, override: override, files: files, fingerprint: ServiceFingerprint(files)}
+		*slot = snapshot
 	}
-	if matched != nil {
-		return *matched, nil
+	return ServiceRevision{
+		Commit: c.commit, Directory: dir, Name: service.Name, Fingerprint: snapshot.fingerprint,
+		Definition: service, Manifest: slices.Clone(snapshot.files), Metadata: override, snapshot: snapshot,
+	}, nil
+}
+
+var ErrVersionMismatch = errors.New("rendered configuration no longer matches the pinned version")
+
+// StreamBundle revalidates secrets before returning any bytes; a revision never holds plaintext.
+func (v ServiceRevision) StreamBundle(ctx context.Context, secrets SecretSource, writer io.Writer) error {
+	s := v.snapshot
+	if s == nil || v.Commit != s.catalog.commit || v.Directory != s.dir || v.Metadata != s.override || v.Fingerprint != s.fingerprint {
+		return ErrVersionMismatch
 	}
-	return Service{}, errors.New("rustic infra service is not declared")
+	entry := s.catalog.entries[s.dir]
+	if v.Name != entry.name {
+		return ErrVersionMismatch
+	}
+	_, decrypt, err := entry.credentials(secrets)
+	if err != nil {
+		return err
+	}
+	extras, err := s.catalog.runtimeFiles(ctx, entry, decrypt)
+	if err != nil {
+		return err
+	}
+	remaining := len(extras)
+	for _, file := range s.files {
+		if remaining == 0 {
+			break
+		}
+		if body, ok := extras[path.Join(s.dir, file.Path)]; ok {
+			if fmt.Sprintf("%x", sha256.Sum256([]byte(body))) != file.SHA256 {
+				return ErrVersionMismatch
+			}
+			remaining--
+		}
+	}
+	if remaining != 0 {
+		return ErrVersionMismatch
+	}
+	return StreamServiceBundleWithMeta(ctx, s.catalog.root, s.catalog.commit, s.dir, extras, s.override, writer)
+}
+
+func (c *Catalog) runtimeFiles(ctx context.Context, entry *catalogEntry, decrypt func([]byte) (string, error)) (map[string]string, error) {
+	extras := make(map[string]string, len(entry.encrypted))
+	err := c.readBlobs(ctx, entry.encrypted, func(name, content string) error {
+		runtimePath := RuntimeFilePath(name)
+		cleaned, err := normalizeBundleExtraPath(runtimePath)
+		if err != nil || cleaned != runtimePath || !IsValidEncryptedFilePath(name) || HasEncryptedParent(name) {
+			return fmt.Errorf("invalid encrypted file path %q", name)
+		}
+		decrypted, err := decrypt([]byte(content))
+		if err != nil {
+			return err
+		}
+		extras[runtimePath] = decrypted
+		return nil
+	})
+	return extras, err
 }

@@ -93,7 +93,7 @@ type cloudflareRecordResponse struct {
 	} `json:"errors"`
 }
 
-func (executor *controllerTaskExecutor) updateDNS(ctx context.Context, record task.Attempt, params serviceTaskParams) error {
+func (executor *controllerTaskExecutor) updateDNS(ctx context.Context, record task.Attempt, params task.Plan) error {
 	service, err := repo.FindServiceAtRevision(executor.cfg.RepoDir, record.RepoRevision, params.ServiceDir, executor.availableNodeIDs)
 	if err != nil {
 		return err
@@ -256,8 +256,10 @@ func desiredDNSRecordSetsForNode(relativeName string, ttl time.Duration, recordT
 }
 
 func (executor *controllerTaskExecutor) syncServiceDNSForService(ctx context.Context, service repo.Service, logPath string) error {
-	executor.networkMu.Lock()
-	defer executor.networkMu.Unlock()
+	if executor.networkMu != nil {
+		executor.networkMu.Lock()
+		defer executor.networkMu.Unlock()
+	}
 
 	if service.Meta.Network == nil || service.Meta.Network.DNS == nil {
 		return fmt.Errorf("service %q does not declare network.dns", service.Name)

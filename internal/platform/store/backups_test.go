@@ -172,11 +172,11 @@ func TestBackupProvenanceUpgrade(t *testing.T) {
 	if err := db.SyncDeclaredServices(ctx, map[string][]string{"app": {"main"}}); err != nil {
 		t.Fatal(err)
 	}
-	for id, params := range map[string]string{"legacy": `{"service_dir":"app"}`, "pinned": `{"applied_revision":"rev","applied_fingerprint":"fp","service_dir":"app","fingerprint":"fp"}`} {
-		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: id, Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "app", NodeID: "main", RepoRevision: "rev", ParamsJSON: `{}`}); err != nil {
-			t.Fatal(err)
-		}
-		if err := db.UpdateTaskParamsJSON(ctx, id, params); err != nil {
+	if _, err := db.sql.ExecContext(ctx, `UPDATE service_instances SET applied_revision='rev',applied_fingerprint='fp' WHERE service_name='app'`); err != nil {
+		t.Fatal(err)
+	}
+	for id, params := range map[string]task.Plan{"legacy": {ServiceDir: "app"}, "pinned": {AppliedRevision: "rev", AppliedFingerprint: "fp", ServiceDir: "app", Fingerprint: "fp"}} {
+		if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: id, Type: task.TypeBackup, Source: task.SourceCLI, Status: task.StatusSucceeded, ServiceName: "app", NodeID: "main", RepoRevision: "rev", Plan: params}); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.UpsertBackupRecord(ctx, BackupDetail{BackupID: id, TaskID: id, ServiceName: "app", DataName: "data", Status: "succeeded", ArtifactRef: "source"}); err != nil {

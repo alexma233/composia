@@ -3,7 +3,8 @@ syntax = "proto3";
 package composia.controller.v1;
 
 import "proto/composia/controller/v1/task.proto";
-import "proto/composia/agent/v1/agent.proto";
+import "proto/composia/agent/v1/observation.proto";
+import "proto/composia/controller/v1/backup.proto";
 import "proto/composia/controller/v1/system.proto";
 import "proto/composia/controller/v1/repo.proto";
 
@@ -186,11 +187,37 @@ message ListServiceWorkspacesResponse {
 // GetServiceWorkspaceRequest identifies one top-level service workspace folder.
 message GetServiceWorkspaceRequest {
   string folder = 1;
+  // include_snapshot loads the workspace panels without querying Docker.
+  bool include_snapshot = 2;
+  // include_index also loads the navigation list on the initial read.
+  bool include_index = 3;
 }
 
 // GetServiceWorkspaceResponse returns one top-level repo service workspace.
 message GetServiceWorkspaceResponse {
   ServiceWorkspaceSummary workspace = 1;
+  ServiceWorkspaceSnapshot snapshot = 2;
+}
+
+// A missing panel indicates a read failure, not an empty collection.
+message ServiceWorkspaceSnapshot {
+  GetRepoHeadResponse head = 1;
+  WorkspaceIndex index = 2;
+  ListRepoFilesResponse files = 3;
+  ListServiceInstancesResponse instances = 4;
+  ListOperationsResponse history = 5;
+  ListOperationsResponse actionable = 6;
+  ListBackupsResponse backups = 7;
+  GetServiceImageUpdateChecksResponse images = 8;
+}
+
+message WorkspaceIndex {
+  repeated WorkspaceLink workspaces = 1;
+}
+
+message WorkspaceLink {
+  string folder = 1;
+  string display_name = 2;
 }
 
 // ListServiceInstancesRequest addresses one service by logical name.
