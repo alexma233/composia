@@ -7,7 +7,7 @@ import (
 	"forgejo.alexma.top/alexma233/composia/internal/core/backup"
 )
 
-const ExecutionProtocol = 6
+const ExecutionProtocol = 7
 
 type Type string
 

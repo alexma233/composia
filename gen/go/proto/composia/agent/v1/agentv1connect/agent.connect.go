@@ -30,9 +30,6 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// AgentReportServiceHeartbeatProcedure is the procedure name of the AgentReportService's Heartbeat
-	// RPC.
-	AgentReportServiceHeartbeatProcedure = "/composia.agent.v1.AgentReportService/Heartbeat"
 	// AgentReportServiceReportExecutionProcedure is the procedure name of the AgentReportService's
 	// ReportExecution RPC.
 	AgentReportServiceReportExecutionProcedure = "/composia.agent.v1.AgentReportService/ReportExecution"
@@ -57,12 +54,6 @@ const (
 	// AgentReportServiceReportServiceImageUpdateChecksProcedure is the procedure name of the
 	// AgentReportService's ReportServiceImageUpdateChecks RPC.
 	AgentReportServiceReportServiceImageUpdateChecksProcedure = "/composia.agent.v1.AgentReportService/ReportServiceImageUpdateChecks"
-	// AgentReportServiceReportDockerStatsProcedure is the procedure name of the AgentReportService's
-	// ReportDockerStats RPC.
-	AgentReportServiceReportDockerStatsProcedure = "/composia.agent.v1.AgentReportService/ReportDockerStats"
-	// AgentExecutionServicePullNextExecutionProcedure is the procedure name of the
-	// AgentExecutionService's PullNextExecution RPC.
-	AgentExecutionServicePullNextExecutionProcedure = "/composia.agent.v1.AgentExecutionService/PullNextExecution"
 	// AgentExecutionServiceAcknowledgeExecutionProcedure is the procedure name of the
 	// AgentExecutionService's AcknowledgeExecution RPC.
 	AgentExecutionServiceAcknowledgeExecutionProcedure = "/composia.agent.v1.AgentExecutionService/AcknowledgeExecution"
@@ -83,20 +74,9 @@ const (
 	// NodeLinkServiceOpenSessionProcedure is the procedure name of the NodeLinkService's OpenSession
 	// RPC.
 	NodeLinkServiceOpenSessionProcedure = "/composia.agent.v1.NodeLinkService/OpenSession"
-	// NodeLinkServicePollLinkProcedure is the procedure name of the NodeLinkService's PollLink RPC.
-	NodeLinkServicePollLinkProcedure = "/composia.agent.v1.NodeLinkService/PollLink"
-	// NodeLinkServiceReplyLinkProcedure is the procedure name of the NodeLinkService's ReplyLink RPC.
-	NodeLinkServiceReplyLinkProcedure = "/composia.agent.v1.NodeLinkService/ReplyLink"
 )
 
 var (
-	agentReportServiceHeartbeatSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("Heartbeat"),
-			Procedure:  AgentReportServiceHeartbeatProcedure,
-		}
-	})
 	agentReportServiceReportExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -153,19 +133,10 @@ var (
 			Procedure:  AgentReportServiceReportServiceImageUpdateChecksProcedure,
 		}
 	})
-	agentReportServiceReportDockerStatsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentReportService").Methods().ByName("ReportDockerStats"),
-			Procedure:  AgentReportServiceReportDockerStatsProcedure,
-		}
-	})
 )
 
 // AgentReportServiceClient is a client for the composia.agent.v1.AgentReportService service.
 type AgentReportServiceClient interface {
-	// Heartbeat reports that an agent is alive and includes runtime metadata.
-	Heartbeat(context.Context, *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error)
 	// ReportExecution reports the latest state for one task.
 	ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error)
 	// ReportStep reports the latest state for one task step.
@@ -182,8 +153,6 @@ type AgentReportServiceClient interface {
 	ReportServiceImageStates(context.Context, *v1.ReportServiceImageStatesRequest) (*v1.ReportServiceImageStatesResponse, error)
 	// ReportServiceImageUpdateChecks reports candidate image updates for one service instance.
 	ReportServiceImageUpdateChecks(context.Context, *v1.ReportServiceImageUpdateChecksRequest) (*v1.ReportServiceImageUpdateChecksResponse, error)
-	// ReportDockerStats reports the latest Docker stats snapshot for one node.
-	ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error)
 }
 
 // NewAgentReportServiceClient constructs a client for the composia.agent.v1.AgentReportService
@@ -232,8 +201,6 @@ func (s AgentReportServiceUploadTaskLogsClientStream) Close() error {
 // AgentReportServiceHandler is an implementation of the composia.agent.v1.AgentReportService
 // service.
 type AgentReportServiceHandler interface {
-	// Heartbeat reports that an agent is alive and includes runtime metadata.
-	Heartbeat(context.Context, *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error)
 	// ReportExecution reports the latest state for one task.
 	ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error)
 	// ReportStep reports the latest state for one task step.
@@ -250,8 +217,6 @@ type AgentReportServiceHandler interface {
 	ReportServiceImageStates(context.Context, *v1.ReportServiceImageStatesRequest) (*v1.ReportServiceImageStatesResponse, error)
 	// ReportServiceImageUpdateChecks reports candidate image updates for one service instance.
 	ReportServiceImageUpdateChecks(context.Context, *v1.ReportServiceImageUpdateChecksRequest) (*v1.ReportServiceImageUpdateChecksResponse, error)
-	// ReportDockerStats reports the latest Docker stats snapshot for one node.
-	ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error)
 }
 
 // RegisterAgentReportServiceHandler registers svc as the composia.agent.v1.AgentReportService
@@ -259,7 +224,6 @@ type AgentReportServiceHandler interface {
 func RegisterAgentReportServiceHandler(server *connect.Server, svc AgentReportServiceHandler) {
 	adapter := agentReportServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: agentReportServiceHeartbeatSpec(), Handler: adapter.heartbeat},
 		connect.Method{Spec: agentReportServiceReportExecutionSpec(), Handler: adapter.reportExecution},
 		connect.Method{Spec: agentReportServiceReportStepSpec(), Handler: adapter.reportStep},
 		connect.Method{Spec: agentReportServiceUploadTaskLogsSpec(), Handler: adapter.uploadTaskLogs},
@@ -268,7 +232,6 @@ func RegisterAgentReportServiceHandler(server *connect.Server, svc AgentReportSe
 		connect.Method{Spec: agentReportServiceReportServiceConsistencyCheckSpec(), Handler: adapter.reportServiceConsistencyCheck},
 		connect.Method{Spec: agentReportServiceReportServiceImageStatesSpec(), Handler: adapter.reportServiceImageStates},
 		connect.Method{Spec: agentReportServiceReportServiceImageUpdateChecksSpec(), Handler: adapter.reportServiceImageUpdateChecks},
-		connect.Method{Spec: agentReportServiceReportDockerStatsSpec(), Handler: adapter.reportDockerStats},
 	)
 }
 
@@ -299,10 +262,6 @@ func (s AgentReportServiceUploadTaskLogsServerStream) Send(res *v1.UploadTaskLog
 
 // UnimplementedAgentReportServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAgentReportServiceHandler struct{}
-
-func (UnimplementedAgentReportServiceHandler) Heartbeat(context.Context, *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.Heartbeat is not implemented")
-}
 
 func (UnimplementedAgentReportServiceHandler) ReportExecution(context.Context, *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportExecution is not implemented")
@@ -336,20 +295,8 @@ func (UnimplementedAgentReportServiceHandler) ReportServiceImageUpdateChecks(con
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks is not implemented")
 }
 
-func (UnimplementedAgentReportServiceHandler) ReportDockerStats(context.Context, *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentReportService.ReportDockerStats is not implemented")
-}
-
 type agentReportServiceClient struct {
 	client *connect.Client
-}
-
-func (c *agentReportServiceClient) Heartbeat(ctx context.Context, req *v1.HeartbeatRequest) (*v1.HeartbeatResponse, error) {
-	var res v1.HeartbeatResponse
-	if err := c.client.CallUnary(ctx, agentReportServiceHeartbeatSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
 }
 
 func (c *agentReportServiceClient) ReportExecution(ctx context.Context, req *v1.ReportExecutionRequest) (*v1.ReportExecutionResponse, error) {
@@ -416,27 +363,7 @@ func (c *agentReportServiceClient) ReportServiceImageUpdateChecks(ctx context.Co
 	return &res, nil
 }
 
-func (c *agentReportServiceClient) ReportDockerStats(ctx context.Context, req *v1.ReportDockerStatsRequest) (*v1.ReportDockerStatsResponse, error) {
-	var res v1.ReportDockerStatsResponse
-	if err := c.client.CallUnary(ctx, agentReportServiceReportDockerStatsSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 type agentReportServiceHandler struct{ svc AgentReportServiceHandler }
-
-func (h agentReportServiceHandler) heartbeat(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.HeartbeatRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Heartbeat(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
 
 func (h agentReportServiceHandler) reportExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.ReportExecutionRequest
@@ -526,26 +453,7 @@ func (h agentReportServiceHandler) reportServiceImageUpdateChecks(ctx context.Co
 	return stream.Send(res)
 }
 
-func (h agentReportServiceHandler) reportDockerStats(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ReportDockerStatsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ReportDockerStats(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 var (
-	agentExecutionServicePullNextExecutionSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("AgentExecutionService").Methods().ByName("PullNextExecution"),
-			Procedure:  AgentExecutionServicePullNextExecutionProcedure,
-		}
-	})
 	agentExecutionServiceAcknowledgeExecutionSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -564,8 +472,6 @@ var (
 
 // AgentExecutionServiceClient is a client for the composia.agent.v1.AgentExecutionService service.
 type AgentExecutionServiceClient interface {
-	// PullNextExecution returns the next available task for the requesting node.
-	PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error)
 	// AcknowledgeExecution confirms that the agent durably accepted an offered task.
 	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
 	// RenewExecutionLease extends an accepted task execution lease.
@@ -582,8 +488,6 @@ func NewAgentExecutionServiceClient(client *connect.Client) AgentExecutionServic
 // AgentExecutionServiceHandler is an implementation of the composia.agent.v1.AgentExecutionService
 // service.
 type AgentExecutionServiceHandler interface {
-	// PullNextExecution returns the next available task for the requesting node.
-	PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error)
 	// AcknowledgeExecution confirms that the agent durably accepted an offered task.
 	AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error)
 	// RenewExecutionLease extends an accepted task execution lease.
@@ -595,7 +499,6 @@ type AgentExecutionServiceHandler interface {
 func RegisterAgentExecutionServiceHandler(server *connect.Server, svc AgentExecutionServiceHandler) {
 	adapter := agentExecutionServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: agentExecutionServicePullNextExecutionSpec(), Handler: adapter.pullNextExecution},
 		connect.Method{Spec: agentExecutionServiceAcknowledgeExecutionSpec(), Handler: adapter.acknowledgeExecution},
 		connect.Method{Spec: agentExecutionServiceRenewExecutionLeaseSpec(), Handler: adapter.renewExecutionLease},
 	)
@@ -603,10 +506,6 @@ func RegisterAgentExecutionServiceHandler(server *connect.Server, svc AgentExecu
 
 // UnimplementedAgentExecutionServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAgentExecutionServiceHandler struct{}
-
-func (UnimplementedAgentExecutionServiceHandler) PullNextExecution(context.Context, *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.PullNextExecution is not implemented")
-}
 
 func (UnimplementedAgentExecutionServiceHandler) AcknowledgeExecution(context.Context, *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.AgentExecutionService.AcknowledgeExecution is not implemented")
@@ -618,14 +517,6 @@ func (UnimplementedAgentExecutionServiceHandler) RenewExecutionLease(context.Con
 
 type agentExecutionServiceClient struct {
 	client *connect.Client
-}
-
-func (c *agentExecutionServiceClient) PullNextExecution(ctx context.Context, req *v1.PullNextExecutionRequest) (*v1.PullNextExecutionResponse, error) {
-	var res v1.PullNextExecutionResponse
-	if err := c.client.CallUnary(ctx, agentExecutionServicePullNextExecutionSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
 }
 
 func (c *agentExecutionServiceClient) AcknowledgeExecution(ctx context.Context, req *v1.AcknowledgeExecutionRequest) (*v1.AcknowledgeExecutionResponse, error) {
@@ -645,18 +536,6 @@ func (c *agentExecutionServiceClient) RenewExecutionLease(ctx context.Context, r
 }
 
 type agentExecutionServiceHandler struct{ svc AgentExecutionServiceHandler }
-
-func (h agentExecutionServiceHandler) pullNextExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PullNextExecutionRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.PullNextExecution(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
 
 func (h agentExecutionServiceHandler) acknowledgeExecution(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.AcknowledgeExecutionRequest
@@ -872,31 +751,14 @@ var (
 			Procedure:  NodeLinkServiceOpenSessionProcedure,
 		}
 	})
-	nodeLinkServicePollLinkSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("PollLink"),
-			Procedure:  NodeLinkServicePollLinkProcedure,
-		}
-	})
-	nodeLinkServiceReplyLinkSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_proto_composia_agent_v1_agent_proto.Services().ByName("NodeLinkService").Methods().ByName("ReplyLink"),
-			Procedure:  NodeLinkServiceReplyLinkProcedure,
-		}
-	})
 )
 
 // NodeLinkServiceClient is a client for the composia.agent.v1.NodeLinkService service.
 type NodeLinkServiceClient interface {
-	// OpenLink announces each request once, after a full-duplex handshake.
+	// OpenLink is the only control channel. Both peers must keep their send side open.
 	OpenLink(context.Context) (NodeLinkServiceOpenLinkClientStream, error)
 	// OpenSession isolates one reverse call's flow control and lifetime.
 	OpenSession(context.Context) (NodeLinkServiceOpenSessionClientStream, error)
-	// PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable.
-	PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error)
-	ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error)
 }
 
 // NewNodeLinkServiceClient constructs a client for the composia.agent.v1.NodeLinkService service.
@@ -980,13 +842,10 @@ func (s NodeLinkServiceOpenSessionClientStream) Close() error {
 
 // NodeLinkServiceHandler is an implementation of the composia.agent.v1.NodeLinkService service.
 type NodeLinkServiceHandler interface {
-	// OpenLink announces each request once, after a full-duplex handshake.
+	// OpenLink is the only control channel. Both peers must keep their send side open.
 	OpenLink(context.Context, NodeLinkServiceOpenLinkServerStream) error
 	// OpenSession isolates one reverse call's flow control and lifetime.
 	OpenSession(context.Context, NodeLinkServiceOpenSessionServerStream) error
-	// PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable.
-	PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error)
-	ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error)
 }
 
 // RegisterNodeLinkServiceHandler registers svc as the composia.agent.v1.NodeLinkService
@@ -996,8 +855,6 @@ func RegisterNodeLinkServiceHandler(server *connect.Server, svc NodeLinkServiceH
 	server.Register(
 		connect.Method{Spec: nodeLinkServiceOpenLinkSpec(), Handler: adapter.openLink},
 		connect.Method{Spec: nodeLinkServiceOpenSessionSpec(), Handler: adapter.openSession},
-		connect.Method{Spec: nodeLinkServicePollLinkSpec(), Handler: adapter.pollLink},
-		connect.Method{Spec: nodeLinkServiceReplyLinkSpec(), Handler: adapter.replyLink},
 	)
 }
 
@@ -1061,14 +918,6 @@ func (UnimplementedNodeLinkServiceHandler) OpenSession(context.Context, NodeLink
 	return connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.OpenSession is not implemented")
 }
 
-func (UnimplementedNodeLinkServiceHandler) PollLink(context.Context, *v1.PollLinkRequest) (*v1.PollLinkResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.PollLink is not implemented")
-}
-
-func (UnimplementedNodeLinkServiceHandler) ReplyLink(context.Context, *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "composia.agent.v1.NodeLinkService.ReplyLink is not implemented")
-}
-
 type nodeLinkServiceClient struct {
 	client *connect.Client
 }
@@ -1089,22 +938,6 @@ func (c *nodeLinkServiceClient) OpenSession(ctx context.Context) (NodeLinkServic
 	return NodeLinkServiceOpenSessionClientStream{stream: stream}, nil
 }
 
-func (c *nodeLinkServiceClient) PollLink(ctx context.Context, req *v1.PollLinkRequest) (*v1.PollLinkResponse, error) {
-	var res v1.PollLinkResponse
-	if err := c.client.CallUnary(ctx, nodeLinkServicePollLinkSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *nodeLinkServiceClient) ReplyLink(ctx context.Context, req *v1.ReplyLinkRequest) (*v1.ReplyLinkResponse, error) {
-	var res v1.ReplyLinkResponse
-	if err := c.client.CallUnary(ctx, nodeLinkServiceReplyLinkSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 type nodeLinkServiceHandler struct{ svc NodeLinkServiceHandler }
 
 func (h nodeLinkServiceHandler) openLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -1113,28 +946,4 @@ func (h nodeLinkServiceHandler) openLink(ctx context.Context, _ connect.Spec, st
 
 func (h nodeLinkServiceHandler) openSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	return h.svc.OpenSession(ctx, NodeLinkServiceOpenSessionServerStream{stream: stream})
-}
-
-func (h nodeLinkServiceHandler) pollLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PollLinkRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.PollLink(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h nodeLinkServiceHandler) replyLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ReplyLinkRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ReplyLink(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
 }

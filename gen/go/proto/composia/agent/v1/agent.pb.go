@@ -436,12 +436,18 @@ func (x NodeError_Code) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NodeError_Code.Descriptor instead.
 func (NodeError_Code) EnumDescriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{11, 0}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{8, 0}
 }
 
 type OpenLinkRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*OpenLinkRequest_Hello
+	//	*OpenLinkRequest_Heartbeat
+	//	*OpenLinkRequest_DockerStats
+	//	*OpenLinkRequest_ReadyForExecution
+	Frame         isOpenLinkRequest_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -476,24 +482,147 @@ func (*OpenLinkRequest) Descriptor() ([]byte, []int) {
 	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *OpenLinkRequest) GetNodeId() string {
+func (x *OpenLinkRequest) GetFrame() isOpenLinkRequest_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *OpenLinkRequest) GetHello() *LinkHello {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkRequest_Hello); ok {
+			return x.Hello
+		}
+	}
+	return nil
+}
+
+func (x *OpenLinkRequest) GetHeartbeat() *NodeHeartbeat {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkRequest_Heartbeat); ok {
+			return x.Heartbeat
+		}
+	}
+	return nil
+}
+
+func (x *OpenLinkRequest) GetDockerStats() *DockerStats {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkRequest_DockerStats); ok {
+			return x.DockerStats
+		}
+	}
+	return nil
+}
+
+func (x *OpenLinkRequest) GetReadyForExecution() bool {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkRequest_ReadyForExecution); ok {
+			return x.ReadyForExecution
+		}
+	}
+	return false
+}
+
+type isOpenLinkRequest_Frame interface {
+	isOpenLinkRequest_Frame()
+}
+
+type OpenLinkRequest_Hello struct {
+	// The first frame must identify the node and match the controller protocol.
+	Hello *LinkHello `protobuf:"bytes,2,opt,name=hello,proto3,oneof"`
+}
+
+type OpenLinkRequest_Heartbeat struct {
+	Heartbeat *NodeHeartbeat `protobuf:"bytes,3,opt,name=heartbeat,proto3,oneof"`
+}
+
+type OpenLinkRequest_DockerStats struct {
+	DockerStats *DockerStats `protobuf:"bytes,4,opt,name=docker_stats,json=dockerStats,proto3,oneof"`
+}
+
+type OpenLinkRequest_ReadyForExecution struct {
+	// True grants credit for one offer, only after local recovery has finished.
+	ReadyForExecution bool `protobuf:"varint,5,opt,name=ready_for_execution,json=readyForExecution,proto3,oneof"`
+}
+
+func (*OpenLinkRequest_Hello) isOpenLinkRequest_Frame() {}
+
+func (*OpenLinkRequest_Heartbeat) isOpenLinkRequest_Frame() {}
+
+func (*OpenLinkRequest_DockerStats) isOpenLinkRequest_Frame() {}
+
+func (*OpenLinkRequest_ReadyForExecution) isOpenLinkRequest_Frame() {}
+
+type LinkHello struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	NodeId            string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	ExecutionProtocol uint32                 `protobuf:"varint,2,opt,name=execution_protocol,json=executionProtocol,proto3" json:"execution_protocol,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *LinkHello) Reset() {
+	*x = LinkHello{}
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkHello) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkHello) ProtoMessage() {}
+
+func (x *LinkHello) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkHello.ProtoReflect.Descriptor instead.
+func (*LinkHello) Descriptor() ([]byte, []int) {
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LinkHello) GetNodeId() string {
 	if x != nil {
 		return x.NodeId
 	}
 	return ""
 }
 
+func (x *LinkHello) GetExecutionProtocol() uint32 {
+	if x != nil {
+		return x.ExecutionProtocol
+	}
+	return 0
+}
+
 type OpenLinkResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty on the initial handshake. An ID is not permission to start Docker work.
-	RequestId     string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*OpenLinkResponse_RequestId
+	//	*OpenLinkResponse_ExecutionProtocol
+	//	*OpenLinkResponse_HeartbeatAck
+	//	*OpenLinkResponse_Offer
+	Frame         isOpenLinkResponse_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OpenLinkResponse) Reset() {
 	*x = OpenLinkResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -505,7 +634,7 @@ func (x *OpenLinkResponse) String() string {
 func (*OpenLinkResponse) ProtoMessage() {}
 
 func (x *OpenLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -518,15 +647,82 @@ func (x *OpenLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLinkResponse.ProtoReflect.Descriptor instead.
 func (*OpenLinkResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *OpenLinkResponse) GetFrame() isOpenLinkResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
 }
 
 func (x *OpenLinkResponse) GetRequestId() string {
 	if x != nil {
-		return x.RequestId
+		if x, ok := x.Frame.(*OpenLinkResponse_RequestId); ok {
+			return x.RequestId
+		}
 	}
 	return ""
 }
+
+func (x *OpenLinkResponse) GetExecutionProtocol() uint32 {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkResponse_ExecutionProtocol); ok {
+			return x.ExecutionProtocol
+		}
+	}
+	return 0
+}
+
+func (x *OpenLinkResponse) GetHeartbeatAck() *timestamppb.Timestamp {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkResponse_HeartbeatAck); ok {
+			return x.HeartbeatAck
+		}
+	}
+	return nil
+}
+
+func (x *OpenLinkResponse) GetOffer() *ExecutionOffer {
+	if x != nil {
+		if x, ok := x.Frame.(*OpenLinkResponse_Offer); ok {
+			return x.Offer
+		}
+	}
+	return nil
+}
+
+type isOpenLinkResponse_Frame interface {
+	isOpenLinkResponse_Frame()
+}
+
+type OpenLinkResponse_RequestId struct {
+	// A live call ID is not permission to start Docker work.
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3,oneof"`
+}
+
+type OpenLinkResponse_ExecutionProtocol struct {
+	// Sent first, before accepting any work on the stream.
+	ExecutionProtocol uint32 `protobuf:"varint,2,opt,name=execution_protocol,json=executionProtocol,proto3,oneof"`
+}
+
+type OpenLinkResponse_HeartbeatAck struct {
+	HeartbeatAck *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=heartbeat_ack,json=heartbeatAck,proto3,oneof"`
+}
+
+type OpenLinkResponse_Offer struct {
+	// The agent must still persist and acknowledge the grant before executing it.
+	Offer *ExecutionOffer `protobuf:"bytes,4,opt,name=offer,proto3,oneof"`
+}
+
+func (*OpenLinkResponse_RequestId) isOpenLinkResponse_Frame() {}
+
+func (*OpenLinkResponse_ExecutionProtocol) isOpenLinkResponse_Frame() {}
+
+func (*OpenLinkResponse_HeartbeatAck) isOpenLinkResponse_Frame() {}
+
+func (*OpenLinkResponse_Offer) isOpenLinkResponse_Frame() {}
 
 type OpenSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -541,7 +737,7 @@ type OpenSessionRequest struct {
 
 func (x *OpenSessionRequest) Reset() {
 	*x = OpenSessionRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -553,7 +749,7 @@ func (x *OpenSessionRequest) String() string {
 func (*OpenSessionRequest) ProtoMessage() {}
 
 func (x *OpenSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -566,7 +762,7 @@ func (x *OpenSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSessionRequest.ProtoReflect.Descriptor instead.
 func (*OpenSessionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OpenSessionRequest) GetFrame() isOpenSessionRequest_Frame {
@@ -625,7 +821,7 @@ type OpenSessionResponse struct {
 
 func (x *OpenSessionResponse) Reset() {
 	*x = OpenSessionResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -637,7 +833,7 @@ func (x *OpenSessionResponse) String() string {
 func (*OpenSessionResponse) ProtoMessage() {}
 
 func (x *OpenSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -650,7 +846,7 @@ func (x *OpenSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSessionResponse.ProtoReflect.Descriptor instead.
 func (*OpenSessionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{3}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OpenSessionResponse) GetFrame() isOpenSessionResponse_Frame {
@@ -719,7 +915,7 @@ type TerminalSize struct {
 
 func (x *TerminalSize) Reset() {
 	*x = TerminalSize{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -731,7 +927,7 @@ func (x *TerminalSize) String() string {
 func (*TerminalSize) ProtoMessage() {}
 
 func (x *TerminalSize) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -744,7 +940,7 @@ func (x *TerminalSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalSize.ProtoReflect.Descriptor instead.
 func (*TerminalSize) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{4}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TerminalSize) GetRows() uint32 {
@@ -759,207 +955,6 @@ func (x *TerminalSize) GetCols() uint32 {
 		return x.Cols
 	}
 	return 0
-}
-
-type PollLinkRequest struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// Allows caller cancellation to reach in-flight work without a streaming RPC.
-	ActiveIds     []string `protobuf:"bytes,2,rep,name=active_ids,json=activeIds,proto3" json:"active_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PollLinkRequest) Reset() {
-	*x = PollLinkRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PollLinkRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PollLinkRequest) ProtoMessage() {}
-
-func (x *PollLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PollLinkRequest.ProtoReflect.Descriptor instead.
-func (*PollLinkRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *PollLinkRequest) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *PollLinkRequest) GetActiveIds() []string {
-	if x != nil {
-		return x.ActiveIds
-	}
-	return nil
-}
-
-type PollLinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Request       *NodeRequest           `protobuf:"bytes,2,opt,name=request,proto3" json:"request,omitempty"`
-	CanceledIds   []string               `protobuf:"bytes,3,rep,name=canceled_ids,json=canceledIds,proto3" json:"canceled_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PollLinkResponse) Reset() {
-	*x = PollLinkResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PollLinkResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PollLinkResponse) ProtoMessage() {}
-
-func (x *PollLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PollLinkResponse.ProtoReflect.Descriptor instead.
-func (*PollLinkResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *PollLinkResponse) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *PollLinkResponse) GetRequest() *NodeRequest {
-	if x != nil {
-		return x.Request
-	}
-	return nil
-}
-
-func (x *PollLinkResponse) GetCanceledIds() []string {
-	if x != nil {
-		return x.CanceledIds
-	}
-	return nil
-}
-
-type ReplyLinkRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Result        *NodeResult            `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReplyLinkRequest) Reset() {
-	*x = ReplyLinkRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReplyLinkRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReplyLinkRequest) ProtoMessage() {}
-
-func (x *ReplyLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReplyLinkRequest.ProtoReflect.Descriptor instead.
-func (*ReplyLinkRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *ReplyLinkRequest) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *ReplyLinkRequest) GetResult() *NodeResult {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
-type ReplyLinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReplyLinkResponse) Reset() {
-	*x = ReplyLinkResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReplyLinkResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReplyLinkResponse) ProtoMessage() {}
-
-func (x *ReplyLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReplyLinkResponse.ProtoReflect.Descriptor instead.
-func (*ReplyLinkResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 type NodeRequest struct {
@@ -986,7 +981,7 @@ type NodeRequest struct {
 
 func (x *NodeRequest) Reset() {
 	*x = NodeRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +993,7 @@ func (x *NodeRequest) String() string {
 func (*NodeRequest) ProtoMessage() {}
 
 func (x *NodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1006,7 @@ func (x *NodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRequest.ProtoReflect.Descriptor instead.
 func (*NodeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *NodeRequest) GetDeadline() *timestamppb.Timestamp {
@@ -1222,7 +1217,7 @@ type NodeResult struct {
 
 func (x *NodeResult) Reset() {
 	*x = NodeResult{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1234,7 +1229,7 @@ func (x *NodeResult) String() string {
 func (*NodeResult) ProtoMessage() {}
 
 func (x *NodeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1247,7 +1242,7 @@ func (x *NodeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeResult.ProtoReflect.Descriptor instead.
 func (*NodeResult) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *NodeResult) GetValue() isNodeResult_Value {
@@ -1482,7 +1477,7 @@ type NodeError struct {
 
 func (x *NodeError) Reset() {
 	*x = NodeError{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1494,7 +1489,7 @@ func (x *NodeError) String() string {
 func (*NodeError) ProtoMessage() {}
 
 func (x *NodeError) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1507,7 +1502,7 @@ func (x *NodeError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeError.ProtoReflect.Descriptor instead.
 func (*NodeError) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NodeError) GetCode() NodeError_Code {
@@ -1524,35 +1519,30 @@ func (x *NodeError) GetMessage() string {
 	return ""
 }
 
-// HeartbeatRequest is the lightweight keepalive sent by an agent.
-type HeartbeatRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// node_id is the stable node identifier.
-	NodeId string `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// agent_version is the agent version string.
-	AgentVersion string `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
-	// sent_at is the agent time when the heartbeat was sent.
-	SentAt        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
-	Runtime       *NodeRuntimeSummary    `protobuf:"bytes,4,opt,name=runtime,proto3" json:"runtime,omitempty"`
+// Node identity comes from the authenticated link handshake.
+type NodeHeartbeat struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentVersion  string                 `protobuf:"bytes,1,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
+	Runtime       *NodeRuntimeSummary    `protobuf:"bytes,2,opt,name=runtime,proto3" json:"runtime,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *HeartbeatRequest) Reset() {
-	*x = HeartbeatRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[12]
+func (x *NodeHeartbeat) Reset() {
+	*x = NodeHeartbeat{}
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *HeartbeatRequest) String() string {
+func (x *NodeHeartbeat) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*HeartbeatRequest) ProtoMessage() {}
+func (*NodeHeartbeat) ProtoMessage() {}
 
-func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[12]
+func (x *NodeHeartbeat) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1563,33 +1553,19 @@ func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HeartbeatRequest.ProtoReflect.Descriptor instead.
-func (*HeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+// Deprecated: Use NodeHeartbeat.ProtoReflect.Descriptor instead.
+func (*NodeHeartbeat) Descriptor() ([]byte, []int) {
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *HeartbeatRequest) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *HeartbeatRequest) GetAgentVersion() string {
+func (x *NodeHeartbeat) GetAgentVersion() string {
 	if x != nil {
 		return x.AgentVersion
 	}
 	return ""
 }
 
-func (x *HeartbeatRequest) GetSentAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.SentAt
-	}
-	return nil
-}
-
-func (x *HeartbeatRequest) GetRuntime() *NodeRuntimeSummary {
+func (x *NodeHeartbeat) GetRuntime() *NodeRuntimeSummary {
 	if x != nil {
 		return x.Runtime
 	}
@@ -1611,7 +1587,7 @@ type NodeRuntimeSummary struct {
 
 func (x *NodeRuntimeSummary) Reset() {
 	*x = NodeRuntimeSummary{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1623,7 +1599,7 @@ func (x *NodeRuntimeSummary) String() string {
 func (*NodeRuntimeSummary) ProtoMessage() {}
 
 func (x *NodeRuntimeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1636,7 +1612,7 @@ func (x *NodeRuntimeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRuntimeSummary.ProtoReflect.Descriptor instead.
 func (*NodeRuntimeSummary) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NodeRuntimeSummary) GetDockerServerVersion() string {
@@ -1656,106 +1632,6 @@ func (x *NodeRuntimeSummary) GetDiskTotalBytes() uint64 {
 func (x *NodeRuntimeSummary) GetDiskFreeBytes() uint64 {
 	if x != nil {
 		return x.DiskFreeBytes
-	}
-	return 0
-}
-
-// HeartbeatResponse acknowledges a heartbeat with the controller receive time.
-type HeartbeatResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ReceivedAt    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=received_at,json=receivedAt,proto3" json:"received_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HeartbeatResponse) Reset() {
-	*x = HeartbeatResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HeartbeatResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HeartbeatResponse) ProtoMessage() {}
-
-func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HeartbeatResponse.ProtoReflect.Descriptor instead.
-func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *HeartbeatResponse) GetReceivedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ReceivedAt
-	}
-	return nil
-}
-
-// PullNextExecutionRequest identifies the node that is requesting work.
-type PullNextExecutionRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// node_id is the stable node identifier.
-	NodeId string `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// execution_protocol must be 6; legacy agents cannot claim new tasks.
-	ExecutionProtocol uint32 `protobuf:"varint,2,opt,name=execution_protocol,json=executionProtocol,proto3" json:"execution_protocol,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *PullNextExecutionRequest) Reset() {
-	*x = PullNextExecutionRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PullNextExecutionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PullNextExecutionRequest) ProtoMessage() {}
-
-func (x *PullNextExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PullNextExecutionRequest.ProtoReflect.Descriptor instead.
-func (*PullNextExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *PullNextExecutionRequest) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *PullNextExecutionRequest) GetExecutionProtocol() uint32 {
-	if x != nil {
-		return x.ExecutionProtocol
 	}
 	return 0
 }
@@ -1804,7 +1680,7 @@ type ExecutionOffer struct {
 
 func (x *ExecutionOffer) Reset() {
 	*x = ExecutionOffer{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1816,7 +1692,7 @@ func (x *ExecutionOffer) String() string {
 func (*ExecutionOffer) ProtoMessage() {}
 
 func (x *ExecutionOffer) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1829,7 +1705,7 @@ func (x *ExecutionOffer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutionOffer.ProtoReflect.Descriptor instead.
 func (*ExecutionOffer) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ExecutionOffer) GetAttemptId() string {
@@ -2109,7 +1985,7 @@ type ServiceDirectory struct {
 
 func (x *ServiceDirectory) Reset() {
 	*x = ServiceDirectory{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2121,7 +1997,7 @@ func (x *ServiceDirectory) String() string {
 func (*ServiceDirectory) ProtoMessage() {}
 
 func (x *ServiceDirectory) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2134,7 +2010,7 @@ func (x *ServiceDirectory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceDirectory.ProtoReflect.Descriptor instead.
 func (*ServiceDirectory) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ServiceDirectory) GetServiceDir() string {
@@ -2156,7 +2032,7 @@ type InstallCommand struct {
 
 func (x *InstallCommand) Reset() {
 	*x = InstallCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2168,7 +2044,7 @@ func (x *InstallCommand) String() string {
 func (*InstallCommand) ProtoMessage() {}
 
 func (x *InstallCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2181,7 +2057,7 @@ func (x *InstallCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstallCommand.ProtoReflect.Descriptor instead.
 func (*InstallCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *InstallCommand) GetServiceDir() string {
@@ -2216,7 +2092,7 @@ type StopCommand struct {
 
 func (x *StopCommand) Reset() {
 	*x = StopCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2228,7 +2104,7 @@ func (x *StopCommand) String() string {
 func (*StopCommand) ProtoMessage() {}
 
 func (x *StopCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2241,7 +2117,7 @@ func (x *StopCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopCommand.ProtoReflect.Descriptor instead.
 func (*StopCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *StopCommand) GetServiceDir() string {
@@ -2278,7 +2154,7 @@ type BackupCommand struct {
 
 func (x *BackupCommand) Reset() {
 	*x = BackupCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +2166,7 @@ func (x *BackupCommand) String() string {
 func (*BackupCommand) ProtoMessage() {}
 
 func (x *BackupCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +2179,7 @@ func (x *BackupCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupCommand.ProtoReflect.Descriptor instead.
 func (*BackupCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BackupCommand) GetServiceDir() string {
@@ -2345,7 +2221,7 @@ type RestoreCommand struct {
 
 func (x *RestoreCommand) Reset() {
 	*x = RestoreCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2357,7 +2233,7 @@ func (x *RestoreCommand) String() string {
 func (*RestoreCommand) ProtoMessage() {}
 
 func (x *RestoreCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2370,7 +2246,7 @@ func (x *RestoreCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreCommand.ProtoReflect.Descriptor instead.
 func (*RestoreCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RestoreCommand) GetServiceDir() string {
@@ -2406,7 +2282,7 @@ type MigrationCommand struct {
 
 func (x *MigrationCommand) Reset() {
 	*x = MigrationCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2418,7 +2294,7 @@ func (x *MigrationCommand) String() string {
 func (*MigrationCommand) ProtoMessage() {}
 
 func (x *MigrationCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2431,7 +2307,7 @@ func (x *MigrationCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationCommand.ProtoReflect.Descriptor instead.
 func (*MigrationCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MigrationCommand) GetServiceDir() string {
@@ -2470,7 +2346,7 @@ type MigrationChecks struct {
 
 func (x *MigrationChecks) Reset() {
 	*x = MigrationChecks{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2482,7 +2358,7 @@ func (x *MigrationChecks) String() string {
 func (*MigrationChecks) ProtoMessage() {}
 
 func (x *MigrationChecks) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2495,7 +2371,7 @@ func (x *MigrationChecks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationChecks.ProtoReflect.Descriptor instead.
 func (*MigrationChecks) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *MigrationChecks) GetCaddyReloadDir() string {
@@ -2558,7 +2434,7 @@ type MigrationItem struct {
 
 func (x *MigrationItem) Reset() {
 	*x = MigrationItem{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2570,7 +2446,7 @@ func (x *MigrationItem) String() string {
 func (*MigrationItem) ProtoMessage() {}
 
 func (x *MigrationItem) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2583,7 +2459,7 @@ func (x *MigrationItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationItem.ProtoReflect.Descriptor instead.
 func (*MigrationItem) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *MigrationItem) GetName() string {
@@ -2621,7 +2497,7 @@ type ImageCheckCommand struct {
 
 func (x *ImageCheckCommand) Reset() {
 	*x = ImageCheckCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2633,7 +2509,7 @@ func (x *ImageCheckCommand) String() string {
 func (*ImageCheckCommand) ProtoMessage() {}
 
 func (x *ImageCheckCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2646,7 +2522,7 @@ func (x *ImageCheckCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageCheckCommand.ProtoReflect.Descriptor instead.
 func (*ImageCheckCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ImageCheckCommand) GetServiceDir() string {
@@ -2694,7 +2570,7 @@ type ImageCandidates struct {
 
 func (x *ImageCandidates) Reset() {
 	*x = ImageCandidates{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2706,7 +2582,7 @@ func (x *ImageCandidates) String() string {
 func (*ImageCandidates) ProtoMessage() {}
 
 func (x *ImageCandidates) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2719,7 +2595,7 @@ func (x *ImageCandidates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageCandidates.ProtoReflect.Descriptor instead.
 func (*ImageCandidates) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ImageCandidates) GetMerged() []string {
@@ -2745,7 +2621,7 @@ type ImageTags struct {
 
 func (x *ImageTags) Reset() {
 	*x = ImageTags{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2757,7 +2633,7 @@ func (x *ImageTags) String() string {
 func (*ImageTags) ProtoMessage() {}
 
 func (x *ImageTags) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2770,7 +2646,7 @@ func (x *ImageTags) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageTags.ProtoReflect.Descriptor instead.
 func (*ImageTags) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ImageTags) GetTags() []string {
@@ -2790,7 +2666,7 @@ type CaddySyncCommand struct {
 
 func (x *CaddySyncCommand) Reset() {
 	*x = CaddySyncCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2802,7 +2678,7 @@ func (x *CaddySyncCommand) String() string {
 func (*CaddySyncCommand) ProtoMessage() {}
 
 func (x *CaddySyncCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2815,7 +2691,7 @@ func (x *CaddySyncCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaddySyncCommand.ProtoReflect.Descriptor instead.
 func (*CaddySyncCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CaddySyncCommand) GetServiceDirs() []string {
@@ -2845,7 +2721,7 @@ type RusticCommand struct {
 
 func (x *RusticCommand) Reset() {
 	*x = RusticCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2857,7 +2733,7 @@ func (x *RusticCommand) String() string {
 func (*RusticCommand) ProtoMessage() {}
 
 func (x *RusticCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2870,7 +2746,7 @@ func (x *RusticCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RusticCommand.ProtoReflect.Descriptor instead.
 func (*RusticCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *RusticCommand) GetServiceDir() string {
@@ -2910,7 +2786,7 @@ type PruneCommand struct {
 
 func (x *PruneCommand) Reset() {
 	*x = PruneCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2922,7 +2798,7 @@ func (x *PruneCommand) String() string {
 func (*PruneCommand) ProtoMessage() {}
 
 func (x *PruneCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2935,7 +2811,7 @@ func (x *PruneCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneCommand.ProtoReflect.Descriptor instead.
 func (*PruneCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PruneCommand) GetTarget() PruneTarget {
@@ -2957,7 +2833,7 @@ type DockerMutationCommand struct {
 
 func (x *DockerMutationCommand) Reset() {
 	*x = DockerMutationCommand{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2969,7 +2845,7 @@ func (x *DockerMutationCommand) String() string {
 func (*DockerMutationCommand) ProtoMessage() {}
 
 func (x *DockerMutationCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2982,7 +2858,7 @@ func (x *DockerMutationCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DockerMutationCommand.ProtoReflect.Descriptor instead.
 func (*DockerMutationCommand) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{31}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DockerMutationCommand) GetId() string {
@@ -3016,7 +2892,7 @@ type AcknowledgeExecutionRequest struct {
 
 func (x *AcknowledgeExecutionRequest) Reset() {
 	*x = AcknowledgeExecutionRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3028,7 +2904,7 @@ func (x *AcknowledgeExecutionRequest) String() string {
 func (*AcknowledgeExecutionRequest) ProtoMessage() {}
 
 func (x *AcknowledgeExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3041,7 +2917,7 @@ func (x *AcknowledgeExecutionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeExecutionRequest.ProtoReflect.Descriptor instead.
 func (*AcknowledgeExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{32}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *AcknowledgeExecutionRequest) GetAttemptId() string {
@@ -3067,7 +2943,7 @@ type AcknowledgeExecutionResponse struct {
 
 func (x *AcknowledgeExecutionResponse) Reset() {
 	*x = AcknowledgeExecutionResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3079,7 +2955,7 @@ func (x *AcknowledgeExecutionResponse) String() string {
 func (*AcknowledgeExecutionResponse) ProtoMessage() {}
 
 func (x *AcknowledgeExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3092,7 +2968,7 @@ func (x *AcknowledgeExecutionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcknowledgeExecutionResponse.ProtoReflect.Descriptor instead.
 func (*AcknowledgeExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{33}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AcknowledgeExecutionResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
@@ -3112,7 +2988,7 @@ type RenewExecutionLeaseRequest struct {
 
 func (x *RenewExecutionLeaseRequest) Reset() {
 	*x = RenewExecutionLeaseRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3124,7 +3000,7 @@ func (x *RenewExecutionLeaseRequest) String() string {
 func (*RenewExecutionLeaseRequest) ProtoMessage() {}
 
 func (x *RenewExecutionLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3137,7 +3013,7 @@ func (x *RenewExecutionLeaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewExecutionLeaseRequest.ProtoReflect.Descriptor instead.
 func (*RenewExecutionLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{34}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RenewExecutionLeaseRequest) GetAttemptId() string {
@@ -3163,7 +3039,7 @@ type RenewExecutionLeaseResponse struct {
 
 func (x *RenewExecutionLeaseResponse) Reset() {
 	*x = RenewExecutionLeaseResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3175,7 +3051,7 @@ func (x *RenewExecutionLeaseResponse) String() string {
 func (*RenewExecutionLeaseResponse) ProtoMessage() {}
 
 func (x *RenewExecutionLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3188,58 +3064,12 @@ func (x *RenewExecutionLeaseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewExecutionLeaseResponse.ProtoReflect.Descriptor instead.
 func (*RenewExecutionLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{35}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *RenewExecutionLeaseResponse) GetLeaseExpiresAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LeaseExpiresAt
-	}
-	return nil
-}
-
-// PullNextExecutionResponse indicates whether a task was assigned.
-type PullNextExecutionResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Absent when the long poll timed out.
-	Offer         *ExecutionOffer `protobuf:"bytes,1,opt,name=offer,proto3" json:"offer,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PullNextExecutionResponse) Reset() {
-	*x = PullNextExecutionResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[36]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PullNextExecutionResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PullNextExecutionResponse) ProtoMessage() {}
-
-func (x *PullNextExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[36]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PullNextExecutionResponse.ProtoReflect.Descriptor instead.
-func (*PullNextExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{36}
-}
-
-func (x *PullNextExecutionResponse) GetOffer() *ExecutionOffer {
-	if x != nil {
-		return x.Offer
 	}
 	return nil
 }
@@ -3263,7 +3093,7 @@ type ReportExecutionRequest struct {
 
 func (x *ReportExecutionRequest) Reset() {
 	*x = ReportExecutionRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3275,7 +3105,7 @@ func (x *ReportExecutionRequest) String() string {
 func (*ReportExecutionRequest) ProtoMessage() {}
 
 func (x *ReportExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3288,7 +3118,7 @@ func (x *ReportExecutionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportExecutionRequest.ProtoReflect.Descriptor instead.
 func (*ReportExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{37}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ReportExecutionRequest) GetAttemptId() string {
@@ -3335,7 +3165,7 @@ type ReportExecutionResponse struct {
 
 func (x *ReportExecutionResponse) Reset() {
 	*x = ReportExecutionResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3347,7 +3177,7 @@ func (x *ReportExecutionResponse) String() string {
 func (*ReportExecutionResponse) ProtoMessage() {}
 
 func (x *ReportExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3360,7 +3190,7 @@ func (x *ReportExecutionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportExecutionResponse.ProtoReflect.Descriptor instead.
 func (*ReportExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{38}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 // ReportStepRequest reports the latest task step state from an agent.
@@ -3390,7 +3220,7 @@ type ReportStepRequest struct {
 
 func (x *ReportStepRequest) Reset() {
 	*x = ReportStepRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3402,7 +3232,7 @@ func (x *ReportStepRequest) String() string {
 func (*ReportStepRequest) ProtoMessage() {}
 
 func (x *ReportStepRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3415,7 +3245,7 @@ func (x *ReportStepRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStepRequest.ProtoReflect.Descriptor instead.
 func (*ReportStepRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ReportStepRequest) GetAttemptId() string {
@@ -3500,7 +3330,7 @@ type MigrationEvidence struct {
 
 func (x *MigrationEvidence) Reset() {
 	*x = MigrationEvidence{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3512,7 +3342,7 @@ func (x *MigrationEvidence) String() string {
 func (*MigrationEvidence) ProtoMessage() {}
 
 func (x *MigrationEvidence) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3525,7 +3355,7 @@ func (x *MigrationEvidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MigrationEvidence.ProtoReflect.Descriptor instead.
 func (*MigrationEvidence) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{40}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *MigrationEvidence) GetWasRunning() bool {
@@ -3572,7 +3402,7 @@ type RestoreProgress struct {
 
 func (x *RestoreProgress) Reset() {
 	*x = RestoreProgress{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3584,7 +3414,7 @@ func (x *RestoreProgress) String() string {
 func (*RestoreProgress) ProtoMessage() {}
 
 func (x *RestoreProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3597,7 +3427,7 @@ func (x *RestoreProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreProgress.ProtoReflect.Descriptor instead.
 func (*RestoreProgress) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{41}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RestoreProgress) GetSequence() uint32 {
@@ -3651,7 +3481,7 @@ type ReportStepResponse struct {
 
 func (x *ReportStepResponse) Reset() {
 	*x = ReportStepResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3663,7 +3493,7 @@ func (x *ReportStepResponse) String() string {
 func (*ReportStepResponse) ProtoMessage() {}
 
 func (x *ReportStepResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3676,7 +3506,7 @@ func (x *ReportStepResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStepResponse.ProtoReflect.Descriptor instead.
 func (*ReportStepResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{42}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{36}
 }
 
 // UploadTaskLogsRequest carries one ordered log chunk for a task.
@@ -3697,7 +3527,7 @@ type UploadTaskLogsRequest struct {
 
 func (x *UploadTaskLogsRequest) Reset() {
 	*x = UploadTaskLogsRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3709,7 +3539,7 @@ func (x *UploadTaskLogsRequest) String() string {
 func (*UploadTaskLogsRequest) ProtoMessage() {}
 
 func (x *UploadTaskLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3722,7 +3552,7 @@ func (x *UploadTaskLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadTaskLogsRequest.ProtoReflect.Descriptor instead.
 func (*UploadTaskLogsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{43}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UploadTaskLogsRequest) GetAttemptId() string {
@@ -3773,7 +3603,7 @@ type UploadTaskLogsResponse struct {
 
 func (x *UploadTaskLogsResponse) Reset() {
 	*x = UploadTaskLogsResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3785,7 +3615,7 @@ func (x *UploadTaskLogsResponse) String() string {
 func (*UploadTaskLogsResponse) ProtoMessage() {}
 
 func (x *UploadTaskLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3798,7 +3628,7 @@ func (x *UploadTaskLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadTaskLogsResponse.ProtoReflect.Descriptor instead.
 func (*UploadTaskLogsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{44}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UploadTaskLogsResponse) GetAttemptId() string {
@@ -3843,7 +3673,7 @@ type ReportBackupResultRequest struct {
 
 func (x *ReportBackupResultRequest) Reset() {
 	*x = ReportBackupResultRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3855,7 +3685,7 @@ func (x *ReportBackupResultRequest) String() string {
 func (*ReportBackupResultRequest) ProtoMessage() {}
 
 func (x *ReportBackupResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3868,7 +3698,7 @@ func (x *ReportBackupResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBackupResultRequest.ProtoReflect.Descriptor instead.
 func (*ReportBackupResultRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{45}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ReportBackupResultRequest) GetBackupId() string {
@@ -3950,7 +3780,7 @@ type ReportBackupResultResponse struct {
 
 func (x *ReportBackupResultResponse) Reset() {
 	*x = ReportBackupResultResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3962,7 +3792,7 @@ func (x *ReportBackupResultResponse) String() string {
 func (*ReportBackupResultResponse) ProtoMessage() {}
 
 func (x *ReportBackupResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3975,7 +3805,7 @@ func (x *ReportBackupResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBackupResultResponse.ProtoReflect.Descriptor instead.
 func (*ReportBackupResultResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{46}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{40}
 }
 
 // ReportServiceInstanceStatusRequest reports one service instance runtime snapshot.
@@ -3997,7 +3827,7 @@ type ReportServiceInstanceStatusRequest struct {
 
 func (x *ReportServiceInstanceStatusRequest) Reset() {
 	*x = ReportServiceInstanceStatusRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4009,7 +3839,7 @@ func (x *ReportServiceInstanceStatusRequest) String() string {
 func (*ReportServiceInstanceStatusRequest) ProtoMessage() {}
 
 func (x *ReportServiceInstanceStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4022,7 +3852,7 @@ func (x *ReportServiceInstanceStatusRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReportServiceInstanceStatusRequest.ProtoReflect.Descriptor instead.
 func (*ReportServiceInstanceStatusRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{47}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ReportServiceInstanceStatusRequest) GetServiceName() string {
@@ -4076,7 +3906,7 @@ type ReportServiceInstanceStatusResponse struct {
 
 func (x *ReportServiceInstanceStatusResponse) Reset() {
 	*x = ReportServiceInstanceStatusResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4088,7 +3918,7 @@ func (x *ReportServiceInstanceStatusResponse) String() string {
 func (*ReportServiceInstanceStatusResponse) ProtoMessage() {}
 
 func (x *ReportServiceInstanceStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4101,7 +3931,7 @@ func (x *ReportServiceInstanceStatusResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ReportServiceInstanceStatusResponse.ProtoReflect.Descriptor instead.
 func (*ReportServiceInstanceStatusResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{48}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{42}
 }
 
 // ServiceImageState describes one compose service image digest observation.
@@ -4121,7 +3951,7 @@ type ServiceImageState struct {
 
 func (x *ServiceImageState) Reset() {
 	*x = ServiceImageState{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4133,7 +3963,7 @@ func (x *ServiceImageState) String() string {
 func (*ServiceImageState) ProtoMessage() {}
 
 func (x *ServiceImageState) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4146,7 +3976,7 @@ func (x *ServiceImageState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceImageState.ProtoReflect.Descriptor instead.
 func (*ServiceImageState) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{49}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ServiceImageState) GetComposeService() string {
@@ -4220,7 +4050,7 @@ type ReportServiceImageStatesRequest struct {
 
 func (x *ReportServiceImageStatesRequest) Reset() {
 	*x = ReportServiceImageStatesRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4232,7 +4062,7 @@ func (x *ReportServiceImageStatesRequest) String() string {
 func (*ReportServiceImageStatesRequest) ProtoMessage() {}
 
 func (x *ReportServiceImageStatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4245,7 +4075,7 @@ func (x *ReportServiceImageStatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportServiceImageStatesRequest.ProtoReflect.Descriptor instead.
 func (*ReportServiceImageStatesRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{50}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ReportServiceImageStatesRequest) GetServiceName() string {
@@ -4299,7 +4129,7 @@ type ReportServiceImageStatesResponse struct {
 
 func (x *ReportServiceImageStatesResponse) Reset() {
 	*x = ReportServiceImageStatesResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4311,7 +4141,7 @@ func (x *ReportServiceImageStatesResponse) String() string {
 func (*ReportServiceImageStatesResponse) ProtoMessage() {}
 
 func (x *ReportServiceImageStatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4324,7 +4154,7 @@ func (x *ReportServiceImageStatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportServiceImageStatesResponse.ProtoReflect.Descriptor instead.
 func (*ReportServiceImageStatesResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{51}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{45}
 }
 
 // ServiceImageUpdateCheck describes one configured image update check result.
@@ -4348,7 +4178,7 @@ type ServiceImageUpdateCheck struct {
 
 func (x *ServiceImageUpdateCheck) Reset() {
 	*x = ServiceImageUpdateCheck{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4360,7 +4190,7 @@ func (x *ServiceImageUpdateCheck) String() string {
 func (*ServiceImageUpdateCheck) ProtoMessage() {}
 
 func (x *ServiceImageUpdateCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4373,7 +4203,7 @@ func (x *ServiceImageUpdateCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceImageUpdateCheck.ProtoReflect.Descriptor instead.
 func (*ServiceImageUpdateCheck) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{52}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ServiceImageUpdateCheck) GetImageName() string {
@@ -4475,7 +4305,7 @@ type ReportServiceImageUpdateChecksRequest struct {
 
 func (x *ReportServiceImageUpdateChecksRequest) Reset() {
 	*x = ReportServiceImageUpdateChecksRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4487,7 +4317,7 @@ func (x *ReportServiceImageUpdateChecksRequest) String() string {
 func (*ReportServiceImageUpdateChecksRequest) ProtoMessage() {}
 
 func (x *ReportServiceImageUpdateChecksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4500,7 +4330,7 @@ func (x *ReportServiceImageUpdateChecksRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ReportServiceImageUpdateChecksRequest.ProtoReflect.Descriptor instead.
 func (*ReportServiceImageUpdateChecksRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{53}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ReportServiceImageUpdateChecksRequest) GetServiceName() string {
@@ -4554,7 +4384,7 @@ type ReportServiceImageUpdateChecksResponse struct {
 
 func (x *ReportServiceImageUpdateChecksResponse) Reset() {
 	*x = ReportServiceImageUpdateChecksResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[54]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4566,7 +4396,7 @@ func (x *ReportServiceImageUpdateChecksResponse) String() string {
 func (*ReportServiceImageUpdateChecksResponse) ProtoMessage() {}
 
 func (x *ReportServiceImageUpdateChecksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[54]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4579,7 +4409,7 @@ func (x *ReportServiceImageUpdateChecksResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ReportServiceImageUpdateChecksResponse.ProtoReflect.Descriptor instead.
 func (*ReportServiceImageUpdateChecksResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{54}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{48}
 }
 
 // GetServiceBundleRequest identifies the task whose bundle should be streamed.
@@ -4598,7 +4428,7 @@ type GetServiceBundleRequest struct {
 
 func (x *GetServiceBundleRequest) Reset() {
 	*x = GetServiceBundleRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[55]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4610,7 +4440,7 @@ func (x *GetServiceBundleRequest) String() string {
 func (*GetServiceBundleRequest) ProtoMessage() {}
 
 func (x *GetServiceBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[55]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4623,7 +4453,7 @@ func (x *GetServiceBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceBundleRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceBundleRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{55}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *GetServiceBundleRequest) GetAttemptId() string {
@@ -4671,7 +4501,7 @@ type GetServiceBundleResponse struct {
 
 func (x *GetServiceBundleResponse) Reset() {
 	*x = GetServiceBundleResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[56]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4683,7 +4513,7 @@ func (x *GetServiceBundleResponse) String() string {
 func (*GetServiceBundleResponse) ProtoMessage() {}
 
 func (x *GetServiceBundleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[56]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4696,7 +4526,7 @@ func (x *GetServiceBundleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceBundleResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceBundleResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{56}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *GetServiceBundleResponse) GetServiceName() string {
@@ -4742,7 +4572,7 @@ type GetServiceManifestRequest struct {
 
 func (x *GetServiceManifestRequest) Reset() {
 	*x = GetServiceManifestRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[57]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4754,7 +4584,7 @@ func (x *GetServiceManifestRequest) String() string {
 func (*GetServiceManifestRequest) ProtoMessage() {}
 
 func (x *GetServiceManifestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[57]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4767,7 +4597,7 @@ func (x *GetServiceManifestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceManifestRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceManifestRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{57}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetServiceManifestRequest) GetAttemptId() string {
@@ -4813,7 +4643,7 @@ type ServiceManifestFile struct {
 
 func (x *ServiceManifestFile) Reset() {
 	*x = ServiceManifestFile{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[58]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4825,7 +4655,7 @@ func (x *ServiceManifestFile) String() string {
 func (*ServiceManifestFile) ProtoMessage() {}
 
 func (x *ServiceManifestFile) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[58]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4838,7 +4668,7 @@ func (x *ServiceManifestFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceManifestFile.ProtoReflect.Descriptor instead.
 func (*ServiceManifestFile) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{58}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ServiceManifestFile) GetPath() string {
@@ -4874,7 +4704,7 @@ type GetServiceManifestResponse struct {
 
 func (x *GetServiceManifestResponse) Reset() {
 	*x = GetServiceManifestResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[59]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4886,7 +4716,7 @@ func (x *GetServiceManifestResponse) String() string {
 func (*GetServiceManifestResponse) ProtoMessage() {}
 
 func (x *GetServiceManifestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[59]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4899,7 +4729,7 @@ func (x *GetServiceManifestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceManifestResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceManifestResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{59}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetServiceManifestResponse) GetRepoRevision() string {
@@ -4933,7 +4763,7 @@ type GetServiceTaskRuntimeRequest struct {
 
 func (x *GetServiceTaskRuntimeRequest) Reset() {
 	*x = GetServiceTaskRuntimeRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[60]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4945,7 +4775,7 @@ func (x *GetServiceTaskRuntimeRequest) String() string {
 func (*GetServiceTaskRuntimeRequest) ProtoMessage() {}
 
 func (x *GetServiceTaskRuntimeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[60]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4958,7 +4788,7 @@ func (x *GetServiceTaskRuntimeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceTaskRuntimeRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceTaskRuntimeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{60}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetServiceTaskRuntimeRequest) GetAttemptId() string {
@@ -4990,7 +4820,7 @@ type GetServiceTaskRuntimeResponse struct {
 
 func (x *GetServiceTaskRuntimeResponse) Reset() {
 	*x = GetServiceTaskRuntimeResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[61]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5002,7 +4832,7 @@ func (x *GetServiceTaskRuntimeResponse) String() string {
 func (*GetServiceTaskRuntimeResponse) ProtoMessage() {}
 
 func (x *GetServiceTaskRuntimeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[61]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5015,7 +4845,7 @@ func (x *GetServiceTaskRuntimeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceTaskRuntimeResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceTaskRuntimeResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{61}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *GetServiceTaskRuntimeResponse) GetRepoRevision() string {
@@ -5087,7 +4917,7 @@ type RusticRuntime struct {
 
 func (x *RusticRuntime) Reset() {
 	*x = RusticRuntime{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[62]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5099,7 +4929,7 @@ func (x *RusticRuntime) String() string {
 func (*RusticRuntime) ProtoMessage() {}
 
 func (x *RusticRuntime) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[62]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5112,7 +4942,7 @@ func (x *RusticRuntime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RusticRuntime.ProtoReflect.Descriptor instead.
 func (*RusticRuntime) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{62}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *RusticRuntime) GetServiceName() string {
@@ -5168,7 +4998,7 @@ type BackupRuntime struct {
 
 func (x *BackupRuntime) Reset() {
 	*x = BackupRuntime{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[63]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5180,7 +5010,7 @@ func (x *BackupRuntime) String() string {
 func (*BackupRuntime) ProtoMessage() {}
 
 func (x *BackupRuntime) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[63]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5193,7 +5023,7 @@ func (x *BackupRuntime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupRuntime.ProtoReflect.Descriptor instead.
 func (*BackupRuntime) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{63}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *BackupRuntime) GetRustic() *RusticRuntime {
@@ -5232,7 +5062,7 @@ type BackupRuntimeItem struct {
 
 func (x *BackupRuntimeItem) Reset() {
 	*x = BackupRuntimeItem{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[64]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5244,7 +5074,7 @@ func (x *BackupRuntimeItem) String() string {
 func (*BackupRuntimeItem) ProtoMessage() {}
 
 func (x *BackupRuntimeItem) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[64]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5257,7 +5087,7 @@ func (x *BackupRuntimeItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupRuntimeItem.ProtoReflect.Descriptor instead.
 func (*BackupRuntimeItem) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{64}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *BackupRuntimeItem) GetName() string {
@@ -5320,7 +5150,7 @@ type RestoreRuntime struct {
 
 func (x *RestoreRuntime) Reset() {
 	*x = RestoreRuntime{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[65]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5332,7 +5162,7 @@ func (x *RestoreRuntime) String() string {
 func (*RestoreRuntime) ProtoMessage() {}
 
 func (x *RestoreRuntime) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[65]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5345,7 +5175,7 @@ func (x *RestoreRuntime) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreRuntime.ProtoReflect.Descriptor instead.
 func (*RestoreRuntime) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{65}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *RestoreRuntime) GetRustic() *RusticRuntime {
@@ -5384,7 +5214,7 @@ type RestoreRuntimeItem struct {
 
 func (x *RestoreRuntimeItem) Reset() {
 	*x = RestoreRuntimeItem{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[66]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5396,7 +5226,7 @@ func (x *RestoreRuntimeItem) String() string {
 func (*RestoreRuntimeItem) ProtoMessage() {}
 
 func (x *RestoreRuntimeItem) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[66]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5409,7 +5239,7 @@ func (x *RestoreRuntimeItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreRuntimeItem.ProtoReflect.Descriptor instead.
 func (*RestoreRuntimeItem) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{66}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *RestoreRuntimeItem) GetName() string {
@@ -5475,7 +5305,7 @@ type RestoreRuntimePlan struct {
 
 func (x *RestoreRuntimePlan) Reset() {
 	*x = RestoreRuntimePlan{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[67]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5487,7 +5317,7 @@ func (x *RestoreRuntimePlan) String() string {
 func (*RestoreRuntimePlan) ProtoMessage() {}
 
 func (x *RestoreRuntimePlan) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[67]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5500,7 +5330,7 @@ func (x *RestoreRuntimePlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreRuntimePlan.ProtoReflect.Descriptor instead.
 func (*RestoreRuntimePlan) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{67}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *RestoreRuntimePlan) GetMode() RestoreMode {
@@ -5572,7 +5402,7 @@ type DockerStats struct {
 
 func (x *DockerStats) Reset() {
 	*x = DockerStats{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[68]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5584,7 +5414,7 @@ func (x *DockerStats) String() string {
 func (*DockerStats) ProtoMessage() {}
 
 func (x *DockerStats) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[68]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5597,7 +5427,7 @@ func (x *DockerStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DockerStats.ProtoReflect.Descriptor instead.
 func (*DockerStats) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{68}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DockerStats) GetContainersTotal() uint32 {
@@ -5670,98 +5500,6 @@ func (x *DockerStats) GetDockerServerVersion() string {
 	return ""
 }
 
-// ReportDockerStatsRequest reports the latest node Docker stats snapshot.
-type ReportDockerStatsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// node_id is the stable node identifier.
-	NodeId string `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	// stats is the current Docker usage snapshot for the node.
-	Stats         *DockerStats `protobuf:"bytes,2,opt,name=stats,proto3" json:"stats,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReportDockerStatsRequest) Reset() {
-	*x = ReportDockerStatsRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[69]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReportDockerStatsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReportDockerStatsRequest) ProtoMessage() {}
-
-func (x *ReportDockerStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[69]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReportDockerStatsRequest.ProtoReflect.Descriptor instead.
-func (*ReportDockerStatsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{69}
-}
-
-func (x *ReportDockerStatsRequest) GetNodeId() string {
-	if x != nil {
-		return x.NodeId
-	}
-	return ""
-}
-
-func (x *ReportDockerStatsRequest) GetStats() *DockerStats {
-	if x != nil {
-		return x.Stats
-	}
-	return nil
-}
-
-// ReportDockerStatsResponse acknowledges a Docker stats update.
-type ReportDockerStatsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ReportDockerStatsResponse) Reset() {
-	*x = ReportDockerStatsResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[70]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ReportDockerStatsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ReportDockerStatsResponse) ProtoMessage() {}
-
-func (x *ReportDockerStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[70]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ReportDockerStatsResponse.ProtoReflect.Descriptor instead.
-func (*ReportDockerStatsResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{70}
-}
-
 // RunContainerActionRequest identifies one local container action.
 type RunContainerActionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -5773,7 +5511,7 @@ type RunContainerActionRequest struct {
 
 func (x *RunContainerActionRequest) Reset() {
 	*x = RunContainerActionRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5785,7 +5523,7 @@ func (x *RunContainerActionRequest) String() string {
 func (*RunContainerActionRequest) ProtoMessage() {}
 
 func (x *RunContainerActionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5798,7 +5536,7 @@ func (x *RunContainerActionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunContainerActionRequest.ProtoReflect.Descriptor instead.
 func (*RunContainerActionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{71}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *RunContainerActionRequest) GetContainerId() string {
@@ -5824,7 +5562,7 @@ type RunContainerActionResponse struct {
 
 func (x *RunContainerActionResponse) Reset() {
 	*x = RunContainerActionResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5836,7 +5574,7 @@ func (x *RunContainerActionResponse) String() string {
 func (*RunContainerActionResponse) ProtoMessage() {}
 
 func (x *RunContainerActionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5849,7 +5587,7 @@ func (x *RunContainerActionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunContainerActionResponse.ProtoReflect.Descriptor instead.
 func (*RunContainerActionResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{72}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{64}
 }
 
 // RemoveContainerRequest identifies one local container deletion.
@@ -5867,7 +5605,7 @@ type RemoveContainerRequest struct {
 
 func (x *RemoveContainerRequest) Reset() {
 	*x = RemoveContainerRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5879,7 +5617,7 @@ func (x *RemoveContainerRequest) String() string {
 func (*RemoveContainerRequest) ProtoMessage() {}
 
 func (x *RemoveContainerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5892,7 +5630,7 @@ func (x *RemoveContainerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveContainerRequest.ProtoReflect.Descriptor instead.
 func (*RemoveContainerRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{73}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *RemoveContainerRequest) GetContainerId() string {
@@ -5925,7 +5663,7 @@ type RemoveContainerResponse struct {
 
 func (x *RemoveContainerResponse) Reset() {
 	*x = RemoveContainerResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5937,7 +5675,7 @@ func (x *RemoveContainerResponse) String() string {
 func (*RemoveContainerResponse) ProtoMessage() {}
 
 func (x *RemoveContainerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5950,7 +5688,7 @@ func (x *RemoveContainerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveContainerResponse.ProtoReflect.Descriptor instead.
 func (*RemoveContainerResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{74}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{66}
 }
 
 // RemoveNetworkRequest identifies one local network deletion.
@@ -5964,7 +5702,7 @@ type RemoveNetworkRequest struct {
 
 func (x *RemoveNetworkRequest) Reset() {
 	*x = RemoveNetworkRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5976,7 +5714,7 @@ func (x *RemoveNetworkRequest) String() string {
 func (*RemoveNetworkRequest) ProtoMessage() {}
 
 func (x *RemoveNetworkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5989,7 +5727,7 @@ func (x *RemoveNetworkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNetworkRequest.ProtoReflect.Descriptor instead.
 func (*RemoveNetworkRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{75}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *RemoveNetworkRequest) GetNetworkId() string {
@@ -6008,7 +5746,7 @@ type RemoveNetworkResponse struct {
 
 func (x *RemoveNetworkResponse) Reset() {
 	*x = RemoveNetworkResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6020,7 +5758,7 @@ func (x *RemoveNetworkResponse) String() string {
 func (*RemoveNetworkResponse) ProtoMessage() {}
 
 func (x *RemoveNetworkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6033,7 +5771,7 @@ func (x *RemoveNetworkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveNetworkResponse.ProtoReflect.Descriptor instead.
 func (*RemoveNetworkResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{76}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{68}
 }
 
 // RemoveVolumeRequest identifies one local volume deletion.
@@ -6047,7 +5785,7 @@ type RemoveVolumeRequest struct {
 
 func (x *RemoveVolumeRequest) Reset() {
 	*x = RemoveVolumeRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6059,7 +5797,7 @@ func (x *RemoveVolumeRequest) String() string {
 func (*RemoveVolumeRequest) ProtoMessage() {}
 
 func (x *RemoveVolumeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6072,7 +5810,7 @@ func (x *RemoveVolumeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveVolumeRequest.ProtoReflect.Descriptor instead.
 func (*RemoveVolumeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{77}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *RemoveVolumeRequest) GetVolumeName() string {
@@ -6091,7 +5829,7 @@ type RemoveVolumeResponse struct {
 
 func (x *RemoveVolumeResponse) Reset() {
 	*x = RemoveVolumeResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6103,7 +5841,7 @@ func (x *RemoveVolumeResponse) String() string {
 func (*RemoveVolumeResponse) ProtoMessage() {}
 
 func (x *RemoveVolumeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6116,7 +5854,7 @@ func (x *RemoveVolumeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveVolumeResponse.ProtoReflect.Descriptor instead.
 func (*RemoveVolumeResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{78}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{70}
 }
 
 // RemoveImageRequest identifies one local image deletion.
@@ -6132,7 +5870,7 @@ type RemoveImageRequest struct {
 
 func (x *RemoveImageRequest) Reset() {
 	*x = RemoveImageRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6144,7 +5882,7 @@ func (x *RemoveImageRequest) String() string {
 func (*RemoveImageRequest) ProtoMessage() {}
 
 func (x *RemoveImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6157,7 +5895,7 @@ func (x *RemoveImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveImageRequest.ProtoReflect.Descriptor instead.
 func (*RemoveImageRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{79}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *RemoveImageRequest) GetImageId() string {
@@ -6183,7 +5921,7 @@ type RemoveImageResponse struct {
 
 func (x *RemoveImageResponse) Reset() {
 	*x = RemoveImageResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6195,7 +5933,7 @@ func (x *RemoveImageResponse) String() string {
 func (*RemoveImageResponse) ProtoMessage() {}
 
 func (x *RemoveImageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6208,7 +5946,7 @@ func (x *RemoveImageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveImageResponse.ProtoReflect.Descriptor instead.
 func (*RemoveImageResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{80}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{72}
 }
 
 // ReportServiceConsistencyCheckRequest carries outcomes; provenance is server-derived.
@@ -6226,7 +5964,7 @@ type ReportServiceConsistencyCheckRequest struct {
 
 func (x *ReportServiceConsistencyCheckRequest) Reset() {
 	*x = ReportServiceConsistencyCheckRequest{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6238,7 +5976,7 @@ func (x *ReportServiceConsistencyCheckRequest) String() string {
 func (*ReportServiceConsistencyCheckRequest) ProtoMessage() {}
 
 func (x *ReportServiceConsistencyCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6251,7 +5989,7 @@ func (x *ReportServiceConsistencyCheckRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ReportServiceConsistencyCheckRequest.ProtoReflect.Descriptor instead.
 func (*ReportServiceConsistencyCheckRequest) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{81}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ReportServiceConsistencyCheckRequest) GetAttemptId() string {
@@ -6297,7 +6035,7 @@ type ReportServiceConsistencyCheckResponse struct {
 
 func (x *ReportServiceConsistencyCheckResponse) Reset() {
 	*x = ReportServiceConsistencyCheckResponse{}
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6309,7 +6047,7 @@ func (x *ReportServiceConsistencyCheckResponse) String() string {
 func (*ReportServiceConsistencyCheckResponse) ProtoMessage() {}
 
 func (x *ReportServiceConsistencyCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_proto_composia_agent_v1_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6322,19 +6060,30 @@ func (x *ReportServiceConsistencyCheckResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ReportServiceConsistencyCheckResponse.ProtoReflect.Descriptor instead.
 func (*ReportServiceConsistencyCheckResponse) Descriptor() ([]byte, []int) {
-	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{82}
+	return file_proto_composia_agent_v1_agent_proto_rawDescGZIP(), []int{74}
 }
 
 var File_proto_composia_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"#proto/composia/agent/v1/agent.proto\x12\x11composia.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a)proto/composia/agent/v1/observation.proto\x1a,proto/composia/controller/v1/container.proto\x1a'proto/composia/controller/v1/task.proto\x1a'proto/composia/controller/v1/node.proto\"*\n" +
-	"\x0fOpenLinkRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"1\n" +
-	"\x10OpenLinkResponse\x12\x1d\n" +
+	"#proto/composia/agent/v1/agent.proto\x12\x11composia.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a)proto/composia/agent/v1/observation.proto\x1a,proto/composia/controller/v1/container.proto\x1a'proto/composia/controller/v1/task.proto\x1a'proto/composia/controller/v1/node.proto\"\x98\x02\n" +
+	"\x0fOpenLinkRequest\x124\n" +
+	"\x05hello\x18\x02 \x01(\v2\x1c.composia.agent.v1.LinkHelloH\x00R\x05hello\x12@\n" +
+	"\theartbeat\x18\x03 \x01(\v2 .composia.agent.v1.NodeHeartbeatH\x00R\theartbeat\x12C\n" +
+	"\fdocker_stats\x18\x04 \x01(\v2\x1e.composia.agent.v1.DockerStatsH\x00R\vdockerStats\x120\n" +
+	"\x13ready_for_execution\x18\x05 \x01(\bH\x00R\x11readyForExecutionB\a\n" +
+	"\x05frameJ\x04\b\x01\x10\x02R\anode_id\"S\n" +
+	"\tLinkHello\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12-\n" +
+	"\x12execution_protocol\x18\x02 \x01(\rR\x11executionProtocol\"\xeb\x01\n" +
+	"\x10OpenLinkResponse\x12\x1f\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"w\n" +
+	"request_id\x18\x01 \x01(\tH\x00R\trequestId\x12/\n" +
+	"\x12execution_protocol\x18\x02 \x01(\rH\x00R\x11executionProtocol\x12A\n" +
+	"\rheartbeat_ack\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\fheartbeatAck\x129\n" +
+	"\x05offer\x18\x04 \x01(\v2!.composia.agent.v1.ExecutionOfferH\x00R\x05offerB\a\n" +
+	"\x05frame\"w\n" +
 	"\x12OpenSessionRequest\x12\x1f\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tH\x00R\trequestId\x127\n" +
@@ -6347,21 +6096,7 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x05frame\"6\n" +
 	"\fTerminalSize\x12\x12\n" +
 	"\x04rows\x18\x01 \x01(\rR\x04rows\x12\x12\n" +
-	"\x04cols\x18\x02 \x01(\rR\x04cols\"I\n" +
-	"\x0fPollLinkRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1d\n" +
-	"\n" +
-	"active_ids\x18\x02 \x03(\tR\tactiveIds\"\x8e\x01\n" +
-	"\x10PollLinkResponse\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +
-	"\arequest\x18\x02 \x01(\v2\x1e.composia.agent.v1.NodeRequestR\arequest\x12!\n" +
-	"\fcanceled_ids\x18\x03 \x03(\tR\vcanceledIds\"h\n" +
-	"\x10ReplyLinkRequest\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x125\n" +
-	"\x06result\x18\x02 \x01(\v2\x1d.composia.agent.v1.NodeResultR\x06result\"\x13\n" +
-	"\x11ReplyLinkResponse\"\x87\b\n" +
+	"\x04cols\x18\x02 \x01(\rR\x04cols\"\x87\b\n" +
 	"\vNodeRequest\x126\n" +
 	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\\\n" +
 	"\x0flist_containers\x18\x02 \x01(\v21.composia.controller.v1.ListNodeContainersRequestH\x00R\x0elistContainers\x12b\n" +
@@ -6410,22 +6145,14 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x17CODE_RESOURCE_EXHAUSTED\x10\b\x12\x1c\n" +
 	"\x18CODE_FAILED_PRECONDITION\x10\t\x12\x11\n" +
 	"\rCODE_INTERNAL\x10\r\x12\x14\n" +
-	"\x10CODE_UNAVAILABLE\x10\x0e\"\xc6\x01\n" +
-	"\x10HeartbeatRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12#\n" +
-	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x123\n" +
-	"\asent_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x12?\n" +
-	"\aruntime\x18\x04 \x01(\v2%.composia.agent.v1.NodeRuntimeSummaryR\aruntime\"\x9a\x01\n" +
+	"\x10CODE_UNAVAILABLE\x10\x0e\"u\n" +
+	"\rNodeHeartbeat\x12#\n" +
+	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12?\n" +
+	"\aruntime\x18\x02 \x01(\v2%.composia.agent.v1.NodeRuntimeSummaryR\aruntime\"\x9a\x01\n" +
 	"\x12NodeRuntimeSummary\x122\n" +
 	"\x15docker_server_version\x18\x01 \x01(\tR\x13dockerServerVersion\x12(\n" +
 	"\x10disk_total_bytes\x18\x02 \x01(\x04R\x0ediskTotalBytes\x12&\n" +
-	"\x0fdisk_free_bytes\x18\x03 \x01(\x04R\rdiskFreeBytes\"P\n" +
-	"\x11HeartbeatResponse\x12;\n" +
-	"\vreceived_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"receivedAt\"b\n" +
-	"\x18PullNextExecutionRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12-\n" +
-	"\x12execution_protocol\x18\x02 \x01(\rR\x11executionProtocol\"\x9a\n" +
+	"\x0fdisk_free_bytes\x18\x03 \x01(\x04R\rdiskFreeBytes\"\x9a\n" +
 	"\n" +
 	"\x0eExecutionOffer\x12\x1d\n" +
 	"\n" +
@@ -6548,9 +6275,7 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\"c\n" +
 	"\x1bRenewExecutionLeaseResponse\x12D\n" +
-	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"T\n" +
-	"\x19PullNextExecutionResponse\x127\n" +
-	"\x05offer\x18\x01 \x01(\v2!.composia.agent.v1.ExecutionOfferR\x05offer\"\xf8\x01\n" +
+	"\x10lease_expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\"\xf8\x01\n" +
 	"\x16ReportExecutionRequest\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12:\n" +
@@ -6771,11 +6496,7 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x12volumes_size_bytes\x18\b \x01(\x04R\x10volumesSizeBytes\x12*\n" +
 	"\x11disks_usage_bytes\x18\t \x01(\x04R\x0fdisksUsageBytes\x122\n" +
 	"\x15docker_server_version\x18\n" +
-	" \x01(\tR\x13dockerServerVersion\"i\n" +
-	"\x18ReportDockerStatsRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x124\n" +
-	"\x05stats\x18\x02 \x01(\v2\x1e.composia.agent.v1.DockerStatsR\x05stats\"\x1b\n" +
-	"\x19ReportDockerStatsResponse\"z\n" +
+	" \x01(\tR\x13dockerServerVersion\"z\n" +
 	"\x19RunContainerActionRequest\x12!\n" +
 	"\fcontainer_id\x18\x01 \x01(\tR\vcontainerId\x12:\n" +
 	"\x06action\x18\x02 \x01(\x0e2\".composia.agent.v1.ContainerActionR\x06action\"\x1c\n" +
@@ -6858,9 +6579,8 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x1cCONTAINER_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONTAINER_ACTION_START\x10\x01\x12\x19\n" +
 	"\x15CONTAINER_ACTION_STOP\x10\x02\x12\x1c\n" +
-	"\x18CONTAINER_ACTION_RESTART\x10\x032\xc1\t\n" +
-	"\x12AgentReportService\x12V\n" +
-	"\tHeartbeat\x12#.composia.agent.v1.HeartbeatRequest\x1a$.composia.agent.v1.HeartbeatResponse\x12h\n" +
+	"\x18CONTAINER_ACTION_RESTART\x10\x032\xf9\a\n" +
+	"\x12AgentReportService\x12h\n" +
 	"\x0fReportExecution\x12).composia.agent.v1.ReportExecutionRequest\x1a*.composia.agent.v1.ReportExecutionResponse\x12Y\n" +
 	"\n" +
 	"ReportStep\x12$.composia.agent.v1.ReportStepRequest\x1a%.composia.agent.v1.ReportStepResponse\x12i\n" +
@@ -6869,21 +6589,17 @@ const file_proto_composia_agent_v1_agent_proto_rawDesc = "" +
 	"\x1bReportServiceInstanceStatus\x125.composia.agent.v1.ReportServiceInstanceStatusRequest\x1a6.composia.agent.v1.ReportServiceInstanceStatusResponse\x12\x92\x01\n" +
 	"\x1dReportServiceConsistencyCheck\x127.composia.agent.v1.ReportServiceConsistencyCheckRequest\x1a8.composia.agent.v1.ReportServiceConsistencyCheckResponse\x12\x83\x01\n" +
 	"\x18ReportServiceImageStates\x122.composia.agent.v1.ReportServiceImageStatesRequest\x1a3.composia.agent.v1.ReportServiceImageStatesResponse\x12\x95\x01\n" +
-	"\x1eReportServiceImageUpdateChecks\x128.composia.agent.v1.ReportServiceImageUpdateChecksRequest\x1a9.composia.agent.v1.ReportServiceImageUpdateChecksResponse\x12n\n" +
-	"\x11ReportDockerStats\x12+.composia.agent.v1.ReportDockerStatsRequest\x1a,.composia.agent.v1.ReportDockerStatsResponse2\xf6\x02\n" +
-	"\x15AgentExecutionService\x12n\n" +
-	"\x11PullNextExecution\x12+.composia.agent.v1.PullNextExecutionRequest\x1a,.composia.agent.v1.PullNextExecutionResponse\x12w\n" +
+	"\x1eReportServiceImageUpdateChecks\x128.composia.agent.v1.ReportServiceImageUpdateChecksRequest\x1a9.composia.agent.v1.ReportServiceImageUpdateChecksResponse2\x86\x02\n" +
+	"\x15AgentExecutionService\x12w\n" +
 	"\x14AcknowledgeExecution\x12..composia.agent.v1.AcknowledgeExecutionRequest\x1a/.composia.agent.v1.AcknowledgeExecutionResponse\x12t\n" +
 	"\x13RenewExecutionLease\x12-.composia.agent.v1.RenewExecutionLeaseRequest\x1a..composia.agent.v1.RenewExecutionLeaseResponse2\xed\x02\n" +
 	"\rBundleService\x12m\n" +
 	"\x10GetServiceBundle\x12*.composia.agent.v1.GetServiceBundleRequest\x1a+.composia.agent.v1.GetServiceBundleResponse0\x01\x12q\n" +
 	"\x12GetServiceManifest\x12,.composia.agent.v1.GetServiceManifestRequest\x1a-.composia.agent.v1.GetServiceManifestResponse\x12z\n" +
-	"\x15GetServiceTaskRuntime\x12/.composia.agent.v1.GetServiceTaskRuntimeRequest\x1a0.composia.agent.v1.GetServiceTaskRuntimeResponse2\xf9\x02\n" +
+	"\x15GetServiceTaskRuntime\x12/.composia.agent.v1.GetServiceTaskRuntimeRequest\x1a0.composia.agent.v1.GetServiceTaskRuntimeResponse2\xcc\x01\n" +
 	"\x0fNodeLinkService\x12W\n" +
 	"\bOpenLink\x12\".composia.agent.v1.OpenLinkRequest\x1a#.composia.agent.v1.OpenLinkResponse(\x010\x01\x12`\n" +
-	"\vOpenSession\x12%.composia.agent.v1.OpenSessionRequest\x1a&.composia.agent.v1.OpenSessionResponse(\x010\x01\x12S\n" +
-	"\bPollLink\x12\".composia.agent.v1.PollLinkRequest\x1a#.composia.agent.v1.PollLinkResponse\x12V\n" +
-	"\tReplyLink\x12#.composia.agent.v1.ReplyLinkRequest\x1a$.composia.agent.v1.ReplyLinkResponseBNZLforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1;agentv1b\x06proto3"
+	"\vOpenSession\x12%.composia.agent.v1.OpenSessionRequest\x1a&.composia.agent.v1.OpenSessionResponse(\x010\x01BNZLforgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_proto_composia_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -6898,7 +6614,7 @@ func file_proto_composia_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_composia_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_proto_composia_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
+var file_proto_composia_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
 var file_proto_composia_agent_v1_agent_proto_goTypes = []any{
 	(PruneTarget)(0),                               // 0: composia.agent.v1.PruneTarget
 	(AgentTaskType)(0),                             // 1: composia.agent.v1.AgentTaskType
@@ -6907,258 +6623,239 @@ var file_proto_composia_agent_v1_agent_proto_goTypes = []any{
 	(ContainerAction)(0),                           // 4: composia.agent.v1.ContainerAction
 	(NodeError_Code)(0),                            // 5: composia.agent.v1.NodeError.Code
 	(*OpenLinkRequest)(nil),                        // 6: composia.agent.v1.OpenLinkRequest
-	(*OpenLinkResponse)(nil),                       // 7: composia.agent.v1.OpenLinkResponse
-	(*OpenSessionRequest)(nil),                     // 8: composia.agent.v1.OpenSessionRequest
-	(*OpenSessionResponse)(nil),                    // 9: composia.agent.v1.OpenSessionResponse
-	(*TerminalSize)(nil),                           // 10: composia.agent.v1.TerminalSize
-	(*PollLinkRequest)(nil),                        // 11: composia.agent.v1.PollLinkRequest
-	(*PollLinkResponse)(nil),                       // 12: composia.agent.v1.PollLinkResponse
-	(*ReplyLinkRequest)(nil),                       // 13: composia.agent.v1.ReplyLinkRequest
-	(*ReplyLinkResponse)(nil),                      // 14: composia.agent.v1.ReplyLinkResponse
-	(*NodeRequest)(nil),                            // 15: composia.agent.v1.NodeRequest
-	(*NodeResult)(nil),                             // 16: composia.agent.v1.NodeResult
-	(*NodeError)(nil),                              // 17: composia.agent.v1.NodeError
-	(*HeartbeatRequest)(nil),                       // 18: composia.agent.v1.HeartbeatRequest
-	(*NodeRuntimeSummary)(nil),                     // 19: composia.agent.v1.NodeRuntimeSummary
-	(*HeartbeatResponse)(nil),                      // 20: composia.agent.v1.HeartbeatResponse
-	(*PullNextExecutionRequest)(nil),               // 21: composia.agent.v1.PullNextExecutionRequest
-	(*ExecutionOffer)(nil),                         // 22: composia.agent.v1.ExecutionOffer
-	(*ServiceDirectory)(nil),                       // 23: composia.agent.v1.ServiceDirectory
-	(*InstallCommand)(nil),                         // 24: composia.agent.v1.InstallCommand
-	(*StopCommand)(nil),                            // 25: composia.agent.v1.StopCommand
-	(*BackupCommand)(nil),                          // 26: composia.agent.v1.BackupCommand
-	(*RestoreCommand)(nil),                         // 27: composia.agent.v1.RestoreCommand
-	(*MigrationCommand)(nil),                       // 28: composia.agent.v1.MigrationCommand
-	(*MigrationChecks)(nil),                        // 29: composia.agent.v1.MigrationChecks
-	(*MigrationItem)(nil),                          // 30: composia.agent.v1.MigrationItem
-	(*ImageCheckCommand)(nil),                      // 31: composia.agent.v1.ImageCheckCommand
-	(*ImageCandidates)(nil),                        // 32: composia.agent.v1.ImageCandidates
-	(*ImageTags)(nil),                              // 33: composia.agent.v1.ImageTags
-	(*CaddySyncCommand)(nil),                       // 34: composia.agent.v1.CaddySyncCommand
-	(*RusticCommand)(nil),                          // 35: composia.agent.v1.RusticCommand
-	(*PruneCommand)(nil),                           // 36: composia.agent.v1.PruneCommand
-	(*DockerMutationCommand)(nil),                  // 37: composia.agent.v1.DockerMutationCommand
-	(*AcknowledgeExecutionRequest)(nil),            // 38: composia.agent.v1.AcknowledgeExecutionRequest
-	(*AcknowledgeExecutionResponse)(nil),           // 39: composia.agent.v1.AcknowledgeExecutionResponse
-	(*RenewExecutionLeaseRequest)(nil),             // 40: composia.agent.v1.RenewExecutionLeaseRequest
-	(*RenewExecutionLeaseResponse)(nil),            // 41: composia.agent.v1.RenewExecutionLeaseResponse
-	(*PullNextExecutionResponse)(nil),              // 42: composia.agent.v1.PullNextExecutionResponse
-	(*ReportExecutionRequest)(nil),                 // 43: composia.agent.v1.ReportExecutionRequest
-	(*ReportExecutionResponse)(nil),                // 44: composia.agent.v1.ReportExecutionResponse
-	(*ReportStepRequest)(nil),                      // 45: composia.agent.v1.ReportStepRequest
-	(*MigrationEvidence)(nil),                      // 46: composia.agent.v1.MigrationEvidence
-	(*RestoreProgress)(nil),                        // 47: composia.agent.v1.RestoreProgress
-	(*ReportStepResponse)(nil),                     // 48: composia.agent.v1.ReportStepResponse
-	(*UploadTaskLogsRequest)(nil),                  // 49: composia.agent.v1.UploadTaskLogsRequest
-	(*UploadTaskLogsResponse)(nil),                 // 50: composia.agent.v1.UploadTaskLogsResponse
-	(*ReportBackupResultRequest)(nil),              // 51: composia.agent.v1.ReportBackupResultRequest
-	(*ReportBackupResultResponse)(nil),             // 52: composia.agent.v1.ReportBackupResultResponse
-	(*ReportServiceInstanceStatusRequest)(nil),     // 53: composia.agent.v1.ReportServiceInstanceStatusRequest
-	(*ReportServiceInstanceStatusResponse)(nil),    // 54: composia.agent.v1.ReportServiceInstanceStatusResponse
-	(*ServiceImageState)(nil),                      // 55: composia.agent.v1.ServiceImageState
-	(*ReportServiceImageStatesRequest)(nil),        // 56: composia.agent.v1.ReportServiceImageStatesRequest
-	(*ReportServiceImageStatesResponse)(nil),       // 57: composia.agent.v1.ReportServiceImageStatesResponse
-	(*ServiceImageUpdateCheck)(nil),                // 58: composia.agent.v1.ServiceImageUpdateCheck
-	(*ReportServiceImageUpdateChecksRequest)(nil),  // 59: composia.agent.v1.ReportServiceImageUpdateChecksRequest
-	(*ReportServiceImageUpdateChecksResponse)(nil), // 60: composia.agent.v1.ReportServiceImageUpdateChecksResponse
-	(*GetServiceBundleRequest)(nil),                // 61: composia.agent.v1.GetServiceBundleRequest
-	(*GetServiceBundleResponse)(nil),               // 62: composia.agent.v1.GetServiceBundleResponse
-	(*GetServiceManifestRequest)(nil),              // 63: composia.agent.v1.GetServiceManifestRequest
-	(*ServiceManifestFile)(nil),                    // 64: composia.agent.v1.ServiceManifestFile
-	(*GetServiceManifestResponse)(nil),             // 65: composia.agent.v1.GetServiceManifestResponse
-	(*GetServiceTaskRuntimeRequest)(nil),           // 66: composia.agent.v1.GetServiceTaskRuntimeRequest
-	(*GetServiceTaskRuntimeResponse)(nil),          // 67: composia.agent.v1.GetServiceTaskRuntimeResponse
-	(*RusticRuntime)(nil),                          // 68: composia.agent.v1.RusticRuntime
-	(*BackupRuntime)(nil),                          // 69: composia.agent.v1.BackupRuntime
-	(*BackupRuntimeItem)(nil),                      // 70: composia.agent.v1.BackupRuntimeItem
-	(*RestoreRuntime)(nil),                         // 71: composia.agent.v1.RestoreRuntime
-	(*RestoreRuntimeItem)(nil),                     // 72: composia.agent.v1.RestoreRuntimeItem
-	(*RestoreRuntimePlan)(nil),                     // 73: composia.agent.v1.RestoreRuntimePlan
-	(*DockerStats)(nil),                            // 74: composia.agent.v1.DockerStats
-	(*ReportDockerStatsRequest)(nil),               // 75: composia.agent.v1.ReportDockerStatsRequest
-	(*ReportDockerStatsResponse)(nil),              // 76: composia.agent.v1.ReportDockerStatsResponse
-	(*RunContainerActionRequest)(nil),              // 77: composia.agent.v1.RunContainerActionRequest
-	(*RunContainerActionResponse)(nil),             // 78: composia.agent.v1.RunContainerActionResponse
-	(*RemoveContainerRequest)(nil),                 // 79: composia.agent.v1.RemoveContainerRequest
-	(*RemoveContainerResponse)(nil),                // 80: composia.agent.v1.RemoveContainerResponse
-	(*RemoveNetworkRequest)(nil),                   // 81: composia.agent.v1.RemoveNetworkRequest
-	(*RemoveNetworkResponse)(nil),                  // 82: composia.agent.v1.RemoveNetworkResponse
-	(*RemoveVolumeRequest)(nil),                    // 83: composia.agent.v1.RemoveVolumeRequest
-	(*RemoveVolumeResponse)(nil),                   // 84: composia.agent.v1.RemoveVolumeResponse
-	(*RemoveImageRequest)(nil),                     // 85: composia.agent.v1.RemoveImageRequest
-	(*RemoveImageResponse)(nil),                    // 86: composia.agent.v1.RemoveImageResponse
-	(*ReportServiceConsistencyCheckRequest)(nil),   // 87: composia.agent.v1.ReportServiceConsistencyCheckRequest
-	(*ReportServiceConsistencyCheckResponse)(nil),  // 88: composia.agent.v1.ReportServiceConsistencyCheckResponse
-	nil,                                     // 89: composia.agent.v1.ImageCheckCommand.CandidatesEntry
-	nil,                                     // 90: composia.agent.v1.ImageCandidates.BySourceEntry
-	nil,                                     // 91: composia.agent.v1.MigrationEvidence.VolumeBytesEntry
-	nil,                                     // 92: composia.agent.v1.RestoreProgress.TargetsEntry
-	nil,                                     // 93: composia.agent.v1.RestoreProgress.RollbackRefsEntry
-	(*timestamppb.Timestamp)(nil),           // 94: google.protobuf.Timestamp
-	(*v1.ListNodeContainersRequest)(nil),    // 95: composia.controller.v1.ListNodeContainersRequest
-	(*v1.InspectNodeContainerRequest)(nil),  // 96: composia.controller.v1.InspectNodeContainerRequest
-	(*v1.ListNodeNetworksRequest)(nil),      // 97: composia.controller.v1.ListNodeNetworksRequest
-	(*v1.InspectNodeNetworkRequest)(nil),    // 98: composia.controller.v1.InspectNodeNetworkRequest
-	(*v1.ListNodeVolumesRequest)(nil),       // 99: composia.controller.v1.ListNodeVolumesRequest
-	(*v1.InspectNodeVolumeRequest)(nil),     // 100: composia.controller.v1.InspectNodeVolumeRequest
-	(*v1.ListNodeImagesRequest)(nil),        // 101: composia.controller.v1.ListNodeImagesRequest
-	(*v1.InspectNodeImageRequest)(nil),      // 102: composia.controller.v1.InspectNodeImageRequest
-	(*v1.RunContainerExecRequest)(nil),      // 103: composia.controller.v1.RunContainerExecRequest
-	(*v1.OpenContainerExecRequest)(nil),     // 104: composia.controller.v1.OpenContainerExecRequest
-	(*v1.GetContainerLogsRequest)(nil),      // 105: composia.controller.v1.GetContainerLogsRequest
-	(*v1.ListNodeContainersResponse)(nil),   // 106: composia.controller.v1.ListNodeContainersResponse
-	(*v1.InspectNodeContainerResponse)(nil), // 107: composia.controller.v1.InspectNodeContainerResponse
-	(*v1.ListNodeNetworksResponse)(nil),     // 108: composia.controller.v1.ListNodeNetworksResponse
-	(*v1.InspectNodeNetworkResponse)(nil),   // 109: composia.controller.v1.InspectNodeNetworkResponse
-	(*v1.ListNodeVolumesResponse)(nil),      // 110: composia.controller.v1.ListNodeVolumesResponse
-	(*v1.InspectNodeVolumeResponse)(nil),    // 111: composia.controller.v1.InspectNodeVolumeResponse
-	(*v1.ListNodeImagesResponse)(nil),       // 112: composia.controller.v1.ListNodeImagesResponse
-	(*v1.InspectNodeImageResponse)(nil),     // 113: composia.controller.v1.InspectNodeImageResponse
-	(*v1.RunContainerExecResponse)(nil),     // 114: composia.controller.v1.RunContainerExecResponse
-	(*v1.GetContainerLogsResponse)(nil),     // 115: composia.controller.v1.GetContainerLogsResponse
-	(v1.TaskStepName)(0),                    // 116: composia.controller.v1.TaskStepName
-	(v1.TaskStatus)(0),                      // 117: composia.controller.v1.TaskStatus
-	(*v11.ServiceConsistencyOutcome)(nil),   // 118: composia.agent.v1.ServiceConsistencyOutcome
+	(*LinkHello)(nil),                              // 7: composia.agent.v1.LinkHello
+	(*OpenLinkResponse)(nil),                       // 8: composia.agent.v1.OpenLinkResponse
+	(*OpenSessionRequest)(nil),                     // 9: composia.agent.v1.OpenSessionRequest
+	(*OpenSessionResponse)(nil),                    // 10: composia.agent.v1.OpenSessionResponse
+	(*TerminalSize)(nil),                           // 11: composia.agent.v1.TerminalSize
+	(*NodeRequest)(nil),                            // 12: composia.agent.v1.NodeRequest
+	(*NodeResult)(nil),                             // 13: composia.agent.v1.NodeResult
+	(*NodeError)(nil),                              // 14: composia.agent.v1.NodeError
+	(*NodeHeartbeat)(nil),                          // 15: composia.agent.v1.NodeHeartbeat
+	(*NodeRuntimeSummary)(nil),                     // 16: composia.agent.v1.NodeRuntimeSummary
+	(*ExecutionOffer)(nil),                         // 17: composia.agent.v1.ExecutionOffer
+	(*ServiceDirectory)(nil),                       // 18: composia.agent.v1.ServiceDirectory
+	(*InstallCommand)(nil),                         // 19: composia.agent.v1.InstallCommand
+	(*StopCommand)(nil),                            // 20: composia.agent.v1.StopCommand
+	(*BackupCommand)(nil),                          // 21: composia.agent.v1.BackupCommand
+	(*RestoreCommand)(nil),                         // 22: composia.agent.v1.RestoreCommand
+	(*MigrationCommand)(nil),                       // 23: composia.agent.v1.MigrationCommand
+	(*MigrationChecks)(nil),                        // 24: composia.agent.v1.MigrationChecks
+	(*MigrationItem)(nil),                          // 25: composia.agent.v1.MigrationItem
+	(*ImageCheckCommand)(nil),                      // 26: composia.agent.v1.ImageCheckCommand
+	(*ImageCandidates)(nil),                        // 27: composia.agent.v1.ImageCandidates
+	(*ImageTags)(nil),                              // 28: composia.agent.v1.ImageTags
+	(*CaddySyncCommand)(nil),                       // 29: composia.agent.v1.CaddySyncCommand
+	(*RusticCommand)(nil),                          // 30: composia.agent.v1.RusticCommand
+	(*PruneCommand)(nil),                           // 31: composia.agent.v1.PruneCommand
+	(*DockerMutationCommand)(nil),                  // 32: composia.agent.v1.DockerMutationCommand
+	(*AcknowledgeExecutionRequest)(nil),            // 33: composia.agent.v1.AcknowledgeExecutionRequest
+	(*AcknowledgeExecutionResponse)(nil),           // 34: composia.agent.v1.AcknowledgeExecutionResponse
+	(*RenewExecutionLeaseRequest)(nil),             // 35: composia.agent.v1.RenewExecutionLeaseRequest
+	(*RenewExecutionLeaseResponse)(nil),            // 36: composia.agent.v1.RenewExecutionLeaseResponse
+	(*ReportExecutionRequest)(nil),                 // 37: composia.agent.v1.ReportExecutionRequest
+	(*ReportExecutionResponse)(nil),                // 38: composia.agent.v1.ReportExecutionResponse
+	(*ReportStepRequest)(nil),                      // 39: composia.agent.v1.ReportStepRequest
+	(*MigrationEvidence)(nil),                      // 40: composia.agent.v1.MigrationEvidence
+	(*RestoreProgress)(nil),                        // 41: composia.agent.v1.RestoreProgress
+	(*ReportStepResponse)(nil),                     // 42: composia.agent.v1.ReportStepResponse
+	(*UploadTaskLogsRequest)(nil),                  // 43: composia.agent.v1.UploadTaskLogsRequest
+	(*UploadTaskLogsResponse)(nil),                 // 44: composia.agent.v1.UploadTaskLogsResponse
+	(*ReportBackupResultRequest)(nil),              // 45: composia.agent.v1.ReportBackupResultRequest
+	(*ReportBackupResultResponse)(nil),             // 46: composia.agent.v1.ReportBackupResultResponse
+	(*ReportServiceInstanceStatusRequest)(nil),     // 47: composia.agent.v1.ReportServiceInstanceStatusRequest
+	(*ReportServiceInstanceStatusResponse)(nil),    // 48: composia.agent.v1.ReportServiceInstanceStatusResponse
+	(*ServiceImageState)(nil),                      // 49: composia.agent.v1.ServiceImageState
+	(*ReportServiceImageStatesRequest)(nil),        // 50: composia.agent.v1.ReportServiceImageStatesRequest
+	(*ReportServiceImageStatesResponse)(nil),       // 51: composia.agent.v1.ReportServiceImageStatesResponse
+	(*ServiceImageUpdateCheck)(nil),                // 52: composia.agent.v1.ServiceImageUpdateCheck
+	(*ReportServiceImageUpdateChecksRequest)(nil),  // 53: composia.agent.v1.ReportServiceImageUpdateChecksRequest
+	(*ReportServiceImageUpdateChecksResponse)(nil), // 54: composia.agent.v1.ReportServiceImageUpdateChecksResponse
+	(*GetServiceBundleRequest)(nil),                // 55: composia.agent.v1.GetServiceBundleRequest
+	(*GetServiceBundleResponse)(nil),               // 56: composia.agent.v1.GetServiceBundleResponse
+	(*GetServiceManifestRequest)(nil),              // 57: composia.agent.v1.GetServiceManifestRequest
+	(*ServiceManifestFile)(nil),                    // 58: composia.agent.v1.ServiceManifestFile
+	(*GetServiceManifestResponse)(nil),             // 59: composia.agent.v1.GetServiceManifestResponse
+	(*GetServiceTaskRuntimeRequest)(nil),           // 60: composia.agent.v1.GetServiceTaskRuntimeRequest
+	(*GetServiceTaskRuntimeResponse)(nil),          // 61: composia.agent.v1.GetServiceTaskRuntimeResponse
+	(*RusticRuntime)(nil),                          // 62: composia.agent.v1.RusticRuntime
+	(*BackupRuntime)(nil),                          // 63: composia.agent.v1.BackupRuntime
+	(*BackupRuntimeItem)(nil),                      // 64: composia.agent.v1.BackupRuntimeItem
+	(*RestoreRuntime)(nil),                         // 65: composia.agent.v1.RestoreRuntime
+	(*RestoreRuntimeItem)(nil),                     // 66: composia.agent.v1.RestoreRuntimeItem
+	(*RestoreRuntimePlan)(nil),                     // 67: composia.agent.v1.RestoreRuntimePlan
+	(*DockerStats)(nil),                            // 68: composia.agent.v1.DockerStats
+	(*RunContainerActionRequest)(nil),              // 69: composia.agent.v1.RunContainerActionRequest
+	(*RunContainerActionResponse)(nil),             // 70: composia.agent.v1.RunContainerActionResponse
+	(*RemoveContainerRequest)(nil),                 // 71: composia.agent.v1.RemoveContainerRequest
+	(*RemoveContainerResponse)(nil),                // 72: composia.agent.v1.RemoveContainerResponse
+	(*RemoveNetworkRequest)(nil),                   // 73: composia.agent.v1.RemoveNetworkRequest
+	(*RemoveNetworkResponse)(nil),                  // 74: composia.agent.v1.RemoveNetworkResponse
+	(*RemoveVolumeRequest)(nil),                    // 75: composia.agent.v1.RemoveVolumeRequest
+	(*RemoveVolumeResponse)(nil),                   // 76: composia.agent.v1.RemoveVolumeResponse
+	(*RemoveImageRequest)(nil),                     // 77: composia.agent.v1.RemoveImageRequest
+	(*RemoveImageResponse)(nil),                    // 78: composia.agent.v1.RemoveImageResponse
+	(*ReportServiceConsistencyCheckRequest)(nil),   // 79: composia.agent.v1.ReportServiceConsistencyCheckRequest
+	(*ReportServiceConsistencyCheckResponse)(nil),  // 80: composia.agent.v1.ReportServiceConsistencyCheckResponse
+	nil,                                     // 81: composia.agent.v1.ImageCheckCommand.CandidatesEntry
+	nil,                                     // 82: composia.agent.v1.ImageCandidates.BySourceEntry
+	nil,                                     // 83: composia.agent.v1.MigrationEvidence.VolumeBytesEntry
+	nil,                                     // 84: composia.agent.v1.RestoreProgress.TargetsEntry
+	nil,                                     // 85: composia.agent.v1.RestoreProgress.RollbackRefsEntry
+	(*timestamppb.Timestamp)(nil),           // 86: google.protobuf.Timestamp
+	(*v1.ListNodeContainersRequest)(nil),    // 87: composia.controller.v1.ListNodeContainersRequest
+	(*v1.InspectNodeContainerRequest)(nil),  // 88: composia.controller.v1.InspectNodeContainerRequest
+	(*v1.ListNodeNetworksRequest)(nil),      // 89: composia.controller.v1.ListNodeNetworksRequest
+	(*v1.InspectNodeNetworkRequest)(nil),    // 90: composia.controller.v1.InspectNodeNetworkRequest
+	(*v1.ListNodeVolumesRequest)(nil),       // 91: composia.controller.v1.ListNodeVolumesRequest
+	(*v1.InspectNodeVolumeRequest)(nil),     // 92: composia.controller.v1.InspectNodeVolumeRequest
+	(*v1.ListNodeImagesRequest)(nil),        // 93: composia.controller.v1.ListNodeImagesRequest
+	(*v1.InspectNodeImageRequest)(nil),      // 94: composia.controller.v1.InspectNodeImageRequest
+	(*v1.RunContainerExecRequest)(nil),      // 95: composia.controller.v1.RunContainerExecRequest
+	(*v1.OpenContainerExecRequest)(nil),     // 96: composia.controller.v1.OpenContainerExecRequest
+	(*v1.GetContainerLogsRequest)(nil),      // 97: composia.controller.v1.GetContainerLogsRequest
+	(*v1.ListNodeContainersResponse)(nil),   // 98: composia.controller.v1.ListNodeContainersResponse
+	(*v1.InspectNodeContainerResponse)(nil), // 99: composia.controller.v1.InspectNodeContainerResponse
+	(*v1.ListNodeNetworksResponse)(nil),     // 100: composia.controller.v1.ListNodeNetworksResponse
+	(*v1.InspectNodeNetworkResponse)(nil),   // 101: composia.controller.v1.InspectNodeNetworkResponse
+	(*v1.ListNodeVolumesResponse)(nil),      // 102: composia.controller.v1.ListNodeVolumesResponse
+	(*v1.InspectNodeVolumeResponse)(nil),    // 103: composia.controller.v1.InspectNodeVolumeResponse
+	(*v1.ListNodeImagesResponse)(nil),       // 104: composia.controller.v1.ListNodeImagesResponse
+	(*v1.InspectNodeImageResponse)(nil),     // 105: composia.controller.v1.InspectNodeImageResponse
+	(*v1.RunContainerExecResponse)(nil),     // 106: composia.controller.v1.RunContainerExecResponse
+	(*v1.GetContainerLogsResponse)(nil),     // 107: composia.controller.v1.GetContainerLogsResponse
+	(v1.TaskStepName)(0),                    // 108: composia.controller.v1.TaskStepName
+	(v1.TaskStatus)(0),                      // 109: composia.controller.v1.TaskStatus
+	(*v11.ServiceConsistencyOutcome)(nil),   // 110: composia.agent.v1.ServiceConsistencyOutcome
 }
 var file_proto_composia_agent_v1_agent_proto_depIdxs = []int32{
-	16,  // 0: composia.agent.v1.OpenSessionRequest.result:type_name -> composia.agent.v1.NodeResult
-	15,  // 1: composia.agent.v1.OpenSessionResponse.request:type_name -> composia.agent.v1.NodeRequest
-	10,  // 2: composia.agent.v1.OpenSessionResponse.resize:type_name -> composia.agent.v1.TerminalSize
-	15,  // 3: composia.agent.v1.PollLinkResponse.request:type_name -> composia.agent.v1.NodeRequest
-	16,  // 4: composia.agent.v1.ReplyLinkRequest.result:type_name -> composia.agent.v1.NodeResult
-	94,  // 5: composia.agent.v1.NodeRequest.deadline:type_name -> google.protobuf.Timestamp
-	95,  // 6: composia.agent.v1.NodeRequest.list_containers:type_name -> composia.controller.v1.ListNodeContainersRequest
-	96,  // 7: composia.agent.v1.NodeRequest.inspect_container:type_name -> composia.controller.v1.InspectNodeContainerRequest
-	97,  // 8: composia.agent.v1.NodeRequest.list_networks:type_name -> composia.controller.v1.ListNodeNetworksRequest
-	98,  // 9: composia.agent.v1.NodeRequest.inspect_network:type_name -> composia.controller.v1.InspectNodeNetworkRequest
-	99,  // 10: composia.agent.v1.NodeRequest.list_volumes:type_name -> composia.controller.v1.ListNodeVolumesRequest
-	100, // 11: composia.agent.v1.NodeRequest.inspect_volume:type_name -> composia.controller.v1.InspectNodeVolumeRequest
-	101, // 12: composia.agent.v1.NodeRequest.list_images:type_name -> composia.controller.v1.ListNodeImagesRequest
-	102, // 13: composia.agent.v1.NodeRequest.inspect_image:type_name -> composia.controller.v1.InspectNodeImageRequest
-	103, // 14: composia.agent.v1.NodeRequest.run_exec:type_name -> composia.controller.v1.RunContainerExecRequest
-	104, // 15: composia.agent.v1.NodeRequest.open_exec:type_name -> composia.controller.v1.OpenContainerExecRequest
-	105, // 16: composia.agent.v1.NodeRequest.logs:type_name -> composia.controller.v1.GetContainerLogsRequest
-	17,  // 17: composia.agent.v1.NodeResult.error:type_name -> composia.agent.v1.NodeError
-	106, // 18: composia.agent.v1.NodeResult.list_containers:type_name -> composia.controller.v1.ListNodeContainersResponse
-	107, // 19: composia.agent.v1.NodeResult.inspect_container:type_name -> composia.controller.v1.InspectNodeContainerResponse
-	108, // 20: composia.agent.v1.NodeResult.list_networks:type_name -> composia.controller.v1.ListNodeNetworksResponse
-	109, // 21: composia.agent.v1.NodeResult.inspect_network:type_name -> composia.controller.v1.InspectNodeNetworkResponse
-	110, // 22: composia.agent.v1.NodeResult.list_volumes:type_name -> composia.controller.v1.ListNodeVolumesResponse
-	111, // 23: composia.agent.v1.NodeResult.inspect_volume:type_name -> composia.controller.v1.InspectNodeVolumeResponse
-	112, // 24: composia.agent.v1.NodeResult.list_images:type_name -> composia.controller.v1.ListNodeImagesResponse
-	113, // 25: composia.agent.v1.NodeResult.inspect_image:type_name -> composia.controller.v1.InspectNodeImageResponse
-	114, // 26: composia.agent.v1.NodeResult.run_exec:type_name -> composia.controller.v1.RunContainerExecResponse
-	115, // 27: composia.agent.v1.NodeResult.log:type_name -> composia.controller.v1.GetContainerLogsResponse
-	5,   // 28: composia.agent.v1.NodeError.code:type_name -> composia.agent.v1.NodeError.Code
-	94,  // 29: composia.agent.v1.HeartbeatRequest.sent_at:type_name -> google.protobuf.Timestamp
-	19,  // 30: composia.agent.v1.HeartbeatRequest.runtime:type_name -> composia.agent.v1.NodeRuntimeSummary
-	94,  // 31: composia.agent.v1.HeartbeatResponse.received_at:type_name -> google.protobuf.Timestamp
-	1,   // 32: composia.agent.v1.ExecutionOffer.type:type_name -> composia.agent.v1.AgentTaskType
-	94,  // 33: composia.agent.v1.ExecutionOffer.lease_expires_at:type_name -> google.protobuf.Timestamp
-	116, // 34: composia.agent.v1.ExecutionOffer.parent_step:type_name -> composia.controller.v1.TaskStepName
-	24,  // 35: composia.agent.v1.ExecutionOffer.install:type_name -> composia.agent.v1.InstallCommand
-	25,  // 36: composia.agent.v1.ExecutionOffer.stop:type_name -> composia.agent.v1.StopCommand
-	23,  // 37: composia.agent.v1.ExecutionOffer.restart:type_name -> composia.agent.v1.ServiceDirectory
-	26,  // 38: composia.agent.v1.ExecutionOffer.backup:type_name -> composia.agent.v1.BackupCommand
-	27,  // 39: composia.agent.v1.ExecutionOffer.restore:type_name -> composia.agent.v1.RestoreCommand
-	28,  // 40: composia.agent.v1.ExecutionOffer.migration:type_name -> composia.agent.v1.MigrationCommand
-	31,  // 41: composia.agent.v1.ExecutionOffer.image_check:type_name -> composia.agent.v1.ImageCheckCommand
-	34,  // 42: composia.agent.v1.ExecutionOffer.caddy_sync:type_name -> composia.agent.v1.CaddySyncCommand
-	23,  // 43: composia.agent.v1.ExecutionOffer.caddy_reload:type_name -> composia.agent.v1.ServiceDirectory
-	35,  // 44: composia.agent.v1.ExecutionOffer.rustic:type_name -> composia.agent.v1.RusticCommand
-	36,  // 45: composia.agent.v1.ExecutionOffer.prune:type_name -> composia.agent.v1.PruneCommand
-	37,  // 46: composia.agent.v1.ExecutionOffer.docker:type_name -> composia.agent.v1.DockerMutationCommand
-	29,  // 47: composia.agent.v1.BackupCommand.migration:type_name -> composia.agent.v1.MigrationChecks
-	29,  // 48: composia.agent.v1.MigrationCommand.checks:type_name -> composia.agent.v1.MigrationChecks
-	30,  // 49: composia.agent.v1.MigrationChecks.items:type_name -> composia.agent.v1.MigrationItem
-	46,  // 50: composia.agent.v1.MigrationChecks.source:type_name -> composia.agent.v1.MigrationEvidence
-	89,  // 51: composia.agent.v1.ImageCheckCommand.candidates:type_name -> composia.agent.v1.ImageCheckCommand.CandidatesEntry
-	90,  // 52: composia.agent.v1.ImageCandidates.by_source:type_name -> composia.agent.v1.ImageCandidates.BySourceEntry
-	0,   // 53: composia.agent.v1.PruneCommand.target:type_name -> composia.agent.v1.PruneTarget
-	94,  // 54: composia.agent.v1.AcknowledgeExecutionResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	94,  // 55: composia.agent.v1.RenewExecutionLeaseResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
-	22,  // 56: composia.agent.v1.PullNextExecutionResponse.offer:type_name -> composia.agent.v1.ExecutionOffer
-	117, // 57: composia.agent.v1.ReportExecutionRequest.status:type_name -> composia.controller.v1.TaskStatus
-	94,  // 58: composia.agent.v1.ReportExecutionRequest.finished_at:type_name -> google.protobuf.Timestamp
-	116, // 59: composia.agent.v1.ReportStepRequest.step_name:type_name -> composia.controller.v1.TaskStepName
-	117, // 60: composia.agent.v1.ReportStepRequest.status:type_name -> composia.controller.v1.TaskStatus
-	94,  // 61: composia.agent.v1.ReportStepRequest.started_at:type_name -> google.protobuf.Timestamp
-	94,  // 62: composia.agent.v1.ReportStepRequest.finished_at:type_name -> google.protobuf.Timestamp
-	47,  // 63: composia.agent.v1.ReportStepRequest.restore_progress:type_name -> composia.agent.v1.RestoreProgress
-	46,  // 64: composia.agent.v1.ReportStepRequest.migration_evidence:type_name -> composia.agent.v1.MigrationEvidence
-	91,  // 65: composia.agent.v1.MigrationEvidence.volume_bytes:type_name -> composia.agent.v1.MigrationEvidence.VolumeBytesEntry
-	92,  // 66: composia.agent.v1.RestoreProgress.targets:type_name -> composia.agent.v1.RestoreProgress.TargetsEntry
-	93,  // 67: composia.agent.v1.RestoreProgress.rollback_refs:type_name -> composia.agent.v1.RestoreProgress.RollbackRefsEntry
-	94,  // 68: composia.agent.v1.UploadTaskLogsRequest.sent_at:type_name -> google.protobuf.Timestamp
-	94,  // 69: composia.agent.v1.ReportBackupResultRequest.started_at:type_name -> google.protobuf.Timestamp
-	94,  // 70: composia.agent.v1.ReportBackupResultRequest.finished_at:type_name -> google.protobuf.Timestamp
-	94,  // 71: composia.agent.v1.ReportServiceInstanceStatusRequest.reported_at:type_name -> google.protobuf.Timestamp
-	55,  // 72: composia.agent.v1.ReportServiceImageStatesRequest.images:type_name -> composia.agent.v1.ServiceImageState
-	94,  // 73: composia.agent.v1.ReportServiceImageStatesRequest.reported_at:type_name -> google.protobuf.Timestamp
-	58,  // 74: composia.agent.v1.ReportServiceImageUpdateChecksRequest.checks:type_name -> composia.agent.v1.ServiceImageUpdateCheck
-	94,  // 75: composia.agent.v1.ReportServiceImageUpdateChecksRequest.reported_at:type_name -> google.protobuf.Timestamp
-	64,  // 76: composia.agent.v1.GetServiceManifestResponse.files:type_name -> composia.agent.v1.ServiceManifestFile
-	69,  // 77: composia.agent.v1.GetServiceTaskRuntimeResponse.backup:type_name -> composia.agent.v1.BackupRuntime
-	71,  // 78: composia.agent.v1.GetServiceTaskRuntimeResponse.restore:type_name -> composia.agent.v1.RestoreRuntime
-	68,  // 79: composia.agent.v1.BackupRuntime.rustic:type_name -> composia.agent.v1.RusticRuntime
-	70,  // 80: composia.agent.v1.BackupRuntime.items:type_name -> composia.agent.v1.BackupRuntimeItem
-	68,  // 81: composia.agent.v1.RestoreRuntime.rustic:type_name -> composia.agent.v1.RusticRuntime
-	72,  // 82: composia.agent.v1.RestoreRuntime.items:type_name -> composia.agent.v1.RestoreRuntimeItem
-	73,  // 83: composia.agent.v1.RestoreRuntime.plan:type_name -> composia.agent.v1.RestoreRuntimePlan
+	7,   // 0: composia.agent.v1.OpenLinkRequest.hello:type_name -> composia.agent.v1.LinkHello
+	15,  // 1: composia.agent.v1.OpenLinkRequest.heartbeat:type_name -> composia.agent.v1.NodeHeartbeat
+	68,  // 2: composia.agent.v1.OpenLinkRequest.docker_stats:type_name -> composia.agent.v1.DockerStats
+	86,  // 3: composia.agent.v1.OpenLinkResponse.heartbeat_ack:type_name -> google.protobuf.Timestamp
+	17,  // 4: composia.agent.v1.OpenLinkResponse.offer:type_name -> composia.agent.v1.ExecutionOffer
+	13,  // 5: composia.agent.v1.OpenSessionRequest.result:type_name -> composia.agent.v1.NodeResult
+	12,  // 6: composia.agent.v1.OpenSessionResponse.request:type_name -> composia.agent.v1.NodeRequest
+	11,  // 7: composia.agent.v1.OpenSessionResponse.resize:type_name -> composia.agent.v1.TerminalSize
+	86,  // 8: composia.agent.v1.NodeRequest.deadline:type_name -> google.protobuf.Timestamp
+	87,  // 9: composia.agent.v1.NodeRequest.list_containers:type_name -> composia.controller.v1.ListNodeContainersRequest
+	88,  // 10: composia.agent.v1.NodeRequest.inspect_container:type_name -> composia.controller.v1.InspectNodeContainerRequest
+	89,  // 11: composia.agent.v1.NodeRequest.list_networks:type_name -> composia.controller.v1.ListNodeNetworksRequest
+	90,  // 12: composia.agent.v1.NodeRequest.inspect_network:type_name -> composia.controller.v1.InspectNodeNetworkRequest
+	91,  // 13: composia.agent.v1.NodeRequest.list_volumes:type_name -> composia.controller.v1.ListNodeVolumesRequest
+	92,  // 14: composia.agent.v1.NodeRequest.inspect_volume:type_name -> composia.controller.v1.InspectNodeVolumeRequest
+	93,  // 15: composia.agent.v1.NodeRequest.list_images:type_name -> composia.controller.v1.ListNodeImagesRequest
+	94,  // 16: composia.agent.v1.NodeRequest.inspect_image:type_name -> composia.controller.v1.InspectNodeImageRequest
+	95,  // 17: composia.agent.v1.NodeRequest.run_exec:type_name -> composia.controller.v1.RunContainerExecRequest
+	96,  // 18: composia.agent.v1.NodeRequest.open_exec:type_name -> composia.controller.v1.OpenContainerExecRequest
+	97,  // 19: composia.agent.v1.NodeRequest.logs:type_name -> composia.controller.v1.GetContainerLogsRequest
+	14,  // 20: composia.agent.v1.NodeResult.error:type_name -> composia.agent.v1.NodeError
+	98,  // 21: composia.agent.v1.NodeResult.list_containers:type_name -> composia.controller.v1.ListNodeContainersResponse
+	99,  // 22: composia.agent.v1.NodeResult.inspect_container:type_name -> composia.controller.v1.InspectNodeContainerResponse
+	100, // 23: composia.agent.v1.NodeResult.list_networks:type_name -> composia.controller.v1.ListNodeNetworksResponse
+	101, // 24: composia.agent.v1.NodeResult.inspect_network:type_name -> composia.controller.v1.InspectNodeNetworkResponse
+	102, // 25: composia.agent.v1.NodeResult.list_volumes:type_name -> composia.controller.v1.ListNodeVolumesResponse
+	103, // 26: composia.agent.v1.NodeResult.inspect_volume:type_name -> composia.controller.v1.InspectNodeVolumeResponse
+	104, // 27: composia.agent.v1.NodeResult.list_images:type_name -> composia.controller.v1.ListNodeImagesResponse
+	105, // 28: composia.agent.v1.NodeResult.inspect_image:type_name -> composia.controller.v1.InspectNodeImageResponse
+	106, // 29: composia.agent.v1.NodeResult.run_exec:type_name -> composia.controller.v1.RunContainerExecResponse
+	107, // 30: composia.agent.v1.NodeResult.log:type_name -> composia.controller.v1.GetContainerLogsResponse
+	5,   // 31: composia.agent.v1.NodeError.code:type_name -> composia.agent.v1.NodeError.Code
+	16,  // 32: composia.agent.v1.NodeHeartbeat.runtime:type_name -> composia.agent.v1.NodeRuntimeSummary
+	1,   // 33: composia.agent.v1.ExecutionOffer.type:type_name -> composia.agent.v1.AgentTaskType
+	86,  // 34: composia.agent.v1.ExecutionOffer.lease_expires_at:type_name -> google.protobuf.Timestamp
+	108, // 35: composia.agent.v1.ExecutionOffer.parent_step:type_name -> composia.controller.v1.TaskStepName
+	19,  // 36: composia.agent.v1.ExecutionOffer.install:type_name -> composia.agent.v1.InstallCommand
+	20,  // 37: composia.agent.v1.ExecutionOffer.stop:type_name -> composia.agent.v1.StopCommand
+	18,  // 38: composia.agent.v1.ExecutionOffer.restart:type_name -> composia.agent.v1.ServiceDirectory
+	21,  // 39: composia.agent.v1.ExecutionOffer.backup:type_name -> composia.agent.v1.BackupCommand
+	22,  // 40: composia.agent.v1.ExecutionOffer.restore:type_name -> composia.agent.v1.RestoreCommand
+	23,  // 41: composia.agent.v1.ExecutionOffer.migration:type_name -> composia.agent.v1.MigrationCommand
+	26,  // 42: composia.agent.v1.ExecutionOffer.image_check:type_name -> composia.agent.v1.ImageCheckCommand
+	29,  // 43: composia.agent.v1.ExecutionOffer.caddy_sync:type_name -> composia.agent.v1.CaddySyncCommand
+	18,  // 44: composia.agent.v1.ExecutionOffer.caddy_reload:type_name -> composia.agent.v1.ServiceDirectory
+	30,  // 45: composia.agent.v1.ExecutionOffer.rustic:type_name -> composia.agent.v1.RusticCommand
+	31,  // 46: composia.agent.v1.ExecutionOffer.prune:type_name -> composia.agent.v1.PruneCommand
+	32,  // 47: composia.agent.v1.ExecutionOffer.docker:type_name -> composia.agent.v1.DockerMutationCommand
+	24,  // 48: composia.agent.v1.BackupCommand.migration:type_name -> composia.agent.v1.MigrationChecks
+	24,  // 49: composia.agent.v1.MigrationCommand.checks:type_name -> composia.agent.v1.MigrationChecks
+	25,  // 50: composia.agent.v1.MigrationChecks.items:type_name -> composia.agent.v1.MigrationItem
+	40,  // 51: composia.agent.v1.MigrationChecks.source:type_name -> composia.agent.v1.MigrationEvidence
+	81,  // 52: composia.agent.v1.ImageCheckCommand.candidates:type_name -> composia.agent.v1.ImageCheckCommand.CandidatesEntry
+	82,  // 53: composia.agent.v1.ImageCandidates.by_source:type_name -> composia.agent.v1.ImageCandidates.BySourceEntry
+	0,   // 54: composia.agent.v1.PruneCommand.target:type_name -> composia.agent.v1.PruneTarget
+	86,  // 55: composia.agent.v1.AcknowledgeExecutionResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	86,  // 56: composia.agent.v1.RenewExecutionLeaseResponse.lease_expires_at:type_name -> google.protobuf.Timestamp
+	109, // 57: composia.agent.v1.ReportExecutionRequest.status:type_name -> composia.controller.v1.TaskStatus
+	86,  // 58: composia.agent.v1.ReportExecutionRequest.finished_at:type_name -> google.protobuf.Timestamp
+	108, // 59: composia.agent.v1.ReportStepRequest.step_name:type_name -> composia.controller.v1.TaskStepName
+	109, // 60: composia.agent.v1.ReportStepRequest.status:type_name -> composia.controller.v1.TaskStatus
+	86,  // 61: composia.agent.v1.ReportStepRequest.started_at:type_name -> google.protobuf.Timestamp
+	86,  // 62: composia.agent.v1.ReportStepRequest.finished_at:type_name -> google.protobuf.Timestamp
+	41,  // 63: composia.agent.v1.ReportStepRequest.restore_progress:type_name -> composia.agent.v1.RestoreProgress
+	40,  // 64: composia.agent.v1.ReportStepRequest.migration_evidence:type_name -> composia.agent.v1.MigrationEvidence
+	83,  // 65: composia.agent.v1.MigrationEvidence.volume_bytes:type_name -> composia.agent.v1.MigrationEvidence.VolumeBytesEntry
+	84,  // 66: composia.agent.v1.RestoreProgress.targets:type_name -> composia.agent.v1.RestoreProgress.TargetsEntry
+	85,  // 67: composia.agent.v1.RestoreProgress.rollback_refs:type_name -> composia.agent.v1.RestoreProgress.RollbackRefsEntry
+	86,  // 68: composia.agent.v1.UploadTaskLogsRequest.sent_at:type_name -> google.protobuf.Timestamp
+	86,  // 69: composia.agent.v1.ReportBackupResultRequest.started_at:type_name -> google.protobuf.Timestamp
+	86,  // 70: composia.agent.v1.ReportBackupResultRequest.finished_at:type_name -> google.protobuf.Timestamp
+	86,  // 71: composia.agent.v1.ReportServiceInstanceStatusRequest.reported_at:type_name -> google.protobuf.Timestamp
+	49,  // 72: composia.agent.v1.ReportServiceImageStatesRequest.images:type_name -> composia.agent.v1.ServiceImageState
+	86,  // 73: composia.agent.v1.ReportServiceImageStatesRequest.reported_at:type_name -> google.protobuf.Timestamp
+	52,  // 74: composia.agent.v1.ReportServiceImageUpdateChecksRequest.checks:type_name -> composia.agent.v1.ServiceImageUpdateCheck
+	86,  // 75: composia.agent.v1.ReportServiceImageUpdateChecksRequest.reported_at:type_name -> google.protobuf.Timestamp
+	58,  // 76: composia.agent.v1.GetServiceManifestResponse.files:type_name -> composia.agent.v1.ServiceManifestFile
+	63,  // 77: composia.agent.v1.GetServiceTaskRuntimeResponse.backup:type_name -> composia.agent.v1.BackupRuntime
+	65,  // 78: composia.agent.v1.GetServiceTaskRuntimeResponse.restore:type_name -> composia.agent.v1.RestoreRuntime
+	62,  // 79: composia.agent.v1.BackupRuntime.rustic:type_name -> composia.agent.v1.RusticRuntime
+	64,  // 80: composia.agent.v1.BackupRuntime.items:type_name -> composia.agent.v1.BackupRuntimeItem
+	62,  // 81: composia.agent.v1.RestoreRuntime.rustic:type_name -> composia.agent.v1.RusticRuntime
+	66,  // 82: composia.agent.v1.RestoreRuntime.items:type_name -> composia.agent.v1.RestoreRuntimeItem
+	67,  // 83: composia.agent.v1.RestoreRuntime.plan:type_name -> composia.agent.v1.RestoreRuntimePlan
 	2,   // 84: composia.agent.v1.RestoreRuntimePlan.mode:type_name -> composia.agent.v1.RestoreMode
 	3,   // 85: composia.agent.v1.RestoreRuntimePlan.action:type_name -> composia.agent.v1.RestoreAction
-	47,  // 86: composia.agent.v1.RestoreRuntimePlan.progress:type_name -> composia.agent.v1.RestoreProgress
-	74,  // 87: composia.agent.v1.ReportDockerStatsRequest.stats:type_name -> composia.agent.v1.DockerStats
-	4,   // 88: composia.agent.v1.RunContainerActionRequest.action:type_name -> composia.agent.v1.ContainerAction
-	118, // 89: composia.agent.v1.ReportServiceConsistencyCheckRequest.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	118, // 90: composia.agent.v1.ReportServiceConsistencyCheckRequest.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
-	32,  // 91: composia.agent.v1.ImageCheckCommand.CandidatesEntry.value:type_name -> composia.agent.v1.ImageCandidates
-	33,  // 92: composia.agent.v1.ImageCandidates.BySourceEntry.value:type_name -> composia.agent.v1.ImageTags
-	18,  // 93: composia.agent.v1.AgentReportService.Heartbeat:input_type -> composia.agent.v1.HeartbeatRequest
-	43,  // 94: composia.agent.v1.AgentReportService.ReportExecution:input_type -> composia.agent.v1.ReportExecutionRequest
-	45,  // 95: composia.agent.v1.AgentReportService.ReportStep:input_type -> composia.agent.v1.ReportStepRequest
-	49,  // 96: composia.agent.v1.AgentReportService.UploadTaskLogs:input_type -> composia.agent.v1.UploadTaskLogsRequest
-	51,  // 97: composia.agent.v1.AgentReportService.ReportBackupResult:input_type -> composia.agent.v1.ReportBackupResultRequest
-	53,  // 98: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:input_type -> composia.agent.v1.ReportServiceInstanceStatusRequest
-	87,  // 99: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:input_type -> composia.agent.v1.ReportServiceConsistencyCheckRequest
-	56,  // 100: composia.agent.v1.AgentReportService.ReportServiceImageStates:input_type -> composia.agent.v1.ReportServiceImageStatesRequest
-	59,  // 101: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:input_type -> composia.agent.v1.ReportServiceImageUpdateChecksRequest
-	75,  // 102: composia.agent.v1.AgentReportService.ReportDockerStats:input_type -> composia.agent.v1.ReportDockerStatsRequest
-	21,  // 103: composia.agent.v1.AgentExecutionService.PullNextExecution:input_type -> composia.agent.v1.PullNextExecutionRequest
-	38,  // 104: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:input_type -> composia.agent.v1.AcknowledgeExecutionRequest
-	40,  // 105: composia.agent.v1.AgentExecutionService.RenewExecutionLease:input_type -> composia.agent.v1.RenewExecutionLeaseRequest
-	61,  // 106: composia.agent.v1.BundleService.GetServiceBundle:input_type -> composia.agent.v1.GetServiceBundleRequest
-	63,  // 107: composia.agent.v1.BundleService.GetServiceManifest:input_type -> composia.agent.v1.GetServiceManifestRequest
-	66,  // 108: composia.agent.v1.BundleService.GetServiceTaskRuntime:input_type -> composia.agent.v1.GetServiceTaskRuntimeRequest
-	6,   // 109: composia.agent.v1.NodeLinkService.OpenLink:input_type -> composia.agent.v1.OpenLinkRequest
-	8,   // 110: composia.agent.v1.NodeLinkService.OpenSession:input_type -> composia.agent.v1.OpenSessionRequest
-	11,  // 111: composia.agent.v1.NodeLinkService.PollLink:input_type -> composia.agent.v1.PollLinkRequest
-	13,  // 112: composia.agent.v1.NodeLinkService.ReplyLink:input_type -> composia.agent.v1.ReplyLinkRequest
-	20,  // 113: composia.agent.v1.AgentReportService.Heartbeat:output_type -> composia.agent.v1.HeartbeatResponse
-	44,  // 114: composia.agent.v1.AgentReportService.ReportExecution:output_type -> composia.agent.v1.ReportExecutionResponse
-	48,  // 115: composia.agent.v1.AgentReportService.ReportStep:output_type -> composia.agent.v1.ReportStepResponse
-	50,  // 116: composia.agent.v1.AgentReportService.UploadTaskLogs:output_type -> composia.agent.v1.UploadTaskLogsResponse
-	52,  // 117: composia.agent.v1.AgentReportService.ReportBackupResult:output_type -> composia.agent.v1.ReportBackupResultResponse
-	54,  // 118: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:output_type -> composia.agent.v1.ReportServiceInstanceStatusResponse
-	88,  // 119: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:output_type -> composia.agent.v1.ReportServiceConsistencyCheckResponse
-	57,  // 120: composia.agent.v1.AgentReportService.ReportServiceImageStates:output_type -> composia.agent.v1.ReportServiceImageStatesResponse
-	60,  // 121: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:output_type -> composia.agent.v1.ReportServiceImageUpdateChecksResponse
-	76,  // 122: composia.agent.v1.AgentReportService.ReportDockerStats:output_type -> composia.agent.v1.ReportDockerStatsResponse
-	42,  // 123: composia.agent.v1.AgentExecutionService.PullNextExecution:output_type -> composia.agent.v1.PullNextExecutionResponse
-	39,  // 124: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:output_type -> composia.agent.v1.AcknowledgeExecutionResponse
-	41,  // 125: composia.agent.v1.AgentExecutionService.RenewExecutionLease:output_type -> composia.agent.v1.RenewExecutionLeaseResponse
-	62,  // 126: composia.agent.v1.BundleService.GetServiceBundle:output_type -> composia.agent.v1.GetServiceBundleResponse
-	65,  // 127: composia.agent.v1.BundleService.GetServiceManifest:output_type -> composia.agent.v1.GetServiceManifestResponse
-	67,  // 128: composia.agent.v1.BundleService.GetServiceTaskRuntime:output_type -> composia.agent.v1.GetServiceTaskRuntimeResponse
-	7,   // 129: composia.agent.v1.NodeLinkService.OpenLink:output_type -> composia.agent.v1.OpenLinkResponse
-	9,   // 130: composia.agent.v1.NodeLinkService.OpenSession:output_type -> composia.agent.v1.OpenSessionResponse
-	12,  // 131: composia.agent.v1.NodeLinkService.PollLink:output_type -> composia.agent.v1.PollLinkResponse
-	14,  // 132: composia.agent.v1.NodeLinkService.ReplyLink:output_type -> composia.agent.v1.ReplyLinkResponse
-	113, // [113:133] is the sub-list for method output_type
-	93,  // [93:113] is the sub-list for method input_type
-	93,  // [93:93] is the sub-list for extension type_name
-	93,  // [93:93] is the sub-list for extension extendee
-	0,   // [0:93] is the sub-list for field type_name
+	41,  // 86: composia.agent.v1.RestoreRuntimePlan.progress:type_name -> composia.agent.v1.RestoreProgress
+	4,   // 87: composia.agent.v1.RunContainerActionRequest.action:type_name -> composia.agent.v1.ContainerAction
+	110, // 88: composia.agent.v1.ReportServiceConsistencyCheckRequest.files:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	110, // 89: composia.agent.v1.ReportServiceConsistencyCheckRequest.compose:type_name -> composia.agent.v1.ServiceConsistencyOutcome
+	27,  // 90: composia.agent.v1.ImageCheckCommand.CandidatesEntry.value:type_name -> composia.agent.v1.ImageCandidates
+	28,  // 91: composia.agent.v1.ImageCandidates.BySourceEntry.value:type_name -> composia.agent.v1.ImageTags
+	37,  // 92: composia.agent.v1.AgentReportService.ReportExecution:input_type -> composia.agent.v1.ReportExecutionRequest
+	39,  // 93: composia.agent.v1.AgentReportService.ReportStep:input_type -> composia.agent.v1.ReportStepRequest
+	43,  // 94: composia.agent.v1.AgentReportService.UploadTaskLogs:input_type -> composia.agent.v1.UploadTaskLogsRequest
+	45,  // 95: composia.agent.v1.AgentReportService.ReportBackupResult:input_type -> composia.agent.v1.ReportBackupResultRequest
+	47,  // 96: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:input_type -> composia.agent.v1.ReportServiceInstanceStatusRequest
+	79,  // 97: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:input_type -> composia.agent.v1.ReportServiceConsistencyCheckRequest
+	50,  // 98: composia.agent.v1.AgentReportService.ReportServiceImageStates:input_type -> composia.agent.v1.ReportServiceImageStatesRequest
+	53,  // 99: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:input_type -> composia.agent.v1.ReportServiceImageUpdateChecksRequest
+	33,  // 100: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:input_type -> composia.agent.v1.AcknowledgeExecutionRequest
+	35,  // 101: composia.agent.v1.AgentExecutionService.RenewExecutionLease:input_type -> composia.agent.v1.RenewExecutionLeaseRequest
+	55,  // 102: composia.agent.v1.BundleService.GetServiceBundle:input_type -> composia.agent.v1.GetServiceBundleRequest
+	57,  // 103: composia.agent.v1.BundleService.GetServiceManifest:input_type -> composia.agent.v1.GetServiceManifestRequest
+	60,  // 104: composia.agent.v1.BundleService.GetServiceTaskRuntime:input_type -> composia.agent.v1.GetServiceTaskRuntimeRequest
+	6,   // 105: composia.agent.v1.NodeLinkService.OpenLink:input_type -> composia.agent.v1.OpenLinkRequest
+	9,   // 106: composia.agent.v1.NodeLinkService.OpenSession:input_type -> composia.agent.v1.OpenSessionRequest
+	38,  // 107: composia.agent.v1.AgentReportService.ReportExecution:output_type -> composia.agent.v1.ReportExecutionResponse
+	42,  // 108: composia.agent.v1.AgentReportService.ReportStep:output_type -> composia.agent.v1.ReportStepResponse
+	44,  // 109: composia.agent.v1.AgentReportService.UploadTaskLogs:output_type -> composia.agent.v1.UploadTaskLogsResponse
+	46,  // 110: composia.agent.v1.AgentReportService.ReportBackupResult:output_type -> composia.agent.v1.ReportBackupResultResponse
+	48,  // 111: composia.agent.v1.AgentReportService.ReportServiceInstanceStatus:output_type -> composia.agent.v1.ReportServiceInstanceStatusResponse
+	80,  // 112: composia.agent.v1.AgentReportService.ReportServiceConsistencyCheck:output_type -> composia.agent.v1.ReportServiceConsistencyCheckResponse
+	51,  // 113: composia.agent.v1.AgentReportService.ReportServiceImageStates:output_type -> composia.agent.v1.ReportServiceImageStatesResponse
+	54,  // 114: composia.agent.v1.AgentReportService.ReportServiceImageUpdateChecks:output_type -> composia.agent.v1.ReportServiceImageUpdateChecksResponse
+	34,  // 115: composia.agent.v1.AgentExecutionService.AcknowledgeExecution:output_type -> composia.agent.v1.AcknowledgeExecutionResponse
+	36,  // 116: composia.agent.v1.AgentExecutionService.RenewExecutionLease:output_type -> composia.agent.v1.RenewExecutionLeaseResponse
+	56,  // 117: composia.agent.v1.BundleService.GetServiceBundle:output_type -> composia.agent.v1.GetServiceBundleResponse
+	59,  // 118: composia.agent.v1.BundleService.GetServiceManifest:output_type -> composia.agent.v1.GetServiceManifestResponse
+	61,  // 119: composia.agent.v1.BundleService.GetServiceTaskRuntime:output_type -> composia.agent.v1.GetServiceTaskRuntimeResponse
+	8,   // 120: composia.agent.v1.NodeLinkService.OpenLink:output_type -> composia.agent.v1.OpenLinkResponse
+	10,  // 121: composia.agent.v1.NodeLinkService.OpenSession:output_type -> composia.agent.v1.OpenSessionResponse
+	107, // [107:122] is the sub-list for method output_type
+	92,  // [92:107] is the sub-list for method input_type
+	92,  // [92:92] is the sub-list for extension type_name
+	92,  // [92:92] is the sub-list for extension extendee
+	0,   // [0:92] is the sub-list for field type_name
 }
 
 func init() { file_proto_composia_agent_v1_agent_proto_init() }
@@ -7166,16 +6863,28 @@ func file_proto_composia_agent_v1_agent_proto_init() {
 	if File_proto_composia_agent_v1_agent_proto != nil {
 		return
 	}
+	file_proto_composia_agent_v1_agent_proto_msgTypes[0].OneofWrappers = []any{
+		(*OpenLinkRequest_Hello)(nil),
+		(*OpenLinkRequest_Heartbeat)(nil),
+		(*OpenLinkRequest_DockerStats)(nil),
+		(*OpenLinkRequest_ReadyForExecution)(nil),
+	}
 	file_proto_composia_agent_v1_agent_proto_msgTypes[2].OneofWrappers = []any{
+		(*OpenLinkResponse_RequestId)(nil),
+		(*OpenLinkResponse_ExecutionProtocol)(nil),
+		(*OpenLinkResponse_HeartbeatAck)(nil),
+		(*OpenLinkResponse_Offer)(nil),
+	}
+	file_proto_composia_agent_v1_agent_proto_msgTypes[3].OneofWrappers = []any{
 		(*OpenSessionRequest_RequestId)(nil),
 		(*OpenSessionRequest_Result)(nil),
 	}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[3].OneofWrappers = []any{
+	file_proto_composia_agent_v1_agent_proto_msgTypes[4].OneofWrappers = []any{
 		(*OpenSessionResponse_Request)(nil),
 		(*OpenSessionResponse_Stdin)(nil),
 		(*OpenSessionResponse_Resize)(nil),
 	}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[9].OneofWrappers = []any{
+	file_proto_composia_agent_v1_agent_proto_msgTypes[6].OneofWrappers = []any{
 		(*NodeRequest_ListContainers)(nil),
 		(*NodeRequest_InspectContainer)(nil),
 		(*NodeRequest_ListNetworks)(nil),
@@ -7188,7 +6897,7 @@ func file_proto_composia_agent_v1_agent_proto_init() {
 		(*NodeRequest_OpenExec)(nil),
 		(*NodeRequest_Logs)(nil),
 	}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[10].OneofWrappers = []any{
+	file_proto_composia_agent_v1_agent_proto_msgTypes[7].OneofWrappers = []any{
 		(*NodeResult_Error)(nil),
 		(*NodeResult_ListContainers)(nil),
 		(*NodeResult_InspectContainer)(nil),
@@ -7204,7 +6913,7 @@ func file_proto_composia_agent_v1_agent_proto_init() {
 		(*NodeResult_Closed)(nil),
 		(*NodeResult_Ready)(nil),
 	}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[16].OneofWrappers = []any{
+	file_proto_composia_agent_v1_agent_proto_msgTypes[11].OneofWrappers = []any{
 		(*ExecutionOffer_Install)(nil),
 		(*ExecutionOffer_Stop)(nil),
 		(*ExecutionOffer_Restart)(nil),
@@ -7218,9 +6927,9 @@ func file_proto_composia_agent_v1_agent_proto_init() {
 		(*ExecutionOffer_Prune)(nil),
 		(*ExecutionOffer_Docker)(nil),
 	}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[25].OneofWrappers = []any{}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[39].OneofWrappers = []any{}
-	file_proto_composia_agent_v1_agent_proto_msgTypes[61].OneofWrappers = []any{
+	file_proto_composia_agent_v1_agent_proto_msgTypes[20].OneofWrappers = []any{}
+	file_proto_composia_agent_v1_agent_proto_msgTypes[33].OneofWrappers = []any{}
+	file_proto_composia_agent_v1_agent_proto_msgTypes[55].OneofWrappers = []any{
 		(*GetServiceTaskRuntimeResponse_Backup)(nil),
 		(*GetServiceTaskRuntimeResponse_Restore)(nil),
 	}
@@ -7230,7 +6939,7 @@ func file_proto_composia_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_composia_agent_v1_agent_proto_rawDesc), len(file_proto_composia_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   88,
+			NumMessages:   80,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

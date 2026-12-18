@@ -16,22 +16,19 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
-	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 	"forgejo.alexma.top/alexma233/composia/internal/version"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
-	heartbeatInterval      = 15 * time.Second
-	heartbeatTimeout       = 10 * time.Second
-	pullNextTaskTimeout    = 30 * time.Second
-	taskReportTimeout      = 10 * time.Second
-	taskExecutionTimeout   = 6 * time.Hour
-	taskRetryAfterPollFail = 1 * time.Second
-	composeRecreateAuto    = "auto"
-	composeRecreateNo      = "no_recreate"
-	composeRecreateForce   = "force_recreate"
+	heartbeatInterval    = 15 * time.Second
+	heartbeatTimeout     = 10 * time.Second
+	taskReportTimeout    = 10 * time.Second
+	taskExecutionTimeout = 6 * time.Hour
+	taskRetryDelay       = 1 * time.Second
+	composeRecreateAuto  = "auto"
+	composeRecreateNo    = "no_recreate"
+	composeRecreateForce = "force_recreate"
 )
 
 func Run(ctx context.Context, configPath string) error {
@@ -167,18 +164,18 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 	bundleClient := agentv1connect.NewBundleServiceClient(client)
 
 	log.Printf("composia agent loops started: node_id=%s controller=%s", cfg.NodeID, cfg.ControllerAddr)
-	startPeriodicTask(runtimeCtx, heartbeatInterval, "initial heartbeat", "heartbeat", func() error {
-		return sendHeartbeat(runtimeCtx, reportClient, cfg)
-	})
+	control := &nodeControl{
+		ready:   make(chan struct{}),
+		offers:  make(chan *agentv1.ExecutionOffer),
+		reports: make(chan *agentv1.OpenLinkRequest),
+	}
 	startPeriodicTask(runtimeCtx, 5*time.Minute, "initial docker stats report", "docker stats report", func() error {
-		return reportDockerStats(runtimeCtx, reportClient, cfg)
+		stats, err := collectDockerStats(runtimeCtx)
+		if err != nil {
+			return err
+		}
+		return control.report(runtimeCtx, &agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_DockerStats{DockerStats: stats}})
 	})
-
-	linkDone := make(chan struct{})
-	go func() {
-		defer close(linkDone)
-		runNodeLink(runtimeCtx, agentv1connect.NewNodeLinkServiceClient(client), cfg.NodeID)
-	}()
 
 	taskLoopDone := make(chan struct{})
 	go func() {
@@ -187,21 +184,20 @@ func runAgentRuntime(processCtx, runtimeCtx context.Context, cfg *config.AgentCo
 			if runtimeCtx.Err() != nil {
 				return
 			}
-			if err := pollAndRunTask(runtimeCtx, processCtx, taskClient, bundleClient, reportClient, cfg); err != nil {
+			if err := control.waitAndRunTask(runtimeCtx, processCtx, taskClient, bundleClient, reportClient, cfg); err != nil {
 				if runtimeCtx.Err() != nil {
 					return
 				}
 				log.Printf("task loop failed: %v", err)
-				if !sleepWithContext(runtimeCtx, taskRetryAfterPollFail) {
+				if !sleepWithContext(runtimeCtx, taskRetryDelay) {
 					return
 				}
 			}
 		}
 	}()
 
-	<-runtimeCtx.Done()
+	control.runNodeLink(runtimeCtx, agentv1connect.NewNodeLinkServiceClient(client), cfg)
 	<-taskLoopDone
-	<-linkDone
 	return nil
 }
 
@@ -241,27 +237,14 @@ func ensureAgentDirs(cfg *config.AgentConfig) error {
 	return nil
 }
 
-func sendHeartbeat(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
-	runtime, err := collectRuntimeSummary(cfg.StateDir)
+func (control *nodeControl) sendHeartbeat(ctx context.Context, cfg *config.AgentConfig) error {
+	summary, err := collectRuntimeSummary(cfg.StateDir)
 	if err != nil {
 		return err
 	}
-
-	request := &agentv1.HeartbeatRequest{
-		NodeId:       cfg.NodeID,
-		AgentVersion: version.Value,
-		SentAt:       timestamppb.Now(),
-		Runtime:      runtime,
-	}
-
-	callCtx, cancel := context.WithTimeout(ctx, heartbeatTimeout)
-	defer cancel()
-
-	_, err = client.Heartbeat(callCtx, request)
-	if err != nil {
-		return fmt.Errorf("send heartbeat: %w", err)
-	}
-	return nil
+	return control.report(ctx, &agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_Heartbeat{
+		Heartbeat: &agentv1.NodeHeartbeat{AgentVersion: version.Value, Runtime: summary},
+	}})
 }
 
 func startPeriodicTask(ctx context.Context, interval time.Duration, initialLabel, repeatLabel string, run func() error) {
@@ -286,43 +269,21 @@ func startPeriodicTask(ctx context.Context, interval time.Duration, initialLabel
 	}()
 }
 
-func reportDockerStats(ctx context.Context, client agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
-	stats, err := collectDockerStats(ctx)
-	if err != nil {
+func (control *nodeControl) waitAndRunTask(runtimeCtx, taskCtx context.Context, taskClient agentv1connect.AgentExecutionServiceClient, bundleClient agentv1connect.BundleServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
+	if err := recoverTaskExecution(runtimeCtx, cfg, taskClient, reportClient); err != nil {
 		return err
 	}
-
-	request := &agentv1.ReportDockerStatsRequest{
-		NodeId: cfg.NodeID,
-		Stats:  stats,
+	select {
+	case control.ready <- struct{}{}:
+	case <-runtimeCtx.Done():
+		return runtimeCtx.Err()
 	}
-
-	callCtx, cancel := context.WithTimeout(ctx, heartbeatTimeout)
-	defer cancel()
-
-	_, err = client.ReportDockerStats(callCtx, request)
-	if err != nil {
-		return fmt.Errorf("report docker stats: %w", err)
+	var pulledTask *agentv1.ExecutionOffer
+	select {
+	case pulledTask = <-control.offers:
+	case <-runtimeCtx.Done():
+		return runtimeCtx.Err()
 	}
-	return nil
-}
-
-func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.AgentExecutionServiceClient, bundleClient agentv1connect.BundleServiceClient, reportClient agentv1connect.AgentReportServiceClient, cfg *config.AgentConfig) error {
-	if err := recoverTaskExecution(pollCtx, cfg, taskClient, reportClient); err != nil {
-		return err
-	}
-	callCtx, cancel := context.WithTimeout(pollCtx, pullNextTaskTimeout)
-	defer cancel()
-
-	response, err := taskClient.PullNextExecution(callCtx, &agentv1.PullNextExecutionRequest{NodeId: cfg.NodeID, ExecutionProtocol: task.ExecutionProtocol})
-	if err != nil {
-		return fmt.Errorf("pull next task: %w", err)
-	}
-	if response.GetOffer() == nil {
-		return nil
-	}
-
-	pulledTask := response.GetOffer()
 	if pulledTask.GetExecutionId() == "" || pulledTask.GetAttemptId() == "" || pulledTask.GetOperationId() == "" || pulledTask.GetRound() == 0 || pulledTask.GetNodeId() != cfg.NodeID {
 		return errors.New("controller returned an invalid execution offer")
 	}
@@ -331,7 +292,7 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	if err := persistTaskExecution(statePath, state); err != nil {
 		return err
 	}
-	if err := acknowledgeTaskExecution(pollCtx, taskClient, state.TaskID, state.ExecutionID); err != nil {
+	if err := acknowledgeTaskExecution(runtimeCtx, taskClient, state.TaskID, state.ExecutionID); err != nil {
 		if isRejectedTaskExecution(err) {
 			if removeErr := removeTaskExecutionState(statePath); removeErr != nil {
 				return fmt.Errorf("discard rejected task execution: %w", removeErr)
@@ -349,7 +310,7 @@ func pollAndRunTask(pollCtx, taskCtx context.Context, taskClient agentv1connect.
 	go renewTaskLease(executionCtx, taskClient, state.TaskID, state.ExecutionID)
 	startedAt := time.Now()
 	log.Printf("agent accepted task: task_id=%s type=%s service=%s node=%s repo_revision=%s", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), pulledTask.GetRepoRevision())
-	err = executePulledTaskWithTimeout(executionCtx, bundleClient, reportClient, cfg, pulledTask, taskExecutionTimeout)
+	err := executePulledTaskWithTimeout(executionCtx, bundleClient, reportClient, cfg, pulledTask, taskExecutionTimeout)
 	duration := time.Since(startedAt).Round(time.Millisecond)
 	if err != nil {
 		log.Printf("agent task failed: task_id=%s type=%s service=%s node=%s duration=%s error=%v", pulledTask.GetAttemptId(), pulledTask.GetType(), pulledTask.GetServiceName(), pulledTask.GetNodeId(), duration, err)

@@ -24,20 +24,20 @@ weight: 10
     - [GetServiceManifestResponse](#composia-agent-v1-GetServiceManifestResponse)
     - [GetServiceTaskRuntimeRequest](#composia-agent-v1-GetServiceTaskRuntimeRequest)
     - [GetServiceTaskRuntimeResponse](#composia-agent-v1-GetServiceTaskRuntimeResponse)
-    - [HeartbeatRequest](#composia-agent-v1-HeartbeatRequest)
-    - [HeartbeatResponse](#composia-agent-v1-HeartbeatResponse)
     - [ImageCandidates](#composia-agent-v1-ImageCandidates)
     - [ImageCandidates.BySourceEntry](#composia-agent-v1-ImageCandidates-BySourceEntry)
     - [ImageCheckCommand](#composia-agent-v1-ImageCheckCommand)
     - [ImageCheckCommand.CandidatesEntry](#composia-agent-v1-ImageCheckCommand-CandidatesEntry)
     - [ImageTags](#composia-agent-v1-ImageTags)
     - [InstallCommand](#composia-agent-v1-InstallCommand)
+    - [LinkHello](#composia-agent-v1-LinkHello)
     - [MigrationChecks](#composia-agent-v1-MigrationChecks)
     - [MigrationCommand](#composia-agent-v1-MigrationCommand)
     - [MigrationEvidence](#composia-agent-v1-MigrationEvidence)
     - [MigrationEvidence.VolumeBytesEntry](#composia-agent-v1-MigrationEvidence-VolumeBytesEntry)
     - [MigrationItem](#composia-agent-v1-MigrationItem)
     - [NodeError](#composia-agent-v1-NodeError)
+    - [NodeHeartbeat](#composia-agent-v1-NodeHeartbeat)
     - [NodeRequest](#composia-agent-v1-NodeRequest)
     - [NodeResult](#composia-agent-v1-NodeResult)
     - [NodeRuntimeSummary](#composia-agent-v1-NodeRuntimeSummary)
@@ -45,11 +45,7 @@ weight: 10
     - [OpenLinkResponse](#composia-agent-v1-OpenLinkResponse)
     - [OpenSessionRequest](#composia-agent-v1-OpenSessionRequest)
     - [OpenSessionResponse](#composia-agent-v1-OpenSessionResponse)
-    - [PollLinkRequest](#composia-agent-v1-PollLinkRequest)
-    - [PollLinkResponse](#composia-agent-v1-PollLinkResponse)
     - [PruneCommand](#composia-agent-v1-PruneCommand)
-    - [PullNextExecutionRequest](#composia-agent-v1-PullNextExecutionRequest)
-    - [PullNextExecutionResponse](#composia-agent-v1-PullNextExecutionResponse)
     - [RemoveContainerRequest](#composia-agent-v1-RemoveContainerRequest)
     - [RemoveContainerResponse](#composia-agent-v1-RemoveContainerResponse)
     - [RemoveImageRequest](#composia-agent-v1-RemoveImageRequest)
@@ -60,12 +56,8 @@ weight: 10
     - [RemoveVolumeResponse](#composia-agent-v1-RemoveVolumeResponse)
     - [RenewExecutionLeaseRequest](#composia-agent-v1-RenewExecutionLeaseRequest)
     - [RenewExecutionLeaseResponse](#composia-agent-v1-RenewExecutionLeaseResponse)
-    - [ReplyLinkRequest](#composia-agent-v1-ReplyLinkRequest)
-    - [ReplyLinkResponse](#composia-agent-v1-ReplyLinkResponse)
     - [ReportBackupResultRequest](#composia-agent-v1-ReportBackupResultRequest)
     - [ReportBackupResultResponse](#composia-agent-v1-ReportBackupResultResponse)
-    - [ReportDockerStatsRequest](#composia-agent-v1-ReportDockerStatsRequest)
-    - [ReportDockerStatsResponse](#composia-agent-v1-ReportDockerStatsResponse)
     - [ReportExecutionRequest](#composia-agent-v1-ReportExecutionRequest)
     - [ReportExecutionResponse](#composia-agent-v1-ReportExecutionResponse)
     - [ReportServiceConsistencyCheckRequest](#composia-agent-v1-ReportServiceConsistencyCheckRequest)
@@ -407,39 +399,6 @@ GetServiceManifestResponse is bound to the requesting task&#39;s immutable repo 
 
 
 
-<a name="composia-agent-v1-HeartbeatRequest"></a>
-
-### HeartbeatRequest
-HeartbeatRequest is the lightweight keepalive sent by an agent.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| node_id | [string](#string) |  | node_id is the stable node identifier. |
-| agent_version | [string](#string) |  | agent_version is the agent version string. |
-| sent_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  | sent_at is the agent time when the heartbeat was sent. |
-| runtime | [NodeRuntimeSummary](#composia-agent-v1-NodeRuntimeSummary) |  |  |
-
-
-
-
-
-
-<a name="composia-agent-v1-HeartbeatResponse"></a>
-
-### HeartbeatResponse
-HeartbeatResponse acknowledges a heartbeat with the controller receive time.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| received_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-
-
-
-
-
-
 <a name="composia-agent-v1-ImageCandidates"></a>
 
 ### ImageCandidates
@@ -533,6 +492,22 @@ Deploy and update share the same installation inputs.
 | service_dir | [string](#string) |  |  |
 | compose_recreate_mode | [string](#string) |  |  |
 | caddy_reload_dir | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="composia-agent-v1-LinkHello"></a>
+
+### LinkHello
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| node_id | [string](#string) |  |  |
+| execution_protocol | [uint32](#uint32) |  |  |
 
 
 
@@ -644,6 +619,22 @@ The delegated action is fixed by the offer&#39;s type and parent_step.
 
 
 
+<a name="composia-agent-v1-NodeHeartbeat"></a>
+
+### NodeHeartbeat
+Node identity comes from the authenticated link handshake.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| agent_version | [string](#string) |  |  |
+| runtime | [NodeRuntimeSummary](#composia-agent-v1-NodeRuntimeSummary) |  |  |
+
+
+
+
+
+
 <a name="composia-agent-v1-NodeRequest"></a>
 
 ### NodeRequest
@@ -723,7 +714,10 @@ NodeRuntimeSummary reports basic runtime capacity for a node.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| node_id | [string](#string) |  |  |
+| hello | [LinkHello](#composia-agent-v1-LinkHello) |  | The first frame must identify the node and match the controller protocol. |
+| heartbeat | [NodeHeartbeat](#composia-agent-v1-NodeHeartbeat) |  |  |
+| docker_stats | [DockerStats](#composia-agent-v1-DockerStats) |  |  |
+| ready_for_execution | [bool](#bool) |  | True grants credit for one offer, only after local recovery has finished. |
 
 
 
@@ -738,7 +732,10 @@ NodeRuntimeSummary reports basic runtime capacity for a node.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| request_id | [string](#string) |  | Empty on the initial handshake. An ID is not permission to start Docker work. |
+| request_id | [string](#string) |  | A live call ID is not permission to start Docker work. |
+| execution_protocol | [uint32](#uint32) |  | Sent first, before accepting any work on the stream. |
+| heartbeat_ack | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
+| offer | [ExecutionOffer](#composia-agent-v1-ExecutionOffer) |  | The agent must still persist and acknowledge the grant before executing it. |
 
 
 
@@ -778,39 +775,6 @@ NodeRuntimeSummary reports basic runtime capacity for a node.
 
 
 
-<a name="composia-agent-v1-PollLinkRequest"></a>
-
-### PollLinkRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| node_id | [string](#string) |  |  |
-| active_ids | [string](#string) | repeated | Allows caller cancellation to reach in-flight work without a streaming RPC. |
-
-
-
-
-
-
-<a name="composia-agent-v1-PollLinkResponse"></a>
-
-### PollLinkResponse
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| request_id | [string](#string) |  |  |
-| request | [NodeRequest](#composia-agent-v1-NodeRequest) |  |  |
-| canceled_ids | [string](#string) | repeated |  |
-
-
-
-
-
-
 <a name="composia-agent-v1-PruneCommand"></a>
 
 ### PruneCommand
@@ -820,37 +784,6 @@ NodeRuntimeSummary reports basic runtime capacity for a node.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | target | [PruneTarget](#composia-agent-v1-PruneTarget) |  |  |
-
-
-
-
-
-
-<a name="composia-agent-v1-PullNextExecutionRequest"></a>
-
-### PullNextExecutionRequest
-PullNextExecutionRequest identifies the node that is requesting work.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| node_id | [string](#string) |  | node_id is the stable node identifier. |
-| execution_protocol | [uint32](#uint32) |  | execution_protocol must be 6; legacy agents cannot claim new tasks. |
-
-
-
-
-
-
-<a name="composia-agent-v1-PullNextExecutionResponse"></a>
-
-### PullNextExecutionResponse
-PullNextExecutionResponse indicates whether a task was assigned.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| offer | [ExecutionOffer](#composia-agent-v1-ExecutionOffer) |  | Absent when the long poll timed out. |
 
 
 
@@ -991,32 +924,6 @@ RemoveVolumeResponse acknowledges one local volume deletion request.
 
 
 
-<a name="composia-agent-v1-ReplyLinkRequest"></a>
-
-### ReplyLinkRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| request_id | [string](#string) |  |  |
-| result | [NodeResult](#composia-agent-v1-NodeResult) |  |  |
-
-
-
-
-
-
-<a name="composia-agent-v1-ReplyLinkResponse"></a>
-
-### ReplyLinkResponse
-
-
-
-
-
-
-
 <a name="composia-agent-v1-ReportBackupResultRequest"></a>
 
 ### ReportBackupResultRequest
@@ -1045,32 +952,6 @@ ReportBackupResultRequest reports the result of one backup execution.
 
 ### ReportBackupResultResponse
 ReportBackupResultResponse acknowledges a backup result update.
-
-
-
-
-
-
-<a name="composia-agent-v1-ReportDockerStatsRequest"></a>
-
-### ReportDockerStatsRequest
-ReportDockerStatsRequest reports the latest node Docker stats snapshot.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| node_id | [string](#string) |  | node_id is the stable node identifier. |
-| stats | [DockerStats](#composia-agent-v1-DockerStats) |  | stats is the current Docker usage snapshot for the node. |
-
-
-
-
-
-
-<a name="composia-agent-v1-ReportDockerStatsResponse"></a>
-
-### ReportDockerStatsResponse
-ReportDockerStatsResponse acknowledges a Docker stats update.
 
 
 
@@ -1723,11 +1604,10 @@ Numeric values match Connect status codes.
 <a name="composia-agent-v1-AgentExecutionService"></a>
 
 ### AgentExecutionService
-AgentExecutionService lets an agent pull work assigned to its node.
+AgentExecutionService confirms and renews durable grants independently of the control stream.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| PullNextExecution | [PullNextExecutionRequest](#composia-agent-v1-PullNextExecutionRequest) | [PullNextExecutionResponse](#composia-agent-v1-PullNextExecutionResponse) | PullNextExecution returns the next available task for the requesting node. |
 | AcknowledgeExecution | [AcknowledgeExecutionRequest](#composia-agent-v1-AcknowledgeExecutionRequest) | [AcknowledgeExecutionResponse](#composia-agent-v1-AcknowledgeExecutionResponse) | AcknowledgeExecution confirms that the agent durably accepted an offered task. |
 | RenewExecutionLease | [RenewExecutionLeaseRequest](#composia-agent-v1-RenewExecutionLeaseRequest) | [RenewExecutionLeaseResponse](#composia-agent-v1-RenewExecutionLeaseResponse) | RenewExecutionLease extends an accepted task execution lease. |
 
@@ -1739,7 +1619,6 @@ AgentReportService carries agent-to-controller runtime and task reports.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| Heartbeat | [HeartbeatRequest](#composia-agent-v1-HeartbeatRequest) | [HeartbeatResponse](#composia-agent-v1-HeartbeatResponse) | Heartbeat reports that an agent is alive and includes runtime metadata. |
 | ReportExecution | [ReportExecutionRequest](#composia-agent-v1-ReportExecutionRequest) | [ReportExecutionResponse](#composia-agent-v1-ReportExecutionResponse) | ReportExecution reports the latest state for one task. |
 | ReportStep | [ReportStepRequest](#composia-agent-v1-ReportStepRequest) | [ReportStepResponse](#composia-agent-v1-ReportStepResponse) | ReportStep reports the latest state for one task step. |
 | UploadTaskLogs | [UploadTaskLogsRequest](#composia-agent-v1-UploadTaskLogsRequest) stream | [UploadTaskLogsResponse](#composia-agent-v1-UploadTaskLogsResponse) stream | UploadTaskLogs streams log chunks from the agent to the controller. |
@@ -1748,7 +1627,6 @@ AgentReportService carries agent-to-controller runtime and task reports.
 | ReportServiceConsistencyCheck | [ReportServiceConsistencyCheckRequest](#composia-agent-v1-ReportServiceConsistencyCheckRequest) | [ReportServiceConsistencyCheckResponse](#composia-agent-v1-ReportServiceConsistencyCheckResponse) | ReportServiceConsistencyCheck records the latest independent configuration check. |
 | ReportServiceImageStates | [ReportServiceImageStatesRequest](#composia-agent-v1-ReportServiceImageStatesRequest) | [ReportServiceImageStatesResponse](#composia-agent-v1-ReportServiceImageStatesResponse) | ReportServiceImageStates reports image digest observations for one service instance. |
 | ReportServiceImageUpdateChecks | [ReportServiceImageUpdateChecksRequest](#composia-agent-v1-ReportServiceImageUpdateChecksRequest) | [ReportServiceImageUpdateChecksResponse](#composia-agent-v1-ReportServiceImageUpdateChecksResponse) | ReportServiceImageUpdateChecks reports candidate image updates for one service instance. |
-| ReportDockerStats | [ReportDockerStatsRequest](#composia-agent-v1-ReportDockerStatsRequest) | [ReportDockerStatsResponse](#composia-agent-v1-ReportDockerStatsResponse) | ReportDockerStats reports the latest Docker stats snapshot for one node. |
 
 
 <a name="composia-agent-v1-BundleService"></a>
@@ -1766,14 +1644,12 @@ BundleService provides deployment bundles and task-authorized configuration read
 <a name="composia-agent-v1-NodeLinkService"></a>
 
 ### NodeLinkService
-NodeLinkService carries ephemeral reverse RPCs, never durable operations.
+NodeLinkService separates node control from per-call Docker data streams.
 
 | Method Name | Request Type | Response Type | Description |
 | ----------- | ------------ | ------------- | ------------|
-| OpenLink | [OpenLinkRequest](#composia-agent-v1-OpenLinkRequest) stream | [OpenLinkResponse](#composia-agent-v1-OpenLinkResponse) stream | OpenLink announces each request once, after a full-duplex handshake. |
+| OpenLink | [OpenLinkRequest](#composia-agent-v1-OpenLinkRequest) stream | [OpenLinkResponse](#composia-agent-v1-OpenLinkResponse) stream | OpenLink is the only control channel. Both peers must keep their send side open. |
 | OpenSession | [OpenSessionRequest](#composia-agent-v1-OpenSessionRequest) stream | [OpenSessionResponse](#composia-agent-v1-OpenSessionResponse) stream | OpenSession isolates one reverse call&#39;s flow control and lifetime. |
-| PollLink | [PollLinkRequest](#composia-agent-v1-PollLinkRequest) | [PollLinkResponse](#composia-agent-v1-PollLinkResponse) | PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable. |
-| ReplyLink | [ReplyLinkRequest](#composia-agent-v1-ReplyLinkRequest) | [ReplyLinkResponse](#composia-agent-v1-ReplyLinkResponse) |  |
 
 
 

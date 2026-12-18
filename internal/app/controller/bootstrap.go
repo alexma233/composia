@@ -30,8 +30,8 @@ func Run(ctx context.Context, configPath string) error {
 func registerAgentHandlers(mux *http.ServeMux, reportServer *agentReportServer, links *nodeLinks, interceptor connect.ServerInterceptor) {
 	rpcServer := connect.NewServer(interceptor)
 	agentv1connect.RegisterAgentReportServiceHandler(rpcServer, reportServer)
-	agentv1connect.RegisterAgentExecutionServiceHandler(rpcServer, &agentTaskServer{db: reportServer.db, taskQueue: reportServer.taskQueue})
-	agentv1connect.RegisterNodeLinkServiceHandler(rpcServer, links)
+	agentv1connect.RegisterAgentExecutionServiceHandler(rpcServer, &agentTaskServer{db: reportServer.db})
+	agentv1connect.RegisterNodeLinkServiceHandler(rpcServer, &nodeLinkServer{nodeLinks: links, reports: reportServer})
 	agentv1connect.RegisterBundleServiceHandler(rpcServer, &bundleServer{db: reportServer.db, cfg: reportServer.cfg})
 	connecthttp.Mount(prefixedRPCMux{mux, rpcutil.AgentAPIBasePath}, rpcServer, connecthttp.WithReadMaxBytes(0))
 }

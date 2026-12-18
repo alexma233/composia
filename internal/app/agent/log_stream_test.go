@@ -180,10 +180,6 @@ func (server *logUploadTestServer) UploadTaskLogs(ctx context.Context, stream ag
 	}
 }
 
-func (server *logUploadTestServer) Heartbeat(context.Context, *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
-}
-
 func (server *logUploadTestServer) ReportExecution(context.Context, *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
 }

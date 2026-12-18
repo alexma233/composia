@@ -90,7 +90,7 @@ func TestExecutionOfferMaintenanceAndMutations(t *testing.T) {
 	}
 }
 
-func TestAgentPullAndReportTaskFlow(t *testing.T) {
+func TestAgentOfferAndReportTaskFlow(t *testing.T) {
 	t.Parallel()
 
 	db := openControllerTestDB(t)
@@ -150,29 +150,24 @@ func TestAgentPullAndReportTaskFlow(t *testing.T) {
 	connecthttp.Mount(mux, rpcReportServer, connecthttp.WithReadMaxBytes(0))
 	rpcTaskServer := connect.NewServer(interceptor)
 	agentv1connect.RegisterAgentExecutionServiceHandler(rpcTaskServer, &agentTaskServer{db: db})
+	agentv1connect.RegisterNodeLinkServiceHandler(rpcTaskServer, &nodeLinkServer{nodeLinks: &nodeLinks{}, reports: reportServer})
 	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
 	httpServer := httptest.NewUnstartedServer(mux)
 	httpServer.EnableHTTP2 = true
 	httpServer.StartTLS()
 	defer httpServer.Close()
 
-	taskClient := agentv1connect.NewAgentExecutionServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	reportClient := agentv1connect.NewAgentReportServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-
-	if _, err := taskClient.PullNextExecution(ctx, &agentv1.PullNextExecutionRequest{NodeId: "main", ExecutionProtocol: 5}); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("legacy agent could claim work: %v", err)
+	client := connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token"))
+	taskClient := agentv1connect.NewAgentExecutionServiceClient(client)
+	reportClient := agentv1connect.NewAgentReportServiceClient(client)
+	offer := testExecutionOffer(t, ctx, client, "main")
+	if offer.GetAttemptId() != "task-remote" || offer.OperationId != "task-remote" || offer.Round != 1 {
+		t.Fatalf("unexpected task: %+v", offer)
 	}
-	pulled, err := taskClient.PullNextExecution(ctx, &agentv1.PullNextExecutionRequest{NodeId: "main", ExecutionProtocol: task.ExecutionProtocol})
-	if err != nil {
-		t.Fatalf("pull next task: %v", err)
-	}
-	if pulled.GetOffer().GetAttemptId() != "task-remote" || pulled.Offer.OperationId != "task-remote" || pulled.Offer.Round != 1 {
-		t.Fatalf("unexpected pulled task: %+v", pulled)
-	}
-	if cmd := pulled.GetOffer().GetInstall(); cmd.GetServiceDir() != "demo" || cmd.GetCaddyReloadDir() != "edge" {
+	if cmd := offer.GetInstall(); cmd.GetServiceDir() != "demo" || cmd.GetCaddyReloadDir() != "edge" {
 		t.Fatalf("unexpected install command: %v", cmd)
 	}
-	executionID := pulled.GetOffer().GetExecutionId()
+	executionID := offer.GetExecutionId()
 	if _, err := taskClient.AcknowledgeExecution(ctx, &agentv1.AcknowledgeExecutionRequest{AttemptId: "task-remote", ExecutionId: executionID}); err != nil {
 		t.Fatalf("acknowledge task: %v", err)
 	}
@@ -359,56 +354,47 @@ func TestReportServiceInstanceStatusRejectsMismatchedNode(t *testing.T) {
 	}
 }
 
-func TestAgentPullNextExecutionLongPollWaitsForNewTask(t *testing.T) {
+func TestNodeLinkOffersWorkOnQueueNotification(t *testing.T) {
 	t.Parallel()
-
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	db := openControllerTestDB(t)
 	defer func() { _ = db.Close() }()
-
-	ctx := context.Background()
 	if err := db.SyncConfiguredNodes(ctx, []string{"main"}); err != nil {
-		t.Fatalf("sync configured nodes: %v", err)
+		t.Fatal(err)
 	}
 	if err := syncDeclaredServicesForTests(ctx, db, "demo"); err != nil {
-		t.Fatalf("sync declared services: %v", err)
+		t.Fatal(err)
 	}
-
-	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
-		if token != "main-token" {
-			return "", assertError("unexpected token")
-		}
-		return "main", nil
-	})
 	notifier := newTaskQueueNotifier()
-
-	mux := http.NewServeMux()
-	rpcTaskServer := connect.NewServer(interceptor)
-	agentv1connect.RegisterAgentExecutionServiceHandler(rpcTaskServer, &agentTaskServer{db: db, taskQueue: notifier, maxWait: 700 * time.Millisecond, retryInterval: 500 * time.Millisecond})
-	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
-	httpServer := httptest.NewUnstartedServer(mux)
-	httpServer.EnableHTTP2 = true
-	httpServer.StartTLS()
-	defer httpServer.Close()
-
-	taskClient := agentv1connect.NewAgentExecutionServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("main-token")))
-	pullCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-
-	responseCh := make(chan *agentv1.PullNextExecutionResponse, 1)
-	errCh := make(chan error, 1)
-	go func() {
-		response, err := taskClient.PullNextExecution(pullCtx, &agentv1.PullNextExecutionRequest{NodeId: "main", ExecutionProtocol: task.ExecutionProtocol})
-		if err != nil {
-			errCh <- err
-			return
+	client := nodeLinkClients(t, &nodeLinkServer{nodeLinks: &nodeLinks{}, reports: &agentReportServer{db: db, taskQueue: notifier}})("main")
+	link := openTestLink(t, ctx, client, "main", task.ExecutionProtocol)
+	defer func() { _ = link.Close() }()
+	if err := link.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_ReadyForExecution{ReadyForExecution: true}}); err != nil {
+		t.Fatal(err)
+	}
+	heartbeat := func() {
+		t.Helper()
+		if err := link.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_Heartbeat{Heartbeat: &agentv1.NodeHeartbeat{Runtime: &agentv1.NodeRuntimeSummary{DiskFreeBytes: 42}}}}); err != nil {
+			t.Fatal(err)
 		}
-		responseCh <- response
-	}()
-
-	waitForTaskQueueSubscriber(t, notifier)
+		if ack, err := link.Receive(); err != nil || ack.GetHeartbeatAck() == nil {
+			t.Fatalf("heartbeat ack: %v, %v", ack, err)
+		}
+	}
+	if err := link.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_DockerStats{DockerStats: &agentv1.DockerStats{ContainersRunning: 3}}}); err != nil {
+		t.Fatal(err)
+	}
+	heartbeat()
+	if node, err := db.GetNodeSnapshot(ctx, "main"); err != nil || !node.IsOnline || node.LastHeartbeat == "" {
+		t.Fatalf("heartbeat: %v %v", node, err)
+	}
+	if stats, err := db.GetNodeDockerStats(ctx, "main"); err != nil || stats.ContainersRunning != 3 {
+		t.Fatalf("docker stats: %v %v", stats, err)
+	}
 	inputPlan := task.Plan{ServiceDir: "demo", Fingerprint: "demo-fingerprint"}
 	if _, err := seedAttempt(ctx, db, task.Attempt{
-		TaskID:       "task-long-poll",
+		TaskID:       "task-wakeup",
 		Type:         task.TypeDeploy,
 		Source:       task.SourceCLI,
 		ServiceName:  "demo",
@@ -420,20 +406,24 @@ func TestAgentPullNextExecutionLongPollWaitsForNewTask(t *testing.T) {
 		t.Fatalf("create task: %v", err)
 	}
 	notifier.Notify()
-
-	select {
-	case err := <-errCh:
-		t.Fatalf("pull next task: %v", err)
-	case response := <-responseCh:
-		if response.GetOffer().GetAttemptId() != "task-long-poll" {
-			t.Fatalf("unexpected long-poll response: %+v", response)
-		}
-	case <-time.After(900 * time.Millisecond):
-		t.Fatalf("timed out waiting for long-poll response")
+	if result, err := link.Receive(); err != nil || result.GetOffer().GetAttemptId() != "task-wakeup" {
+		t.Fatalf("task offer: %v, %v", result, err)
+	}
+	// Notifications and heartbeats cannot issue a second grant without new credit.
+	if _, err := seedAttempt(ctx, db, task.Attempt{TaskID: "next", Type: task.TypePrune, Source: task.SourceCLI, NodeID: "main", Plan: task.Plan{PruneTarget: "images"}}); err != nil {
+		t.Fatal(err)
+	}
+	notifier.Notify()
+	heartbeat()
+	if err := link.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_ReadyForExecution{ReadyForExecution: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := link.Receive(); err != nil || result.GetOffer().GetAttemptId() != "next" {
+		t.Fatalf("next offer: %v, %v", result, err)
 	}
 }
 
-func TestAgentPullNextExecutionDoesNotWaitForAnotherNodeTask(t *testing.T) {
+func TestNodeLinkDoesNotWaitForAnotherNodeTask(t *testing.T) {
 	t.Parallel()
 
 	db := openControllerTestDB(t)
@@ -473,64 +463,10 @@ func TestAgentPullNextExecutionDoesNotWaitForAnotherNodeTask(t *testing.T) {
 		t.Fatalf("create pending task: %v", err)
 	}
 
-	interceptor := rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) {
-		if token != "node-2-token" { //nolint:gosec
-			return "", assertError("unexpected token")
-		}
-		return "node-2", nil
-	})
-	notifier := newTaskQueueNotifier()
-
-	mux := http.NewServeMux()
-	rpcTaskServer := connect.NewServer(interceptor)
-	agentv1connect.RegisterAgentExecutionServiceHandler(rpcTaskServer, &agentTaskServer{db: db, taskQueue: notifier, maxWait: time.Second, retryInterval: 700 * time.Millisecond})
-	connecthttp.Mount(mux, rpcTaskServer, connecthttp.WithReadMaxBytes(0))
-	httpServer := httptest.NewUnstartedServer(mux)
-	httpServer.EnableHTTP2 = true
-	httpServer.StartTLS()
-	defer httpServer.Close()
-
-	taskClient := agentv1connect.NewAgentExecutionServiceClient(connect.NewClient(connecthttp.NewTransport(httpServer.Client(), httpServer.URL, connecthttp.WithReadMaxBytes(0)), rpcutil.NewStaticBearerAuthInterceptor("node-2-token")))
-	pullCtx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
-	defer cancel()
-
-	responseCh := make(chan *agentv1.PullNextExecutionResponse, 1)
-	errCh := make(chan error, 1)
-	go func() {
-		response, err := taskClient.PullNextExecution(pullCtx, &agentv1.PullNextExecutionRequest{NodeId: "node-2", ExecutionProtocol: task.ExecutionProtocol})
-		if err != nil {
-			errCh <- err
-			return
-		}
-		responseCh <- response
-	}()
-
-	select {
-	case err := <-errCh:
-		t.Fatalf("pull next task: %v", err)
-	case response := <-responseCh:
-		if response.GetOffer().GetAttemptId() != "task-pending" {
-			t.Fatalf("unexpected response while another node task is running: %+v", response)
-		}
-	case <-time.After(time.Second):
-		t.Fatalf("timed out waiting for pending task")
-	}
-}
-
-func waitForTaskQueueSubscriber(t *testing.T, notifier *taskQueueNotifier) {
-	t.Helper()
-	deadline := time.Now().Add(time.Second)
-	for {
-		notifier.mu.Lock()
-		subscriberCount := len(notifier.subscribers)
-		notifier.mu.Unlock()
-		if subscriberCount > 0 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("timed out waiting for task queue subscriber")
-		}
-		time.Sleep(5 * time.Millisecond)
+	server := &nodeLinkServer{reports: &agentReportServer{db: db}}
+	offer, err := server.claimExecution(ctx, "node-2")
+	if err != nil || offer.GetAttemptId() != "task-pending" {
+		t.Fatalf("offer while another node is running: %v, %v", offer, err)
 	}
 }
 

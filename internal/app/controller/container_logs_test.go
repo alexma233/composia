@@ -69,10 +69,15 @@ func TestDockerCommandServiceGetContainerLogsStreamsThroughAgentTunnel(t *testin
 
 	agentErrCh := make(chan error, 1)
 	go func() {
-		call, _, err := link.next(ctx, owner, nil)
-		if err != nil {
-			agentErrCh <- err
-			return
+		call, changed := link.next(owner)
+		for call == nil {
+			select {
+			case <-ctx.Done():
+				agentErrCh <- ctx.Err()
+				return
+			case <-changed:
+				call, changed = link.next(owner)
+			}
 		}
 		req := call.request.GetLogs()
 		if req.GetContainerId() != "ctr" || req.GetTail() != "2" || req.GetTimestamps() {

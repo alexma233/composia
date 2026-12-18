@@ -5,8 +5,6 @@ import (
 	"errors"
 	"io"
 	"log"
-	"maps"
-	"slices"
 	"sync"
 	"time"
 
@@ -14,21 +12,35 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/core/config"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
-func runNodeLink(ctx context.Context, client agentv1connect.NodeLinkServiceClient, nodeID string) {
+type nodeControl struct {
+	ready   chan struct{}
+	offers  chan *agentv1.ExecutionOffer
+	reports chan *agentv1.OpenLinkRequest
+	// Only the link loop owns this flag. A reconnect must not grant credit for a busy worker.
+	idle bool
+}
+
+func (control *nodeControl) report(ctx context.Context, frame *agentv1.OpenLinkRequest) error {
+	select {
+	case control.reports <- frame:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (control *nodeControl) runNodeLink(ctx context.Context, client agentv1connect.NodeLinkServiceClient, cfg *config.AgentConfig) {
 	for ctx.Err() == nil {
-		connected, err := serveNodeLink(ctx, client, nodeID)
+		err := control.serveNodeLink(ctx, client, cfg)
 		if ctx.Err() != nil {
 			return
 		}
-		if !connected {
-			log.Printf("node link unavailable, falling back to polling: %v", err)
-			err = pollNodeLink(ctx, client, nodeID)
-		}
-		if err != nil && ctx.Err() == nil {
-			log.Printf("node link disconnected: %v", err)
-		}
+		log.Printf("node link disconnected: %v", err)
 		if !sleepWithContext(ctx, time.Second) {
 			return
 		}
@@ -45,51 +57,95 @@ func closeNodeStream(ctx context.Context, stream io.Closer) func() {
 	}
 }
 
-func serveNodeLink(ctx context.Context, client agentv1connect.NodeLinkServiceClient, nodeID string) (bool, error) {
-	ctx, cancel := context.WithCancel(ctx)
+func (control *nodeControl) serveNodeLink(ctx context.Context, client agentv1connect.NodeLinkServiceClient, cfg *config.AgentConfig) error {
+	ctx, cancel := context.WithCancelCause(ctx)
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
-	defer cancel()
-	handshake := time.AfterFunc(heartbeatTimeout, cancel)
-	defer handshake.Stop()
+	defer cancel(nil)
+	watchdog := time.AfterFunc(heartbeatTimeout, func() {
+		cancel(connect.NewError(connect.CodeDeadlineExceeded, "node link handshake or heartbeat acknowledgment timed out"))
+	})
+	defer watchdog.Stop()
 	stream, err := client.OpenLink(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
-	err = stream.SendHeaders()
 	defer closeNodeStream(ctx, stream)()
+	if err := stream.SendHeaders(); err != nil {
+		return err
+	}
+	hello, err := stream.Receive()
 	if err != nil {
-		return false, err
+		return err
 	}
-	if _, err := stream.Receive(); err != nil {
-		return false, err
+	if hello.GetExecutionProtocol() != task.ExecutionProtocol {
+		return connect.Errorf(connect.CodeFailedPrecondition, "controller must support control protocol %d", task.ExecutionProtocol)
 	}
-	if err := stream.Send(&agentv1.OpenLinkRequest{NodeId: nodeID}); err != nil {
-		return false, err
+	if err := stream.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_Hello{
+		Hello: &agentv1.LinkHello{NodeId: cfg.NodeID, ExecutionProtocol: task.ExecutionProtocol},
+	}}); err != nil {
+		return err
 	}
-	if err := stream.CloseSend(); err != nil {
-		return false, err
+
+	watchdog.Reset(heartbeatTimeout)
+	startPeriodicTask(ctx, heartbeatInterval, "initial heartbeat", "heartbeat", func() error {
+		return control.sendHeartbeat(ctx, cfg)
+	})
+	frames, done := rpcutil.Receive(ctx, stream.Receive)
+	ready := &agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_ReadyForExecution{ReadyForExecution: true}}
+	if control.idle {
+		if err := stream.Send(ready); err != nil {
+			return err
+		}
 	}
-	handshake.Stop()
 
 	// Leave room for completed streams to drain while the controller admits new calls.
 	slots := make(chan struct{}, 64)
 	for {
-		offer, err := stream.Receive()
-		if err != nil {
-			return true, err
-		}
 		select {
-		case slots <- struct{}{}:
 		case <-ctx.Done():
-			return true, ctx.Err()
-		}
-		sessions.Go(func() {
-			defer func() { <-slots }()
-			if err := serveNodeSession(ctx, client, nodeID, offer.GetRequestId()); err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeFailedPrecondition {
-				log.Printf("node session failed: %v", err)
+			return context.Cause(ctx)
+		case err := <-done:
+			return err
+		case <-control.ready:
+			control.idle = true
+			if err := stream.Send(ready); err != nil {
+				return err
 			}
-		})
+		case report := <-control.reports:
+			if err := stream.Send(report); err != nil {
+				return err
+			}
+		case response := <-frames:
+			switch {
+			case response.GetHeartbeatAck() != nil:
+				watchdog.Reset(heartbeatInterval + heartbeatTimeout)
+			case response.GetOffer() != nil:
+				if !control.idle {
+					return connect.NewError(connect.CodeFailedPrecondition, "unexpected execution offer")
+				}
+				select {
+				case control.offers <- response.GetOffer():
+					control.idle = false
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			case response.GetRequestId() != "":
+				select {
+				case slots <- struct{}{}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				sessions.Go(func() {
+					defer func() { <-slots }()
+					if err := serveNodeSession(ctx, client, cfg.NodeID, response.GetRequestId()); err != nil && ctx.Err() == nil && !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeFailedPrecondition {
+						log.Printf("node session failed: %v", err)
+					}
+				})
+			default:
+				return connect.NewError(connect.CodeInvalidArgument, "unexpected controller frame")
+			}
+		}
 	}
 }
 
@@ -149,52 +205,6 @@ func serveNodeSession(ctx context.Context, client agentv1connect.NodeLinkService
 	return <-received
 }
 
-func pollNodeLink(ctx context.Context, client agentv1connect.NodeLinkServiceClient, nodeID string) error {
-	ctx, cancel := context.WithCancel(ctx)
-	var workers sync.WaitGroup
-	defer workers.Wait()
-	defer cancel()
-	active := make(map[string]context.CancelFunc)
-	for {
-		poll, stop := context.WithTimeout(ctx, pullNextTaskTimeout)
-		offer, err := client.PollLink(poll, &agentv1.PollLinkRequest{NodeId: nodeID, ActiveIds: slices.Collect(maps.Keys(active))})
-		stop()
-		if err != nil {
-			return err
-		}
-		for _, id := range offer.GetCanceledIds() {
-			if stop := active[id]; stop != nil {
-				stop()
-				delete(active, id)
-			}
-		}
-		if offer.GetRequest() == nil {
-			if len(active) == 0 && len(offer.GetCanceledIds()) == 0 {
-				return nil // Re-probe streaming only when no work is in flight.
-			}
-			continue
-		}
-		id := offer.GetRequestId()
-		if id == "" || active[id] != nil || len(active) >= 16 {
-			return connect.NewError(connect.CodeFailedPrecondition, "invalid node link offer")
-		}
-		work, stop := context.WithCancel(ctx)
-		active[id] = stop
-		workers.Go(func() {
-			defer stop()
-			result := runNodeRequest(work, nodeID, offer.GetRequest(), nil, nil)
-			if work.Err() != nil {
-				return
-			}
-			report, end := context.WithTimeout(work, heartbeatTimeout)
-			defer end()
-			if _, err := client.ReplyLink(report, &agentv1.ReplyLinkRequest{RequestId: id, Result: result}); err != nil && work.Err() == nil {
-				log.Printf("report node link result: %v", err)
-			}
-		})
-	}
-}
-
 func runNodeRequest(ctx context.Context, nodeID string, request *agentv1.NodeRequest, input <-chan *agentv1.OpenSessionResponse, send func(*agentv1.NodeResult) error) *agentv1.NodeResult {
 	if request.GetMethod() == nil {
 		return nodeFailure(connect.NewError(connect.CodeInvalidArgument, "node request is required"))
@@ -217,12 +227,12 @@ func runNodeRequest(ctx context.Context, nodeID string, request *agentv1.NodeReq
 	defer func() { _ = server.client.Close() }()
 	var result *agentv1.NodeResult
 	switch {
-	case request.GetOpenExec() != nil && send != nil:
+	case request.GetOpenExec() != nil:
 		if request.GetOpenExec().GetNodeId() != nodeID {
 			return nodeFailure(connect.NewError(connect.CodePermissionDenied, "request belongs to another node"))
 		}
 		err = server.streamExec(ctx, request.GetOpenExec(), input, send)
-	case request.GetLogs() != nil && send != nil:
+	case request.GetLogs() != nil:
 		logs := request.GetLogs()
 		if logs.GetNodeId() != nodeID {
 			return nodeFailure(connect.NewError(connect.CodePermissionDenied, "request belongs to another node"))

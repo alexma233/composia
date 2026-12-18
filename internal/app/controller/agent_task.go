@@ -18,71 +18,35 @@ import (
 )
 
 type agentTaskServer struct {
-	db            *store.DB
-	taskQueue     *taskQueueNotifier
-	maxWait       time.Duration
-	retryInterval time.Duration
+	db *store.DB
 }
 
-func (server *agentTaskServer) PullNextExecution(ctx context.Context, req *agentv1.PullNextExecutionRequest) (*agentv1.PullNextExecutionResponse, error) {
-	if req.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
-	}
-	if req.GetExecutionProtocol() != task.ExecutionProtocol {
-		return nil, connect.Errorf(connect.CodeFailedPrecondition, "upgrade the agent to support task execution protocol %d", task.ExecutionProtocol)
-	}
-	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || authenticatedNodeID != req.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
-	}
-
-	waitCh := server.taskQueue.Subscribe()
-	defer server.taskQueue.Unsubscribe(waitCh)
-	deadline := time.Now().Add(server.longPollMaxWait())
-
+func (server *nodeLinkServer) claimExecution(ctx context.Context, nodeID string) (*agentv1.ExecutionOffer, error) {
+	db := server.reports.db
 	for {
 		now := time.Now().UTC()
-		record, err := server.db.ClaimNextPendingTaskForNode(ctx, req.GetNodeId(), now, now.Add(taskExecutionLease))
+		record, err := db.ClaimNextPendingTaskForNode(ctx, nodeID, now, now.Add(taskExecutionLease))
+		if err != nil {
+			return nil, err
+		}
+		params := record.Plan
+		var offer *agentv1.ExecutionOffer
+		if err = validateServiceTaskVersion(ctx, db, record, params); err == nil {
+			offer, err = executionOffer(record)
+		}
 		if err == nil {
-			params := record.Plan
-			var offer *agentv1.ExecutionOffer
-			if err = validateServiceTaskVersion(ctx, server.db, record, params); err == nil {
-				offer, err = executionOffer(record)
-			}
-			if err != nil {
-				var failErr error
-				if plan := params.Restore; record.Type == task.TypeRestore && plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
-					failErr = server.db.DeferRestore(ctx, record, err.Error())
-				} else {
-					failErr = server.db.CompleteTask(ctx, record.TaskID, task.StatusFailed, now, err.Error())
-				}
-				if failErr != nil {
-					return nil, rpcError(connect.CodeInternal, failErr)
-				}
-				server.taskQueue.Notify()
-				continue
-			}
 			logControllerAssignedTask(record)
-			return &agentv1.PullNextExecutionResponse{Offer: offer}, nil
+			return offer, nil
 		}
-		if !errors.Is(err, store.ErrNoPendingTask) {
-			return nil, rpcError(connect.CodeInternal, err)
+		if plan := params.Restore; record.Type == task.TypeRestore && plan != nil && (plan.Action == backup.ActionConfirm || plan.Action == backup.ActionRollback) {
+			err = db.DeferRestore(ctx, record, err.Error())
+		} else {
+			err = db.CompleteTask(ctx, record.TaskID, task.StatusFailed, now, err.Error())
 		}
-
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return &agentv1.PullNextExecutionResponse{}, nil
+		if err != nil {
+			return nil, err
 		}
-		waitFor := min(remaining, server.longPollRetryInterval())
-		timer := time.NewTimer(waitFor)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-waitCh:
-			timer.Stop()
-		case <-timer.C:
-		}
+		server.reports.taskQueue.Notify()
 	}
 }
 
@@ -282,18 +246,4 @@ func validateTaskExecutionRequest(ctx context.Context, taskID, executionID strin
 		return "", connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	return nodeID, nil
-}
-
-func (server *agentTaskServer) longPollMaxWait() time.Duration {
-	if server.maxWait > 0 {
-		return server.maxWait
-	}
-	return pullNextTaskMaxWait
-}
-
-func (server *agentTaskServer) longPollRetryInterval() time.Duration {
-	if server.retryInterval > 0 {
-		return server.retryInterval
-	}
-	return pullNextTaskRetryWait
 }

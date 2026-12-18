@@ -2,18 +2,27 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
+	"forgejo.alexma.top/alexma233/composia/internal/platform/store"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Sessions cannot consume all the slots for short-lived requests, or vice versa.
 const nodeCallsPerKind = 16
+
+type nodeLinkServer struct {
+	*nodeLinks
+	reports *agentReportServer
+}
 
 type nodeLinks struct {
 	mu    sync.Mutex
@@ -153,48 +162,26 @@ func (call *nodeCall) closeLocked() {
 }
 
 // A call leaves the waiting set exactly once. A lost response must never replay exec.
-func (link *nodeLink) next(ctx context.Context, stream chan struct{}, active []string) (*nodeCall, []string, error) {
-	for ctx.Err() == nil {
-		link.mu.Lock()
-		if stream != nil && stream != link.stream {
-			link.mu.Unlock()
-			return nil, nil, nil
-		}
-		var canceled []string
-		for _, id := range active {
-			if link.calls[id] == nil {
-				canceled = append(canceled, id)
+func (link *nodeLink) next(stream chan struct{}) (*nodeCall, <-chan struct{}) {
+	link.mu.Lock()
+	defer link.mu.Unlock()
+	if link.stream == stream {
+		for _, call := range link.calls {
+			if !call.offered {
+				call.offered = true
+				call.owner = stream
+				return call, nil
 			}
-		}
-		if len(canceled) != 0 {
-			link.mu.Unlock()
-			return nil, canceled, nil
-		}
-		if stream == link.stream {
-			for _, call := range link.calls {
-				if !call.offered {
-					call.offered = true
-					call.owner = stream
-					link.mu.Unlock()
-					return call, nil, nil
-				}
-			}
-		}
-		changed := link.changed
-		link.mu.Unlock()
-		select {
-		case <-changed:
-		case <-ctx.Done():
 		}
 	}
-	return nil, nil, ctx.Err()
+	return nil, link.changed
 }
 
-func (link *nodeLink) claim(id string, streaming bool) (*nodeCall, error) {
+func (link *nodeLink) claim(id string) (*nodeCall, error) {
 	link.mu.Lock()
 	defer link.mu.Unlock()
 	call := link.calls[id]
-	if call == nil || !call.offered || call.claimed || (call.owner != nil) != streaming {
+	if call == nil || !call.offered || call.claimed || call.owner == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "request is not pending for this node")
 	}
 	if call.claimTimeout != nil && !call.claimTimeout.Stop() {
@@ -205,34 +192,102 @@ func (link *nodeLink) claim(id string, streaming bool) (*nodeCall, error) {
 	return call, nil
 }
 
-func (links *nodeLinks) OpenLink(ctx context.Context, stream agentv1connect.NodeLinkServiceOpenLinkServerStream) error {
+func (server *nodeLinkServer) OpenLink(ctx context.Context, stream agentv1connect.NodeLinkServiceOpenLinkServerStream) error {
 	nodeID, ok := rpcutil.BearerSubject(ctx)
 	if !ok || nodeID == "" {
 		return connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
 	}
 	// A buffering proxy must not take ownership of calls before proving full duplex.
-	if err := stream.Send(&agentv1.OpenLinkResponse{}); err != nil {
+	if err := stream.Send(&agentv1.OpenLinkResponse{Frame: &agentv1.OpenLinkResponse_ExecutionProtocol{ExecutionProtocol: task.ExecutionProtocol}}); err != nil {
 		return err
 	}
-	hello, err := stream.Receive()
+	first, err := stream.Receive()
 	if err != nil {
 		return err
+	}
+	hello := first.GetHello()
+	if hello.GetExecutionProtocol() != task.ExecutionProtocol {
+		return connect.Errorf(connect.CodeFailedPrecondition, "upgrade the agent to support control protocol %d", task.ExecutionProtocol)
 	}
 	if hello.GetNodeId() != nodeID {
 		return connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
 	}
-	link := links.node(nodeID)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	link := server.node(nodeID)
 	owner := link.connect(ctx)
 	if owner == nil {
 		return ctx.Err()
 	}
 	defer link.disconnect(owner)
+	queue := server.reports.taskQueue.Subscribe()
+	defer server.reports.taskQueue.Unsubscribe(queue)
+	frames, done := rpcutil.Receive(ctx, stream.Receive)
+	deadline := time.NewTimer(heartbeatOfflineAfter)
+	defer deadline.Stop()
+	ready := false
 	for {
-		call, _, err := link.next(ctx, owner, nil)
-		if err != nil || call == nil {
-			return err
+		call, changed := link.next(owner)
+		if call != nil {
+			if err := stream.Send(&agentv1.OpenLinkResponse{Frame: &agentv1.OpenLinkResponse_RequestId{RequestId: call.id}}); err != nil {
+				return err
+			}
+			continue
 		}
-		if err := stream.Send(&agentv1.OpenLinkResponse{RequestId: call.id}); err != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-owner:
+			return nil
+		case <-deadline.C:
+			return connect.NewError(connect.CodeDeadlineExceeded, "node heartbeat timed out")
+		case err := <-done:
+			return err
+		case <-changed:
+			continue
+		case <-queue:
+		case req := <-frames:
+			switch frame := req.Frame.(type) {
+			case *agentv1.OpenLinkRequest_Heartbeat:
+				if err := server.reports.recordHeartbeat(ctx, nodeID, frame.Heartbeat); err != nil {
+					return err
+				}
+				deadline.Reset(heartbeatOfflineAfter)
+				if err := stream.Send(&agentv1.OpenLinkResponse{Frame: &agentv1.OpenLinkResponse_HeartbeatAck{HeartbeatAck: timestamppb.Now()}}); err != nil {
+					return err
+				}
+			case *agentv1.OpenLinkRequest_DockerStats:
+				if err := server.reports.recordDockerStats(ctx, nodeID, frame.DockerStats); err != nil {
+					return err
+				}
+				continue
+			case *agentv1.OpenLinkRequest_ReadyForExecution:
+				if !frame.ReadyForExecution || ready {
+					return connect.NewError(connect.CodeFailedPrecondition, "expected a single readiness announcement")
+				}
+				ready = true
+			default:
+				return connect.NewError(connect.CodeInvalidArgument, "unexpected node control frame")
+			}
+		}
+		// Heartbeats also recheck the durable queue if a wakeup was missed.
+		if !ready || ctx.Err() != nil {
+			continue
+		}
+		select {
+		case <-owner:
+			return nil
+		default:
+		}
+		offer, err := server.claimExecution(ctx, nodeID)
+		if errors.Is(err, store.ErrNoPendingTask) {
+			continue
+		}
+		if err != nil {
+			return rpcError(connect.CodeInternal, err)
+		}
+		ready = false
+		if err := stream.Send(&agentv1.OpenLinkResponse{Frame: &agentv1.OpenLinkResponse_Offer{Offer: offer}}); err != nil {
 			return err
 		}
 	}
@@ -266,7 +321,7 @@ func (links *nodeLinks) OpenSession(ctx context.Context, stream agentv1connect.N
 	if err != nil {
 		return err
 	}
-	call, err := links.node(nodeID).claim(first.GetRequestId(), true)
+	call, err := links.node(nodeID).claim(first.GetRequestId())
 	if err != nil {
 		return err
 	}
@@ -319,42 +374,4 @@ func (call *nodeCall) receive(ctx context.Context, stream agentv1connect.NodeLin
 			return nil
 		}
 	}
-}
-
-func (links *nodeLinks) PollLink(ctx context.Context, req *agentv1.PollLinkRequest) (*agentv1.PollLinkResponse, error) {
-	nodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || nodeID == "" || nodeID != req.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
-	}
-	if len(req.GetActiveIds()) > nodeCallsPerKind {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "too many active requests")
-	}
-	pollCtx, cancel := context.WithTimeout(ctx, pullNextTaskMaxWait)
-	defer cancel()
-	call, canceled, err := links.node(nodeID).next(pollCtx, nil, req.GetActiveIds())
-	if err != nil && ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	response := &agentv1.PollLinkResponse{CanceledIds: canceled}
-	if call != nil {
-		response.RequestId = call.id
-		response.Request = call.request
-	}
-	return response, nil
-}
-
-func (links *nodeLinks) ReplyLink(ctx context.Context, req *agentv1.ReplyLinkRequest) (*agentv1.ReplyLinkResponse, error) {
-	nodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || nodeID == "" {
-		return nil, connect.NewError(connect.CodeUnauthenticated, "missing bearer subject")
-	}
-	if req.GetResult().GetValue() == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "result is required")
-	}
-	call, err := links.node(nodeID).claim(req.GetRequestId(), false)
-	if err != nil {
-		return nil, err
-	}
-	call.incoming <- req.GetResult()
-	return &agentv1.ReplyLinkResponse{}, nil
 }

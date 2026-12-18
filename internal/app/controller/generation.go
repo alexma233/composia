@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	appnotify "forgejo.alexma.top/alexma233/composia/internal/app/notify"
 	"forgejo.alexma.top/alexma233/composia/internal/core/config"
 	"forgejo.alexma.top/alexma233/composia/internal/core/repo"
@@ -211,9 +210,7 @@ func (runtime *controllerRuntime) auth(generation *controllerGeneration, kind st
 		}
 		call.credential, call.subject = credential, subject
 		info, _ := connect.CallInfoForServerContext(ctx)
-		call.longLived = info.Spec.StreamType != connect.StreamTypeUnary ||
-			info.Spec.Procedure == agentv1connect.AgentExecutionServicePullNextExecutionProcedure ||
-			info.Spec.Procedure == agentv1connect.NodeLinkServicePollLinkProcedure
+		call.longLived = info.Spec.StreamType != connect.StreamTypeUnary
 		runtime.calls[call] = struct{}{}
 		return subject, nil
 	})

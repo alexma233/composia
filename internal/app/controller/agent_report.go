@@ -31,24 +31,16 @@ type agentReportServer struct {
 	notifier         *appnotify.Notifier
 }
 
-func (server *agentReportServer) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
-	if req.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
-	}
+func (server *agentReportServer) recordHeartbeat(ctx context.Context, nodeID string, req *agentv1.NodeHeartbeat) error {
 	if req.GetRuntime() == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "runtime is required")
+		return connect.NewError(connect.CodeInvalidArgument, "runtime is required")
 	}
-
-	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || authenticatedNodeID != req.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
-	}
-	previousSnapshot, hadPreviousSnapshot := snapshotIfExists(ctx, server.db, req.GetNodeId())
+	previousSnapshot, hadPreviousSnapshot := snapshotIfExists(ctx, server.db, nodeID)
 
 	heartbeatAt := time.Now().UTC()
 
 	err := server.db.RecordHeartbeat(ctx, store.NodeHeartbeat{
-		NodeID:              req.GetNodeId(),
+		NodeID:              nodeID,
 		HeartbeatAt:         heartbeatAt,
 		AgentVersion:        req.GetAgentVersion(),
 		DockerServerVersion: req.GetRuntime().GetDockerServerVersion(),
@@ -56,31 +48,21 @@ func (server *agentReportServer) Heartbeat(ctx context.Context, req *agentv1.Hea
 		DiskFreeBytes:       req.GetRuntime().GetDiskFreeBytes(),
 	})
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 	if hadPreviousSnapshot && !previousSnapshot.IsOnline && previousSnapshot.LastHeartbeat != "" {
-		dispatchNodeNotification(server.notifier, corenotify.EventNodeOnline, store.NodeSnapshot{NodeID: req.GetNodeId(), IsOnline: true, LastHeartbeat: heartbeatAt.Format(time.RFC3339)})
+		dispatchNodeNotification(server.notifier, corenotify.EventNodeOnline, store.NodeSnapshot{NodeID: nodeID, IsOnline: true, LastHeartbeat: heartbeatAt.Format(time.RFC3339)})
 	}
 
-	return &agentv1.HeartbeatResponse{ReceivedAt: timestamppb.Now()}, nil
+	return nil
 }
 
-func (server *agentReportServer) ReportDockerStats(ctx context.Context, req *agentv1.ReportDockerStatsRequest) (*agentv1.ReportDockerStatsResponse, error) {
-	if req.GetNodeId() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "node_id is required")
+func (server *agentReportServer) recordDockerStats(ctx context.Context, nodeID string, stats *agentv1.DockerStats) error {
+	if stats == nil {
+		return connect.NewError(connect.CodeInvalidArgument, "stats is required")
 	}
-	if req.GetStats() == nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "stats is required")
-	}
-
-	authenticatedNodeID, ok := rpcutil.BearerSubject(ctx)
-	if !ok || authenticatedNodeID != req.GetNodeId() {
-		return nil, connect.NewError(connect.CodeUnauthenticated, "node_id does not match bearer token")
-	}
-
-	stats := req.GetStats()
 	err := server.db.RecordDockerStats(ctx, store.DockerStats{
-		NodeID:              req.GetNodeId(),
+		NodeID:              nodeID,
 		ContainersTotal:     stats.GetContainersTotal(),
 		ContainersRunning:   stats.GetContainersRunning(),
 		ContainersStopped:   stats.GetContainersStopped(),
@@ -94,10 +76,10 @@ func (server *agentReportServer) ReportDockerStats(ctx context.Context, req *age
 		ReportedAt:          time.Now().UTC(),
 	})
 	if err != nil {
-		return nil, rpcError(connect.CodeInternal, err)
+		return rpcError(connect.CodeInternal, err)
 	}
 
-	return &agentv1.ReportDockerStatsResponse{}, nil
+	return nil
 }
 
 func (server *agentReportServer) ReportExecution(ctx context.Context, req *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {

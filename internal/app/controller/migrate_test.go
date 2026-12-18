@@ -187,7 +187,8 @@ migrate:
 			runGit(t, cfg.RepoDir, "commit", "--allow-empty", "-m", "advance HEAD after migration admission")
 			executor := &controllerTaskExecutor{db: db, cfg: cfg, availableNodeIDs: server.availableNodeIDs, catalog: server.catalog}
 			rpc := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(node string) (string, error) { return node, nil }))
-			agentv1connect.RegisterAgentExecutionServiceHandler(rpc, &agentTaskServer{db: db, maxWait: time.Second})
+			agentv1connect.RegisterAgentExecutionServiceHandler(rpc, &agentTaskServer{db: db})
+			agentv1connect.RegisterNodeLinkServiceHandler(rpc, &nodeLinkServer{nodeLinks: &nodeLinks{}, reports: &agentReportServer{db: db}})
 			agentv1connect.RegisterBundleServiceHandler(rpc, &bundleServer{cfg: cfg, db: db})
 			seen := map[task.StepName]bool{}
 			for len(seen) < 6 {
@@ -224,10 +225,9 @@ migrate:
 					client := connect.NewClient(connectinprocess.New(rpc), rpcutil.NewStaticBearerAuthInterceptor(child.NodeID))
 					executions := agentv1connect.NewAgentExecutionServiceClient(client)
 					bundles := agentv1connect.NewBundleServiceClient(client)
-					pulled, err := executions.PullNextExecution(ctx, &agentv1.PullNextExecutionRequest{NodeId: child.NodeID, ExecutionProtocol: task.ExecutionProtocol})
-					offer := pulled.GetOffer()
-					if err != nil || offer.GetAttemptId() != child.TaskID || offer.ParentAttemptId != detail.Record.TaskID || offer.ParentStep != protoTaskStepName(step) {
-						t.Fatalf("invalid migration delegation for %s: %v, %v", step, offer, err)
+					offer := testExecutionOffer(t, ctx, client, child.NodeID)
+					if offer.GetAttemptId() != child.TaskID || offer.ParentAttemptId != detail.Record.TaskID || offer.ParentStep != protoTaskStepName(step) {
+						t.Fatalf("invalid migration delegation for %s: %v", step, offer)
 					}
 					if child.Type != task.TypeBackup && child.Type != task.TypeRestore && offer.GetMigration().GetServiceDir() != params.ServiceDir {
 						t.Fatalf("missing migration command: %v", offer)

@@ -14,10 +14,45 @@ import (
 	agentv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1"
 	"forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/agent/v1/agentv1connect"
 	controllerv1 "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia/controller/v1"
+	"forgejo.alexma.top/alexma233/composia/internal/core/task"
 	"forgejo.alexma.top/alexma233/composia/internal/platform/rpcutil"
 )
 
-func nodeLinkClients(t *testing.T, links *nodeLinks) func(string) agentv1connect.NodeLinkServiceClient {
+func openTestLink(t *testing.T, ctx context.Context, client agentv1connect.NodeLinkServiceClient, nodeID string, protocol uint32) agentv1connect.NodeLinkServiceOpenLinkClientStream {
+	t.Helper()
+	stream, err := client.OpenLink(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.SendHeaders(); err != nil {
+		t.Fatal(err)
+	}
+	if hello, err := stream.Receive(); err != nil || hello.GetExecutionProtocol() != task.ExecutionProtocol {
+		t.Fatalf("handshake: %v, %v", hello, err)
+	}
+	if err := stream.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_Hello{Hello: &agentv1.LinkHello{NodeId: nodeID, ExecutionProtocol: protocol}}}); err != nil {
+		t.Fatal(err)
+	}
+	return stream
+}
+
+func testExecutionOffer(t *testing.T, ctx context.Context, client *connect.Client, nodeID string) *agentv1.ExecutionOffer {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	link := openTestLink(t, ctx, agentv1connect.NewNodeLinkServiceClient(client), nodeID, task.ExecutionProtocol)
+	defer func() { _ = link.Close() }()
+	if err := link.Send(&agentv1.OpenLinkRequest{Frame: &agentv1.OpenLinkRequest_ReadyForExecution{ReadyForExecution: true}}); err != nil {
+		t.Fatal(err)
+	}
+	response, err := link.Receive()
+	if err != nil || response.GetOffer() == nil {
+		t.Fatalf("execution offer: %v %v", response, err)
+	}
+	return response.GetOffer()
+}
+
+func nodeLinkClients(t *testing.T, links *nodeLinkServer) func(string) agentv1connect.NodeLinkServiceClient {
 	t.Helper()
 	mux := http.NewServeMux()
 	server := connect.NewServer(rpcutil.NewServerBearerAuthInterceptor(func(token string) (string, error) { return token, nil }))
@@ -38,27 +73,12 @@ func TestNodeLinkSessionOwnershipAndReconnect(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	links := &nodeLinks{}
-	client := nodeLinkClients(t, links)
+	client := nodeLinkClients(t, &nodeLinkServer{nodeLinks: links, reports: &agentReportServer{}})
 	main := client("main")
 	connectNode := func() agentv1connect.NodeLinkServiceOpenLinkClientStream {
 		t.Helper()
-		stream, err := main.OpenLink(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
+		stream := openTestLink(t, ctx, main, "main", task.ExecutionProtocol)
 		t.Cleanup(func() { _ = stream.Close() })
-		if err := stream.SendHeaders(); err != nil {
-			t.Fatal(err)
-		}
-		if hello, err := stream.Receive(); err != nil || hello.GetRequestId() != "" {
-			t.Fatalf("handshake: %v, %v", hello, err)
-		}
-		if err := stream.Send(&agentv1.OpenLinkRequest{NodeId: "main"}); err != nil {
-			t.Fatal(err)
-		}
-		if err := stream.CloseSend(); err != nil {
-			t.Fatal(err)
-		}
 		return stream
 	}
 	claim := func(node, id string) (agentv1connect.NodeLinkServiceOpenSessionClientStream, *agentv1.NodeRequest, error) {
@@ -126,19 +146,29 @@ func TestNodeLinkSessionOwnershipAndReconnect(t *testing.T) {
 	}
 }
 
-func TestNodeLinkPollCorrelatesRepliesAndCancellation(t *testing.T) {
+func TestNodeLinkRejectsWrongNodeAndProtocol(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	links := &nodeLinks{}
-	client := nodeLinkClients(t, links)
-	main := client("main")
-	poll := &agentv1.PollLinkRequest{NodeId: "main"}
-	if _, err := client("other").PollLink(ctx, poll); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("wrong bearer: %v", err)
+	client := nodeLinkClients(t, &nodeLinkServer{nodeLinks: &nodeLinks{}, reports: &agentReportServer{}})("main")
+	for _, tc := range []struct {
+		node    string
+		version uint32
+		code    connect.Code
+	}{
+		{"other", task.ExecutionProtocol, connect.CodeUnauthenticated},
+		{"main", task.ExecutionProtocol - 1, connect.CodeFailedPrecondition},
+	} {
+		link := openTestLink(t, ctx, client, tc.node, tc.version)
+		if _, err := link.Receive(); connect.CodeOf(err) != tc.code {
+			t.Fatalf("invalid hello: %v", err)
+		}
+		_ = link.Close()
 	}
-	link := links.node("main")
-	calls := make([]*nodeCall, 0, 2)
+}
+
+func TestVolumeQueryTimeout(t *testing.T) {
+	t.Parallel()
 	for _, sizes := range []bool{false, true} {
 		request := &agentv1.NodeRequest{Method: &agentv1.NodeRequest_ListVolumes{ListVolumes: &controllerv1.ListNodeVolumesRequest{NodeId: "main", IncludeSizes: sizes}}}
 		wait := 30 * time.Second
@@ -149,45 +179,6 @@ func TestNodeLinkPollCorrelatesRepliesAndCancellation(t *testing.T) {
 		if timeout+grace != wait || (sizes && timeout != 300*time.Second) {
 			t.Fatalf("volume timeout = %v plus %v grace", timeout, grace)
 		}
-		call, err := link.start(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		offer, err := main.PollLink(ctx, poll)
-		if err != nil || offer.GetRequestId() != call.id || offer.GetRequest().GetListVolumes().GetIncludeSizes() != sizes {
-			t.Fatalf("poll: %v, %v", offer, err)
-		}
-		calls = append(calls, call)
-	}
-	result := &agentv1.NodeResult{Value: &agentv1.NodeResult_ListVolumes{ListVolumes: &controllerv1.ListNodeVolumesResponse{Volumes: []*controllerv1.VolumeInfo{{Name: "data", SizeKnown: true, UsageKnown: true}}}}}
-	reply := &agentv1.ReplyLinkRequest{RequestId: calls[1].id, Result: result}
-	if _, err := client("other").ReplyLink(ctx, reply); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("wrong node reply: %v", err)
-	}
-	if _, err := main.ReplyLink(ctx, reply); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := main.ReplyLink(ctx, reply); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("accepted duplicate: %v", err)
-	}
-	select {
-	case message := <-calls[1].incoming:
-		volume := message.GetListVolumes().GetVolumes()[0]
-		if !volume.GetSizeKnown() || !volume.GetUsageKnown() || volume.GetSizeBytes() != 0 {
-			t.Fatalf("metric availability lost: %v", volume)
-		}
-	default:
-		t.Fatal("reply delivered to the wrong caller")
-	}
-	calls[1].close()
-	poll.ActiveIds = []string{calls[0].id}
-	calls[0].close()
-	if offer, err := main.PollLink(ctx, poll); err != nil || len(offer.GetCanceledIds()) != 1 || offer.GetCanceledIds()[0] != calls[0].id {
-		t.Fatalf("poll cancellation: %v, %v", offer, err)
-	}
-	reply.RequestId = calls[0].id
-	if _, err := main.ReplyLink(ctx, reply); connect.CodeOf(err) != connect.CodeFailedPrecondition {
-		t.Fatalf("accepted late result: %v", err)
 	}
 }
 

@@ -16,6 +16,8 @@ Composia has three runtime binaries and images:
 
 Upgrade the controller, all agents, and the CLI together. Whenever possible, wait until no tasks are queued or running before upgrading.
 
+The agent requires bidirectional HTTP/2 streaming on `/api/agent/*` for heartbeats and task delivery. There is no polling fallback. If you use a reverse proxy, preserve HTTP/2 on every hop. For example, Caddy can use `reverse_proxy /api/agent/* h2c://controller:7001` on a trusted internal network. Keep the existing Web UI and WebSocket routes.
+
 ## Choose a method
 
 | Method | Best for |

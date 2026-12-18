@@ -25,7 +25,6 @@ type recoveryClient struct {
 	agentv1connect.AgentReportServiceClient
 	db      *store.DB
 	offline bool
-	polls   int
 }
 
 func (r *recoveryClient) AcknowledgeExecution(ctx context.Context, req *agentv1.AcknowledgeExecutionRequest) (*agentv1.AcknowledgeExecutionResponse, error) {
@@ -57,11 +56,6 @@ func (r *recoveryClient) ReportBackupResult(ctx context.Context, req *agentv1.Re
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err.Error())
 	}
 	return nil, errors.New("unexpected live backup grant")
-}
-
-func (r *recoveryClient) PullNextExecution(context.Context, *agentv1.PullNextExecutionRequest) (*agentv1.PullNextExecutionResponse, error) {
-	r.polls++
-	return &agentv1.PullNextExecutionResponse{}, nil
 }
 
 func lostGrant(t *testing.T, kind task.Type, params task.Plan) (*recoveryClient, task.Attempt) {
@@ -133,7 +127,7 @@ func TestRecoveryAfterLostRestoreACK(t *testing.T) {
 	}
 }
 
-func TestReconciledBackupArchivesResultsBeforePolling(t *testing.T) {
+func TestReconciledBackupArchivesResultsBeforeReady(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	client, a := lostGrant(t, task.TypeBackup, task.Plan{})
@@ -147,12 +141,25 @@ func TestReconciledBackupArchivesResultsBeforePolling(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.offline = true
-	if err := pollAndRunTask(ctx, ctx, client, nil, client, cfg); connect.CodeOf(err) != connect.CodeUnavailable || client.polls != 0 {
-		t.Fatalf("transient interruption: %v, polls=%d", err, client.polls)
+	control := &nodeControl{ready: make(chan struct{}, 1)}
+	if err := control.waitAndRunTask(ctx, ctx, client, nil, client, cfg); connect.CodeOf(err) != connect.CodeUnavailable || len(control.ready) != 0 {
+		t.Fatalf("transient interruption: %v", err)
 	}
 	client.offline = false
-	if err := pollAndRunTask(ctx, ctx, client, nil, client, cfg); err != nil || client.polls != 1 {
-		t.Fatalf("stalled poll: %v %d", err, client.polls)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- control.waitAndRunTask(runCtx, ctx, client, nil, client, cfg) }()
+	select {
+	case <-control.ready:
+	case err := <-done:
+		t.Fatalf("recovery failed: %v", err)
+	case <-time.After(time.Second):
+		t.Fatal("agent never announced readiness")
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(cfg.StateDir, "task-execution-conflict-*.json"))
 	if err != nil || len(files) != 1 {

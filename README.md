@@ -157,7 +157,7 @@ web/                    SvelteKit frontend
 
 - The **catalog** reads saved definitions at immutable Git commits. The worktree remains editable; a draft is not a deployment. Desired and Applied are compared using the directory and the rendered manifest, not commit IDs alone.
 - **Operations** decide eligibility and reserve targets in SQLite. A transition, its next work, and any resulting notifications commit together. An expired unacknowledged offer can be redelivered; losing an accepted grant never authorizes automatic replay.
-- **Node Link** carries live Docker queries, logs, and terminals over agent-initiated connections. Persistent mutations use the separate execution protocol. The controller and all agents must be upgraded together; see [upgrade instructions](site/content/docs/installation/_index.md).
+- **Node Link** requires bidirectional HTTP/2 streaming. One agent-initiated control stream carries heartbeats, Docker stats, execution offers, and live session notifications. Execution acknowledgments, leases, results, and data streams remain independent. The controller and all agents must be upgraded together; see [upgrade instructions](site/content/docs/installation/_index.md).
 - The **CLI and Web UI** consume the same generated public API. Workspace snapshots do not replace unsaved editor drafts. Configuration reload replaces the validated configuration and indexes without restarting the listener or running startup recovery.
 
 ## Attributions

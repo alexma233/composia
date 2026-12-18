@@ -1368,10 +1368,6 @@ func (server *agentExecutionTestReportServer) ReportServiceConsistencyCheck(cont
 	return &agentv1.ReportServiceConsistencyCheckResponse{}, nil
 }
 
-func (server *agentExecutionTestReportServer) Heartbeat(context.Context, *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "not used")
-}
-
 func (server *agentExecutionTestReportServer) ReportExecution(ctx context.Context, req *agentv1.ReportExecutionRequest) (*agentv1.ReportExecutionResponse, error) {
 	if server.blockTaskState {
 		<-ctx.Done()

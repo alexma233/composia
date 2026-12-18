@@ -12,8 +12,6 @@ option go_package = "forgejo.alexma.top/alexma233/composia/gen/go/proto/composia
 
 // AgentReportService carries agent-to-controller runtime and task reports.
 service AgentReportService {
-  // Heartbeat reports that an agent is alive and includes runtime metadata.
-  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
   // ReportExecution reports the latest state for one task.
   rpc ReportExecution(ReportExecutionRequest) returns (ReportExecutionResponse);
   // ReportStep reports the latest state for one task step.
@@ -30,14 +28,10 @@ service AgentReportService {
   rpc ReportServiceImageStates(ReportServiceImageStatesRequest) returns (ReportServiceImageStatesResponse);
   // ReportServiceImageUpdateChecks reports candidate image updates for one service instance.
   rpc ReportServiceImageUpdateChecks(ReportServiceImageUpdateChecksRequest) returns (ReportServiceImageUpdateChecksResponse);
-  // ReportDockerStats reports the latest Docker stats snapshot for one node.
-  rpc ReportDockerStats(ReportDockerStatsRequest) returns (ReportDockerStatsResponse);
 }
 
-// AgentExecutionService lets an agent pull work assigned to its node.
+// AgentExecutionService confirms and renews durable grants independently of the control stream.
 service AgentExecutionService {
-  // PullNextExecution returns the next available task for the requesting node.
-  rpc PullNextExecution(PullNextExecutionRequest) returns (PullNextExecutionResponse);
   // AcknowledgeExecution confirms that the agent durably accepted an offered task.
   rpc AcknowledgeExecution(AcknowledgeExecutionRequest) returns (AcknowledgeExecutionResponse);
   // RenewExecutionLease extends an accepted task execution lease.
@@ -54,24 +48,42 @@ service BundleService {
   rpc GetServiceTaskRuntime(GetServiceTaskRuntimeRequest) returns (GetServiceTaskRuntimeResponse);
 }
 
-// NodeLinkService carries ephemeral reverse RPCs, never durable operations.
+// NodeLinkService separates node control from per-call Docker data streams.
 service NodeLinkService {
-  // OpenLink announces each request once, after a full-duplex handshake.
+  // OpenLink is the only control channel. Both peers must keep their send side open.
   rpc OpenLink(stream OpenLinkRequest) returns (stream OpenLinkResponse);
   // OpenSession isolates one reverse call's flow control and lifetime.
   rpc OpenSession(stream OpenSessionRequest) returns (stream OpenSessionResponse);
-  // PollLink and ReplyLink carry unary calls when bidirectional streaming is unavailable.
-  rpc PollLink(PollLinkRequest) returns (PollLinkResponse);
-  rpc ReplyLink(ReplyLinkRequest) returns (ReplyLinkResponse);
 }
 
 message OpenLinkRequest {
+  reserved 1;
+  reserved "node_id";
+  oneof frame {
+    // The first frame must identify the node and match the controller protocol.
+    LinkHello hello = 2;
+    NodeHeartbeat heartbeat = 3;
+    DockerStats docker_stats = 4;
+    // True grants credit for one offer, only after local recovery has finished.
+    bool ready_for_execution = 5;
+  }
+}
+
+message LinkHello {
   string node_id = 1;
+  uint32 execution_protocol = 2;
 }
 
 message OpenLinkResponse {
-  // Empty on the initial handshake. An ID is not permission to start Docker work.
-  string request_id = 1;
+  oneof frame {
+    // A live call ID is not permission to start Docker work.
+    string request_id = 1;
+    // Sent first, before accepting any work on the stream.
+    uint32 execution_protocol = 2;
+    google.protobuf.Timestamp heartbeat_ack = 3;
+    // The agent must still persist and acknowledge the grant before executing it.
+    ExecutionOffer offer = 4;
+  }
 }
 
 message OpenSessionRequest {
@@ -94,25 +106,6 @@ message TerminalSize {
   uint32 rows = 1;
   uint32 cols = 2;
 }
-
-message PollLinkRequest {
-  string node_id = 1;
-  // Allows caller cancellation to reach in-flight work without a streaming RPC.
-  repeated string active_ids = 2;
-}
-
-message PollLinkResponse {
-  string request_id = 1;
-  NodeRequest request = 2;
-  repeated string canceled_ids = 3;
-}
-
-message ReplyLinkRequest {
-  string request_id = 1;
-  NodeResult result = 2;
-}
-
-message ReplyLinkResponse {}
 
 message NodeRequest {
   // Unary calls must not start or continue after their deadline.
@@ -170,15 +163,10 @@ message NodeError {
   string message = 2;
 }
 
-// HeartbeatRequest is the lightweight keepalive sent by an agent.
-message HeartbeatRequest {
-  // node_id is the stable node identifier.
-  string node_id = 1;
-  // agent_version is the agent version string.
-  string agent_version = 2;
-  // sent_at is the agent time when the heartbeat was sent.
-  google.protobuf.Timestamp sent_at = 3;
-  NodeRuntimeSummary runtime = 4;
+// Node identity comes from the authenticated link handshake.
+message NodeHeartbeat {
+  string agent_version = 1;
+  NodeRuntimeSummary runtime = 2;
 }
 
 // NodeRuntimeSummary reports basic runtime capacity for a node.
@@ -189,19 +177,6 @@ message NodeRuntimeSummary {
   uint64 disk_total_bytes = 2;
   // disk_free_bytes is the currently free disk capacity visible to the agent.
   uint64 disk_free_bytes = 3;
-}
-
-// HeartbeatResponse acknowledges a heartbeat with the controller receive time.
-message HeartbeatResponse {
-  google.protobuf.Timestamp received_at = 1;
-}
-
-// PullNextExecutionRequest identifies the node that is requesting work.
-message PullNextExecutionRequest {
-  // node_id is the stable node identifier.
-  string node_id = 1;
-  // execution_protocol must be 6; legacy agents cannot claim new tasks.
-  uint32 execution_protocol = 2;
 }
 
 // ExecutionOffer describes one executable task assigned to an agent.
@@ -400,12 +375,6 @@ enum AgentTaskType {
   AGENT_TASK_TYPE_DOCKER_REMOVE_VOLUME = 22;
   AGENT_TASK_TYPE_DOCKER_REMOVE_IMAGE = 23;
 
-}
-
-// PullNextExecutionResponse indicates whether a task was assigned.
-message PullNextExecutionResponse {
-  // Absent when the long poll timed out.
-  ExecutionOffer offer = 1;
 }
 
 // ReportExecutionRequest reports the latest task-level state from an agent.
@@ -738,17 +707,6 @@ message DockerStats {
   uint64 disks_usage_bytes = 9;
   string docker_server_version = 10;
 }
-
-// ReportDockerStatsRequest reports the latest node Docker stats snapshot.
-message ReportDockerStatsRequest {
-  // node_id is the stable node identifier.
-  string node_id = 1;
-  // stats is the current Docker usage snapshot for the node.
-  DockerStats stats = 2;
-}
-
-// ReportDockerStatsResponse acknowledges a Docker stats update.
-message ReportDockerStatsResponse {}
 
 // ContainerAction identifies a container lifecycle action.
 enum ContainerAction {

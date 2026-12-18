@@ -297,20 +297,8 @@ func TestControllerReloadKeepsWorkAndRevokesOnlyChangedCredentials(t *testing.T)
 	system := controllerv1connect.NewSystemServiceClient(access)
 	agent := agentv1connect.NewAgentReportServiceClient(client(rpcutil.AgentAPIBasePath, "main-token"))
 	links := agentv1connect.NewNodeLinkServiceClient(client(rpcutil.AgentAPIBasePath, "main-token"))
-	tunnel, err := links.OpenLink(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	tunnel := openTestLink(t, ctx, links, "main", task.ExecutionProtocol)
 	defer func() { _ = tunnel.Close() }()
-	if err := tunnel.SendHeaders(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tunnel.Receive(); err != nil {
-		t.Fatal(err)
-	}
-	if err := tunnel.Send(&agentv1.OpenLinkRequest{NodeId: "main"}); err != nil {
-		t.Fatal(err)
-	}
 	upload, err := agent.UploadTaskLogs(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -451,7 +439,7 @@ func TestControllerReloadKeepsWorkAndRevokesOnlyChangedCredentials(t *testing.T)
 	if _, err := upload.Receive(); err == nil || ctx.Err() != nil {
 		t.Fatalf("blocked upload did not terminate: %v", err)
 	}
-	if _, err := agent.Heartbeat(ctx, &agentv1.HeartbeatRequest{}); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := agent.ReportStep(ctx, &agentv1.ReportStepRequest{}); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("old agent key: %v", err)
 	}
 	updated := controllerv1connect.NewSystemServiceClient(client(rpcutil.ControllerAPIBasePath, "rotated-cli"))

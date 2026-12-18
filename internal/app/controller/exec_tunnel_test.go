@@ -136,9 +136,9 @@ func TestContainerExecWebsocketRequiresAllowedOriginAndOneTimeToken(t *testing.T
 		t.Fatalf("websocket path = %q, want prefix %q", response.GetWebsocketPath(), rpcutil.ControllerExecWSPath)
 	}
 
-	call, _, err := links.node("main").next(ctx, links.node("main").stream, nil)
-	if err != nil || call.id != response.GetSessionId() || call.request.GetOpenExec().GetCommand()[0] != defaultExecShell {
-		t.Fatalf("session not offered: %v, %v", call, err)
+	call, _ := links.node("main").next(links.node("main").stream)
+	if call == nil || call.id != response.GetSessionId() || call.request.GetOpenExec().GetCommand()[0] != defaultExecShell {
+		t.Fatalf("session not offered: %v", call)
 	}
 
 	wsURL := websocketURL(httpServer.URL, response.GetWebsocketPath())
