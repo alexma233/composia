@@ -19,10 +19,7 @@
 </script>
 
 <Select.Root type="single" value={String($terminalColumns)} onValueChange={changeColumns}>
-  <Select.Trigger
-    class="w-[6.5rem]"
-    aria-label={$messages.common.terminalColumns}
-  >
+  <Select.Trigger aria-label={$messages.common.terminalColumns}>
     {$terminalColumns} {$messages.common.terminalColumns}
   </Select.Trigger>
   <Select.Content>

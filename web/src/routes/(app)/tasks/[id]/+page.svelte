@@ -587,7 +587,7 @@
 		<Card>
       <CardHeader class="section-header">
         <CardTitle class="section-title scroll-mt-24" level="2" id="task-logs" tabindex={-1}>{$messages.tasks.taskLogs}</CardTitle>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <TerminalColumnControl />
           <div class="metric-label">{logStateLabel(logState)}</div>
         </div>
