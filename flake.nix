@@ -32,7 +32,7 @@
             inherit version;
             src = ./.;
 
-            vendorHash = "sha256-Mrl/c43xuuEftgmhrUw5sqjzUbOB6Yihf7xgZU9HWXI=";
+            vendorHash = "sha256-gvHvU6YsTQCAdgNW9Wd3VOX4ZY2yjf4Se2M7bCpNSXA=";
 
             subPackages = [
               "cmd/composia"
