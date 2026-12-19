@@ -73,7 +73,7 @@ RUN printf '%s\n' '@compose-edge https://dl-cdn.alpinelinux.org/alpine/edge/comm
 
 CMD ["air", "-v"]
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS cli
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS cli
 
 WORKDIR /app
 
@@ -84,7 +84,7 @@ USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/composia"]
 CMD ["--help"]
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS controller
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS controller
 
 WORKDIR /app
 
@@ -95,7 +95,7 @@ USER 65532:65532
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/composia-controller"]
 CMD ["-config", "/app/config.yaml"]
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS agent
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS agent
 
 WORKDIR /app
 ENV HOME=/tmp \
