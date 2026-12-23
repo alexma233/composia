@@ -45,7 +45,7 @@ jobs:
     needs: check-api-docs
     runs-on: docker-amd64
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.171.0@sha256:357c2fd468c29c4752c38202c00f92bdf6f394dfc7434f9693ed52c48c0695c7
+      image: forgejo.alexma.top/alexma233/ci-images-hugo-wrangler:0.173.0@sha256:0ca58034655d4bdb37f89b0b1a76d96a0dee9cd44d3a0b6048295f12164a6717
 
     steps:
       - name: Checkout
