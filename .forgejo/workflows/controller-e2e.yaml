@@ -34,7 +34,7 @@ jobs:
   e2e:
     runs-on: docker-amd64-dind
     container:
-      image: forgejo.alexma.top/alexma233/ci-images-go-node-docker:1.27@sha256:62a74fd5adce85dd3b292a74de6e01851a0379089e8d278a048f8310571c439f
+      image: forgejo.alexma.top/alexma233/ci-images-go-node-docker:1.27@sha256:cf2378f09b87f00252f30fa457398a144235d65137d9c64db4bf493a234fa3e0
 
     steps:
       - name: Checkout
